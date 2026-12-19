@@ -205,7 +205,8 @@ foreach(
   arithmetic
   rle
   lz77
-  lz78)
+  lz78
+  lzw)
   run_failure(
     compress
     --algorithm
@@ -350,3 +351,8 @@ check_native_archive(
   18
   "AAAAAAAAAAAAAAAAAAZ"
   "443738310000000001120000001100000025bb9bbf000041010041020041030041040041030000")
+check_native_archive(
+  lzw
+  6
+  "AAAAAAZ"
+  "444c5731000000000106000000050000007ede1caa041100101000")

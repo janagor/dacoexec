@@ -43,6 +43,7 @@ foreach(
         rle_decoder
         lz77_decoder
         lz78_decoder
+        lzw_decoder
         ans_decoder
         arithmetic_decoder
         binary_decoder)
@@ -87,7 +88,8 @@ foreach(
   ITEMS arithmetic
         rle
         lz77
-        lz78)
+        lz78
+        lzw)
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay")
   add_test(
     NAME fuzz.${codec}_corpus

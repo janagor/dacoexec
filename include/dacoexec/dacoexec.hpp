@@ -9,6 +9,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzw.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 

@@ -8,6 +8,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzw.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
@@ -53,6 +54,9 @@ TEST_CASE("All codecs select compressed archive tags for zero input", "[codec][a
   });
   check(dacoexec::lz78::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::lz78::decompress(archive);
+  });
+  check(dacoexec::lzw::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
+    return dacoexec::lzw::decompress(archive);
   });
   check(dacoexec::huffman::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::huffman::decompress(archive);

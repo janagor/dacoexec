@@ -9,6 +9,7 @@
 [[nodiscard]] auto installed_rle_round_trip() -> bool;
 [[nodiscard]] auto installed_lz77_round_trip() -> bool;
 [[nodiscard]] auto installed_lz78_round_trip() -> bool;
+[[nodiscard]] auto installed_lzw_round_trip() -> bool;
 [[nodiscard]] auto installed_bit_round_trip() -> bool;
 
 int main()
@@ -18,7 +19,8 @@ int main()
   auto output = dacoexec::huffman::decompress(archive);
   return output.size() == input.size() && installed_huffman_round_trip() && installed_ans_round_trip()
              && installed_arithmetic_round_trip() && installed_rle_round_trip() && installed_lz77_round_trip()
-             && installed_lz78_round_trip() && installed_views_round_trip() && installed_bit_round_trip()
+             && installed_lz78_round_trip() && installed_lzw_round_trip() && installed_views_round_trip()
+             && installed_bit_round_trip()
            ? 0
            : 1;
 }

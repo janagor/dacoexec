@@ -83,6 +83,12 @@ and mutations for unknown parents, duplicate phrases, short and invalid
 final indices, output overruns, cross-frame references and incomplete END.
 The round-trip harness checks pairs directly, including those hidden by RAW.
 
+`lzw_decoder` bounds DLW1 input, frame size and total output at 64 KiB.
+`fuzz.lzw_corpus` replays the [independent archives](../test/fixtures/lzw/README.md)
+and mutations for unavailable codes, nonzero padding, extra bytes,
+short codes, output overruns, references across frames and truncated END.
+The round-trip harness also checks packed codes before RAW fallback.
+
 `ans_decoder` exercises bounded DAN1 decompression and rANS and tANS block decoding.
 Its corpus includes empty, RAW, and single-symbol compressed archives. Output is
 limited to 64 KiB so malformed declarations cannot request unbounded allocations.
@@ -148,7 +154,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir out/build/unixlike-clang-fuzz -R '^
 ```
 
 `cross_codec_round_trip` checks all four arithmetic selectors, Huffman, rANS,
-tANS, RLE, LZ77 and LZ78 on the same bounded input. It requires exact decoding, with 1–8 KiB frames selected from the input.
+tANS, RLE, LZ77, LZ78 and LZW on the same bounded input. It requires exact decoding, with 1–8 KiB frames selected from the input.
 It caps input at 4 KiB to improve mutation throughput.
 The committed zero seed asserts compressed tags for all codecs, so RAW
 fallback cannot silently replace that seed's compressed decoder coverage.

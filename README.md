@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77 and LZ78 compression. The core
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78 and LZW compression. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
 ```cmake
@@ -22,6 +22,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/rle.hpp>` | Run-length archive compression and decompression |
 | `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
+| `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
 | `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
@@ -71,6 +72,12 @@ For phrase dictionaries use `dacoexec::lz78::compress` and
 `00 00 41 00 00 42 01 00` before RAW fallback. Each frame starts a fresh
 dictionary, which resets after insertion 65535. D781 requires a matching
 reader and uses the same block limits as DRL1.
+
+For fixed-width LZW use `dacoexec::lzw::compress` and
+`dacoexec::lzw::decompress`. [DLW1](docs/lzw.md) packs 12-bit codes MSB
+first. The candidate for `AAA` is `04 11 00`, a tie that selects RAW.
+Each frame starts with 256 literals and freezes at 4096 entries.
+DLW1 uses the same block limits as DRL1 and requires a DLW1 reader.
 
 Inputs are viewable ranges of `std::byte`, `char`, `signed char`, `unsigned char`,
 or `char8_t`, including unsized and single-pass ranges. As with standard C++20
@@ -160,7 +167,8 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer `huffman(options)`,
-`ans(options)`, `arithmetic(options)`, `rle(options)`, `lz77(options)` and `lz78(options)`. They accept the
+`ans(options)`, `arithmetic(options)`, `rle(options)`, `lz77(options)`, `lz78(options)` and
+`lzw(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
@@ -314,6 +322,8 @@ dacoexec compress --algorithm lz77 input.bin output.d77
 dacoexec decompress output.d77 restored-lz77.bin
 dacoexec compress --algorithm lz78 input.bin output.d78
 dacoexec decompress output.d78 restored-lz78.bin
+dacoexec compress --algorithm lzw input.bin output.dlw
+dacoexec decompress output.dlw restored-lzw.bin
 ```
 
 The CLI detects the archive format for decompression. Enable `dacoexec_BUILD_CLI`
