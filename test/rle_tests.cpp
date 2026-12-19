@@ -8,11 +8,15 @@
 #include <dacoexec/detail/rle/archive_format.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/rle.hpp>
+#include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <ranges>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -149,4 +153,107 @@ TEST_CASE("DRL1 distinguishes complete malformed payloads from truncated input",
   CHECK_THROWS_MATCHES(codec::decompress_stream<format>(truncated, sink, {}),
     dacoexec::exception,
     dacoexec::test::error_is(dacoexec::errc::truncated_archive));
+}
+
+TEST_CASE("DRL1 follows the archive contract", "[rle][archive]")
+{
+  namespace contract = dacoexec::test::archive;
+  namespace rle = dacoexec::rle;
+  namespace views = dacoexec::views;
+  contract::check_contract(
+    contract::facade{ .options_ = rle::stream_options{},
+      .limits_ = rle::decode_options{},
+      .compress_ = [](auto &source, auto options) -> auto { return rle::compress(source, options); },
+      .decompress_ = [](auto &source, auto options) -> auto { return rle::decompress(source, options); },
+      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
+        return rle::compress_stream(source, sink, options);
+      },
+      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
+        return rle::decompress_stream(source, sink, options);
+      },
+      .encode_ = views::encode::rle,
+      .decode_ = views::decode::rle },
+    { .empty_ = fixture("empty.drl"),
+      .raw_ = fixture("raw.drl"),
+      .compressed_ = fixture("repeat.drl"),
+      .plain_ = bytes(4, byte_a) });
+
+  auto corrupt = fixture("repeat.drl");
+  corrupt.at(contract::archive_header + contract::frame_header) = run_five;
+  CHECK_THROWS_MATCHES(rle::decompress(corrupt, { .max_output_bytes_ = 3 }),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+}
+
+TEST_CASE("DRL1 resets packets at full block boundaries", "[rle][archive]")
+{
+  namespace contract = dacoexec::test::archive;
+  for (auto size : { contract::default_block, contract::max_block }) {
+    bytes const plain(size + 1, byte_a);
+    contract::span_sink encoded;
+    auto const stats = dacoexec::rle::compress_stream(plain, encoded, { .block_size_ = size });
+    CHECK(stats.frames_ == 2);
+    CHECK(stats.input_bytes_ == plain.size());
+    CHECK(stats.output_bytes_ == encoded.data_.size());
+    REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
+    auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
+    CHECK(encoded.data_.at(last) == std::byte{ 0 });
+    CHECK(dacoexec::rle::decompress(encoded.data_) == plain);
+  }
+}
+
+TEST_CASE("DRL1 views defer input and share a cursor across moves", "[rle][archive][views]")
+{
+  namespace views = dacoexec::views;
+  std::size_t reads = 0;
+  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
+    ++reads;
+    return value;
+  });
+  auto encoded = bytes(4, byte_a) | counted | views::encode::rle();
+  auto cursor = encoded.begin();
+  CHECK(reads == 0);
+  CHECK(*cursor == std::byte{ 'D' });
+  auto copy = cursor;
+  auto owner = std::move(encoded);
+  ++copy;
+  CHECK(*cursor == std::byte{ 'R' });
+  CHECK(*owner.begin() == std::byte{ 'R' });
+  CHECK(reads == 0);
+  auto decoded = fixture("tie.drl") | counted | views::decode::rle();
+  auto first = decoded.begin();
+  CHECK(reads == 0);
+  CHECK(*first == byte_a);
+  auto moved = std::move(decoded);
+  auto shared = first;
+  std::ranges::advance(shared, 3);
+  CHECK(*first == byte_b);
+  CHECK(*moved.begin() == byte_b);
+  ++first;
+  CHECK(shared == moved.end());
+}
+
+TEST_CASE("DRL1 checks exact EOF on demand and a failed view stays empty", "[rle][archive][views]")
+{
+  namespace views = dacoexec::views;
+  auto wire = fixture("repeat.drl");
+  wire.push_back(byte_a);
+  auto decoded = wire | views::decode::rle();
+  auto cursor = decoded.begin();
+  for (int index = 0; index < 4; ++index) {
+    CHECK(*cursor == byte_a);
+    ++cursor;
+  }
+  CHECK_THROWS_MATCHES(
+    cursor == decoded.end(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
+  CHECK(decoded.begin() == decoded.end());
+
+  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
+    throw dacoexec::test::archive::source_failure{};
+  });
+  auto encoded = throws | views::encode::rle();
+  auto position = encoded.begin();
+  std::ranges::advance(position, dacoexec::test::archive::archive_header);
+  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
+  CHECK(encoded.begin() == encoded.end());
 }

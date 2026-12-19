@@ -40,6 +40,7 @@ foreach(
         round_trip
         arithmetic_payload_round_trip
         cross_codec_round_trip
+        rle_decoder
         ans_decoder
         arithmetic_decoder
         binary_decoder)
@@ -77,17 +78,19 @@ add_executable(dacoexec_generate_corpus EXCLUDE_FROM_ALL generate_corpus.cpp)
 dacoexec_configure_linker(dacoexec_generate_corpus)
 target_link_libraries(dacoexec_generate_corpus PRIVATE dacoexec::dacoexec dacoexec_warnings)
 
-# Replay the complete committed DAC1 corpus before the coverage-guided campaign.
+# Replay committed seeds before the coverage-guided campaigns.
 # Keep a writable first corpus so libFuzzer never writes to source fixtures.
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/arithmetic_replay")
-add_test(
-  NAME fuzz.arithmetic_corpus
-  COMMAND dacoexec_fuzz_arithmetic_decoder "${CMAKE_CURRENT_BINARY_DIR}/corpus/arithmetic_replay"
-          "${CMAKE_CURRENT_SOURCE_DIR}/corpus/arithmetic_decoder" -runs=0 -max_len=65536 -timeout=5 -rss_limit_mb=512)
-set_tests_properties(
-  fuzz.arithmetic_corpus
-  PROPERTIES LABELS
-             fuzz
-             TIMEOUT
-             30)
-set_tests_properties(fuzz.arithmetic_decoder PROPERTIES DEPENDS fuzz.arithmetic_corpus)
+foreach(codec IN ITEMS arithmetic rle)
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay")
+  add_test(
+    NAME fuzz.${codec}_corpus
+    COMMAND dacoexec_fuzz_${codec}_decoder "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay"
+            "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${codec}_decoder" -runs=0 -max_len=65536 -timeout=5 -rss_limit_mb=512)
+  set_tests_properties(
+    fuzz.${codec}_corpus
+    PROPERTIES LABELS
+               fuzz
+               TIMEOUT
+               30)
+  set_tests_properties(fuzz.${codec}_decoder PROPERTIES DEPENDS fuzz.${codec}_corpus)
+endforeach()

@@ -11,7 +11,7 @@ archive uses one magic, even when frames select different coders.
 | [DHF1](dhf1.md) | Shipped | `huffman` | `01` canonical Huffman | `huffman` |
 | [DAN1](tans.md) | Shipped | `ans` | `01` rANS (default), `02` tANS | `rans`, `tans` |
 | [DAC1](dac1.md) | Shipped | `arithmetic` | `01` static range (default), `02` adaptive range, `03` binary, `04` context binary | `arithmetic` (static range) |
-| DRL1 | Planned | `rle` | `01` run-length encoding | `rle` |
+| [DRL1](rle.md) | Shipped | `rle` | `01` run-length encoding | `rle` |
 | D771 | Planned | `lz77` | `01` LZ77 | `lz77` |
 | D781 | Planned | `lz78` | `01` LZ78 | `lz78` |
 | DLW1 | Planned | `lzw` | `01` LZW | `lzw` |
@@ -45,7 +45,7 @@ contains only the archive header and END (21 bytes). RAW stores the
 original bytes with P = N. Models, dictionaries and coding state reset
 at every data frame.
 
-**Shipped formats** exclude metadata from P. Read this metadata between
+**DHF1, DAN1 and DAC1** exclude metadata from P. Read this metadata between
 the frame header and the P payload bytes.
 
 | Compressed frame | Metadata bytes |
@@ -55,7 +55,7 @@ the frame header and the P payload bytes.
 | DAC1 binary | 4 frequency bytes |
 | DAC1 adaptive range or context binary | 0 |
 
-**Planned formats** count the entire body in P, including all codec
+**DRL1 and the planned formats** count the entire body in P, including all codec
 parameters. In all formats the encoder selects compression only if the
 complete body is smaller than N. Ties use RAW. Decoders accept valid
 compressed frames whose bodies equal or exceed N within the format and
@@ -103,12 +103,13 @@ For a single frame, budget **B + C + T + W** bytes to encode and
 **P + N + W** to decode, plus fixed framing storage. B is the staged input
 block limit, C the candidate payload buffer before RAW selection, T any
 temporary payload buffer and W the workspace below. Include metadata in W
-for shipped codecs. Use peak buffer capacities when budgeting allocations,
+for codecs that exclude it from P. Use peak buffer capacities when budgeting allocations,
 including overlapping allocations during vector growth. Logical payload
 lengths alone exclude allocator overhead and unused capacity.
 
 | Coder | C and T | Workspace W |
 | --- | --- | --- |
+| RLE | N + ceil(N / 128) bytes reserved, T = 0 | Constant packet counters and spans |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
 | rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
 | tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |

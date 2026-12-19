@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman and ANS archive compression. The core
+Header-only C++20 Huffman, ANS, arithmetic and run-length compression. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
 ```cmake
@@ -19,6 +19,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/huffman.hpp>` | Huffman archive compression and decompression |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
+| `<dacoexec/rle.hpp>` | Run-length archive compression and decompression |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
 | `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
@@ -48,6 +49,13 @@ write complete archives, including empty archives, and estimate models
 automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
+
+For repeated bytes use `dacoexec::rle::compress` and `dacoexec::rle::decompress`.
+[DRL1](docs/rle.md) stores independent frames with a tag, original and stored
+lengths, and CRC32. For example, four ASCII A bytes encode to the packet
+`81 41` in hex. Frames use RAW whenever packets would tie or expand the input.
+The default block is 1 MiB and the maximum is 16 MiB. DRL1 requires a
+DRL1-aware reader. Its facade and views are sequential.
 
 Inputs are viewable ranges of `std::byte`, `char`, `signed char`, `unsigned char`,
 or `char8_t`, including unsized and single-pass ranges. As with standard C++20
@@ -136,8 +144,8 @@ std::array<std::uint64_t, 3> values{1, 2, 13};
 auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
-Archive adaptors are `views::encode::huffman(options)`, `views::decode::huffman(options)`,
-`views::encode::ans(options)`, and `views::decode::ans(options)`. They accept the
+The `views::encode` and `views::decode` namespaces both offer `huffman(options)`,
+`ans(options)`, `arithmetic(options)` and `rle(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
@@ -285,6 +293,8 @@ ordered sender is private. The core target and umbrella never require stdexec.
 dacoexec compress --algorithm huffman input.bin output.dhf
 dacoexec compress --algorithm rans input.bin output.dan
 dacoexec decompress output.dan restored.bin
+dacoexec compress --algorithm rle input.bin output.drl
+dacoexec decompress --max-output-size 1048576 output.drl restored-rle.bin
 ```
 
 The CLI detects the archive format for decompression. Enable `dacoexec_BUILD_CLI`

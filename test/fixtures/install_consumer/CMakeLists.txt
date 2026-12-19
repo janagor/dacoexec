@@ -107,6 +107,7 @@ add_executable(
   huffman_header.cpp
   ans_header.cpp
   arithmetic_header.cpp
+  rle_header.cpp
   views_header.cpp
   bit_header.cpp)
 target_link_libraries(consumer PRIVATE dacoexec::dacoexec)
@@ -151,6 +152,13 @@ add_library(installed_public_headers OBJECT ${standalone_header_sources})
 target_link_libraries(installed_public_headers PRIVATE dacoexec::dacoexec)
 set_target_properties(installed_public_headers PROPERTIES UNITY_BUILD OFF DISABLE_PRECOMPILE_HEADERS ON)
 
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/arithmetic_hpp.cpp"
-     CONTENT "#include <dacoexec/arithmetic.hpp>\n")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/arithmetic_hpp.cpp"
+  CONTENT "#include <dacoexec/arithmetic.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/arithmetic_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/rle_hpp.cpp"
+  CONTENT "#include <dacoexec/rle.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/rle_hpp.cpp")

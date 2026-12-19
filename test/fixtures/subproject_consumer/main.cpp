@@ -4,6 +4,7 @@
 #include <iostream>
 #include <ranges>
 #include <span>
+#include <vector>
 
 int main()
 {
@@ -16,6 +17,9 @@ int main()
   static_assert(__cplusplus > 202002L);
 #endif
   static_assert(std::ranges::input_range<std::span<std::byte const>>);
+
+  std::vector<std::byte> const input(4, std::byte{ 'A' });
+  if (dacoexec::rle::decompress(dacoexec::rle::compress(input)) != input) { return 1; }
 
   std::cout << "dacoexec subproject consumer ok\n";
   return 0;

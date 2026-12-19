@@ -1,4 +1,4 @@
-name: Huffman fuzzing
+name: Codec fuzzing
 on:
   pull_request:
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
       - name: Build fuzz targets
         run: cmake --build out/build/unixlike-clang-fuzz
       - name: Fuzz malformed inputs and round-trip properties
-        run: ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz --output-on-failure -V
+        run: ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -j 3 --output-on-failure --no-tests=error -V
       - name: Save corpus, failures and execution statistics
         if: always()
         uses: actions/upload-artifact@v4

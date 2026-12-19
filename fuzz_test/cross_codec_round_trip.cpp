@@ -4,7 +4,9 @@
 #include <cstdlib>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/rle.hpp>
 #include <span>
 
 namespace {
@@ -54,5 +56,15 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     [=](auto source) { return dacoexec::huffman::compress(source, { .block_size_ = block_size }); },
     [](auto const &archive) { return dacoexec::huffman::decompress(archive); },
     1U);
+  check(
+    input,
+    [=](auto source) { return dacoexec::rle::compress(source, { .block_size_ = block_size }); },
+    [](auto const &archive) {
+      return dacoexec::rle::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
+    },
+    1U);
+  // RAW fallback can hide errors in packets that are larger than their source.
+  auto const packets = dacoexec::detail::rle::encode_packets(input);
+  if (!std::ranges::equal(input, dacoexec::detail::rle::decode_packets(packets, input.size()))) { std::abort(); }
   return 0;
 }

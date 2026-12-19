@@ -13,6 +13,7 @@
 #include <dacoexec/detail/views/positive.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/rle.hpp>
 #include <limits>
 
 namespace dacoexec::views {
@@ -73,6 +74,14 @@ namespace encode {
     };
   }
 
+  //! Produces a DRL1 archive with independent run-length packets.
+  [[nodiscard]] inline auto rle(::dacoexec::rle::stream_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::rle::stream_format>{
+      { .block_size_ = options.block_size_ }
+    };
+  }
+
   [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
 
   [[nodiscard]] constexpr auto delta() { return ::dacoexec::detail::views::encode::delta(); }
@@ -113,6 +122,14 @@ namespace decode {
   [[nodiscard]] inline auto arithmetic(::dacoexec::arithmetic::decode_options options = {})
   {
     return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::arithmetic::stream_format>{
+      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
+    };
+  }
+
+  //! Verifies DRL1 frames before yielding their contents. Exhaust to check END and EOF.
+  [[nodiscard]] inline auto rle(::dacoexec::rle::decode_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::rle::stream_format>{
       { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
     };
   }
