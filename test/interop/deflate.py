@@ -1,4 +1,4 @@
-"""Decode raw Python zlib streams with the CLI and check atomic failures."""
+"""Cross-decode raw DEFLATE streams with Python zlib and check atomic failures."""
 
 import random
 import subprocess
@@ -15,6 +15,23 @@ def check_stream(cli, directory, encoded, expected):
                     "--max-output-size", str(len(expected)), source, target], check=True)
     if target.read_bytes() != expected:
         raise AssertionError(f"decoded bytes differ for {len(encoded)}-byte stream")
+
+
+def check_encoder(cli, directory, plain, block_size=None):
+    source, target = directory / "plain.bin", directory / "encoded.raw"
+    source.write_bytes(plain)
+    options = [] if block_size is None else ["--block-size", str(block_size)]
+    subprocess.run([cli, "compress", "--algorithm", "deflate", "--force",
+                    *options, source, target], check=True)
+    raw = target.read_bytes()
+    decoder = zlib.decompressobj(-15)
+    actual = decoder.decompress(raw) + decoder.flush()
+    if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+        raise AssertionError(f"raw stream did not end exactly after {len(raw)} bytes")
+    if actual != plain:
+        raise AssertionError(f"zlib decoded different bytes for input length {len(plain)}")
+    check_stream(cli, directory, raw, plain)
+    return raw
 
 
 def check_failure(cli, directory, encoded, *options):
@@ -46,6 +63,21 @@ def run(cli, directory):
     text = b"raw RFC 1951 streams have no checksum\n" * 2048
     inputs = [b"", b"\xff", bytes(range(256)), b"a" * 65537, b"ab" * 32768,
               random_bytes, text]
+    for size in (0, 1, 32768, 65534, 65535, 65536, 70000):
+        for plain in (random_bytes[:size], text[:size]):
+            raw = check_encoder(cli, directory, plain)
+            if size == 65536 and raw != check_encoder(cli, directory, plain, 65535):
+                raise AssertionError("CLI default block size differs from 65535")
+    check_encoder(cli, directory, b"single-byte blocks", 1)
+    check_encoder(cli, directory, bytes(range(256)) * 4, 257)
+
+    # The second block repeats a full stored window. It can only be this
+    # compact if matching includes the preceding block at distance 32768.
+    window = random_bytes[:32768]
+    linked = check_encoder(cli, directory, window * 2, len(window))
+    if linked[0] != 0 or linked[5:32773] != window or len(linked) > 34000:
+        raise AssertionError("missing cross-block match after stored data")
+
     seen = set()
     for level in (0, 1, 6, 9):
         for strategy in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED):

@@ -164,6 +164,8 @@ auto process(process_options const &options) -> void
       static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     } else if (options.algorithm_ == "fse") {
       static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    } else if (options.algorithm_ == "deflate") {
+      static_cast<void>(dacoexec::deflate::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     } else if (options.algorithm_ == "arithmetic") {
       static_cast<void>(dacoexec::arithmetic::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     } else {
@@ -234,7 +236,9 @@ auto process(process_options const &options) -> void
 
 auto main(int argc, char **argv) -> int
 try {
-  CLI::App app{ "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78, LZW, BWT-RLE, PPM and FSE file compression" };
+  CLI::App app{
+    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78, LZW, BWT-RLE, PPM, FSE and raw DEFLATE file compression"
+  };
   app.require_subcommand(1);
   std::string input;
   std::string output;
@@ -244,16 +248,17 @@ try {
   auto table_log = dacoexec::ans::stream_options{}.table_log_;
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
-  auto *compress =
-    app.add_subcommand("compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1 or DFE1");
+  auto *compress = app.add_subcommand(
+    "compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1, DFE1 or raw DEFLATE");
   compress->add_option("--algorithm", algorithm)
     ->required()
     ->check(CLI::IsMember(
-      { "huffman", "rans", "tans", "arithmetic", "rle", "lz77", "lz78", "lzw", "bwt-rle", "ppm", "fse" }));
+      { "huffman", "rans", "tans", "arithmetic", "rle", "lz77", "lz78", "lzw", "bwt-rle", "ppm", "fse", "deflate" }));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
-  compress->add_option("--block-size", block_size)
-    ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::decode_options{}.max_frame_size_));
+  auto *block_size_option =
+    compress->add_option("--block-size", block_size, "Source bytes per block (DEFLATE: 1-65535, default 65535)")
+      ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::decode_options{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
   compress->add_flag("--force", force);
@@ -267,6 +272,9 @@ try {
   CLI11_PARSE(app, argc, argv);
   if (table_log_option->count() != 0 && algorithm != "tans") {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--table-log requires --algorithm tans");
+  }
+  if (algorithm == "deflate" && block_size_option->count() == 0) {
+    block_size = dacoexec::deflate::stream_options{}.block_size_;
   }
   process({ .input_name_ = input,
     .output_name_ = output,

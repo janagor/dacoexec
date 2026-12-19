@@ -235,3 +235,9 @@ empty stored and fixed blocks, a cross-block overlap, a dynamic literal,
 a code-length repeat spanning two alphabets, invalid repeats, a reserved
 block type, truncation and trailing bytes. The expansion seed uses Python
 `zlib.compressobj(9, wbits=-15)` on 65,537 copies of the byte `A`.
+
+`deflate_round_trip` encodes at most 4096 plaintext bytes with a block size
+of 257 and checks the exact decoded bytes with the original size as the
+output cap. The three seeds are bytes 0–255 in order, 514 copies of `A`,
+and two copies of the ascending byte sequence with a zero appended to each.
+The last case exercises matches across a stored block boundary.

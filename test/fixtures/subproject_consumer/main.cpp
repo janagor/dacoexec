@@ -26,6 +26,7 @@ int main()
   if (dacoexec::bwt_rle::decompress(dacoexec::bwt_rle::compress(input)) != input) { return 1; }
   if (dacoexec::ppm::decompress(dacoexec::ppm::compress(input)) != input) { return 1; }
   if (dacoexec::fse::decompress(dacoexec::fse::compress(input)) != input) { return 1; }
+  if (dacoexec::deflate::decompress(dacoexec::deflate::compress(input)) != input) { return 1; }
   if (!dacoexec::deflate::decompress(std::vector<unsigned char>{ 3, 0 }).empty()) { return 1; }
   if (dacoexec::mtf::decode(dacoexec::mtf::encode(input)) != input) { return 1; }
 

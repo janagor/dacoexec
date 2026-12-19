@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW and block-sorting compression
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -27,7 +27,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
-| `<dacoexec/deflate.hpp>` | Raw DEFLATE decompression |
+| `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
@@ -395,11 +395,13 @@ Lvalue sources, sink/ostream objects, output storage, and scheduler contexts mus
 outlive completion. Output iterator adapters are owned by the sender. The generic
 ordered sender is private. The core target and umbrella never require stdexec.
 
-## Raw DEFLATE decoding
+## Raw DEFLATE
 
 Use `<dacoexec/deflate.hpp>` for one [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
-stream of stored, fixed or dynamic blocks. Supply raw bytes without a zlib
-or gzip wrapper, preset dictionary or concatenated stream.
+stream. The encoder chooses stored or fixed blocks. The decoder also accepts
+dynamic blocks. Supply raw bytes without a zlib or gzip wrapper, preset
+dictionary or concatenated stream. See [DEFLATE](docs/deflate.md) for
+block selection, memory bounds and zlib interoperability.
 
 ```cpp
 #include <array>
@@ -408,7 +410,7 @@ or gzip wrapper, preset dictionary or concatenated stream.
 
 int main()
 {
-  constexpr std::array<unsigned char, 3> encoded{0x73, 0x04, 0x00};
+  auto encoded = dacoexec::deflate::compress(std::array{'A'});
   auto decoded = dacoexec::deflate::decompress(encoded);
   std::ostringstream sink;
   auto stats = dacoexec::deflate::decompress_stream(encoded, sink, {.max_output_bytes_ = 1});
@@ -416,7 +418,10 @@ int main()
 }
 ```
 
-Both functions accept single-pass byte ranges and optional `decode_options`.
+All four functions accept single-pass byte ranges. `compress` returns a byte
+vector and `compress_stream` writes to a sink. Both accept `stream_options`
+with `block_size_` in 1–65535, default 65535. An empty source emits one final
+fixed block. `decompress` and `decompress_stream` accept `decode_options`.
 The default `max_output_bytes_` is `UINT64_MAX`. Set a smaller bound on
 untrusted data. The decoder checks it before each stored block, literal and
 match and throws `output_limit_exceeded` on overflow of the configured limit.
@@ -429,9 +434,9 @@ after the final block raise `invalid_payload`. Unused bits in the last byte
 are ignored. The decoder uses length symbol 285 for 258 and rejects the
 out-of-range extension 31 for symbol 284. Raw DEFLATE has no checksum.
 A sink may receive a prefix before failure. The CLI writes to a temporary file
-and publishes the result only after a successful decode.
+and publishes the result only after a successful operation.
 
-Streaming workspace is bounded independently of output length. Allow 32 KiB
+Streaming decoder workspace is bounded independently of output length. Allow 32 KiB
 for history, 4 KiB for pending output, up to two dynamic Huffman trees,
 337 unsigned code widths and constant-size counters, cursors and bit state.
 The fixed trees are shared. Source and destination storage are additional.
@@ -457,6 +462,7 @@ dacoexec compress --algorithm ppm input.bin output.dpp
 dacoexec decompress output.dpp restored-ppm.bin
 dacoexec compress --algorithm fse input.bin output.dfe
 dacoexec decompress output.dfe restored-fse.bin
+dacoexec compress --algorithm deflate input.bin raw.deflate
 dacoexec decompress --format deflate --max-output-size 1048576 raw.deflate restored.bin
 ```
 

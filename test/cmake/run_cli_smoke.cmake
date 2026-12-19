@@ -438,3 +438,46 @@ if(NOT
    "preserved")
   message(FATAL_ERROR "Failed DEFLATE decode replaced existing output")
 endif()
+
+# Raw encoding is opt-in. The fixed stream for one literal A ends with zero padding.
+file(WRITE "${input}" "A")
+run_success(
+  compress
+  --algorithm
+  deflate
+  --force
+  "${input}"
+  "${raw}")
+file(
+  READ
+  "${raw}"
+  actual
+  HEX)
+if(NOT
+   actual
+   STREQUAL
+   "730400")
+  message(FATAL_ERROR "Unexpected fixed DEFLATE stream")
+endif()
+foreach(size IN ITEMS 0 65536)
+  run_failure(
+    compress
+    --algorithm
+    deflate
+    --block-size
+    "${size}"
+    --force
+    "${input}"
+    "${raw}")
+  file(
+    READ
+    "${raw}"
+    actual
+    HEX)
+  if(NOT
+     actual
+     STREQUAL
+     "730400")
+    message(FATAL_ERROR "Invalid DEFLATE block size replaced existing output")
+  endif()
+endforeach()

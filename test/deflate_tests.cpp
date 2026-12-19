@@ -1,5 +1,6 @@
 #include "error_test_utils.hpp"
 #include <algorithm>
+#include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -13,7 +14,12 @@
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
+#include <random>
+#include <ranges>
 #include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -144,4 +150,108 @@ TEST_CASE("DEFLATE prefers fixed on ties and matches across stored blocks", "[de
   CHECK(impl::lengths.decode(impl::fixed_literals.decode(input), input) == high.size());
   CHECK(impl::distances.decode(impl::fixed_distances.decode(input), input) == high.size());
   CHECK(impl::fixed_literals.decode(input) == impl::end_of_block);
+}
+
+namespace {
+struct collecting_sink
+{
+  bytes output_;
+
+  void write(std::span<std::byte const> chunk) { output_.insert(output_.end(), chunk.begin(), chunk.end()); }
+};
+
+struct throwing_sink
+{
+  static void write([[maybe_unused]] std::span<std::byte const> chunk) { throw std::runtime_error("sink"); }
+};
+
+void round_trip(bytes const &plain, raw::stream_options options = {})
+{
+  auto const encoded = raw::compress(plain, options);
+  collecting_sink sink;
+  auto const stats = raw::compress_stream(plain, sink, options);
+  CHECK(sink.output_ == encoded);
+  CHECK(stats.input_bytes_ == plain.size());
+  CHECK(stats.output_bytes_ == encoded.size());
+  CHECK(stats.blocks_ == std::max(std::size_t{ 1 }, (plain.size() + options.block_size_ - 1) / options.block_size_));
+  bytes decoded;
+  auto const inverse =
+    raw::decompress_stream(encoded, std::back_inserter(decoded), { .max_output_bytes_ = plain.size() });
+  CHECK(decoded == plain);
+  CHECK(inverse.blocks_ == stats.blocks_);
+  CHECK(inverse.output_bytes_ == stats.input_bytes_);
+  CHECK(inverse.input_bytes_ == stats.output_bytes_);
+}
+}// namespace
+
+TEST_CASE("Raw DEFLATE round trips boundaries and counts empty and partial blocks", "[deflate]")
+{
+  constexpr std::size_t split = 257;
+  constexpr std::size_t window = 32768;
+  constexpr std::size_t maximum = 65535;
+  constexpr std::size_t zero = 0;
+  constexpr std::size_t one = 1;
+  CHECK(raw::stream_options{}.block_size_ == maximum);
+  CHECK(raw::compress(bytes{}) == bytes{ std::byte{ 3 }, std::byte{} });
+  for (auto size : { zero, one, window, maximum - 1, maximum, maximum + 1, (maximum * 2) + 1 }) {
+    CAPTURE(size);
+    round_trip(bytes(size, std::byte{ 'R' }));
+  }
+  bytes alphabet;
+  for (unsigned i = 0; i < impl::end_of_block; ++i) { alphabet.push_back(static_cast<std::byte>(i)); }
+  round_trip(alphabet, { .block_size_ = one });
+  round_trip(alphabet, { .block_size_ = maximum });
+  bytes alternating(split * 3);
+  for (std::size_t i = 0; i < alternating.size(); ++i) { alternating.at(i) = static_cast<std::byte>(i % 2); }
+  round_trip(alternating, { .block_size_ = split });
+  alternating.push_back(std::byte{});
+  round_trip(alternating, { .block_size_ = split });
+}
+
+TEST_CASE("Raw DEFLATE selects stored for noise and fixed for repetition", "[deflate]")
+{
+  constexpr unsigned seed = 1951;
+  constexpr std::size_t count = 4096;
+  std::mt19937 engine(seed);
+  bytes noise(count);
+  std::ranges::generate(noise, [&]() -> std::byte { return static_cast<std::byte>(engine()); });
+  round_trip(noise);
+  CHECK((raw::compress(noise).front() & std::byte{ 7 }) == std::byte{ 1 });
+  CHECK((raw::compress(bytes(count, std::byte{ 'A' })).front() & std::byte{ 7 }) == std::byte{ 3 });
+}
+
+TEST_CASE("Raw DEFLATE accepts byte sources and incremental destinations", "[deflate]")
+{
+  auto const encoded = raw::compress(std::array<signed char, 3>{ -1, 0, 1 });
+  CHECK(encoded == raw::compress(std::array<unsigned char, 3>{ 255, 0, 1 }));
+  CHECK(encoded == raw::compress(std::array<char8_t, 3>{ 255, 0, 1 }));
+  CHECK(encoded == raw::compress(bytes{ std::byte{ 255 }, std::byte{}, std::byte{ 1 } }));
+  std::string const plain = "one pass over the source";
+  constexpr raw::stream_options options{ .block_size_ = 3 };
+  std::istringstream input(plain);
+  auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+  bytes from_iterator;
+  auto const stats = raw::compress_stream(source, std::back_inserter(from_iterator), options);
+  CHECK(stats.input_bytes_ == plain.size());
+  CHECK(stats.output_bytes_ == from_iterator.size());
+  CHECK(from_iterator == raw::compress(plain, options));
+  std::ostringstream stream;
+  auto const second = raw::compress_stream(plain, stream, options);
+  auto const output = stream.str();
+  CHECK(second.blocks_ == stats.blocks_);
+  CHECK(std::ranges::equal(std::as_bytes(std::span(output)), from_iterator));
+  CHECK(std::ranges::equal(raw::decompress(from_iterator), std::as_bytes(std::span(plain))));
+}
+
+TEST_CASE("Raw DEFLATE checks block sizes before I/O and propagates failures", "[deflate]")
+{
+  std::string const text = "input";
+  auto broken = text | std::views::transform([](char) -> char { throw std::runtime_error("source"); });
+  for (auto size : { std::size_t{ 0 }, impl::max_block_size + 1 }) {
+    CHECK_THROWS_MATCHES(raw::compress_stream(broken, throwing_sink{}, { .block_size_ = size }),
+      exception,
+      error_is(errc::invalid_argument));
+  }
+  CHECK_THROWS_AS(raw::compress(broken), std::runtime_error);
+  CHECK_THROWS_AS(raw::compress_stream(text, throwing_sink{}), std::runtime_error);
 }

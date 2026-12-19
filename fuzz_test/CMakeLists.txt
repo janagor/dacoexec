@@ -51,6 +51,7 @@ foreach(
         ppm_decoder
         fse_decoder
         deflate_primitives_decoder
+        deflate_round_trip
         inflate_decoder
         ans_decoder
         arithmetic_decoder
@@ -66,6 +67,7 @@ foreach(
        "${CMAKE_CURRENT_BINARY_DIR}/artifacts/${harness}")
   set(fuzz_max_len 65536)
   if(harness STREQUAL "cross_codec_round_trip"
+     OR harness STREQUAL "deflate_round_trip"
      OR harness STREQUAL "mtf_round_trip"
      OR harness STREQUAL "bwt_round_trip")
     set(fuzz_max_len 4096)
@@ -129,3 +131,4 @@ endforeach()
 dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)
 dacoexec_add_corpus_replay(bwt bwt_round_trip 4096)
 dacoexec_add_corpus_replay(bwt_inverse bwt_inverse 65536)
+dacoexec_add_corpus_replay(deflate deflate_round_trip 4096)
