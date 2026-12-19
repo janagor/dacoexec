@@ -6,8 +6,11 @@
 #include <cstddef>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
+#include <dacoexec/detail/deflate/codes.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
+#include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
+#include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
 #include <span>
@@ -59,4 +62,86 @@ TEST_CASE("DEFLATE stored writer splits at LEN and marks only the last block", "
   impl::write_stored(output, {}, true);
   CHECK(result.front() == std::byte{ 3 });
   CHECK_THROWS_MATCHES(impl::write_stored(output, bytes(limit + 1), true), exception, error_is(errc::invalid_argument));
+}
+
+namespace {
+using dacoexec::detail::lz77::token;
+
+auto automatic(bytes const &plain, std::size_t block_size) -> bytes
+{
+  bytes result;
+  iterator_sink sink(std::back_inserter(result));
+  auto const stats = impl::encode(plain, sink, block_size, impl::block_encoder{});
+  CHECK(stats.output_bytes_ == result.size());
+  CHECK(raw::decompress(result) == plain);
+  return result;
+}
+}// namespace
+
+TEST_CASE("DEFLATE fixed codes use 285 for length 258 and preserve field order", "[deflate]")
+{
+  constexpr std::size_t match_length = 258;
+  constexpr unsigned max_symbol = 285;
+  constexpr auto value = std::byte{ 'A' };
+  std::vector<token> const tokens{ { .literal_ = value }, { .length_ = match_length, .distance_ = 1 } };
+  bytes result;
+  iterator_sink sink(std::back_inserter(result));
+  impl::bit_writer output(sink);
+  impl::write_fixed(output, tokens, true);
+  output.align();
+  CHECK(raw::decompress(result) == bytes(match_length + 1, value));
+  impl::bit_reader input(result);
+  CHECK(input.read(3) == 3);
+  CHECK(impl::fixed_literals.decode(input) == std::to_integer<unsigned>(value));
+  CHECK(impl::fixed_literals.decode(input) == max_symbol);
+  CHECK(impl::fixed_distances.decode(input) == 0);
+  CHECK(impl::fixed_literals.decode(input) == impl::end_of_block);
+}
+
+TEST_CASE("DEFLATE costs include stored alignment and only the final fixed padding", "[deflate]")
+{
+  constexpr std::size_t plain_size = 300;
+  std::vector<token> const tokens{ { .literal_ = std::byte{ 240 } }, { .length_ = 127, .distance_ = 503 } };
+  for (unsigned offset = 0; offset < impl::octet; ++offset) {
+    for (bool const final : { false, true }) {
+      CAPTURE(offset, final);
+      bytes result;
+      iterator_sink sink(std::back_inserter(result));
+      impl::bit_writer fixed(sink);
+      fixed.write(0, offset);
+      impl::write_fixed(fixed, tokens, final);
+      if (final) { fixed.align(); }
+      CHECK(impl::fixed_cost(offset, tokens, final) == fixed.position() - offset);
+      impl::bit_writer plain(sink);
+      plain.write(0, offset);
+      impl::write_stored(plain, bytes(plain_size), final);
+      CHECK(impl::stored_cost(offset, plain_size) == plain.position() - offset);
+    }
+  }
+}
+
+TEST_CASE("DEFLATE prefers fixed on ties and matches across stored blocks", "[deflate]")
+{
+  // 30 distinct nine-bit literals plus 10 header and end bits tie a stored block.
+  constexpr std::size_t tie_size = 30;
+  constexpr unsigned highest = 255;
+  constexpr std::byte first_long{ 144 };
+  bytes high;
+  for (std::size_t i = 0; i < tie_size; ++i) { high.push_back(static_cast<std::byte>(highest - i)); }
+  CHECK((automatic(high, tie_size).front() & std::byte{ 7 }) == std::byte{ 3 });
+  high.push_back(first_long);
+  CHECK((automatic(high, high.size()).front() & std::byte{ 7 }) == std::byte{ 1 });
+  bytes twice = high;
+  twice.insert(twice.end(), high.begin(), high.end());
+  auto const encoded = automatic(twice, high.size());
+  impl::bit_reader input(encoded);
+  REQUIRE(input.read(3) == 0);
+  input.align();
+  REQUIRE(input.read(impl::max_field_bits) == high.size());
+  static_cast<void>(input.read(impl::max_field_bits));
+  for (auto value : high) { CHECK(input.read(8) == std::to_integer<unsigned>(value)); }
+  REQUIRE(input.read(3) == 3);
+  CHECK(impl::lengths.decode(impl::fixed_literals.decode(input), input) == high.size());
+  CHECK(impl::distances.decode(impl::fixed_distances.decode(input), input) == high.size());
+  CHECK(impl::fixed_literals.decode(input) == impl::end_of_block);
 }
