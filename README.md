@@ -27,6 +27,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
+| `<dacoexec/deflate.hpp>` | Raw DEFLATE decompression |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
@@ -394,6 +395,48 @@ Lvalue sources, sink/ostream objects, output storage, and scheduler contexts mus
 outlive completion. Output iterator adapters are owned by the sender. The generic
 ordered sender is private. The core target and umbrella never require stdexec.
 
+## Raw DEFLATE decoding
+
+Use `<dacoexec/deflate.hpp>` for one [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
+stream of stored, fixed or dynamic blocks. Supply raw bytes without a zlib
+or gzip wrapper, preset dictionary or concatenated stream.
+
+```cpp
+#include <array>
+#include <dacoexec/deflate.hpp>
+#include <sstream>
+
+int main()
+{
+  constexpr std::array<unsigned char, 3> encoded{0x73, 0x04, 0x00};
+  auto decoded = dacoexec::deflate::decompress(encoded);
+  std::ostringstream sink;
+  auto stats = dacoexec::deflate::decompress_stream(encoded, sink, {.max_output_bytes_ = 1});
+  return decoded.size() == 1 && sink.str() == "A" && stats.blocks_ == 1 ? 0 : 1;
+}
+```
+
+Both functions accept single-pass byte ranges and optional `decode_options`.
+The default `max_output_bytes_` is `UINT64_MAX`. Set a smaller bound on
+untrusted data. The decoder checks it before each stored block, literal and
+match and throws `output_limit_exceeded` on overflow of the configured limit.
+Streaming accepts a byte output iterator, ostream or `write(span<const byte>)`
+sink. Successful `stream_statistics` count `input_bytes_`, `output_bytes_` and
+`blocks_`, including empty blocks.
+
+A short stream raises `truncated_input`. Structural errors and extra bytes
+after the final block raise `invalid_payload`. Unused bits in the last byte
+are ignored. The decoder uses length symbol 285 for 258 and rejects the
+out-of-range extension 31 for symbol 284. Raw DEFLATE has no checksum.
+A sink may receive a prefix before failure. The CLI writes to a temporary file
+and publishes the result only after a successful decode.
+
+Streaming workspace is bounded independently of output length. Allow 32 KiB
+for history, 4 KiB for pending output, up to two dynamic Huffman trees,
+337 unsigned code widths and constant-size counters, cursors and bit state.
+The fixed trees are shared. Source and destination storage are additional.
+The vector overload retains the entire decoded output.
+
 ## CLI
 
 ```sh
@@ -414,9 +457,10 @@ dacoexec compress --algorithm ppm input.bin output.dpp
 dacoexec decompress output.dpp restored-ppm.bin
 dacoexec compress --algorithm fse input.bin output.dfe
 dacoexec decompress output.dfe restored-fse.bin
+dacoexec decompress --format deflate --max-output-size 1048576 raw.deflate restored.bin
 ```
 
-The CLI detects the archive format for decompression. Enable `dacoexec_BUILD_CLI`
+The CLI detects native archives only. Raw DEFLATE requires explicit selection. Enable `dacoexec_BUILD_CLI`
 to build it; CLI11 is a private dependency.
 
 ## Install

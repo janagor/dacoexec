@@ -114,6 +114,7 @@ add_executable(
   bwt_rle_header.cpp
   ppm_header.cpp
   fse_header.cpp
+  deflate_header.cpp
   mtf_header.cpp
   bwt_header.cpp
   views_header.cpp
@@ -200,6 +201,11 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp"
   CONTENT "#include <dacoexec/fse.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/deflate_hpp.cpp"
+  CONTENT "#include <dacoexec/deflate.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/deflate_hpp.cpp")
 
 file(
   GENERATE

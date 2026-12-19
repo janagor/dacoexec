@@ -7,6 +7,7 @@
 #include <dacoexec/bit.hpp>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/deflate.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>

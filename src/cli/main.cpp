@@ -3,6 +3,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/deflate.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/archive_format.hpp>
@@ -118,6 +119,7 @@ struct process_options
   std::string output_name_;
   bool force_;
   bool compress_;
+  bool raw_deflate_;
   std::string algorithm_;
   std::size_t block_size_;
   std::uint64_t output_limit_;
@@ -167,6 +169,9 @@ auto process(process_options const &options) -> void
     } else {
       static_cast<void>(dacoexec::huffman::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     }
+  } else if (options.raw_deflate_) {
+    static_cast<void>(
+      dacoexec::deflate::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else {
     std::array<char, dacoexec::detail::ans::archive_header_size> prefix{};
     input.read(prefix.data(), static_cast<std::streamsize>(prefix.size()));
@@ -234,6 +239,7 @@ try {
   std::string input;
   std::string output;
   std::string algorithm;
+  std::string format;
   bool force = false;
   auto table_log = dacoexec::ans::stream_options{}.table_log_;
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
@@ -251,8 +257,9 @@ try {
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
   compress->add_flag("--force", force);
-  auto *decompress =
-    app.add_subcommand("decompress", "Decompress a DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1 or DFE1 file");
+  auto *decompress = app.add_subcommand("decompress", "Decompress a native archive or an explicit raw stream");
+  decompress->add_option("--format", format, "Use deflate for raw RFC 1951 streams")
+    ->check(CLI::IsMember({ "deflate" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();
@@ -265,6 +272,7 @@ try {
     .output_name_ = output,
     .force_ = force,
     .compress_ = compress->parsed(),
+    .raw_deflate_ = format == "deflate",
     .algorithm_ = algorithm,
     .block_size_ = block_size,
     .output_limit_ = output_limit,

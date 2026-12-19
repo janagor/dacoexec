@@ -374,3 +374,67 @@ check_native_archive(
   32
   "ABABABABABABABABABABABABABABABABZ"
   "4446453100000000012000000011000000bf13808115c0ffffffffff05f83f105555d505000400")
+
+# Fixed Huffman literal A and end-of-block with nonzero unused bits.
+set(raw "${WORK_DIR}/raw.deflate")
+string(
+  ASCII 115
+        4
+        252
+        raw_data)
+file(WRITE "${raw}" "${raw_data}")
+run_failure(
+  decompress
+  --force
+  "${raw}"
+  "${restored}")
+run_failure(
+  decompress
+  --format
+  gzip
+  --force
+  "${raw}"
+  "${restored}")
+run_success(
+  decompress
+  --format
+  deflate
+  --max-output-size
+  1
+  --force
+  "${raw}"
+  "${restored}")
+file(READ "${restored}" actual)
+if(NOT
+   actual
+   STREQUAL
+   "A")
+  message(FATAL_ERROR "Explicit DEFLATE decoding failed")
+endif()
+file(WRITE "${restored}" "preserved")
+run_failure_with_code(
+  8
+  decompress
+  --format
+  deflate
+  --force
+  --max-output-size
+  0
+  "${raw}"
+  "${restored}")
+file(APPEND "${raw}" "trailing")
+run_failure_with_code(
+  6
+  decompress
+  --format
+  deflate
+  --force
+  "${raw}"
+  "${restored}")
+file(READ "${restored}" actual)
+if(NOT
+   actual
+   STREQUAL
+   "preserved")
+  message(FATAL_ERROR "Failed DEFLATE decode replaced existing output")
+endif()
