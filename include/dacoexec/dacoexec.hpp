@@ -13,6 +13,7 @@
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/mtf.hpp>
+#include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 

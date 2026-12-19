@@ -25,6 +25,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
 | `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
+| `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
@@ -89,6 +90,12 @@ primary row followed by RLE packets of move-to-front ranks from the BWT
 last column. Nine ASCII A bytes give `00 00 00 00 00 41 85 00` in hex.
 Each frame uses RAW on ties and checks the original bytes with CRC32.
 DBR1 requires a matching reader and uses the same block limits as DRL1.
+
+For prediction by partial matching use `dacoexec::ppm::compress` and
+`dacoexec::ppm::decompress`. [DPP1](docs/ppm.md) stores one complete range
+stream per compressed frame. Sixteen ASCII A bytes give `00 40 ff ff bf 00`.
+The order-two model resets per frame. This project-specific variant uses
+the DRL1 block limits and requires a DPP1 reader.
 
 Inputs are viewable ranges of `std::byte`, `char`, `signed char`, `unsigned char`,
 or `char8_t`, including unsized and single-pass ranges. As with standard C++20
@@ -238,7 +245,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 
 The `views::encode` and `views::decode` namespaces both offer `huffman(options)`,
 `ans(options)`, `arithmetic(options)`, `rle(options)`, `lz77(options)`, `lz78(options)`,
-`lzw(options)` and `bwt_rle(options)`. They accept the
+`lzw(options)`, `bwt_rle(options)` and `ppm(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
@@ -396,6 +403,8 @@ dacoexec compress --algorithm lzw input.bin output.dlw
 dacoexec decompress output.dlw restored-lzw.bin
 dacoexec compress --algorithm bwt-rle input.bin output.dbr
 dacoexec decompress output.dbr restored-bwt-rle.bin
+dacoexec compress --algorithm ppm input.bin output.dpp
+dacoexec decompress output.dpp restored-ppm.bin
 ```
 
 The CLI detects the archive format for decompression. Enable `dacoexec_BUILD_CLI`

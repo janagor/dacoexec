@@ -17,6 +17,7 @@
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzw.hpp>
+#include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
 #include <limits>
 
@@ -118,6 +119,14 @@ namespace encode {
     };
   }
 
+  //! Produces a DPP1 archive with an independent PPM model per frame.
+  [[nodiscard]] inline auto ppm(::dacoexec::ppm::stream_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::ppm::stream_format>{
+      { .block_size_ = options.block_size_ }
+    };
+  }
+
   [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
 
   [[nodiscard]] constexpr auto delta() { return ::dacoexec::detail::views::encode::delta(); }
@@ -198,6 +207,14 @@ namespace decode {
   [[nodiscard]] inline auto bwt_rle(::dacoexec::bwt_rle::decode_options options = {})
   {
     return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::bwt_rle::stream_format>{
+      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
+    };
+  }
+
+  //! Verifies DPP1 frames before yielding their contents. Exhaust to check END and EOF.
+  [[nodiscard]] inline auto ppm(::dacoexec::ppm::decode_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::ppm::stream_format>{
       { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
     };
   }

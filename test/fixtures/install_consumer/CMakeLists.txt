@@ -112,6 +112,7 @@ add_executable(
   lz78_header.cpp
   lzw_header.cpp
   bwt_rle_header.cpp
+  ppm_header.cpp
   mtf_header.cpp
   bwt_header.cpp
   views_header.cpp
@@ -188,6 +189,11 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bwt_rle_hpp.cpp"
   CONTENT "#include <dacoexec/bwt_rle.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bwt_rle_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp"
+  CONTENT "#include <dacoexec/ppm.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp")
 
 file(
   GENERATE

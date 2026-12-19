@@ -96,6 +96,12 @@ index and a CRC failure. The final run expands to eight or six ranks to
 test excess and short output. The cross-codec harness checks nonempty
 payloads before RAW fallback as well as complete archives.
 
+`ppm_decoder` bounds DPP1 input, frame size and total output at 64 KiB.
+`fuzz.ppm_corpus` replays [independent archives](../test/fixtures/ppm/README.md)
+and four invalid frames for impossible escapes, short initialization,
+trailing bytes and an incorrect range endpoint. The cross-codec harness
+checks range payloads directly before RAW fallback.
+
 `mtf_round_trip` treats each input as both symbols and ranks. It checks
 decode after encode and encode after decode, each on at most 4096 bytes.
 Every sequence of byte ranks is valid, so there are no malformed MTF blocks.
@@ -176,7 +182,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir out/build/unixlike-clang-fuzz -R '^
 ```
 
 `cross_codec_round_trip` checks all four arithmetic selectors, Huffman, rANS,
-tANS, RLE, LZ77, LZ78, LZW and BWT-RLE on the same bounded input. It requires exact decoding, with 1–8 KiB frames selected from the input.
+tANS, RLE, LZ77, LZ78, LZW, BWT-RLE and PPM on the same bounded input. It requires exact decoding, with 1–8 KiB frames selected from the input.
 It caps input at 4 KiB to improve mutation throughput.
 The committed zero seed asserts compressed tags for all codecs, so RAW
 fallback cannot silently replace that seed's compressed decoder coverage.
