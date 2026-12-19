@@ -47,6 +47,7 @@ add_executable(
   ans_tests.cpp
   rle_tests.cpp
   lz77_tests.cpp
+  lz78_tests.cpp
   cross_codec_archive_tests.cpp
   arithmetic_compatibility_tests.cpp
   arithmetic_range_tests.cpp
