@@ -228,3 +228,10 @@ cap. Hand-packed seeds cover end-of-block, reserved codes, a singleton,
 a complete code-length tree, oversubscription and truncated extra bits.
 This envelope is specific to the harness. Only `invalid_payload` and
 `truncated_input` are expected rejections.
+
+The `inflate_decoder` harness reads a single raw RFC 1951 stream directly.
+It limits both input and decoded output to 64 KiB. Hand-packed seeds exercise
+empty stored and fixed blocks, a cross-block overlap, a dynamic literal,
+a code-length repeat spanning two alphabets, invalid repeats, a reserved
+block type, truncation and trailing bytes. The expansion seed uses Python
+`zlib.compressobj(9, wbits=-15)` on 65,537 copies of the byte `A`.

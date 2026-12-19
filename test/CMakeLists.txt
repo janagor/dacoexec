@@ -187,6 +187,11 @@ if(dacoexec_TEST_LARGE_STREAMS)
                7200)
 endif()
 if(dacoexec_BUILD_CLI)
+  find_package(Python3 QUIET COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME interop.deflate COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/deflate.py"
+                                          $<TARGET_FILE:dacoexec_cli>)
+  endif()
   add_test(
     NAME cli.smoke
     COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:dacoexec_cli> -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli-smoke
