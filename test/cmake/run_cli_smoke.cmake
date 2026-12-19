@@ -206,7 +206,8 @@ foreach(
   rle
   lz77
   lz78
-  lzw)
+  lzw
+  bwt-rle)
   run_failure(
     compress
     --algorithm
@@ -356,3 +357,8 @@ check_native_archive(
   6
   "AAAAAAZ"
   "444c5731000000000106000000050000007ede1caa041100101000")
+check_native_archive(
+  bwt-rle
+  16
+  "babababababababaZ"
+  "444252310000000001100000000c0000006f19553708000000006284000062840000")

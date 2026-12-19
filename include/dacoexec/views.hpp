@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
 #include <dacoexec/detail/views/bits.hpp>
@@ -109,6 +110,14 @@ namespace encode {
     };
   }
 
+  //! Produces a DBR1 archive with independent block transforms.
+  [[nodiscard]] inline auto bwt_rle(::dacoexec::bwt_rle::stream_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::bwt_rle::stream_format>{
+      { .block_size_ = options.block_size_ }
+    };
+  }
+
   [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
 
   [[nodiscard]] constexpr auto delta() { return ::dacoexec::detail::views::encode::delta(); }
@@ -181,6 +190,14 @@ namespace decode {
   [[nodiscard]] inline auto lzw(::dacoexec::lzw::decode_options options = {})
   {
     return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::lzw::stream_format>{
+      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
+    };
+  }
+
+  //! Verifies DBR1 frames before yielding their contents. Exhaust to check END and EOF.
+  [[nodiscard]] inline auto bwt_rle(::dacoexec::bwt_rle::decode_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::bwt_rle::stream_format>{
       { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
     };
   }

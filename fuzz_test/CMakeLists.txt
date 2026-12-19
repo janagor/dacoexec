@@ -47,6 +47,7 @@ foreach(
         lz77_decoder
         lz78_decoder
         lzw_decoder
+        bwt_rle_decoder
         ans_decoder
         arithmetic_decoder
         binary_decoder)
@@ -113,7 +114,8 @@ foreach(
         rle
         lz77
         lz78
-        lzw)
+        lzw
+        bwt_rle)
   dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()
 dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)

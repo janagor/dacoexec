@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
@@ -57,6 +58,9 @@ TEST_CASE("All codecs select compressed archive tags for zero input", "[codec][a
   });
   check(dacoexec::lzw::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::lzw::decompress(archive);
+  });
+  check(dacoexec::bwt_rle::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
+    return dacoexec::bwt_rle::decompress(archive);
   });
   check(dacoexec::huffman::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::huffman::decompress(archive);

@@ -2,8 +2,10 @@
 #include <CLI/CLI.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
+#include <dacoexec/detail/bwt_rle/archive_format.hpp>
 #include <dacoexec/detail/lz77/archive_format.hpp>
 #include <dacoexec/detail/lz78/archive_format.hpp>
 #include <dacoexec/detail/lzw/archive_format.hpp>
@@ -150,6 +152,8 @@ auto process(process_options const &options) -> void
       static_cast<void>(dacoexec::lz78::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     } else if (options.algorithm_ == "lzw") {
       static_cast<void>(dacoexec::lzw::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    } else if (options.algorithm_ == "bwt-rle") {
+      static_cast<void>(dacoexec::bwt_rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     } else if (options.algorithm_ == "arithmetic") {
       static_cast<void>(dacoexec::arithmetic::compress_stream(source, output, { .block_size_ = options.block_size_ }));
     } else {
@@ -170,6 +174,7 @@ auto process(process_options const &options) -> void
     auto const is_lz77 = matches(dacoexec::detail::lz77::stream_format::archive_header_bytes);
     auto const is_lz78 = matches(dacoexec::detail::lz78::stream_format::archive_header_bytes);
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
+    auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
     input.clear();
     input.seekg(0);
     if (!input) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot rewind input file"); }
@@ -182,6 +187,9 @@ auto process(process_options const &options) -> void
     } else if (is_lzw) {
       static_cast<void>(
         dacoexec::lzw::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    } else if (is_bwt_rle) {
+      static_cast<void>(
+        dacoexec::bwt_rle::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_rle) {
       static_cast<void>(
         dacoexec::rle::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -205,7 +213,7 @@ auto process(process_options const &options) -> void
 
 auto main(int argc, char **argv) -> int
 try {
-  CLI::App app{ "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78 and LZW file compression" };
+  CLI::App app{ "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78, LZW and BWT-RLE file compression" };
   app.require_subcommand(1);
   std::string input;
   std::string output;
@@ -214,10 +222,11 @@ try {
   auto table_log = dacoexec::ans::stream_options{}.table_log_;
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
-  auto *compress = app.add_subcommand("compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781 or DLW1");
+  auto *compress =
+    app.add_subcommand("compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1 or DBR1");
   compress->add_option("--algorithm", algorithm)
     ->required()
-    ->check(CLI::IsMember({ "huffman", "rans", "tans", "arithmetic", "rle", "lz77", "lz78", "lzw" }));
+    ->check(CLI::IsMember({ "huffman", "rans", "tans", "arithmetic", "rle", "lz77", "lz78", "lzw", "bwt-rle" }));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
   compress->add_option("--block-size", block_size)
@@ -225,7 +234,8 @@ try {
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
   compress->add_flag("--force", force);
-  auto *decompress = app.add_subcommand("decompress", "Decompress a DHF1, DAN1, DAC1, DRL1, D771, D781 or DLW1 file");
+  auto *decompress =
+    app.add_subcommand("decompress", "Decompress a DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1 or DBR1 file");
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();
