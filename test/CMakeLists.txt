@@ -55,6 +55,7 @@ add_executable(
   ppm_tests.cpp
   fse_tests.cpp
   deflate_primitives_tests.cpp
+  inflate_tests.cpp
   cross_codec_archive_tests.cpp
   arithmetic_compatibility_tests.cpp
   arithmetic_range_tests.cpp
