@@ -17,10 +17,9 @@ archive uses one magic, even when frames select different coders.
 | [DLW1](lzw.md) | Shipped | `lzw` | `01` LZW | `lzw` |
 | [DBR1](bwt_rle.md) | Shipped | `bwt_rle` | `01` BWT → MTF → RLE | `bwt-rle` |
 | [DPP1](ppm.md) | Shipped | `ppm` | `01` PPM | `ppm` |
-| DFE1 | Planned | `fse` | `01` FSE | `fse` |
+| [DFE1](fse.md) | Shipped | `fse` | `01` FSE | `fse` |
 
-Planned rows reserve identifiers only. Their APIs and CLI selectors are
-unavailable. Standalone move-to-front and Burrows–Wheeler transforms have
+Standalone move-to-front and Burrows–Wheeler transforms have
 no archive envelope. Raw DEFLATE is a separate stream format.
 
 ## Envelope
@@ -55,7 +54,7 @@ the frame header and the P payload bytes.
 | DAC1 binary | 4 frequency bytes |
 | DAC1 adaptive range or context binary | 0 |
 
-**DRL1, D771, D781, DLW1, DBR1, DPP1 and the planned format** count the entire body in P, including all codec
+**DRL1, D771, D781, DLW1, DBR1, DPP1 and DFE1** count the entire body in P, including all codec
 parameters. In all formats the encoder selects compression only if the
 complete body is smaller than N. Ties use RAW. Decoders accept valid
 compressed frames whose bodies equal or exceed N within the format and
@@ -115,6 +114,7 @@ lengths alone exclude allocator overhead and unused capacity.
 | LZW | ceil(3N / 2) bytes reserved, T = 0 | Up to 3840 prefix nodes on encode, 4096 parent entries on decode |
 | [BWT-RLE](bwt_rle.md) | 4 + N + ceil(N / 128) bytes reserved, T = 0 | 12N + 4 × max(N, 256) bytes for sorting, 5N bytes on decode, plus fixed tables |
 | [PPM](ppm.md) | At most 8N + 5 range bytes including flush, T = 0 | Up to 65793 rows of 256 u16 counters with totals and scan bounds, plus up to 66048 index pointers |
+| [FSE](fse.md) | At most 417 + ceil((10N + 1) / 8) bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
 | rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
 | tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |

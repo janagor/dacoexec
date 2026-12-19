@@ -113,6 +113,7 @@ add_executable(
   lzw_header.cpp
   bwt_rle_header.cpp
   ppm_header.cpp
+  fse_header.cpp
   mtf_header.cpp
   bwt_header.cpp
   views_header.cpp
@@ -194,6 +195,11 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp"
   CONTENT "#include <dacoexec/ppm.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp"
+  CONTENT "#include <dacoexec/fse.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp")
 
 file(
   GENERATE

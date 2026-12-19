@@ -6,11 +6,13 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/detail/bwt_rle/payload.hpp>
+#include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/detail/lzw/codes.hpp>
 #include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
+#include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
@@ -24,7 +26,7 @@ template<class Encode, class Decode>
 void check(std::span<std::byte const> input, Encode encode, Decode decode, unsigned expected_tag)
 {
   auto const archive = encode(input);
-  // The committed zero seed must exercise each compressed archive dispatch.
+  // The committed zero seed must exercise each expected tag, including RAW for FSE.
   if (input.size() >= 1024 && std::ranges::all_of(input, [](auto byte) { return byte == std::byte{ 0 }; })) {
     if (archive.size() <= 8 || std::to_integer<unsigned>(archive[8]) != expected_tag) { std::abort(); }
   }
@@ -108,6 +110,13 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       return dacoexec::ppm::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
     },
     1U);
+  check(
+    input,
+    [=](auto source) { return dacoexec::fse::compress(source, { .block_size_ = block_size }); },
+    [](auto const &archive) {
+      return dacoexec::fse::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
+    },
+    0U);
   // RAW fallback can hide errors in packets that are larger than their source.
   auto const packets = dacoexec::detail::rle::encode_packets(input);
   if (!std::ranges::equal(input, dacoexec::detail::rle::decode_packets(packets, input.size()))) { std::abort(); }
@@ -123,5 +132,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   }
   auto const range = dacoexec::detail::ppm::encode_payload(input);
   if (!std::ranges::equal(input, dacoexec::detail::ppm::decode_payload(range, input.size()))) { std::abort(); }
+  auto const fse = dacoexec::detail::fse::encode_payload(input);
+  if (!fse.empty() && !std::ranges::equal(input, dacoexec::detail::fse::decode_payload(fse, input.size()))) {
+    std::abort();
+  }
   return 0;
 }

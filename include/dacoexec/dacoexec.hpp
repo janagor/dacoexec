@@ -8,6 +8,7 @@
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>

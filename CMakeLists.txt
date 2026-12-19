@@ -87,6 +87,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzw.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt_rle.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/fse.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/mtf.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/views.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bit.hpp"

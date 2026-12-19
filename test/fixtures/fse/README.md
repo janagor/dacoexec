@@ -16,7 +16,8 @@ parities, low-probability slots and every supported actual table log.
 FSE_compress_usingCTable using counts 512, 512 for 32 repetitions of
 00 01. The body is `15 e0 ff 10 55 55 55 55 55 55 d5 05 00 04`.
 Python struct and zlib.crc32 supply the independent archive framing,
-including the empty archive and a RAW byte 5a.
+including the empty archive and a RAW byte 5a. The expanded fixture
+uses the same balanced table with just two repetitions of 00 01.
 
 Generated on Linux x86-64 with Clang 22.1.5, C99 and -O2. The build script
 checks the SHA-256 manifest for the reference sources and headers. From the
@@ -29,3 +30,17 @@ CC=clang sh test/interop/fse/build.sh
 python3 test/fixtures/fse/generate.py
 git diff --exit-code -- test/fixtures/fse
 ```
+
+The same script writes the [decoder corpus](../../../fuzz_test/corpus/fse_decoder).
+It wraps both extreme logs, copies the four archive fixtures and mutates
+the balanced block to exercise malformed tables, states and termination.
+For live bidirectional checks, run the following after building the CLI
+and the reference tool.
+
+```sh
+python3 -B test/interop/fse/check.py out/plan/src/cli/dacoexec
+```
+
+The check wraps each newly generated standalone block in DFE1, verifies
+the CLI output, then extracts the CLI's compressed body and checks its
+decoded length and bytes with the reference executable.

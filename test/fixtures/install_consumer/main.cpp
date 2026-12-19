@@ -12,6 +12,7 @@
 [[nodiscard]] auto installed_lzw_round_trip() -> bool;
 [[nodiscard]] auto installed_bwt_rle_round_trip() -> bool;
 [[nodiscard]] auto installed_ppm_round_trip() -> bool;
+[[nodiscard]] auto installed_fse_round_trip() -> bool;
 [[nodiscard]] auto installed_mtf_round_trip() -> bool;
 [[nodiscard]] auto installed_bwt_round_trip() -> bool;
 [[nodiscard]] auto installed_bit_round_trip() -> bool;
@@ -24,8 +25,8 @@ int main()
   return output.size() == input.size() && installed_huffman_round_trip() && installed_ans_round_trip()
              && installed_arithmetic_round_trip() && installed_rle_round_trip() && installed_lz77_round_trip()
              && installed_lz78_round_trip() && installed_lzw_round_trip() && installed_bwt_rle_round_trip()
-             && installed_ppm_round_trip() && installed_views_round_trip() && installed_mtf_round_trip()
-             && installed_bwt_round_trip() && installed_bit_round_trip()
+             && installed_ppm_round_trip() && installed_fse_round_trip() && installed_views_round_trip()
+             && installed_mtf_round_trip() && installed_bwt_round_trip() && installed_bit_round_trip()
            ? 0
            : 1;
 }

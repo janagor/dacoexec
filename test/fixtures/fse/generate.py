@@ -45,5 +45,26 @@ if __name__ == "__main__":
     compress(b"A" * 256, 10, expected=3)
     binary = bytes([0, 1]) * 32
     (here / "binary.dfe").write_bytes(archive(binary, compress(binary, "balanced")))
+    (here / "expanded.dfe").write_bytes(archive(binary[:4], compress(binary[:4], "balanced")))
     (here / "empty.dfe").write_bytes(archive())
     (here / "raw.dfe").write_bytes(archive(b"Z"))
+
+    corpus = here.parents[2] / "fuzz_test" / "corpus" / "fse_decoder"
+    corpus.mkdir(exist_ok=True)
+    for name in ("empty", "raw", "binary", "expanded"):
+        (corpus / name).write_bytes((here / f"{name}.dfe").read_bytes())
+    for log in (5, 12):
+        (corpus / f"log{log}").write_bytes(archive(sample(log), (here / f"log{log}.body").read_bytes()))
+    body = compress(binary, "balanced")
+    for name, bad in {
+        "unsupported-log": b"\x08",
+        "zero-overflow": b"\x10\xfe" + b"\xff" * 62,
+        "singleton": b"\xf0\x03",
+        "short-counts": body[:2],
+        "missing-marker": body[:-1] + b"\0",
+        "short-states": body[:3] + b"\x01",
+        "extra": body[:3] + b"\0" + body[3:],
+        "bad-last": body[:3] + bytes([body[3] ^ 1]) + body[4:],
+    }.items():
+        (corpus / name).write_bytes(archive(binary, bad))
+    (corpus / "wrong-size").write_bytes(archive(binary[:-1], body))

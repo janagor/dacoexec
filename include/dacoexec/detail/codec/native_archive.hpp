@@ -45,7 +45,8 @@ struct native_frame
   native_block block_;
 };
 
-// Each function starts with fresh state. encode_payload returns the complete candidate.
+// Each function starts with fresh state. encode_payload returns the complete candidate
+// or an empty vector if this input has no compressed representation.
 // decode_payload must consume the entire span and check each expansion against the
 // remaining declared output before writing. The decoder base also checks final size.
 template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> struct native_archive
@@ -89,7 +90,11 @@ template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> st
     encoder() = default;
 
     [[nodiscard]] static auto try_encode(std::span<std::byte const> input) -> std::optional<native_block>
-    { return native_block{ .kind_ = native_kind::compressed, .payload_ = encode_payload(input) }; }
+    {
+      auto payload = encode_payload(input);
+      if (payload.empty()) { return std::nullopt; }
+      return native_block{ .kind_ = native_kind::compressed, .payload_ = std::move(payload) };
+    }
 
     [[nodiscard]] static auto metadata_size([[maybe_unused]] native_block const &block) noexcept -> std::size_t
     { return 0; }
