@@ -1,9 +1,13 @@
+#include "error_test_utils.hpp"
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/bwt/transform.hpp>
+#include <dacoexec/error.hpp>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -33,6 +37,7 @@ auto check_rotations(bytes input) -> void
   auto const result = impl::transform(input);
   REQUIRE(result.last_column_ == last);
   REQUIRE(result.primary_index_ == primary);
+  REQUIRE(impl::inverse(last, primary) == input);
 }
 }// namespace
 
@@ -60,4 +65,24 @@ TEST_CASE("BWT records the primary row without adding a sentinel", "[bwt]")
   constexpr byte high{ 255 };
   check_rotations({ high, byte{}, byte_b, high, byte{}, byte_b });
   check_rotations({ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
+}
+
+TEST_CASE("BWT inversion walks the entire output even on short cycles", "[bwt]")
+{
+  constexpr byte byte_a{ 'a' };
+  constexpr byte byte_b{ 'b' };
+  bytes const column{ byte_b, byte_b, byte_b, byte_a, byte_a, byte_a };
+  CHECK(impl::inverse(column, 0) == bytes{ byte_a, byte_b, byte_a, byte_b, byte_a, byte_b });
+  CHECK(impl::inverse(column, 3) == bytes{ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
+  CHECK(impl::inverse(column, 5) == impl::inverse(column, 3));
+  CHECK(impl::inverse({}, 0).empty());
+}
+
+TEST_CASE("BWT rejects an out-of-range primary row", "[bwt]")
+{
+  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
+  CHECK_THROWS_MATCHES(impl::inverse({}, 1), dacoexec::exception, invalid);
+  bytes const input{ byte{}, byte{ 1 } };
+  CHECK_THROWS_MATCHES(impl::inverse(input, 2), dacoexec::exception, invalid);
+  CHECK_THROWS_MATCHES(impl::inverse(input, std::numeric_limits<std::uint32_t>::max()), dacoexec::exception, invalid);
 }

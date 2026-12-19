@@ -3,9 +3,11 @@
 #define DACOEXEC_BWT_TRANSFORM_HPP
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/error.hpp>
+#include <ranges>
 #include <span>
 #include <vector>
 
@@ -109,6 +111,31 @@ struct block
     result.last_column_.push_back(offset == 0 ? input.back() : input.subspan(offset - 1).front());
   }
   return result;
+}
+
+[[nodiscard]] inline auto inverse(std::span<std::byte const> last_column, std::uint32_t primary_index)
+  -> std::vector<std::byte>
+{
+  check_size(last_column.size());
+  if (last_column.empty() ? primary_index != 0 : primary_index >= last_column.size()) {
+    throw exception(errc::invalid_argument, "BWT primary row out of range");
+  }
+
+  std::array<std::uint32_t, alphabet_size> starts{};
+  indices occurrences;
+  occurrences.reserve(last_column.size());
+  for (auto symbol : last_column) { occurrences.push_back(starts.at(std::to_integer<std::size_t>(symbol))++); }
+  cumulative_starts(starts);
+
+  std::vector<std::byte> output(last_column.size());
+  // Match equal bytes in occurrence order. Periodic inputs may return to
+  // the primary row early, so use the output length to end the walk.
+  auto row = primary_index;
+  for (auto &symbol : output | std::views::reverse) {
+    symbol = last_column.subspan(row).front();
+    row = starts.at(std::to_integer<std::size_t>(symbol)) + occurrences.at(row);
+  }
+  return output;
 }
 }// namespace dacoexec::detail::bwt
 #endif// DACOEXEC_BWT_TRANSFORM_HPP
