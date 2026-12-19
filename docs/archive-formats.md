@@ -111,7 +111,7 @@ lengths alone exclude allocator overhead and unused capacity.
 | --- | --- | --- |
 | RLE | N + ceil(N / 128) bytes reserved, T = 0 | Constant packet counters and spans |
 | LZ77 | N + ceil(N / 8) bytes reserved, T = 0 | Up to 32768 predecessor positions and prefix nodes on encode, 32 KiB ring on decode |
-| LZ78 | 3N bytes reserved, T = 0 | Up to 65535 prefix nodes, plus a bounded parent table and iterative expansion scratch on decode |
+| LZ78 | 3N bytes reserved, T = 0 | Up to 65535 prefix nodes, plus a bounded parent table on decode |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
 | rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
 | tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |

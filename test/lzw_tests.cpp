@@ -1,8 +1,12 @@
+#include "error_test_utils.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/lzw/codes.hpp>
 #include <dacoexec/detail/lzw/dictionary.hpp>
+#include <dacoexec/error.hpp>
 #include <map>
 #include <random>
 #include <string>
@@ -76,4 +80,83 @@ TEST_CASE("LZW matches a string dictionary long after saturation", "[lzw]")
   auto const expected = reference_codes(plain);
   REQUIRE(expected.size() > last_index);
   CHECK(trace(plain) == expected);
+}
+
+namespace {
+// Pack the oracle's codes in pairs, independently of bit_writer.
+auto pack(codes const &values) -> bytes
+{
+  constexpr auto nibble = 4U;
+  constexpr auto octet = 8U;
+  bytes body;
+  for (std::size_t index = 0; index < values.size(); index += 2) {
+    auto const first = static_cast<unsigned>(values.at(index));
+    auto const odd = index + 1 == values.size();
+    auto const second = odd ? 0U : static_cast<unsigned>(values.at(index + 1));
+    body.push_back(static_cast<std::byte>(first >> nibble));
+    body.push_back(static_cast<std::byte>((first << nibble) | (second >> octet)));
+    if (!odd) { body.push_back(static_cast<std::byte>(second)); }
+  }
+  return body;
+}
+
+auto check_codes(bytes const &plain, bytes const &body) -> void
+{
+  CHECK(payload::encode_codes(plain) == body);
+  CHECK(payload::decode_codes(body, plain.size()) == plain);
+}
+
+auto rejects(bytes const &body, std::size_t size) -> void
+{
+  CHECK_THROWS_MATCHES(
+    payload::decode_codes(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+}
+}// namespace
+
+TEST_CASE("LZW packs 12-bit codes MSB first, including next-index references", "[lzw]")
+{
+  constexpr std::byte padded_nibble{ 0x10 };
+  constexpr std::byte joined_nibbles{ 0x11 };
+  check_codes({}, {});
+  check_codes({ byte_a }, { std::byte{ 0x04 }, padded_nibble });
+  check_codes({ byte_a, byte_a, byte_a }, { std::byte{ 0x04 }, joined_nibbles, std::byte{} });
+  check_codes(
+    { byte_a, byte_b, byte_a, byte_b }, { std::byte{ 0x04 }, padded_nibble, byte_b, padded_nibble, std::byte{} });
+  auto const plain = saturation_input();
+  check_codes(plain, pack(reference_codes(plain)));
+}
+
+TEST_CASE("LZW rejects unavailable codes, excess output, short codes and nonzero or extra padding", "[lzw]")
+{
+  rejects({}, 1);
+  rejects(pack({ first_index }), 1);
+  rejects(pack({ last_index }), 1);
+  rejects(pack({ code_a, first_index + 1 }), 3);
+  rejects(pack({ code_a, first_index }), 2);
+  rejects(pack({ code_a, code_b, first_index }), 3);
+  rejects(pack({ code_a, code_b }), 1);
+  rejects(pack({ code_a }), 2);
+  auto odd = pack({ code_a });
+  odd.back() |= std::byte{ 1 };
+  rejects(odd, 1);
+  odd.pop_back();
+  rejects(odd, 1);
+  auto even = pack({ code_a, code_b });
+  even.pop_back();
+  rejects(even, 2);
+  auto extra = pack({ code_a, code_b });
+  extra.push_back(std::byte{});
+  rejects(extra, 2);
+}
+
+TEST_CASE("LZW expands a maximal chain and continues using code 4095 after saturation", "[lzw]")
+{
+  codes values{ code_a };
+  for (auto index = first_index; index <= last_index; ++index) { values.push_back(index); }
+  auto const depth = values.size();
+  values.insert(values.end(), { last_index, last_index });
+  auto const body = pack(values);
+  auto const size = ((depth * (depth + 1)) / 2) + (2 * depth);
+  CHECK(payload::decode_codes(body, size) == bytes(size, byte_a));
+  rejects(body, size - 1);
 }
