@@ -50,6 +50,7 @@ foreach(
         bwt_rle_decoder
         ppm_decoder
         fse_decoder
+        deflate_primitives_decoder
         ans_decoder
         arithmetic_decoder
         binary_decoder)
@@ -119,6 +120,7 @@ foreach(
         lzw
         bwt_rle
         ppm
+        deflate_primitives
         fse)
   dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()

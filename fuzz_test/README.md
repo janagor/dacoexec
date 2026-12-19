@@ -218,3 +218,13 @@ checks compressed frame tags for all codecs using fixed zero input.
 ASAN_OPTIONS=detect_leaks=0 ctest --test-dir out/build/unixlike-clang-fuzz \
   -R '^fuzz[.](cross_codec_round_trip|arithmetic_payload_round_trip)$' -V
 ```
+
+`deflate_primitives_decoder` exercises individual RFC 1951 Huffman trees
+and extra fields. The first byte modulo five selects fixed literals, fixed
+distances, or a custom literal/length, distance or code-length tree.
+Custom trees start with 288, 32 or 19 one-byte widths respectively. The
+remaining bytes supply at most 4096 decoded symbols, with a 64 KiB input
+cap. Hand-packed seeds cover end-of-block, reserved codes, a singleton,
+a complete code-length tree, oversubscription and truncated extra bits.
+This envelope is specific to the harness. Only `invalid_payload` and
+`truncated_input` are expected rejections.

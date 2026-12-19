@@ -1,8 +1,11 @@
 #include "error_test_utils.hpp"
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/deflate/bits.hpp>
+#include <dacoexec/detail/deflate/codes.hpp>
+#include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
@@ -14,6 +17,7 @@ using dacoexec::errc;
 using dacoexec::exception;
 using dacoexec::test::error_is;
 using bytes = std::vector<std::byte>;
+constexpr std::byte all_bits{ 0xff };
 
 struct bit_oracle
 {
@@ -101,4 +105,196 @@ TEST_CASE("DEFLATE alignment leaves the next byte untouched and fields are bound
   CHECK_THROWS_MATCHES(writer.write_code(2, 1), exception, error_is(errc::invalid_argument));
   CHECK(writer.position() == 0);
   CHECK(output.empty());
+}
+
+namespace {
+using raw::alphabet;
+using raw::huffman_tree;
+
+void verify_symbol(huffman_tree const &tree, unsigned symbol, raw::codeword expected)
+{
+  bit_oracle oracle;
+  oracle.append(expected.bits_, true, expected.width_);
+  raw::bit_reader reader(oracle.output_);
+  CHECK(tree.decode(reader) == symbol);
+  CHECK(reader.position() == expected.width_);
+  auto const actual = tree.code(symbol);
+  CHECK(actual.width_ == expected.width_);
+  CHECK(actual.bits_ == expected.bits_);
+}
+
+void check_reserved(huffman_tree const &tree, unsigned symbol, raw::codeword expected)
+{
+  bit_oracle oracle;
+  oracle.append(expected.bits_, true, expected.width_);
+  raw::bit_reader reader(oracle.output_);
+  CHECK_THROWS_MATCHES(tree.decode(reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(tree.code(symbol), exception, error_is(errc::invalid_payload));
+}
+}// namespace
+
+TEST_CASE("DEFLATE fixed trees match every RFC code including reserved positions", "[deflate]")
+{
+  constexpr unsigned first_long = 144;
+  constexpr unsigned first_short = 256;
+  constexpr unsigned last_group = 280;
+  constexpr unsigned first_reserved = 286;
+  constexpr unsigned first_code = 0x30;
+  constexpr unsigned first_long_code = 0x190;
+  constexpr unsigned last_group_code = 0xc0;
+  constexpr unsigned short_width = 7;
+  constexpr unsigned middle_width = 8;
+  constexpr unsigned long_width = 9;
+  for (unsigned symbol = 0; symbol < first_long; ++symbol) {
+    verify_symbol(raw::fixed_literals, symbol, { .bits_ = first_code + symbol, .width_ = middle_width });
+  }
+  for (unsigned symbol = first_long; symbol < first_short; ++symbol) {
+    verify_symbol(
+      raw::fixed_literals, symbol, { .bits_ = first_long_code + symbol - first_long, .width_ = long_width });
+  }
+  for (unsigned symbol = first_short; symbol < last_group; ++symbol) {
+    verify_symbol(raw::fixed_literals, symbol, { .bits_ = symbol - first_short, .width_ = short_width });
+  }
+  for (unsigned symbol = last_group; symbol < raw::literal_count; ++symbol) {
+    raw::codeword const expected{ .bits_ = last_group_code + symbol - last_group, .width_ = middle_width };
+    if (symbol >= first_reserved) {
+      check_reserved(raw::fixed_literals, symbol, expected);
+    } else {
+      verify_symbol(raw::fixed_literals, symbol, expected);
+    }
+  }
+  constexpr unsigned reserved_distance = 30;
+  constexpr unsigned distance_width = 5;
+  for (unsigned symbol = 0; symbol < raw::distance_count; ++symbol) {
+    raw::codeword const expected{ .bits_ = symbol, .width_ = distance_width };
+    if (symbol >= reserved_distance) {
+      check_reserved(raw::fixed_distances, symbol, expected);
+    } else {
+      verify_symbol(raw::fixed_distances, symbol, expected);
+    }
+  }
+}
+
+TEST_CASE("DEFLATE canonical codes follow length then symbol order", "[deflate]")
+{
+  // RFC 1951 section 3.2.2, ABCDEFGH.
+  constexpr std::array widths{ 3U, 3U, 3U, 3U, 3U, 2U, 4U, 4U };
+  constexpr std::array expected{ 2U, 3U, 4U, 5U, 6U, 0U, 14U, 15U };
+  huffman_tree const tree(alphabet::code_length, widths);
+  for (unsigned symbol = 0; symbol < widths.size(); ++symbol) {
+    verify_symbol(tree, symbol, { .bits_ = expected.at(symbol), .width_ = widths.at(symbol) });
+  }
+  std::array<unsigned, raw::max_code_bits + 1> deep{};
+  for (unsigned depth = 1; depth <= raw::max_code_bits; ++depth) { deep.at(depth - 1) = depth; }
+  deep.back() = raw::max_code_bits;
+  huffman_tree const distances(alphabet::distance, deep);
+  verify_symbol(
+    distances, raw::max_code_bits, { .bits_ = (1U << raw::max_code_bits) - 1, .width_ = raw::max_code_bits });
+  bytes partial{ all_bits };
+  raw::bit_reader reader(partial);
+  CHECK_THROWS_MATCHES(distances.decode(reader), exception, error_is(errc::truncated_input));
+}
+
+TEST_CASE("DEFLATE only permits the defined incomplete alphabets", "[deflate]")
+{
+  constexpr std::array empty{ 0U };
+  constexpr std::array singleton{ 0U, 1U };
+  constexpr std::array too_long{ 1U, 16U };
+  constexpr std::array overlong_header{ 1U, 8U };
+  constexpr std::array oversubscribed{ 1U, 2U, 2U, 3U };
+  constexpr std::array incomplete{ 2U, 2U };
+  constexpr std::array<unsigned, raw::distance_count + 1> oversized{};
+  constexpr std::array<unsigned, raw::code_length_count + 1> oversized_header{};
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::code_length, empty), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::code_length, singleton), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(
+    huffman_tree(alphabet::code_length, overlong_header), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(
+    huffman_tree(alphabet::code_length, oversized_header), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, too_long), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, oversubscribed), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, incomplete), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, oversized), exception, error_is(errc::invalid_payload));
+  std::array<unsigned, raw::end_of_block + 1> literals{};
+  literals.front() = 1;
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::literal_length, literals), exception, error_is(errc::invalid_payload));
+  literals.back() = 2;
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::literal_length, literals), exception, error_is(errc::invalid_payload));
+  literals.front() = 0;
+  CHECK_THROWS_MATCHES(huffman_tree(alphabet::literal_length, literals), exception, error_is(errc::invalid_payload));
+  literals.back() = 1;
+  huffman_tree const end_only(alphabet::literal_length, literals);
+  huffman_tree const distance(alphabet::distance, singleton);
+  verify_symbol(end_only, raw::end_of_block, { .bits_ = 0, .width_ = 1 });
+  verify_symbol(distance, 1, { .bits_ = 0, .width_ = 1 });
+  bytes invalid{ std::byte{ 3 } };
+  raw::bit_reader reader(invalid);
+  huffman_tree const none(alphabet::distance, empty);
+  CHECK_THROWS_MATCHES(none.decode(reader), exception, error_is(errc::invalid_payload));
+  CHECK(reader.position() == 0);
+  CHECK_THROWS_MATCHES(distance.decode(reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(end_only.decode(reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(end_only.code(0), exception, error_is(errc::invalid_payload));
+}
+
+namespace {
+// Enumerate the RFC groups independently of the implementation's base table.
+struct group
+{
+  unsigned width_;
+  unsigned size_;
+};
+
+void check_group(auto const &table, unsigned symbol, unsigned &base, group bounds)
+{
+  for (unsigned extra = 0; extra < bounds.size_; ++extra) {
+    auto const value = base + extra;
+    auto const code = table.encode(value);
+    CHECK(code.symbol_ == symbol);
+    CHECK(code.extra_ == extra);
+    CHECK(code.width_ == bounds.width_);
+    bit_oracle oracle;
+    oracle.append(extra, false, bounds.width_);
+    raw::bit_reader reader(oracle.output_);
+    CHECK(table.decode(symbol, reader) == value);
+    CHECK(reader.position() == bounds.width_);
+  }
+  base += bounds.size_;
+}
+}// namespace
+
+TEST_CASE("DEFLATE maps every match length and distance to the prescribed extra bits", "[deflate]")
+{
+  constexpr unsigned first_length = 257;
+  constexpr unsigned last_length = 285;
+  constexpr unsigned zero_extra_lengths = 8;
+  constexpr unsigned distance_symbols = 30;
+  unsigned base = 3;
+  for (unsigned symbol = first_length; symbol < last_length; ++symbol) {
+    auto const index = symbol - first_length;
+    auto const width = index < zero_extra_lengths ? 0U : (index / 4) - 1;
+    auto const size = (1U << width) - static_cast<unsigned>(symbol + 1 == last_length);
+    check_group(raw::lengths, symbol, base, { .width_ = width, .size_ = size });
+  }
+  check_group(raw::lengths, last_length, base, { .width_ = 0, .size_ = 1 });
+  constexpr unsigned after_lengths = 259;
+  CHECK(base == after_lengths);
+  base = 1;
+  for (unsigned symbol = 0; symbol < distance_symbols; ++symbol) {
+    auto const width = symbol < 4 ? 0U : (symbol / 2) - 1;
+    check_group(raw::distances, symbol, base, { .width_ = width, .size_ = 1U << width });
+  }
+  constexpr unsigned after_distances = 32769;
+  CHECK(base == after_distances);
+  CHECK_THROWS_MATCHES(raw::lengths.encode(2), exception, error_is(errc::invalid_argument));
+  CHECK_THROWS_MATCHES(raw::lengths.encode(after_lengths), exception, error_is(errc::invalid_argument));
+  CHECK_THROWS_MATCHES(raw::distances.encode(0), exception, error_is(errc::invalid_argument));
+  CHECK_THROWS_MATCHES(raw::distances.encode(after_distances), exception, error_is(errc::invalid_argument));
+  bytes extra{ all_bits };
+  raw::bit_reader reader(extra);
+  CHECK_THROWS_MATCHES(raw::lengths.decode(first_length - 1, reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(raw::lengths.decode(last_length + 1, reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(raw::distances.decode(distance_symbols, reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(raw::lengths.decode(last_length - 1, reader), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(raw::distances.decode(distance_symbols - 1, reader), exception, error_is(errc::truncated_input));
 }
