@@ -11,6 +11,7 @@
 #include <dacoexec/detail/deflate/dynamic.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
+#include <dacoexec/detail/deflate/inflate.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/error.hpp>
@@ -105,7 +106,7 @@ TEST_CASE("DEFLATE fixed codes use 285 for length 258 and preserve field order",
   CHECK(impl::fixed_literals.decode(input) == impl::end_of_block);
 }
 
-TEST_CASE("DEFLATE costs include stored alignment and only the final fixed padding", "[deflate]")
+TEST_CASE("DEFLATE costs include stored alignment and final compressed padding", "[deflate]")
 {
   constexpr std::size_t plain_size = 300;
   std::vector<token> const tokens{ { .literal_ = std::byte{ 240 } }, { .length_ = 127, .distance_ = 503 } };
@@ -119,6 +120,12 @@ TEST_CASE("DEFLATE costs include stored alignment and only the final fixed paddi
       impl::write_fixed(fixed, tokens, final);
       if (final) { fixed.align(); }
       CHECK(impl::fixed_cost(offset, tokens, final) == fixed.position() - offset);
+      impl::dynamic_codes const codes(impl::token_widths(tokens));
+      impl::bit_writer dynamic(sink);
+      dynamic.write(0, offset);
+      impl::write_dynamic(dynamic, tokens, codes, final);
+      if (final) { dynamic.align(); }
+      CHECK(impl::dynamic_cost(offset, tokens, codes, final) == dynamic.position() - offset);
       impl::bit_writer plain(sink);
       plain.write(0, offset);
       impl::write_stored(plain, bytes(plain_size), final);
@@ -130,11 +137,12 @@ TEST_CASE("DEFLATE costs include stored alignment and only the final fixed paddi
 TEST_CASE("DEFLATE prefers fixed on ties and matches across stored blocks", "[deflate]")
 {
   // 30 distinct nine-bit literals plus 10 header and end bits tie a stored block.
+  // Space them apart to prevent a compact dynamic header from winning.
   constexpr std::size_t tie_size = 30;
   constexpr unsigned highest = 255;
   constexpr std::byte first_long{ 144 };
   bytes high;
-  for (std::size_t i = 0; i < tie_size; ++i) { high.push_back(static_cast<std::byte>(highest - i)); }
+  for (std::size_t i = 0; i < tie_size; ++i) { high.push_back(static_cast<std::byte>(highest - (2 * i))); }
   CHECK((automatic(high, tie_size).front() & std::byte{ 7 }) == std::byte{ 3 });
   high.push_back(first_long);
   CHECK((automatic(high, high.size()).front() & std::byte{ 7 }) == std::byte{ 1 });
@@ -209,7 +217,7 @@ TEST_CASE("Raw DEFLATE round trips boundaries and counts empty and partial block
   round_trip(alternating, { .block_size_ = split });
 }
 
-TEST_CASE("Raw DEFLATE selects stored for noise and fixed for repetition", "[deflate]")
+TEST_CASE("Raw DEFLATE selects stored, dynamic and fixed blocks in a single stream", "[deflate]")
 {
   constexpr unsigned seed = 1951;
   constexpr std::size_t count = 4096;
@@ -218,7 +226,27 @@ TEST_CASE("Raw DEFLATE selects stored for noise and fixed for repetition", "[def
   std::ranges::generate(noise, [&]() -> std::byte { return static_cast<std::byte>(engine()); });
   round_trip(noise);
   CHECK((raw::compress(noise).front() & std::byte{ 7 }) == std::byte{ 1 });
-  CHECK((raw::compress(bytes(count, std::byte{ 'A' })).front() & std::byte{ 7 }) == std::byte{ 3 });
+  constexpr std::size_t short_size = 64;
+  constexpr std::byte final_dynamic{ 5 };
+  bytes const skewed(count, std::byte{ 'A' });
+  CHECK((raw::compress(bytes(short_size, skewed.front())).front() & std::byte{ 7 }) == std::byte{ 3 });
+  CHECK((raw::compress(skewed).front() & std::byte{ 7 }) == final_dynamic);
+
+  bytes mixed = noise;
+  mixed.insert(mixed.end(), skewed.begin(), skewed.end());
+  mixed.push_back(std::byte{ '!' });
+  auto const encoded = automatic(mixed, count);
+  impl::bit_reader input(encoded);
+  collecting_sink sink;
+  impl::inflate_output decoded(sink, mixed.size());
+  REQUIRE(input.read(3) == 0);
+  decoded.stored(input);
+  REQUIRE(input.read(3) == 4);
+  impl::dynamic_block(input, decoded);
+  REQUIRE(input.read(3) == 3);
+  decoded.compressed(impl::fixed_literals, input, impl::fixed_distances);
+  decoded.flush();
+  CHECK(sink.output_ == mixed);
 }
 
 TEST_CASE("Raw DEFLATE accepts byte sources and incremental destinations", "[deflate]")
@@ -369,4 +397,14 @@ TEST_CASE("Dynamic DEFLATE emits minimal counts for literal-only and singleton d
   auto const last = expected.back();
   expected.insert(expected.end(), impl::lengths.maximum_, last);
   CHECK(force(tokens, impl::lengths.symbol_limit() - impl::min_literals) == expected);
+}
+
+TEST_CASE("DEFLATE ties prefer fixed then stored then dynamic", "[deflate]")
+{
+  using impl::block_costs;
+  using impl::block_type;
+  CHECK(block_costs{ .fixed_ = 1, .stored_ = 1, .dynamic_ = 1 }.cheapest() == block_type::fixed);
+  CHECK(block_costs{ .fixed_ = 1, .stored_ = 2, .dynamic_ = 1 }.cheapest() == block_type::fixed);
+  CHECK(block_costs{ .fixed_ = 2, .stored_ = 1, .dynamic_ = 1 }.cheapest() == block_type::stored);
+  CHECK(block_costs{ .fixed_ = 2, .stored_ = 2, .dynamic_ = 1 }.cheapest() == block_type::dynamic);
 }

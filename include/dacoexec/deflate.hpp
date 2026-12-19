@@ -40,7 +40,7 @@ struct stream_statistics
   std::uint64_t blocks_ = 0;
 };
 
-//! Write one raw stream of stored and fixed blocks to an output iterator,
+//! Write one raw stream of stored, fixed and dynamic blocks to an output iterator,
 //! ostream or byte sink. A failure may leave partial output.
 template<std::ranges::viewable_range R, class Destination>
   requires detail::byte_input_range<std::views::all_t<R>>

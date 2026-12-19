@@ -11,8 +11,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   constexpr std::size_t input_limit = 4096;
   constexpr std::size_t split = 257;
   auto const input = std::as_bytes(std::span(data, std::min(size, input_limit)));
-  auto const encoded = dacoexec::deflate::compress(input, { .block_size_ = split });
-  auto const decoded = dacoexec::deflate::decompress(encoded, { .max_output_bytes_ = input.size() });
-  if (!std::ranges::equal(input, decoded)) { std::abort(); }
+  for (auto block_size : { split, input_limit }) {
+    auto const encoded = dacoexec::deflate::compress(input, { .block_size_ = block_size });
+    auto const decoded = dacoexec::deflate::decompress(encoded, { .max_output_bytes_ = input.size() });
+    if (!std::ranges::equal(input, decoded)) { std::abort(); }
+  }
   return 0;
 }

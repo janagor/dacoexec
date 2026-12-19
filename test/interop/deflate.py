@@ -78,6 +78,16 @@ def run(cli, directory):
     if linked[0] != 0 or linked[5:32773] != window or len(linked) > 34000:
         raise AssertionError("missing cross-block match after stored data")
 
+    # Distinct triples with a fixed delimiter skew the literal alphabet
+    # without producing any match. Repetition uses a single distance code.
+    literals = b"".join(bytes((i, j, 255)) for i in range(32) for j in range(32))
+    for block_type, plain in [(0, random_bytes[:4096]), (1, b"A" * 64),
+                              (2, literals), (2, b"A" * 4096)]:
+        raw = check_encoder(cli, directory, plain)
+        if raw[0] & 7 != (block_type << 1) | 1:
+            raise AssertionError(f"expected project block type {block_type} for {len(plain)} bytes")
+    check_encoder(cli, directory, random_bytes[:4096] + b"A" * 4096 + b"!", 4096)
+
     seen = set()
     for level in (0, 1, 6, 9):
         for strategy in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED):

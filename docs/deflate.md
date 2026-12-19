@@ -20,22 +20,42 @@ input produces a single fixed block with bytes `03 00`. Each block uses the
 greedy [LZ77 matcher](lz77.md) with up to 32768 preceding plaintext bytes,
 including bytes from stored blocks. Matches stop at block boundaries.
 
-The encoder compares the two costs at the current bit offset.
+The encoder compares three bit costs at the current offset.
 
 - Stored blocks use three header bits, zero padding to the next byte,
   16 bits each for LEN and its complement, and eight bits per input byte.
 - Fixed blocks use three header bits, canonical codes and extra bits for
   all tokens, and the end-of-block symbol 256. Length 258 uses symbol 285.
-  Only the final block includes zero padding to a byte boundary.
+- Dynamic blocks use the same token sequence as fixed blocks. Their cost
+  includes the three block header bits, HLIT, HDIST, HCLEN, the code-length
+  tree, the run-length encoded widths, the token bits and symbol 256.
 
-The cheaper representation wins, with fixed winning ties. The decision
-is local to each block. A fixed block can end in the middle of a byte and
-the next header starts immediately. The encoder writes ordinary fields
-least-significant bit first and Huffman codes most-significant code bit first.
+The smallest cost wins. Ties favor fixed, then stored, then dynamic. The
+decision is local to each block. For both Huffman formats only a final
+block pays for zero padding to a byte boundary. Otherwise the next header
+starts immediately. The encoder writes ordinary fields least-significant
+bit first and Huffman codes most-significant code bit first.
+
+### Dynamic trees
+
+The encoder counts each literal, length and distance symbol and one
+end-of-block symbol. Binary package-merge bounds data codes to 15 bits
+and code-length codes to seven. Equal weights sort by the lowest symbol
+index in each item. A leaf precedes a package on an exact tie. A singleton
+data symbol gets a one-bit code. With no matches the header transmits one
+distance width of zero. A singleton code-length tree receives a dummy
+symbol among the first four mandatory positions.
+
+Trailing unused widths are trimmed to the RFC minima of 257 literal/length
+entries, one distance entry and four code-length entries. Literal/length
+and distance widths form one sequence. The writer takes up to 138 zeros
+with symbol 18 for runs of at least 11, then uses 17 for 3–10 zeros. Nonzero
+runs start with a literal and use 16 for 3–6 additional copies at a time.
+One or two leftover widths are emitted literally.
 
 ## Decoding and statistics
 
-`decompress` and `decompress_stream` also accept dynamic Huffman blocks.
+`decompress` and `decompress_stream` accept all three block types.
 Use `decode_options{.max_output_bytes_ = limit}` to cap total plaintext
 before each stored block, literal or match. The default is `UINT64_MAX`.
 The decoder rejects excess output with `output_limit_exceeded`, short input
@@ -55,9 +75,16 @@ The matcher adds at most W `size_t` links and W map nodes keyed by three-byte
 prefixes. Thus the main allocations total at most
 `B + W + B * sizeof(token) + W * (sizeof(size_t) + node_size)` bytes of
 element storage, excluding allocator and container overhead. The encoder
-counts bits without allocating candidate output streams. Counters, the bit
-accumulator and shared fixed tables have constant size. Tiny block sizes
-can increase work because the matcher indexes history afresh for each block.
+counts bits without allocating candidate output streams.
+
+Dynamic coding adds at most three Huffman tables and 316 width runs.
+Package-merge builds one alphabet at a time. For N active symbols, at most
+286, each of at most 15 levels holds fewer than 2N items. Including the
+original leaves and temporary pairs gives an upper bound of
+`32 * N * sizeof(package_item)` bytes of item storage. Width and frequency
+arrays, the bit accumulator and shared fixed tables have constant bounds.
+Tiny block sizes can increase work because the matcher indexes history
+afresh for each block.
 
 The streaming decoder uses a 32 KiB window, 4 KiB of staged output, up to
 two dynamic trees, 337 unsigned widths and constant-size state. Caller

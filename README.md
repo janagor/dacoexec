@@ -398,10 +398,11 @@ ordered sender is private. The core target and umbrella never require stdexec.
 ## Raw DEFLATE
 
 Use `<dacoexec/deflate.hpp>` for one [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
-stream. The encoder chooses stored or fixed blocks. The decoder also accepts
-dynamic blocks. Supply raw bytes without a zlib or gzip wrapper, preset
-dictionary or concatenated stream. See [DEFLATE](docs/deflate.md) for
-block selection, memory bounds and zlib interoperability.
+stream. The encoder compares fixed, stored and dynamic blocks at each
+block boundary and breaks ties in that order. Both directions use raw bytes
+without a zlib or gzip wrapper, preset dictionary or concatenated stream.
+See [DEFLATE](docs/deflate.md) for block selection, memory bounds and zlib
+interoperability.
 
 ```cpp
 #include <array>

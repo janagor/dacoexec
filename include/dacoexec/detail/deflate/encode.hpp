@@ -122,6 +122,30 @@ void write_dynamic(Output &output, std::span<lz77::token const> tokens, dynamic_
   return count.bits_ + (final ? padding(offset + count.bits_) : 0);
 }
 
+[[nodiscard]] inline auto
+  dynamic_cost(std::size_t offset, std::span<lz77::token const> tokens, dynamic_codes const &codes, bool final)
+    -> std::size_t
+{
+  bit_count count;
+  write_dynamic(count, tokens, codes, final);
+  return count.bits_ + (final ? padding(offset + count.bits_) : 0);
+}
+
+enum class block_type : std::uint8_t { stored, fixed, dynamic };
+
+struct block_costs
+{
+  std::size_t fixed_;
+  std::size_t stored_;
+  std::size_t dynamic_;
+
+  [[nodiscard]] constexpr auto cheapest() const noexcept -> block_type
+  {
+    if (dynamic_ < std::min(fixed_, stored_)) { return block_type::dynamic; }
+    return fixed_ <= stored_ ? block_type::fixed : block_type::stored;
+  }
+};
+
 class block_encoder
 {
 public:
@@ -130,18 +154,31 @@ public:
     tokens_.clear();
     tokens_.reserve(block.size());
     if (block.size() < lz77::min_length) {
-      // A shorter block is final or the configured size precludes all matches.
+      // At most two literals cost at most 28 fixed bits before final
+      // padding. Even a minimal dynamic header needs 29 bits. Rounding
+      // both up to a byte cannot reverse the order, and fixed wins ties.
       for (auto value : block) { tokens_.push_back({ .literal_ = value }); }
-    } else {
-      lz77::matcher(block, history_).parse([this](lz77::token token) -> void { tokens_.push_back(token); });
-      if (!final) { retain(block); }
+      write_fixed(output, tokens_, final);
+      return;
     }
+    lz77::matcher(block, history_).parse([this](lz77::token token) -> void { tokens_.push_back(token); });
+    if (!final) { retain(block); }
 
     auto const offset = static_cast<std::size_t>(output.position() % octet);
-    if (fixed_cost(offset, tokens_, final) <= stored_cost(offset, block.size())) {
+    dynamic_codes const codes(token_widths(tokens_));
+    block_costs const costs{ .fixed_ = fixed_cost(offset, tokens_, final),
+      .stored_ = stored_cost(offset, block.size()),
+      .dynamic_ = dynamic_cost(offset, tokens_, codes, final) };
+    switch (costs.cheapest()) {
+    case block_type::fixed:
       write_fixed(output, tokens_, final);
-    } else {
+      break;
+    case block_type::stored:
       write_stored(output, block, final);
+      break;
+    case block_type::dynamic:
+      write_dynamic(output, tokens_, codes, final);
+      break;
     }
   }
 
