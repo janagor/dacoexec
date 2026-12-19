@@ -1,5 +1,53 @@
 # Reproducible codec measurements
 
+## Release codec matrix
+
+Use the Clang 22 release benchmark preset from the repository root.
+Google Benchmark 1.9.5 is a build-only dependency. The matrix runs
+single-threaded. Stop other CPU-intensive tasks before measuring.
+
+```sh
+cmake --preset unixlike-clang-bench
+cmake --build out/build/unixlike-clang-bench --target dacoexec_codec_matrix
+out/build/unixlike-clang-bench/benchmarks/dacoexec_codec_matrix \
+  --dump-inputs out/matrix-inputs
+sha256sum README_design.md out/matrix-inputs/*
+out/build/unixlike-clang-bench/benchmarks/dacoexec_codec_matrix \
+  --benchmark_repetitions=5 --benchmark_out=out/codec-matrix.json --benchmark_out_format=json
+```
+
+Each repetition times one 1 MiB stream in 32 KiB blocks. The keys
+`archive/selector/input/direction`, `raw/deflate/input/direction` and
+`transform/name/input/direction` separate complete native archives, a raw
+RFC 1951 stream and standalone transforms. The archive matrix uses the
+CLI defaults for all settings except block size. In particular, arithmetic
+uses static range coding. A transform sample applies the public operation
+to each block and copies each result into a preallocated sink. BWT retains
+one primary index per block.
+
+The fixtures are all zeros, repeated ASCII `abracadabra`, skewed bytes,
+uniform bytes and the checked-in `README_design.md` repeated to fill the
+input. Both random cases start a fresh `std::mt19937` with seed 1729.
+Uniform takes the low byte of each draw. Skewed emits zero unless a draw
+is divisible by 16, in which case it uses the low byte of the next draw.
+The dump command exports exactly the measured inputs for hashing.
+
+The benchmark generates fixtures, prepares decode inputs and verifies
+every restored byte outside timing. Caller-owned sinks reserve space
+before timing. The allocation probe runs during each operation, counting
+the peak live bytes requested via ordinary and aligned C++ allocation.
+The probe excludes caller buffers, stack state, allocator bookkeeping and
+the Google Benchmark harness. It adds allocation overhead to measured time.
+
+Divide the median `bytes_per_second` by 1048576 for plaintext MiB/s
+using elapsed wall time. `peak_bytes` is per direction. `ratio` includes
+all wire bytes divided by plaintext bytes. `raw_rate` is the fraction
+of native data frames tagged RAW, obtained by walking frame lengths
+and format-specific metadata. Raw streams have no such tags. Standalone
+transforms have no wire ratio.
+
+## Arithmetic model microbenchmarks
+
 `dacoexec_arithmetic_adaptive_model_benchmarks` compares the cumulative-array
 and Fenwick-tree models at 64 KiB and 1 MiB. Its four deterministic inputs are repeated
 `0x00`, repeated `0xFF`, uniform bytes, and skewed bytes (zero except for a
