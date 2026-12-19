@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW, PPM, FSE, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -445,10 +445,19 @@ The vector overload retains the entire decoded output.
 
 ## CLI
 
+The [format registry](docs/archive-formats.md#registry) maps each selector to
+its archive magic and C++ namespace. The [release measurements](docs/codec-matrix.md)
+compare size, throughput and peak allocation on five input distributions.
+
 ```sh
 dacoexec compress --algorithm huffman input.bin output.dhf
+dacoexec decompress output.dhf restored-huffman.bin
 dacoexec compress --algorithm rans input.bin output.dan
-dacoexec decompress output.dan restored.bin
+dacoexec decompress output.dan restored-rans.bin
+dacoexec compress --algorithm tans --table-log 10 input.bin output-tans.dan
+dacoexec decompress output-tans.dan restored-tans.bin
+dacoexec compress --algorithm arithmetic input.bin output.dac
+dacoexec decompress output.dac restored-arithmetic.bin
 dacoexec compress --algorithm rle input.bin output.drl
 dacoexec decompress --max-output-size 1048576 output.drl restored-rle.bin
 dacoexec compress --algorithm lz77 input.bin output.d77
@@ -467,8 +476,11 @@ dacoexec compress --algorithm deflate input.bin raw.deflate
 dacoexec decompress --format deflate --max-output-size 1048576 raw.deflate restored.bin
 ```
 
-The CLI detects native archives only. Raw DEFLATE requires explicit selection. Enable `dacoexec_BUILD_CLI`
-to build it; CLI11 is a private dependency.
+The CLI detects native archives by magic. The `arithmetic` selector writes
+static range frames. Raw DEFLATE requires explicit selection and carries
+no checksum. Native blocks default to 1 MiB and accept sizes from 1 byte
+through 16 MiB. DEFLATE defaults to 65535 bytes and accepts 1 through 65535.
+Enable `dacoexec_BUILD_CLI` to build the CLI. CLI11 is a private dependency.
 
 ## Install
 
@@ -581,11 +593,6 @@ With `<dacoexec/execution.hpp>` and `dacoexec::execution`, arithmetic also expos
 ordered output, and the same lifetime and verification contracts as the other
 codecs. Parallel compression produces the same archive bytes as sequential
 compression with the same block size.
-
-```sh
-dacoexec compress --algorithm arithmetic input.bin output.dac
-dacoexec decompress output.dac restored.bin
-```
 
 The CLI detects DAC1 automatically and applies `--max-output-size` and atomic
 output publication in the same way as its other archive formats.

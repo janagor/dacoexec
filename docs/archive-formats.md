@@ -19,8 +19,12 @@ archive uses one magic, even when frames select different coders.
 | [DPP1](ppm.md) | Shipped | `ppm` | `01` PPM | `ppm` |
 | [DFE1](fse.md) | Shipped | `fse` | `01` FSE | `fse` |
 
-Standalone move-to-front and Burrows–Wheeler transforms have
-no archive envelope. Raw DEFLATE is a separate stream format.
+The [CLI examples](../README.md#cli) cover every compression selector.
+[Raw DEFLATE](deflate.md) has no native magic. Use `--algorithm deflate`
+to encode and `--format deflate` to decode. The standalone `mtf` and
+`bwt` transforms expose C++ block operations without an archive envelope.
+The [codec matrix](codec-matrix.md) reports measurements separately for
+native archives, raw streams and standalone transforms.
 
 ## Envelope
 

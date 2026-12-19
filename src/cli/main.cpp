@@ -34,7 +34,6 @@
 #include <iterator>
 #include <limits>
 #include <ranges>
-#include <stdexcept>
 #include <string>
 
 namespace {
@@ -126,6 +125,38 @@ struct process_options
   unsigned table_log_;
 };
 
+auto compress_file(process_options const &options, file_bytes &source, dacoexec::cli::temporary_output &output) -> void
+{
+  if (options.algorithm_ == "rans" || options.algorithm_ == "tans") {
+    static_cast<void>(dacoexec::ans::compress_stream(source,
+      output,
+      { .block_size_ = options.block_size_,
+        .coder_ =
+          options.algorithm_ == "tans" ? dacoexec::ans::entropy_coder::tans : dacoexec::ans::entropy_coder::rans,
+        .table_log_ = options.table_log_ }));
+  } else if (options.algorithm_ == "rle") {
+    static_cast<void>(dacoexec::rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "lz77") {
+    static_cast<void>(dacoexec::lz77::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "lz78") {
+    static_cast<void>(dacoexec::lz78::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "lzw") {
+    static_cast<void>(dacoexec::lzw::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "bwt-rle") {
+    static_cast<void>(dacoexec::bwt_rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "ppm") {
+    static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "fse") {
+    static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "deflate") {
+    static_cast<void>(dacoexec::deflate::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "arithmetic") {
+    static_cast<void>(dacoexec::arithmetic::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else {
+    static_cast<void>(dacoexec::huffman::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  }
+}
+
 auto process(process_options const &options) -> void
 {
   auto const input_path = fs::absolute(options.input_name_);
@@ -143,34 +174,7 @@ auto process(process_options const &options) -> void
   dacoexec::cli::temporary_output output(output_path);
   file_bytes source(input);
   if (options.compress_) {
-    if (options.algorithm_ == "rans" || options.algorithm_ == "tans") {
-      static_cast<void>(dacoexec::ans::compress_stream(source,
-        output,
-        { .block_size_ = options.block_size_,
-          .coder_ =
-            options.algorithm_ == "tans" ? dacoexec::ans::entropy_coder::tans : dacoexec::ans::entropy_coder::rans,
-          .table_log_ = options.table_log_ }));
-    } else if (options.algorithm_ == "rle") {
-      static_cast<void>(dacoexec::rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "lz77") {
-      static_cast<void>(dacoexec::lz77::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "lz78") {
-      static_cast<void>(dacoexec::lz78::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "lzw") {
-      static_cast<void>(dacoexec::lzw::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "bwt-rle") {
-      static_cast<void>(dacoexec::bwt_rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "ppm") {
-      static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "fse") {
-      static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "deflate") {
-      static_cast<void>(dacoexec::deflate::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else if (options.algorithm_ == "arithmetic") {
-      static_cast<void>(dacoexec::arithmetic::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    } else {
-      static_cast<void>(dacoexec::huffman::compress_stream(source, output, { .block_size_ = options.block_size_ }));
-    }
+    compress_file(options, source, output);
   } else if (options.raw_deflate_) {
     static_cast<void>(
       dacoexec::deflate::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -250,20 +254,25 @@ try {
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand(
     "compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1, DFE1 or raw DEFLATE");
-  compress->add_option("--algorithm", algorithm)
+  compress->add_option("--algorithm", algorithm, "Compression selector (arithmetic uses static range coding)")
     ->required()
     ->check(CLI::IsMember(
       { "huffman", "rans", "tans", "arithmetic", "rle", "lz77", "lz78", "lzw", "bwt-rle", "ppm", "fse", "deflate" }));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
   auto *block_size_option =
-    compress->add_option("--block-size", block_size, "Source bytes per block (DEFLATE: 1-65535, default 65535)")
+    compress
+      ->add_option("--block-size",
+        block_size,
+        "Source bytes per block (native 1-16777216, default 1048576, DEFLATE 1-65535, default 65535)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::decode_options{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
   compress->add_flag("--force", force);
   auto *decompress = app.add_subcommand("decompress", "Decompress a native archive or an explicit raw stream");
-  decompress->add_option("--format", format, "Use deflate for raw RFC 1951 streams")
+  decompress
+    ->add_option(
+      "--format", format, "Detect native archives by default. Select deflate for raw RFC 1951 without checksum")
     ->check(CLI::IsMember({ "deflate" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
