@@ -51,6 +51,7 @@ add_executable(
   lzw_tests.cpp
   mtf_tests.cpp
   bwt_tests.cpp
+  bwt_rle_tests.cpp
   cross_codec_archive_tests.cpp
   arithmetic_compatibility_tests.cpp
   arithmetic_range_tests.cpp

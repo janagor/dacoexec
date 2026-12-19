@@ -19,15 +19,17 @@ inline constexpr std::size_t run_bias = max_literals - min_run;
          && input.front() == input.subspan(2).front();
 }
 
-[[nodiscard]] inline auto encode_packets(std::span<std::byte const> input) -> std::vector<std::byte>
+[[nodiscard]] inline auto encode_prefixed_packets(std::span<std::byte const> input, std::span<std::byte const> prefix)
+  -> std::vector<std::byte>
 {
   std::vector<std::byte> output;
   // Each repeat saves at least one byte, paying for a preceding short literal packet.
   auto const overhead = (input.size() / max_literals) + static_cast<std::size_t>(input.size() % max_literals != 0);
-  if (input.size() > output.max_size() - overhead) {
+  if (input.size() > output.max_size() - overhead || prefix.size() > output.max_size() - overhead - input.size()) {
     throw exception(errc::numeric_overflow, "RLE packet buffer too large");
   }
-  output.reserve(input.size() + overhead);
+  output.reserve(prefix.size() + input.size() + overhead);
+  output.insert(output.end(), prefix.begin(), prefix.end());
   while (!input.empty()) {
     if (starts_run(input)) {
       auto length = min_run;
@@ -46,6 +48,9 @@ inline constexpr std::size_t run_bias = max_literals - min_run;
   }
   return output;
 }
+
+[[nodiscard]] inline auto encode_packets(std::span<std::byte const> input) -> std::vector<std::byte>
+{ return encode_prefixed_packets(input, {}); }
 
 // The caller limits the declared size before decoding. No packet may expand past it.
 [[nodiscard]] inline auto decode_packets(std::span<std::byte const> input, std::size_t size) -> std::vector<std::byte>
