@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic and run-length compression. The core
+Header-only C++20 Huffman, ANS, arithmetic, run-length and LZ77 compression. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
 ```cmake
@@ -20,6 +20,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
 | `<dacoexec/rle.hpp>` | Run-length archive compression and decompression |
+| `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
 | `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
@@ -56,6 +57,12 @@ lengths, and CRC32. For example, four ASCII A bytes encode to the packet
 `81 41` in hex. Frames use RAW whenever packets would tie or expand the input.
 The default block is 1 MiB and the maximum is 16 MiB. DRL1 requires a
 DRL1-aware reader. Its facade and views are sequential.
+
+For repeated sequences use `dacoexec::lz77::compress` and
+`dacoexec::lz77::decompress`. [D771](docs/lz77.md) resets its 32 KiB window
+per frame and uses RAW on ties. Six ASCII A bytes encode to the body
+`02 41 01 00 02` in hex. This sequential format requires a D771 reader
+and uses the same block limits as DRL1.
 
 Inputs are viewable ranges of `std::byte`, `char`, `signed char`, `unsigned char`,
 or `char8_t`, including unsized and single-pass ranges. As with standard C++20
@@ -145,7 +152,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer `huffman(options)`,
-`ans(options)`, `arithmetic(options)` and `rle(options)`. They accept the
+`ans(options)`, `arithmetic(options)`, `rle(options)` and `lz77(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
@@ -295,6 +302,8 @@ dacoexec compress --algorithm rans input.bin output.dan
 dacoexec decompress output.dan restored.bin
 dacoexec compress --algorithm rle input.bin output.drl
 dacoexec decompress --max-output-size 1048576 output.drl restored-rle.bin
+dacoexec compress --algorithm lz77 input.bin output.d77
+dacoexec decompress output.d77 restored-lz77.bin
 ```
 
 The CLI detects the archive format for decompression. Enable `dacoexec_BUILD_CLI`

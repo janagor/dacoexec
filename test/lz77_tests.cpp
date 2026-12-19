@@ -1,13 +1,23 @@
+#include "archive_contract.hpp"
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/lz77/history.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/lz77.hpp>
+#include <dacoexec/views.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <random>
+#include <ranges>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -199,4 +209,152 @@ TEST_CASE("LZ77 rejects short groups, invalid matches, unused flags and trailing
   rejects({ match, byte_a }, 1);
   rejects({ high_bit | match, byte_a, one, zero, zero }, 4);
   rejects({ zero, byte_a, zero }, 1);
+}
+
+namespace {
+auto fixture(char const *name) -> bytes
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "lz77" / name, std::ios::binary);
+  REQUIRE(file.is_open());
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  auto const view = std::as_bytes(std::span(data));
+  return { view.begin(), view.end() };
+}
+}// namespace
+
+namespace {
+namespace lz77 = dacoexec::lz77;
+namespace contract = dacoexec::test::archive;
+constexpr std::size_t sample_size = 6;
+}// namespace
+
+TEST_CASE("D771 favors RAW on a tie and accepts a larger compressed body", "[lz77][archive]")
+{
+  bytes tie(sample_size, byte_a);
+  tie.back() = byte_b;
+  check_tokens(tie, { std::byte{ 2 }, byte_a, std::byte{ 1 }, std::byte{}, std::byte{ 1 }, byte_b });
+  CHECK(lz77::compress(tie) == fixture("tie.d77"));
+  auto const expanded = fixture("expanded.d77");
+  CHECK(lz77::decompress(expanded, { .max_frame_size_ = 2 }) == bytes{ byte_a });
+  auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
+  CHECK_THROWS_MATCHES(lz77::decompress(header, { .max_frame_size_ = 1 }),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+}
+
+TEST_CASE("D771 rejects a reference to a preceding frame before publication", "[lz77][archive]")
+{
+  auto const frame = fixture("repeat.d77");
+  auto wire = frame;
+  wire.resize(wire.size() - contract::frame_header);
+  auto const second = wire.size();
+  // Frame two has the same plaintext and CRC, but starts with a match at distance one.
+  wire.insert(wire.end(),
+    frame.begin() + contract::archive_header,
+    frame.begin() + contract::archive_header + contract::frame_header);
+  wire.at(second + dacoexec::detail::codec::payload_field_offset) = std::byte{ 4 };
+  wire.insert(wire.end(), { std::byte{ 1 }, std::byte{ 1 }, std::byte{}, std::byte{ 3 } });
+  wire.insert(wire.end(), frame.end() - contract::frame_header, frame.end());
+  contract::span_sink sink;
+  CHECK_THROWS_MATCHES(lz77::decompress_stream(wire, sink),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK(sink.data_ == bytes(sample_size, byte_a));
+  CHECK_THROWS_MATCHES(lz77::decompress(wire, { .max_output_bytes_ = sample_size }),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+}
+
+TEST_CASE("D771 follows the archive contract", "[lz77][archive]")
+{
+  namespace views = dacoexec::views;
+  contract::check_contract(
+    contract::facade{ .options_ = lz77::stream_options{},
+      .limits_ = lz77::decode_options{},
+      .compress_ = [](auto &source, auto options) -> auto { return lz77::compress(source, options); },
+      .decompress_ = [](auto &source, auto options) -> auto { return lz77::decompress(source, options); },
+      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
+        return lz77::compress_stream(source, sink, options);
+      },
+      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
+        return lz77::decompress_stream(source, sink, options);
+      },
+      .encode_ = views::encode::lz77,
+      .decode_ = views::decode::lz77 },
+    { .empty_ = fixture("empty.d77"),
+      .raw_ = fixture("raw.d77"),
+      .compressed_ = fixture("repeat.d77"),
+      .plain_ = bytes(sample_size, byte_a) });
+}
+
+TEST_CASE("D771 resets history at full block boundaries", "[lz77][archive]")
+{
+  for (auto size : { contract::default_block, contract::max_block }) {
+    bytes const plain(size + 1, byte_a);
+    contract::span_sink encoded;
+    auto const stats = dacoexec::lz77::compress_stream(plain, encoded, { .block_size_ = size });
+    CHECK(stats.frames_ == 2);
+    CHECK(stats.input_bytes_ == plain.size());
+    CHECK(stats.output_bytes_ == encoded.data_.size());
+    REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
+    auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
+    CHECK(encoded.data_.at(last) == std::byte{ 0 });
+    CHECK(dacoexec::lz77::decompress(encoded.data_) == plain);
+  }
+}
+
+TEST_CASE("D771 views defer input and share a cursor across moves", "[lz77][archive][views]")
+{
+  namespace views = dacoexec::views;
+  std::size_t reads = 0;
+  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
+    ++reads;
+    return value;
+  });
+  auto encoded = bytes(sample_size, byte_a) | counted | views::encode::lz77();
+  auto cursor = encoded.begin();
+  CHECK(reads == 0);
+  CHECK(*cursor == std::byte{ 'D' });
+  auto copy = cursor;
+  auto owner = std::move(encoded);
+  ++copy;
+  CHECK(*cursor == std::byte{ '7' });
+  CHECK(*owner.begin() == std::byte{ '7' });
+  CHECK(reads == 0);
+  auto decoded = fixture("tie.d77") | counted | views::decode::lz77();
+  auto first = decoded.begin();
+  CHECK(reads == 0);
+  CHECK(*first == byte_a);
+  auto moved = std::move(decoded);
+  auto shared = first;
+  std::ranges::advance(shared, sample_size - 1);
+  CHECK(*first == byte_b);
+  CHECK(*moved.begin() == byte_b);
+  ++first;
+  CHECK(shared == moved.end());
+}
+
+TEST_CASE("D771 checks exact EOF on demand and a failed view stays empty", "[lz77][archive][views]")
+{
+  namespace views = dacoexec::views;
+  auto wire = fixture("repeat.d77");
+  wire.push_back(byte_a);
+  auto decoded = wire | views::decode::lz77();
+  auto cursor = decoded.begin();
+  for (std::size_t index = 0; index < sample_size; ++index) {
+    CHECK(*cursor == byte_a);
+    ++cursor;
+  }
+  CHECK_THROWS_MATCHES(
+    cursor == decoded.end(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
+  CHECK(decoded.begin() == decoded.end());
+
+  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
+    throw dacoexec::test::archive::source_failure{};
+  });
+  auto encoded = throws | views::encode::lz77();
+  auto position = encoded.begin();
+  std::ranges::advance(position, dacoexec::test::archive::archive_header);
+  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
+  CHECK(encoded.begin() == encoded.end());
 }

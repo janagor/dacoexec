@@ -13,6 +13,7 @@
 #include <dacoexec/detail/views/positive.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/lz77.hpp>
 #include <dacoexec/rle.hpp>
 #include <limits>
 
@@ -82,6 +83,14 @@ namespace encode {
     };
   }
 
+  //! Produces a D771 archive with independent LZ77 windows.
+  [[nodiscard]] inline auto lz77(::dacoexec::lz77::stream_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::lz77::stream_format>{
+      { .block_size_ = options.block_size_ }
+    };
+  }
+
   [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
 
   [[nodiscard]] constexpr auto delta() { return ::dacoexec::detail::views::encode::delta(); }
@@ -130,6 +139,14 @@ namespace decode {
   [[nodiscard]] inline auto rle(::dacoexec::rle::decode_options options = {})
   {
     return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::rle::stream_format>{
+      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
+    };
+  }
+
+  //! Verifies D771 frames before yielding their contents. Exhaust to check END and EOF.
+  [[nodiscard]] inline auto lz77(::dacoexec::lz77::decode_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::lz77::stream_format>{
       { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
     };
   }

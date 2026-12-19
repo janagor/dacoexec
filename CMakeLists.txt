@@ -82,6 +82,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ans.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/rle.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/views.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bit.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/error.hpp")

@@ -203,7 +203,8 @@ foreach(
   rans
   huffman
   arithmetic
-  rle)
+  rle
+  lz77)
   run_failure(
     compress
     --algorithm
@@ -266,62 +267,80 @@ endif()
 
 # A compressed block followed by a RAW tail. Limit failure occurs after
 # writing the first verified block to the temporary output.
-set(rle_input "${WORK_DIR}/runs.bin")
-set(rle_archive "${WORK_DIR}/output.drl")
-set(rle_restored "${WORK_DIR}/runs-restored.bin")
-file(WRITE "${rle_input}" "AAAAZ")
-run_success(
-  compress
-  --algorithm
+function(
+  check_native_archive
+  algorithm
+  block_size
+  plain
+  prefix)
+  set(native_input "${WORK_DIR}/${algorithm}.bin")
+  set(native_archive "${WORK_DIR}/${algorithm}.archive")
+  set(native_restored "${WORK_DIR}/${algorithm}-restored.bin")
+  file(WRITE "${native_input}" "${plain}")
+  run_success(
+    compress
+    --algorithm
+    ${algorithm}
+    --block-size
+    ${block_size}
+    --force
+    "${native_input}"
+    "${native_archive}")
+  file(
+    READ
+    "${native_archive}"
+    native_bytes
+    HEX)
+  if(NOT
+     native_bytes
+     MATCHES
+     "^${prefix}")
+    message(FATAL_ERROR "${algorithm} CLI did not write the expected ${algorithm} frames")
+  endif()
+  run_success(
+    decompress
+    --force
+    "${native_archive}"
+    "${native_restored}")
+  file(READ "${native_restored}" native_plain)
+  if(NOT
+     native_plain
+     STREQUAL
+     "${plain}")
+    message(FATAL_ERROR "${algorithm} CLI round trip differs")
+  endif()
+  file(WRITE "${native_restored}" "preserve this file")
+  run_failure_with_code(
+    8
+    decompress
+    --force
+    --max-output-size
+    ${block_size}
+    "${native_archive}"
+    "${native_restored}")
+  file(APPEND "${native_archive}" "trailing")
+  run_failure_with_code(
+    3
+    decompress
+    --force
+    "${native_archive}"
+    "${native_restored}")
+  file(READ "${native_restored}" native_preserved)
+  if(NOT
+     native_preserved
+     STREQUAL
+     "preserve this file")
+    message(FATAL_ERROR "Failed ${algorithm} operation replaced existing output")
+  endif()
+endfunction()
+
+check_native_archive(
   rle
-  --block-size
   4
-  --force
-  "${rle_input}"
-  "${rle_archive}")
-file(
-  READ
-  "${rle_archive}"
-  rle_bytes
-  HEX)
-if(NOT
-   rle_bytes
-   MATCHES
-   "^44524c3100000000010400000002000000f1080d9b814100")
-  message(FATAL_ERROR "RLE CLI did not write the expected DRL1 frames")
-endif()
-run_success(
-  decompress
-  --force
-  "${rle_archive}"
-  "${rle_restored}")
-file(READ "${rle_restored}" rle_plain)
-if(NOT
-   rle_plain
-   STREQUAL
-   "AAAAZ")
-  message(FATAL_ERROR "RLE CLI round trip differs")
-endif()
-file(WRITE "${rle_restored}" "preserve this file")
-run_failure_with_code(
-  8
-  decompress
-  --force
-  --max-output-size
-  4
-  "${rle_archive}"
-  "${rle_restored}")
-file(APPEND "${rle_archive}" "trailing")
-run_failure_with_code(
-  3
-  decompress
-  --force
-  "${rle_archive}"
-  "${rle_restored}")
-file(READ "${rle_restored}" rle_preserved)
-if(NOT
-   rle_preserved
-   STREQUAL
-   "preserve this file")
-  message(FATAL_ERROR "Failed RLE operation replaced existing output")
-endif()
+  "AAAAZ"
+  "44524c3100000000010400000002000000f1080d9b814100")
+check_native_archive(
+  lz77
+  6
+  "AAAAAAZ"
+  "44373731000000000106000000050000007ede1caa024101000200")

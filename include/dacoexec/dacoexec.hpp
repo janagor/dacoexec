@@ -7,6 +7,7 @@
 #include <dacoexec/bit.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/lz77.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 
