@@ -10,6 +10,7 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
 #include <functional>
+#include <limits>
 #include <ranges>
 #include <span>
 
@@ -83,6 +84,19 @@ public:
       sink_.get().write(std::span(&byte, 1));
       buffer_ >>= octet;
       pending_ -= octet;
+    }
+  }
+
+  // Stored data starts at a byte boundary and can go straight to the sink.
+  void write_aligned(std::span<std::byte const> bytes)
+  {
+    if (pending_ != 0) { throw exception(errc::invalid_argument, "Unaligned DEFLATE data"); }
+    if (!bytes.empty()) {
+      if (bytes.size() > std::numeric_limits<std::uint64_t>::max() / octet) {
+        throw exception(errc::numeric_overflow, "DEFLATE bit count overflow");
+      }
+      codec::checked_add(position_, static_cast<std::uint64_t>(bytes.size()) * octet);
+      sink_.get().write(bytes);
     }
   }
 
