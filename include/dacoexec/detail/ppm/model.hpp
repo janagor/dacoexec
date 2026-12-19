@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/error.hpp>
+#include <memory>
 #include <optional>
 #include <span>
 
@@ -131,5 +132,65 @@ private:
   if (!symbol.has_value()) { throw exception(errc::invalid_payload, "Unexpected PPM escape at order -1"); }
   return *symbol;
 }
+
+// Create only the rows actually visited by this frame. Index order two
+// first by the older byte and then by the most recent byte.
+class probabilities
+{
+public:
+  void encode(std::uint8_t symbol, auto &encoder)
+  {
+    static_cast<void>(process([&](distribution const &values) -> auto {
+      auto const part = values.for_symbol(symbol);
+      encoder.encode(part.cumulative_, part.frequency_, part.total_);
+      return part.symbol_;
+    }));
+  }
+
+  [[nodiscard]] auto decode(auto &decoder) -> std::uint8_t
+  {
+    return process([&](distribution const &values) -> auto {
+      auto const part = values.for_slot(decoder.cumulative(values.total()));
+      decoder.decode(part.cumulative_, part.frequency_, part.total_);
+      return part.symbol_;
+    });
+  }
+
+private:
+  using rows = std::array<std::unique_ptr<context>, alphabet>;
+
+  template<class T> static auto ensure(std::unique_ptr<T> &entry) -> T &
+  {
+    if (!entry) { entry = std::make_unique<T>(); }
+    return *entry;
+  }
+
+  auto process(auto consume) -> std::uint8_t
+  {
+    context *pair = nullptr;
+    context *single = nullptr;
+    if (older_.has_value()) {
+      auto &group = ensure(pairs_.at(*older_));
+      pair = &ensure(group.at(recent_));
+    }
+    if (has_history_) { single = &ensure(singles_.at(recent_)); }
+    std::array const suffixes{ pair, single, &root_ };
+    auto const symbol = walk(suffixes, consume);
+    for (auto *row : suffixes) {
+      if (row != nullptr) { row->observe(symbol); }
+    }
+    if (has_history_) { older_ = recent_; }
+    recent_ = symbol;
+    has_history_ = true;
+    return symbol;
+  }
+
+  context root_;
+  rows singles_{};
+  std::array<std::unique_ptr<rows>, alphabet> pairs_{};
+  std::optional<std::uint8_t> older_;
+  std::uint8_t recent_ = 0;
+  bool has_history_ = false;
+};
 }// namespace dacoexec::detail::ppm
 #endif// DACOEXEC_PPM_MODEL_HPP

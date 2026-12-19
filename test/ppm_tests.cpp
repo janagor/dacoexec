@@ -4,8 +4,12 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/arithmetic/range/common.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
+#include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/error.hpp>
+#include <span>
+#include <vector>
 
 namespace {
 namespace payload = dacoexec::detail::ppm;
@@ -61,4 +65,47 @@ TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible esc
     payload::walk(suffixes, [](auto const &values) -> auto { return values.for_slot(values.total() - 1).symbol_; }),
     dacoexec::exception,
     dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+}
+
+namespace {
+using bytes = std::vector<std::byte>;
+constexpr std::byte byte_a{ 'A' };
+}// namespace
+
+TEST_CASE("DPP1 rescales after crossing 32768 and rounds each count up", "[ppm]")
+{
+  payload::context row;
+  for (std::size_t i = 0; i < payload::threshold - 1; ++i) { row.observe('A'); }
+  row.observe('B');
+  CHECK(row.sum_ == payload::threshold);
+  row.observe('C');
+  CHECK(row.sum_ == (payload::threshold / 2) + 2);
+  CHECK(row.distinct_ == 3);
+  CHECK(row.counts_.at('C') == 1);
+
+  bytes plain(payload::threshold + 4, byte_a);
+  plain.push_back(std::byte{ 'B' });
+  CHECK(payload::decode_payload(payload::encode_payload(plain), plain.size()) == plain);
+}
+
+TEST_CASE("DPP1 consumes a complete range stream without model bytes", "[ppm]")
+{
+  bytes plain;
+  for (std::size_t i = 0; i < payload::alphabet; ++i) { plain.push_back(static_cast<std::byte>(i)); }
+  auto wire = payload::encode_payload(plain);
+  CHECK(payload::decode_payload(wire, plain.size()) == plain);
+  auto const reject = [&](std::span<std::byte const> input) -> void {
+    CHECK_THROWS_MATCHES(payload::decode_payload(input, plain.size()),
+      dacoexec::exception,
+      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  };
+  for (std::size_t i = 0; i < dacoexec::detail::arithmetic::range_flush_bytes; ++i) {
+    reject(std::span(wire).first(i));
+  }
+  reject(std::span(wire).first(wire.size() - 1));
+  wire.push_back(std::byte{});
+  reject(wire);
+  wire.pop_back();
+  wire.front() = byte_a;
+  reject(wire);
 }
