@@ -18,9 +18,10 @@ int main()
 #endif
   static_assert(std::ranges::input_range<std::span<std::byte const>>);
 
-  std::vector<std::byte> const input(6, std::byte{ 'A' });
+  std::vector<std::byte> const input(18, std::byte{ 'A' });
   if (dacoexec::rle::decompress(dacoexec::rle::compress(input)) != input) { return 1; }
   if (dacoexec::lz77::decompress(dacoexec::lz77::compress(input)) != input) { return 1; }
+  if (dacoexec::lz78::decompress(dacoexec::lz78::compress(input)) != input) { return 1; }
 
   std::cout << "dacoexec subproject consumer ok\n";
   return 0;

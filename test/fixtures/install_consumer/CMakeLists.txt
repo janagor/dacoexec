@@ -109,6 +109,7 @@ add_executable(
   arithmetic_header.cpp
   rle_header.cpp
   lz77_header.cpp
+  lz78_header.cpp
   views_header.cpp
   bit_header.cpp)
 target_link_libraries(consumer PRIVATE dacoexec::dacoexec)
@@ -168,3 +169,8 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lz77_hpp.cpp"
   CONTENT "#include <dacoexec/lz77.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lz77_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lz78_hpp.cpp"
+  CONTENT "#include <dacoexec/lz78.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lz78_hpp.cpp")

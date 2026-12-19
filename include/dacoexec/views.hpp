@@ -14,6 +14,7 @@
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
+#include <dacoexec/lz78.hpp>
 #include <dacoexec/rle.hpp>
 #include <limits>
 
@@ -91,6 +92,14 @@ namespace encode {
     };
   }
 
+  //! Produces a D781 archive with independent LZ78 dictionaries.
+  [[nodiscard]] inline auto lz78(::dacoexec::lz78::stream_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::lz78::stream_format>{
+      { .block_size_ = options.block_size_ }
+    };
+  }
+
   [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
 
   [[nodiscard]] constexpr auto delta() { return ::dacoexec::detail::views::encode::delta(); }
@@ -147,6 +156,14 @@ namespace decode {
   [[nodiscard]] inline auto lz77(::dacoexec::lz77::decode_options options = {})
   {
     return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::lz77::stream_format>{
+      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
+    };
+  }
+
+  //! Verifies D781 frames before yielding their contents. Exhaust to check END and EOF.
+  [[nodiscard]] inline auto lz78(::dacoexec::lz78::decode_options options = {})
+  {
+    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::lz78::stream_format>{
       { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
     };
   }

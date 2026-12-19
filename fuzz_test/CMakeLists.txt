@@ -42,6 +42,7 @@ foreach(
         cross_codec_round_trip
         rle_decoder
         lz77_decoder
+        lz78_decoder
         ans_decoder
         arithmetic_decoder
         binary_decoder)
@@ -81,7 +82,12 @@ target_link_libraries(dacoexec_generate_corpus PRIVATE dacoexec::dacoexec dacoex
 
 # Replay committed seeds before the coverage-guided campaigns.
 # Keep a writable first corpus so libFuzzer never writes to source fixtures.
-foreach(codec IN ITEMS arithmetic rle lz77)
+foreach(
+  codec IN
+  ITEMS arithmetic
+        rle
+        lz77
+        lz78)
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay")
   add_test(
     NAME fuzz.${codec}_corpus

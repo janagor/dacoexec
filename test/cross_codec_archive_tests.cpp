@@ -7,6 +7,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
+#include <dacoexec/lz78.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
@@ -18,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-TEST_CASE("All nine codecs select compressed archive tags for zero input", "[codec][archive][compressed-tags]")
+TEST_CASE("All codecs select compressed archive tags for zero input", "[codec][archive][compressed-tags]")
 {
   constexpr std::size_t block_size = 1024;
   std::vector<std::byte> const input(4 * block_size, std::byte{ 0 });
@@ -49,6 +50,9 @@ TEST_CASE("All nine codecs select compressed archive tags for zero input", "[cod
   });
   check(dacoexec::lz77::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::lz77::decompress(archive);
+  });
+  check(dacoexec::lz78::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
+    return dacoexec::lz78::decompress(archive);
   });
   check(dacoexec::huffman::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::huffman::decompress(archive);

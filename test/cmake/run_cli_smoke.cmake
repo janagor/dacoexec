@@ -204,7 +204,8 @@ foreach(
   huffman
   arithmetic
   rle
-  lz77)
+  lz77
+  lz78)
   run_failure(
     compress
     --algorithm
@@ -344,3 +345,8 @@ check_native_archive(
   6
   "AAAAAAZ"
   "44373731000000000106000000050000007ede1caa024101000200")
+check_native_archive(
+  lz78
+  18
+  "AAAAAAAAAAAAAAAAAAZ"
+  "443738310000000001120000001100000025bb9bbf000041010041020041030041040041030000")

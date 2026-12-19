@@ -77,6 +77,12 @@ and mutations for malformed distances, truncated and overlong matches,
 extra bytes, nonzero flags, cross-frame references and incomplete END.
 The round-trip harness checks token groups directly as well as archives.
 
+`lz78_decoder` bounds D781 input, frame size and total output at 64 KiB.
+`fuzz.lz78_corpus` replays the [independent archives](../test/fixtures/lz78/README.md)
+and mutations for unknown parents, duplicate phrases, short and invalid
+final indices, output overruns, cross-frame references and incomplete END.
+The round-trip harness checks pairs directly, including those hidden by RAW.
+
 `ans_decoder` exercises bounded DAN1 decompression and rANS and tANS block decoding.
 Its corpus includes empty, RAW, and single-symbol compressed archives. Output is
 limited to 64 KiB so malformed declarations cannot request unbounded allocations.
@@ -142,9 +148,9 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir out/build/unixlike-clang-fuzz -R '^
 ```
 
 `cross_codec_round_trip` checks all four arithmetic selectors, Huffman, rANS,
-tANS, RLE and LZ77 on the same bounded input. It requires exact decoding, with 1–8 KiB frames selected from the input.
+tANS, RLE, LZ77 and LZ78 on the same bounded input. It requires exact decoding, with 1–8 KiB frames selected from the input.
 It caps input at 4 KiB to improve mutation throughput.
-The committed zero seed asserts compressed tags for all nine codecs, so RAW
+The committed zero seed asserts compressed tags for all codecs, so RAW
 fallback cannot silently replace that seed's compressed decoder coverage.
 Determinism is checked by compatibility tests and benchmark preflights.
 Valid encoder output must decode: this harness catches no exceptions. Seeds include the full alphabet,
@@ -167,7 +173,7 @@ payload decoder campaigns (including the existing Huffman and ANS harnesses).
 Large adaptive/context rescaling and deterministic encoding remain covered by
 the codec tests and frozen fixtures, outside the fuzzing hot path. Committed
 round-trip seeds fit their respective input limits. A normal unit test also
-checks compressed frame tags for all nine codecs using fixed zero input.
+checks compressed frame tags for all codecs using fixed zero input.
 
 ```sh
 ASAN_OPTIONS=detect_leaks=0 ctest --test-dir out/build/unixlike-clang-fuzz \

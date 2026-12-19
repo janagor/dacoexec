@@ -13,7 +13,7 @@ archive uses one magic, even when frames select different coders.
 | [DAC1](dac1.md) | Shipped | `arithmetic` | `01` static range (default), `02` adaptive range, `03` binary, `04` context binary | `arithmetic` (static range) |
 | [DRL1](rle.md) | Shipped | `rle` | `01` run-length encoding | `rle` |
 | [D771](lz77.md) | Shipped | `lz77` | `01` LZ77 | `lz77` |
-| D781 | Planned | `lz78` | `01` LZ78 | `lz78` |
+| [D781](lz78.md) | Shipped | `lz78` | `01` LZ78 | `lz78` |
 | DLW1 | Planned | `lzw` | `01` LZW | `lzw` |
 | DBR1 | Planned | `bwt_rle` | `01` BWT → MTF → RLE | `bwt-rle` |
 | DPP1 | Planned | `ppm` | `01` PPM | `ppm` |
@@ -55,7 +55,7 @@ the frame header and the P payload bytes.
 | DAC1 binary | 4 frequency bytes |
 | DAC1 adaptive range or context binary | 0 |
 
-**DRL1, D771 and the planned formats** count the entire body in P, including all codec
+**DRL1, D771, D781 and the planned formats** count the entire body in P, including all codec
 parameters. In all formats the encoder selects compression only if the
 complete body is smaller than N. Ties use RAW. Decoders accept valid
 compressed frames whose bodies equal or exceed N within the format and
@@ -111,6 +111,7 @@ lengths alone exclude allocator overhead and unused capacity.
 | --- | --- | --- |
 | RLE | N + ceil(N / 128) bytes reserved, T = 0 | Constant packet counters and spans |
 | LZ77 | N + ceil(N / 8) bytes reserved, T = 0 | Up to 32768 predecessor positions and prefix nodes on encode, 32 KiB ring on decode |
+| LZ78 | 3N bytes reserved, T = 0 | Up to 65535 prefix nodes, plus a bounded parent table and iterative expansion scratch on decode |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
 | rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
 | tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |
