@@ -1,6 +1,10 @@
 #include "archive_contract.hpp"
+#include "error_test_utils.hpp"
+#include "support/codec_cases.hpp"
+#include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
@@ -20,6 +24,7 @@
 #include <iterator>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -202,4 +207,51 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
           .decode_ = views::decode::arithmetic });
     }
   }
+}
+
+TEST_CASE("Native readers reject every foreign magic before publishing bytes", "[codec][archive][matrix]")
+{
+  using dacoexec::test::for_each_codec;
+  using dacoexec::test::error_is;
+  using sink = dacoexec::test::archive::span_sink;
+
+  struct sample
+  {
+    std::string_view selector_;
+    std::string_view magic_;
+    bytes wire_;
+  };
+
+  constexpr std::size_t size = 1024;
+  constexpr std::size_t run_length = 16;
+  bytes plain(size);
+  for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>((i / run_length) % 2); }
+  std::vector<sample> cases;
+  for_each_codec<bytes const, sink, bytes const, sink>(
+    [&](char const *selector, std::string_view magic, auto encode, auto, auto options) -> void {
+      if (magic.empty()) { return; }
+      sink wire;
+      static_cast<void>(encode(plain, wire, options));
+      REQUIRE(wire.data_.size() > dacoexec::test::archive::archive_header);
+      CHECK(wire.data_.at(dacoexec::test::archive::archive_header) != std::byte{});
+      CHECK(std::ranges::equal(std::span(wire.data_).first(magic.size()), std::as_bytes(std::span(magic))));
+      cases.push_back({ .selector_ = selector, .magic_ = magic, .wire_ = std::move(wire.data_) });
+    });
+  for_each_codec<bytes const, sink, bytes const, sink>(
+    [&](char const *reader, std::string_view magic, auto, auto decode, auto) -> void {
+      if (magic.empty()) { return; }
+      for (auto const &[writer, format, wire] : cases) {
+        CAPTURE(writer, reader);
+        sink output;
+        if (magic == format) {
+          static_cast<void>(decode(wire, output, {}));
+          CHECK(output.data_ == plain);
+        } else {
+          CHECK_THROWS_MATCHES(static_cast<void>(decode(wire, output, {})),
+            dacoexec::exception,
+            error_is(dacoexec::errc::invalid_archive));
+          CHECK(output.data_.empty());
+        }
+      }
+    });
 }

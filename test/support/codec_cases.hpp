@@ -1,0 +1,81 @@
+// Shared test and benchmark inventory, in CLI selector order. Empty magic denotes a raw stream.
+#ifndef DACOEXEC_TEST_CODEC_CASES_HPP
+#define DACOEXEC_TEST_CODEC_CASES_HPP
+#include <dacoexec/ans.hpp>
+#include <dacoexec/arithmetic.hpp>
+#include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/deflate.hpp>
+#include <dacoexec/fse.hpp>
+#include <dacoexec/huffman.hpp>
+#include <dacoexec/lz77.hpp>
+#include <dacoexec/lz78.hpp>
+#include <dacoexec/lzw.hpp>
+#include <dacoexec/ppm.hpp>
+#include <dacoexec/rle.hpp>
+
+namespace dacoexec::test {
+template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
+{
+  visit("huffman",
+    "DHF1",
+    huffman::compress_stream<Source &, WireSink &>,
+    huffman::decompress_stream<Archive &, PlainSink &>,
+    huffman::stream_options{});
+  visit("rans",
+    "DAN1",
+    ans::compress_stream<Source &, WireSink &>,
+    ans::decompress_stream<Archive &, PlainSink &>,
+    ans::stream_options{ .coder_ = ans::entropy_coder::rans });
+  visit("tans",
+    "DAN1",
+    ans::compress_stream<Source &, WireSink &>,
+    ans::decompress_stream<Archive &, PlainSink &>,
+    ans::stream_options{ .coder_ = ans::entropy_coder::tans });
+  visit("arithmetic",
+    "DAC1",
+    arithmetic::compress_stream<Source &, WireSink &>,
+    arithmetic::decompress_stream<Archive &, PlainSink &>,
+    arithmetic::stream_options{});
+  visit("rle",
+    "DRL1",
+    rle::compress_stream<Source &, WireSink &>,
+    rle::decompress_stream<Archive &, PlainSink &>,
+    rle::stream_options{});
+  visit("lz77",
+    "D771",
+    lz77::compress_stream<Source &, WireSink &>,
+    lz77::decompress_stream<Archive &, PlainSink &>,
+    lz77::stream_options{});
+  visit("lz78",
+    "D781",
+    lz78::compress_stream<Source &, WireSink &>,
+    lz78::decompress_stream<Archive &, PlainSink &>,
+    lz78::stream_options{});
+  visit("lzw",
+    "DLW1",
+    lzw::compress_stream<Source &, WireSink &>,
+    lzw::decompress_stream<Archive &, PlainSink &>,
+    lzw::stream_options{});
+  visit("bwt-rle",
+    "DBR1",
+    bwt_rle::compress_stream<Source &, WireSink &>,
+    bwt_rle::decompress_stream<Archive &, PlainSink &>,
+    bwt_rle::stream_options{});
+  visit("ppm",
+    "DPP1",
+    ppm::compress_stream<Source &, WireSink &>,
+    ppm::decompress_stream<Archive &, PlainSink &>,
+    ppm::stream_options{});
+  visit("fse",
+    "DFE1",
+    fse::compress_stream<Source &, WireSink &>,
+    fse::decompress_stream<Archive &, PlainSink &>,
+    fse::stream_options{});
+  visit("deflate",
+    "",
+    deflate::compress_stream<Source &, WireSink &>,
+    deflate::decompress_stream<Archive &, PlainSink &>,
+    deflate::stream_options{});
+}
+}// namespace dacoexec::test
+#endif

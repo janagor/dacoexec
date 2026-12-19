@@ -481,3 +481,29 @@ foreach(size IN ITEMS 0 65536)
     message(FATAL_ERROR "Invalid DEFLATE block size replaced existing output")
   endif()
 endforeach()
+
+# Every selector must accept the requested algorithm and report a missing
+# source as io_error. A rejected selector would fail during argument parsing.
+foreach(
+  selector
+  huffman
+  rans
+  tans
+  arithmetic
+  rle
+  lz77
+  lz78
+  lzw
+  bwt-rle
+  ppm
+  fse
+  deflate)
+  run_failure_with_code(
+    10
+    compress
+    --algorithm
+    ${selector}
+    --force
+    "${WORK_DIR}/absent.bin"
+    "${WORK_DIR}/unused-${selector}.archive")
+endforeach()

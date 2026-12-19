@@ -130,6 +130,41 @@ source and sink buffers. Vector APIs additionally retain the complete result.
 Archive views can also retain the previous output buffer's capacity when
 loading the next frame.
 
+### Streaming regression ceilings
+
+The [memory test](../test/streaming_memory_tests.cpp) feeds a single-pass
+generator through 8 and 128 repetitions of the same 8 KiB block. It uses
+a low-alphabet pattern and deterministic SplitMix64 noise. A counting file
+sink spools the wire bytes and a counting plaintext sink checks every
+restored byte. Each direction must release all measured storage and its
+longer run may never exceed the shorter run's peak.
+
+These ceilings in KiB apply to live bytes requested through ordinary or
+aligned C++ allocation on those fixtures. The budgets round up the frame
+and workspace terms above for container capacity, map nodes, metadata and
+debug bookkeeping. For example, sorting 8192 rotations takes up to 128 KiB
+in addition to the staged 8 KiB. PPM can create at most 8192 order-two
+rows, 256 order-one rows and their indices on this input size. The
+[raw DEFLATE](deflate.md#memory) encoder can fill its 32 KiB history
+even at this smaller block size. Its decoder keeps the window and pending
+output in the object itself. The probe excludes stack storage, C library
+file buffers, allocator overhead and caller storage. The ceilings apply only to this test configuration.
+
+| Codec | Encode KiB | Decode KiB |
+| --- | ---: | ---: |
+| Huffman | 128 | 128 |
+| rANS | 64 | 64 |
+| tANS | 96 | 96 |
+| All four arithmetic modes | 64 | 64 |
+| RLE | 32 | 32 |
+| LZ77 | 896 | 32 |
+| LZ78 | 896 | 320 |
+| LZW | 448 | 64 |
+| BWT-RLE | 160 | 64 |
+| PPM | 5376 | 5376 |
+| FSE | 64 | 96 |
+| Raw DEFLATE / inflate | 4096 | 16 |
+
 ## Reproducing the baseline
 
 After building with tests enabled, run the focused check from the repository root.

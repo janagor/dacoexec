@@ -170,7 +170,7 @@ if(dacoexec_TEST_INSTALL_CONSUMER AND dacoexec_INSTALL)
                TRUE)
 endif()
 
-add_executable(dacoexec_streaming_memory_tests streaming_memory_tests.cpp)
+add_executable(dacoexec_streaming_memory_tests streaming_memory_tests.cpp support/peak_allocations.cpp)
 target_link_libraries(dacoexec_streaming_memory_tests PRIVATE dacoexec::dacoexec dacoexec_options dacoexec_warnings)
 if(MSVC)
   target_compile_options(dacoexec_streaming_memory_tests PRIVATE /Zc:__cplusplus)

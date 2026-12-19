@@ -1,4 +1,7 @@
+#include "support/codec_cases.hpp"
+#include "support/peak_allocations.hpp"
 #include <dacoexec/ans.hpp>
+#include <dacoexec/arithmetic.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/views.hpp>
@@ -20,97 +23,12 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace {
-struct alignas(std::max_align_t) allocation_header
-{
-  std::size_t size_;
-  void *allocation_;
-};
-
-struct allocation_counters
-{
-  std::size_t retained_ = 0;
-  std::size_t peak_ = 0;
-};
-
-auto allocation_statistics() -> allocation_counters &
-{
-  static allocation_counters counters;
-  return counters;
-}
-
-// This replaces global new: containers/smart pointers here would recurse into
-// the allocator being measured. Raw allocation and header arithmetic are local.
-// NOLINTBEGIN(cppcoreguidelines-owning-memory,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-pro-bounds-pointer-arithmetic)
-auto allocate(std::size_t size, std::size_t alignment) -> void *
-{
-  alignment = std::max(alignment, alignof(allocation_header));
-  auto const capacity = std::max(size, std::size_t{ 1 });
-  auto const overhead = sizeof(allocation_header) + alignment - 1U;
-  if (capacity > std::numeric_limits<std::size_t>::max() - overhead) { throw std::bad_alloc(); }
-  auto *allocation = std::malloc(capacity + overhead);
-  if (allocation == nullptr) { throw std::bad_alloc(); }
-  void *pointer = static_cast<std::byte *>(allocation) + sizeof(allocation_header);
-  auto space = capacity + alignment - 1U;
-  if (std::align(alignment, capacity, pointer, space) == nullptr) {
-    std::free(allocation);
-    throw std::bad_alloc();
-  }
-  auto *header = static_cast<allocation_header *>(pointer) - 1;
-  std::construct_at(header, allocation_header{ .size_ = size, .allocation_ = allocation });
-  allocation_statistics().retained_ += size;
-  allocation_statistics().peak_ = std::max(allocation_statistics().peak_, allocation_statistics().retained_);
-  return pointer;
-}
-
-auto deallocate(void *pointer) noexcept -> void
-{
-  if (pointer == nullptr) { return; }
-  auto *header = static_cast<allocation_header *>(pointer) - 1;
-  allocation_statistics().retained_ -= header->size_;
-  std::free(header->allocation_);
-}
-
-// NOLINTEND(cppcoreguidelines-owning-memory,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-pro-bounds-pointer-arithmetic)
-}// namespace
-
-// Isolated executable: track both ordinary and over-aligned heap allocations.
-auto operator new(std::size_t size) -> void * { return allocate(size, alignof(std::max_align_t)); }
-
-auto operator new[](std::size_t size) -> void * { return ::operator new(size); }
-
-auto operator delete(void *pointer) noexcept -> void { deallocate(pointer); }
-
-auto operator delete[](void *pointer) noexcept -> void { deallocate(pointer); }
-
-auto operator delete(void *pointer, [[maybe_unused]] std::size_t size) noexcept -> void { deallocate(pointer); }
-
-auto operator delete[](void *pointer, [[maybe_unused]] std::size_t size) noexcept -> void { deallocate(pointer); }
-
-auto operator new(std::size_t size, std::align_val_t alignment) -> void *
-{ return allocate(size, static_cast<std::size_t>(alignment)); }
-
-auto operator new[](std::size_t size, std::align_val_t alignment) -> void * { return ::operator new(size, alignment); }
-
-auto operator delete(void *pointer, [[maybe_unused]] std::align_val_t alignment) noexcept -> void
-{ deallocate(pointer); }
-
-auto operator delete[](void *pointer, [[maybe_unused]] std::align_val_t alignment) noexcept -> void
-{ deallocate(pointer); }
-
-auto operator delete(void *pointer,
-  [[maybe_unused]] std::size_t size,
-  [[maybe_unused]] std::align_val_t alignment) noexcept -> void
-{ deallocate(pointer); }
-
-auto operator delete[](void *pointer,
-  [[maybe_unused]] std::size_t size,
-  [[maybe_unused]] std::align_val_t alignment) noexcept -> void
-{ deallocate(pointer); }
-
-namespace {
+using dacoexec::test::allocation_statistics;
+using dacoexec::test::peak_allocations;
 namespace huffman = dacoexec::huffman;
 constexpr auto memory_block_size = huffman::stream_options{}.block_size_;
 constexpr std::size_t view_memory_block_size = std::size_t{ 64 } * 1024;
@@ -135,16 +53,16 @@ constexpr std::size_t view_memory_block_size = std::size_t{ 64 } * 1024;
   return static_cast<std::byte>(static_cast<std::uint8_t>(value));
 }
 
-struct checking_sink
+template<class Generator> struct checking_sink
 {
+  std::remove_cv_t<Generator> expected_;
   std::uint64_t count_ = 0;
-  bool high_entropy_ = false;
 
   auto write(std::span<std::byte const> bytes) -> void
   {
     std::uint64_t position = count_;
     for (auto byte : bytes) {
-      if (byte != source_byte(position++, high_entropy_)) { throw std::logic_error("Decoded content mismatch"); }
+      if (byte != expected_(position++)) { throw std::logic_error("Decoded content mismatch"); }
     }
     if (bytes.size() > std::numeric_limits<std::uint64_t>::max() - count_) {
       throw std::overflow_error("Sink count overflow");
@@ -215,15 +133,121 @@ struct file_sink
   }
 };
 
+constexpr std::size_t release_block_size = 8192;
+
+struct peaks
+{
+  std::size_t encoding_;
+  std::size_t decoding_;
+};
+
+// Regression ceilings for this block size, in KiB. See docs/archive-formats.md.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+auto ceilings(std::string_view selector) -> peaks
+{
+  if (selector == "huffman") { return { .encoding_ = 128, .decoding_ = 128 }; }
+  if (selector == "rans" || selector == "arithmetic" || selector == "adaptive-range" || selector == "binary"
+      || selector == "context-binary") {
+    return { .encoding_ = 64, .decoding_ = 64 };
+  }
+  if (selector == "tans") { return { .encoding_ = 96, .decoding_ = 96 }; }
+  if (selector == "rle") { return { .encoding_ = 32, .decoding_ = 32 }; }
+  if (selector == "lz77") { return { .encoding_ = 896, .decoding_ = 32 }; }
+  if (selector == "lz78") { return { .encoding_ = 896, .decoding_ = 320 }; }
+  if (selector == "lzw") { return { .encoding_ = 448, .decoding_ = 64 }; }
+  if (selector == "bwt-rle") { return { .encoding_ = 160, .decoding_ = 64 }; }
+  if (selector == "ppm") { return { .encoding_ = 5376, .decoding_ = 5376 }; }
+  if (selector == "fse") { return { .encoding_ = 64, .decoding_ = 96 }; }
+  if (selector == "deflate") { return { .encoding_ = 4096, .decoding_ = 16 }; }
+  throw std::logic_error("Missing codec memory ceiling");
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+auto const close_file = [](std::FILE *value) noexcept -> void {
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  static_cast<void>(std::fclose(value));
+};
+
+void check_codec_memory(bool high_entropy)
+{
+  constexpr std::size_t run_length = 16;
+  auto generate = [high_entropy](std::uint64_t offset) -> std::byte {
+    return high_entropy ? source_byte(offset % release_block_size, true)
+                        : static_cast<std::byte>((offset / run_length) % 2);
+  };
+
+  std::unique_ptr<std::FILE, decltype(close_file)> file(std::tmpfile(), close_file);
+  if (!file) { throw std::runtime_error("Cannot create temporary archive"); }
+  auto read = [&file](std::uint64_t) -> std::byte {
+    auto const value = std::fgetc(file.get());
+    if (value == EOF) { throw std::runtime_error("Short temporary archive"); }
+    return static_cast<std::byte>(static_cast<unsigned char>(value));
+  };
+  using plain = generated_bytes<decltype(generate)>;
+  using wire = generated_bytes<decltype(read)>;
+  using sink = checking_sink<decltype(generate)>;
+  auto check = [&](std::string_view name, auto, auto encode, auto decode, auto options) -> void {
+    options.block_size_ = release_block_size;
+    // The function pointer arguments consume mutable single-pass sources and sinks.
+    // NOLINTBEGIN(misc-const-correctness)
+    auto const run = [&](std::uint64_t blocks) -> peaks {
+      auto const size = blocks * release_block_size;
+      if (std::fseek(file.get(), 0, SEEK_SET) != 0) { throw std::runtime_error("Cannot rewind archive"); }
+      plain source(size, generate);
+      file_sink compressed{ .file_ = file.get() };
+      peak_allocations const writer;
+      auto const encoded = encode(source, compressed, options);
+      auto const encoding = writer.bytes();
+      if (!writer.released() || encoded.input_bytes_ != size || encoded.output_bytes_ != compressed.count_) {
+        throw std::logic_error("Encoder retained memory or reported incorrect counts");
+      }
+      if (std::fseek(file.get(), 0, SEEK_SET) != 0) { throw std::runtime_error("Cannot rewind archive"); }
+      wire archive(compressed.count_, read);
+      checking_sink<decltype(generate)> restored{ .expected_ = generate };
+      peak_allocations const reader;
+      auto const decoded = decode(archive, restored, {});
+      auto const decoding = reader.bytes();
+      if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
+          || restored.count_ != size) {
+        throw std::logic_error("Decoder retained memory or reported incorrect counts");
+      }
+      return { .encoding_ = encoding, .decoding_ = decoding };
+    };
+    // NOLINTEND(misc-const-correctness)
+    constexpr std::size_t kib = 1024;
+    auto const short_run = run(8);
+    auto const long_run = run(128);
+    auto const limit = ceilings(name);
+    std::cout << name << " high_entropy=" << high_entropy << " encode=" << short_run.encoding_ << ','
+              << long_run.encoding_ << " decode=" << short_run.decoding_ << ',' << long_run.decoding_ << '\n';
+    if (long_run.encoding_ > short_run.encoding_ || long_run.decoding_ > short_run.decoding_
+        || short_run.encoding_ > limit.encoding_ * kib || short_run.decoding_ > limit.decoding_ * kib) {
+      throw std::logic_error("Streaming peak grew or exceeded its workspace ceiling");
+    }
+  };
+  dacoexec::test::for_each_codec<plain, file_sink, wire, sink>(check);
+  namespace arithmetic = dacoexec::arithmetic;
+  using coder = arithmetic::entropy_coder;
+  for (auto const &[name, mode] : { std::pair{ "adaptive-range", coder::adaptive_range },
+         std::pair{ "binary", coder::binary },
+         std::pair{ "context-binary", coder::context_binary } }) {
+    check(name,
+      "DAC1",
+      arithmetic::compress_stream<plain &, file_sink &>,
+      arithmetic::decompress_stream<wire &, sink &>,
+      arithmetic::stream_options{ .coder_ = mode });
+  }
+}
+
 template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = false) -> std::size_t
 {
   auto const baseline = allocation_statistics().retained_;
   allocation_statistics().peak_ = baseline;
-  generated_bytes source(
-    size, [high_entropy](std::uint64_t offset) -> std::byte { return source_byte(offset, high_entropy); });
+  auto const generate = [high_entropy](std::uint64_t offset) -> std::byte { return source_byte(offset, high_entropy); };
+  generated_bytes source(size, generate);
   static_assert(std::ranges::input_range<decltype(source)>);
   static_assert(!std::ranges::forward_range<decltype(source)>);
-  auto const close_file = [](std::FILE *value) noexcept { static_cast<void>(std::fclose(value)); };
+
   std::unique_ptr<std::FILE, decltype(close_file)> file(std::tmpfile(), close_file);
   if (!file) { throw dacoexec::exception(dacoexec::errc::io_error, "Cannot create temporary archive"); }
   file_sink compressed{ .file_ = file.get() };
@@ -257,7 +281,7 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
     if (value == EOF) { throw dacoexec::exception(dacoexec::errc::io_error, "Temporary archive read failed"); }
     return static_cast<std::byte>(static_cast<unsigned char>(value));
   });
-  checking_sink decoded{ .high_entropy_ = high_entropy };
+  checking_sink<decltype(generate)> decoded{ .expected_ = generate };
   auto const statistics = [&]() -> auto {
     if constexpr (use_ans) {
       return dacoexec::ans::decompress_stream(archive, decoded);
@@ -347,6 +371,8 @@ auto main(int argc, char **argv) -> int
       static_cast<void>(exercise<false>(large_size));
       static_cast<void>(exercise<true>(large_size));
     } else {
+      check_codec_memory(false);
+      check_codec_memory(true);
       check_view_memory();
       constexpr auto smaller_size = memory_block_size * 2U;
       constexpr auto larger_size = memory_block_size * 16U;
