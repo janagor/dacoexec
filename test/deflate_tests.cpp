@@ -8,6 +8,7 @@
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
+#include <dacoexec/detail/deflate/dynamic.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
@@ -254,4 +255,51 @@ TEST_CASE("Raw DEFLATE checks block sizes before I/O and propagates failures", "
   }
   CHECK_THROWS_AS(raw::compress(broken), std::runtime_error);
   CHECK_THROWS_AS(raw::compress_stream(text, throwing_sink{}), std::runtime_error);
+}
+
+TEST_CASE("Dynamic DEFLATE package-merge bounds skewed trees and breaks ties by symbol", "[deflate]")
+{
+  constexpr unsigned data_limit = 15;
+  constexpr unsigned header_limit = 7;
+  constexpr unsigned symbols = 21;
+  std::array<unsigned, symbols> counts{ 1, 1 };
+  for (unsigned i = 2; i < symbols; ++i) { counts.at(i) = counts.at(i - 2) + counts.at(i - 1); }
+  auto const widths = impl::package_merge(counts, data_limit);
+  CHECK(std::ranges::max(widths) == data_limit);
+  CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::distance, widths));
+  impl::header_alphabet header{};
+  std::ranges::copy(std::span(counts).first(header.size()), header.begin());
+  auto const code_lengths = impl::header_widths(header);
+  CHECK(std::ranges::max(code_lengths) == header_limit);
+  CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::code_length, code_lengths));
+
+  constexpr std::array equal{ 1U, 1U, 0U, 1U };
+  CHECK(impl::package_merge(equal, data_limit) == std::array{ 2U, 2U, 0U, 1U });
+  CHECK_THROWS_MATCHES(impl::package_merge(equal, 1), exception, error_is(errc::invalid_argument));
+
+  // Of the two complete depth-three profiles for five symbols, the
+  // minimum here uses one bit on the heavy symbol and three on the rest.
+  constexpr std::array skew{ 1U, 1U, 2U, 3U, 8U };
+  CHECK(impl::package_merge(skew, 3) == std::array{ 3U, 3U, 3U, 3U, 1U });
+}
+
+TEST_CASE("Dynamic DEFLATE counts EOB and handles absent and singleton alphabets", "[deflate]")
+{
+  auto const empty = impl::token_widths({});
+  CHECK(empty.literals_.at(impl::end_of_block) == 1);
+  CHECK(std::ranges::max(empty.distances_) == 0);
+  std::vector<token> const tokens{ { .literal_ = std::byte{} }, { .length_ = 3, .distance_ = 1 } };
+  auto const data = impl::token_widths(tokens);
+  CHECK(data.literals_.front() == 2);
+  CHECK(data.literals_.at(impl::end_of_block) == 2);
+  CHECK(data.literals_.at(impl::lengths.first_symbol_) == 1);
+  CHECK(data.distances_.front() == 1);
+  for (auto symbol : impl::code_length_order) {
+    impl::header_alphabet counts{};
+    counts.at(symbol) = 1;
+    auto const widths = impl::header_widths(counts);
+    CHECK(widths.at(symbol) == 1);
+    CHECK(std::ranges::count(widths, 1U) == 2);
+    CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::code_length, widths));
+  }
 }
