@@ -111,6 +111,7 @@ add_executable(
   lz77_header.cpp
   lz78_header.cpp
   lzw_header.cpp
+  mtf_header.cpp
   views_header.cpp
   bit_header.cpp)
 target_link_libraries(consumer PRIVATE dacoexec::dacoexec)
@@ -180,3 +181,9 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lzw_hpp.cpp"
   CONTENT "#include <dacoexec/lzw.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lzw_hpp.cpp")
+
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mtf_hpp.cpp"
+  CONTENT "#include <dacoexec/mtf.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mtf_hpp.cpp")

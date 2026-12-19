@@ -1,6 +1,7 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78 and LZW compression. The core
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78 and LZW compression
+and a move-to-front byte transform. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
 ```cmake
@@ -23,6 +24,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
 | `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
+| `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
 | `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
@@ -153,6 +155,29 @@ The header-only category has one identity across translation units within a
 linked program. Identity across independently loaded shared libraries or DLLs
 is not guaranteed; cross-module error-code comparison is not a supported ABI
 contract without a shared category provider.
+
+## Move-to-front transform
+
+`dacoexec::mtf::encode` and `dacoexec::mtf::decode` take a `std::span<std::byte const>`
+and return a `std::vector<std::byte>` of the same size, including for empty input.
+Each call starts with bytes 0 through 255 in ascending order. Encoding writes
+the current zero-based rank of each symbol. Decoding selects the symbol at
+that rank. Both operations then move the selected symbol to the front, so an
+immediate repetition has rank zero.
+
+```cpp
+#include <dacoexec/mtf.hpp>
+
+using std::byte;
+std::vector<byte> input{byte{2}, byte{2}, byte{1}, byte{2}};
+auto ranks = dacoexec::mtf::encode(input);   // 2, 0, 2, 1
+auto restored = dacoexec::mtf::decode(ranks);
+```
+
+MTF adds no framing or checksum. Every byte is a valid rank, so callers
+must preserve block boundaries and check integrity separately. For N bytes,
+each call uses N bytes of output and a 256-byte list plus constant bookkeeping.
+The input span borrows the caller's storage.
 
 ## Views and bit I/O
 

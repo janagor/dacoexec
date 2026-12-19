@@ -40,6 +40,7 @@ foreach(
         round_trip
         arithmetic_payload_round_trip
         cross_codec_round_trip
+        mtf_round_trip
         rle_decoder
         lz77_decoder
         lz78_decoder
@@ -57,7 +58,7 @@ foreach(
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/${harness}"
        "${CMAKE_CURRENT_BINARY_DIR}/artifacts/${harness}")
   set(fuzz_max_len 65536)
-  if(harness STREQUAL "cross_codec_round_trip")
+  if(harness STREQUAL "cross_codec_round_trip" OR harness STREQUAL "mtf_round_trip")
     set(fuzz_max_len 4096)
   elseif(harness STREQUAL "arithmetic_payload_round_trip")
     set(fuzz_max_len 4097)
@@ -83,6 +84,25 @@ target_link_libraries(dacoexec_generate_corpus PRIVATE dacoexec::dacoexec dacoex
 
 # Replay committed seeds before the coverage-guided campaigns.
 # Keep a writable first corpus so libFuzzer never writes to source fixtures.
+function(
+  dacoexec_add_corpus_replay
+  codec
+  harness
+  max_len)
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay")
+  add_test(
+    NAME fuzz.${codec}_corpus
+    COMMAND dacoexec_fuzz_${harness} "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay"
+            "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${harness}" -runs=0 -max_len=${max_len} -timeout=5 -rss_limit_mb=512)
+  set_tests_properties(
+    fuzz.${codec}_corpus
+    PROPERTIES LABELS
+               fuzz
+               TIMEOUT
+               30)
+  set_tests_properties(fuzz.${harness} PROPERTIES DEPENDS fuzz.${codec}_corpus)
+endfunction()
+
 foreach(
   codec IN
   ITEMS arithmetic
@@ -90,16 +110,6 @@ foreach(
         lz77
         lz78
         lzw)
-  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay")
-  add_test(
-    NAME fuzz.${codec}_corpus
-    COMMAND dacoexec_fuzz_${codec}_decoder "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_replay"
-            "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${codec}_decoder" -runs=0 -max_len=65536 -timeout=5 -rss_limit_mb=512)
-  set_tests_properties(
-    fuzz.${codec}_corpus
-    PROPERTIES LABELS
-               fuzz
-               TIMEOUT
-               30)
-  set_tests_properties(fuzz.${codec}_decoder PROPERTIES DEPENDS fuzz.${codec}_corpus)
+  dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()
+dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)

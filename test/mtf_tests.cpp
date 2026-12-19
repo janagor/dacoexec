@@ -2,16 +2,24 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/detail/mtf/list.hpp>
+#include <dacoexec/mtf.hpp>
 #include <iterator>
 #include <list>
 #include <random>
+#include <vector>
+
+namespace {
+using std::byte;
+using bytes = std::vector<byte>;
+constexpr std::size_t alphabet_size = 256;
+constexpr byte last_rank{ 255 };
+}// namespace
 
 TEST_CASE("MTF maintains the same permutation as a linked list after each selection", "[mtf]")
 {
   dacoexec::detail::mtf::list encoder;
   dacoexec::detail::mtf::list decoder;
   std::list<std::byte> oracle;
-  constexpr std::size_t alphabet_size = 256;
   for (std::size_t i = 0; i < alphabet_size; ++i) { oracle.push_back(static_cast<std::byte>(i)); }
 
   auto const select = [&](std::byte rank) -> void {
@@ -26,4 +34,34 @@ TEST_CASE("MTF maintains the same permutation as a linked list after each select
   std::minstd_rand next;
   constexpr std::size_t selections = 1024;
   for (std::size_t i = 0; i < selections; ++i) { select(static_cast<std::byte>(next())); }
+}
+
+TEST_CASE("MTF resets to ascending byte order for each block", "[mtf]")
+{
+  CHECK(dacoexec::mtf::encode({}).empty());
+  CHECK(dacoexec::mtf::decode({}).empty());
+  bytes const input{ byte{ 2 }, byte{ 2 }, byte{ 1 }, byte{ 2 } };
+  bytes const ranks{ byte{ 2 }, byte{ 0 }, byte{ 2 }, byte{ 1 } };
+  CHECK(dacoexec::mtf::encode(input) == ranks);
+  CHECK(dacoexec::mtf::encode(input) == ranks);
+  CHECK(dacoexec::mtf::decode(ranks) == input);
+  CHECK(dacoexec::mtf::decode(ranks) == input);
+}
+
+TEST_CASE("MTF handles every rank and repeated selections at both ends", "[mtf]")
+{
+  bytes alphabet;
+  for (std::size_t i = 0; i < alphabet_size; ++i) { alphabet.push_back(static_cast<byte>(i)); }
+  CHECK(dacoexec::mtf::encode(alphabet) == alphabet);
+  CHECK(dacoexec::mtf::decode(alphabet) == alphabet);
+
+  bytes const repeated(alphabet_size, last_rank);
+  bytes front(alphabet_size, byte{ 0 });
+  front.front() = last_rank;
+  CHECK(dacoexec::mtf::encode(repeated) == front);
+  CHECK(dacoexec::mtf::decode(front) == repeated);
+
+  std::ranges::reverse(alphabet);
+  CHECK(dacoexec::mtf::encode(alphabet) == repeated);
+  CHECK(dacoexec::mtf::decode(repeated) == alphabet);
 }
