@@ -9,6 +9,7 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
+#include <dacoexec/detail/deflate/dynamic.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
@@ -58,7 +59,7 @@ template<class Output> void write_symbol(Output &output, huffman_tree const &tre
   output.write_code(word.bits_, word.width_);
 }
 
-template<class Output> void write_match_field(Output &output, huffman_tree const &tree, match_code field)
+template<class Output> void write_field(Output &output, huffman_tree const &tree, match_code field)
 {
   write_symbol(output, tree, field.symbol_);
   output.write(field.extra_, field.width_);
@@ -74,8 +75,8 @@ void write_tokens(Output &output,
     if (token.distance_ == 0) {
       write_symbol(output, literals, std::to_integer<unsigned>(token.literal_));
     } else {
-      write_match_field(output, literals, lengths.encode(static_cast<unsigned>(token.length_)));
-      write_match_field(output, distance_tree, distances.encode(static_cast<unsigned>(token.distance_)));
+      write_field(output, literals, lengths.encode(static_cast<unsigned>(token.length_)));
+      write_field(output, distance_tree, distances.encode(static_cast<unsigned>(token.distance_)));
     }
   }
   write_symbol(output, literals, end_of_block);
@@ -86,6 +87,23 @@ template<class Output> void write_fixed(Output &output, std::span<lz77::token co
   output.write(final, 1);
   output.write(1, 2);
   write_tokens(output, fixed_literals, tokens, fixed_distances);
+}
+
+template<class Output>
+void write_dynamic(Output &output, std::span<lz77::token const> tokens, dynamic_codes const &codes, bool final)
+{
+  constexpr unsigned count_bits = 5;
+  auto const &header = codes.header_;
+  output.write(final, 1);
+  output.write(2, 2);
+  output.write(header.literal_size_ - min_literals, count_bits);
+  output.write(header.distance_size_ - 1, count_bits);
+  output.write(header.header_size_ - min_header, 4);
+  for (auto symbol : std::span(code_length_order).first(header.header_size_)) {
+    output.write(header.widths_.at(symbol), 3);
+  }
+  for (auto const &run : header.runs_) { write_field(output, codes.code_lengths_, run); }
+  write_tokens(output, codes.literals_, tokens, codes.distances_);
 }
 
 [[nodiscard]] constexpr auto padding(std::size_t position) noexcept -> std::size_t

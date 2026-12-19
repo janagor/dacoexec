@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
+#include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
@@ -124,5 +125,94 @@ using header_alphabet = std::array<unsigned, code_length_count>;
   }
   return package_merge(counts, max_header_bits);
 }
+
+// RFC 1951 section 3.2.7. A nonzero run starts with a literal width.
+// Repeats describe additional entries only, including across HLIT/HDIST.
+inline void append_run(std::vector<match_code> &runs, std::span<unsigned const> run)
+{
+  constexpr unsigned previous = 16;
+  constexpr unsigned short_zeros = 17;
+  constexpr unsigned long_zeros = 18;
+  constexpr unsigned long_min = 11;
+  constexpr unsigned long_max = 138;
+  constexpr unsigned long_bits = 7;
+  constexpr unsigned repeat_max = 6;
+  if (run.empty()) { return; }
+  auto const value = run.front();
+  auto count = run.size();
+  if (value != 0) {
+    runs.push_back({ .symbol_ = value, .extra_ = 0, .width_ = 0 });
+    --count;
+  }
+  while (count >= 3) {
+    if (value != 0) {
+      auto const copies = static_cast<unsigned>(std::min<std::size_t>(repeat_max, count));
+      runs.push_back({ .symbol_ = previous, .extra_ = copies - 3, .width_ = 2 });
+      count -= copies;
+    } else if (count >= long_min) {
+      auto const copies = static_cast<unsigned>(std::min<std::size_t>(long_max, count));
+      runs.push_back({ .symbol_ = long_zeros, .extra_ = copies - long_min, .width_ = long_bits });
+      count -= copies;
+    } else {
+      runs.push_back({ .symbol_ = short_zeros, .extra_ = static_cast<unsigned>(count) - 3, .width_ = 3 });
+      count = 0;
+    }
+  }
+  for (std::size_t i = 0; i < count; ++i) { runs.push_back({ .symbol_ = value, .extra_ = 0, .width_ = 0 }); }
+}
+
+[[nodiscard]] inline auto encode_widths(std::span<unsigned const> widths) -> std::vector<match_code>
+{
+  std::vector<match_code> runs;
+  runs.reserve(widths.size());
+  while (!widths.empty()) {
+    auto const first = widths.front();
+    auto const end = std::ranges::find_if(widths, [first](unsigned value) -> bool { return value != first; });
+    auto const count = static_cast<std::size_t>(end - widths.begin());
+    append_run(runs, widths.first(count));
+    widths = widths.subspan(count);
+  }
+  return runs;
+}
+
+inline constexpr unsigned min_literals = end_of_block + 1;
+inline constexpr unsigned min_header = 4;
+
+struct dynamic_header
+{
+  unsigned literal_size_ = lengths.symbol_limit();
+  unsigned distance_size_ = distances.symbol_limit();
+  unsigned header_size_ = code_length_count;
+  std::vector<match_code> runs_;
+  header_alphabet widths_{};
+
+  explicit dynamic_header(data_widths const &data)
+  {
+    while (literal_size_ > min_literals && data.literals_.at(literal_size_ - 1) == 0) { --literal_size_; }
+    while (distance_size_ > 1 && data.distances_.at(distance_size_ - 1) == 0) { --distance_size_; }
+    std::array<unsigned, lengths.symbol_limit() + distances.symbol_limit()> combined{};
+    std::ranges::copy(std::span(data.literals_).first(literal_size_), combined.begin());
+    std::ranges::copy(
+      std::span(data.distances_).first(distance_size_), std::span(combined).subspan(literal_size_).begin());
+    runs_ = encode_widths(std::span(combined).first(literal_size_ + distance_size_));
+    header_alphabet counts{};
+    for (auto const &run : runs_) { ++counts.at(run.symbol_); }
+    widths_ = header_widths(counts);
+    while (header_size_ > min_header && widths_.at(code_length_order.at(header_size_ - 1)) == 0) { --header_size_; }
+  }
+};
+
+struct dynamic_codes
+{
+  dynamic_header header_;
+  huffman_tree literals_;
+  huffman_tree distances_;
+  huffman_tree code_lengths_;
+
+  explicit dynamic_codes(data_widths const &data)
+    : header_(data), literals_(alphabet::literal_length, data.literals_),
+      distances_(alphabet::distance, data.distances_), code_lengths_(alphabet::code_length, header_.widths_)
+  {}
+};
 }// namespace dacoexec::detail::deflate
 #endif// DACOEXEC_DEFLATE_DYNAMIC_HPP

@@ -303,3 +303,70 @@ TEST_CASE("Dynamic DEFLATE counts EOB and handles absent and singleton alphabets
     CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::code_length, widths));
   }
 }
+
+TEST_CASE("Dynamic DEFLATE greedily partitions zero and nonzero width runs", "[deflate]")
+{
+  using fields = std::vector<std::array<unsigned, 3>>;
+  auto const run = [](unsigned value, std::size_t count) -> fields {
+    fields result;
+    for (auto item : impl::encode_widths(std::vector<unsigned>(count, value))) {
+      result.push_back({ item.symbol_, item.extra_, item.width_ });
+    }
+    return result;
+  };
+  constexpr unsigned zero = 0;
+  constexpr unsigned literal = 4;
+  constexpr unsigned previous = 16;
+  constexpr unsigned short_zeros = 17;
+  constexpr unsigned long_zeros = 18;
+  constexpr unsigned max_short = 10;
+  constexpr unsigned min_long = 11;
+  constexpr unsigned max_long = 138;
+  constexpr unsigned max_extra = 127;
+  constexpr unsigned long_bits = 7;
+  constexpr unsigned max_previous = 6;
+  CHECK(run(zero, 2) == fields{ { 0, 0, 0 }, { 0, 0, 0 } });
+  CHECK(run(zero, 3) == fields{ { short_zeros, 0, 3 } });
+  CHECK(run(zero, max_short) == fields{ { short_zeros, max_short - 3, 3 } });
+  CHECK(run(zero, min_long) == fields{ { long_zeros, 0, long_bits } });
+  CHECK(run(zero, max_long) == fields{ { long_zeros, max_extra, long_bits } });
+  CHECK(run(zero, max_long + 1) == fields{ { long_zeros, max_extra, long_bits }, { 0, 0, 0 } });
+  CHECK(run(zero, max_long + 3) == fields{ { long_zeros, max_extra, long_bits }, { short_zeros, 0, 3 } });
+  CHECK(run(literal, 3) == fields{ { literal, 0, 0 }, { literal, 0, 0 }, { literal, 0, 0 } });
+  CHECK(run(literal, 4) == fields{ { literal, 0, 0 }, { previous, 0, 2 } });
+  CHECK(run(literal, max_previous + 1) == fields{ { literal, 0, 0 }, { previous, 3, 2 } });
+  CHECK(run(literal, max_previous + 2) == fields{ { literal, 0, 0 }, { previous, 3, 2 }, { literal, 0, 0 } });
+  CHECK(run(literal, max_previous + 4) == fields{ { literal, 0, 0 }, { previous, 3, 2 }, { previous, 0, 2 } });
+}
+
+TEST_CASE("Dynamic DEFLATE emits minimal counts for literal-only and singleton distance blocks", "[deflate]")
+{
+  auto const force = [](std::span<token const> tokens, unsigned extra_literals) -> bytes {
+    impl::dynamic_codes const codes(impl::token_widths(tokens));
+    bytes result;
+    iterator_sink sink(std::back_inserter(result));
+    impl::bit_writer output(sink);
+    impl::write_dynamic(output, tokens, codes, true);
+    output.align();
+    impl::bit_reader input(result);
+    constexpr unsigned count_bits = 5;
+    constexpr unsigned final_dynamic = 5;
+    CHECK(input.read(3) == final_dynamic);
+    CHECK(input.read(count_bits) == extra_literals);
+    CHECK(input.read(count_bits) == 0);
+    CHECK(input.read(4) + impl::min_header == codes.header_.header_size_);
+    return raw::decompress(result);
+  };
+  CHECK(force({}, 0).empty());
+  std::vector<token> tokens;
+  bytes expected;
+  for (unsigned i = 0; i < impl::end_of_block; ++i) {
+    tokens.push_back({ .literal_ = static_cast<std::byte>(i) });
+    expected.push_back(static_cast<std::byte>(i));
+  }
+  CHECK(force(tokens, 0) == expected);
+  tokens.push_back({ .length_ = impl::lengths.maximum_, .distance_ = 1 });
+  auto const last = expected.back();
+  expected.insert(expected.end(), impl::lengths.maximum_, last);
+  CHECK(force(tokens, impl::lengths.symbol_limit() - impl::min_literals) == expected);
+}
