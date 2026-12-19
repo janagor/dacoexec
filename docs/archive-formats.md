@@ -1,0 +1,142 @@
+# Archive formats
+
+The first four ASCII bytes identify the format and version. An incompatible
+wire change needs a new magic. Readers reject unknown magic values. Each
+archive uses one magic, even when frames select different coders.
+
+## Registry
+
+| Magic | Status | C++ namespace under `dacoexec` | Compressed frame tags (hex) | CLI compression selector |
+| --- | --- | --- | --- | --- |
+| [DHF1](dhf1.md) | Shipped | `huffman` | `01` canonical Huffman | `huffman` |
+| [DAN1](tans.md) | Shipped | `ans` | `01` rANS (default), `02` tANS | `rans`, `tans` |
+| [DAC1](dac1.md) | Shipped | `arithmetic` | `01` static range (default), `02` adaptive range, `03` binary, `04` context binary | `arithmetic` (static range) |
+| DRL1 | Planned | `rle` | `01` run-length encoding | `rle` |
+| D771 | Planned | `lz77` | `01` LZ77 | `lz77` |
+| D781 | Planned | `lz78` | `01` LZ78 | `lz78` |
+| DLW1 | Planned | `lzw` | `01` LZW | `lzw` |
+| DBR1 | Planned | `bwt_rle` | `01` BWT → MTF → RLE | `bwt-rle` |
+| DPP1 | Planned | `ppm` | `01` PPM | `ppm` |
+| DFE1 | Planned | `fse` | `01` FSE | `fse` |
+
+Planned rows reserve identifiers only. Their APIs and CLI selectors are
+unavailable. Standalone move-to-front and Burrows–Wheeler transforms have
+no archive envelope. Raw DEFLATE is a separate stream format.
+
+## Envelope
+
+The archive starts with the magic followed by four zero bytes. Every frame
+has a 13-byte header followed by its body. Integers are unsigned and
+little-endian. Each codec defines bit order within its payload.
+
+| Offset | Type | Field |
+| --- | --- | --- |
+| 0 | u8 | Tag, with `00` for RAW and `ff` for END |
+| 1 | u32 | N, original byte count |
+| 5 | u32 | P, payload byte count |
+| 9 | u32 | IEEE CRC32 over the N original bytes |
+
+CRC32 uses the reflected polynomial `0xedb88320`, initial value
+`0xffffffff` and final XOR `0xffffffff`. The check value for ASCII
+`123456789` is `0xcbf43926`.
+
+END has zero N, P and CRC, no body and immediate EOF. An empty archive
+contains only the archive header and END (21 bytes). RAW stores the
+original bytes with P = N. Models, dictionaries and coding state reset
+at every data frame.
+
+**Shipped formats** exclude metadata from P. Read this metadata between
+the frame header and the P payload bytes.
+
+| Compressed frame | Metadata bytes |
+| --- | --- |
+| DHF1 | 256 code lengths |
+| DAN1 or DAC1 static range | 3 + 3 per present symbol, at most 771 bytes total |
+| DAC1 binary | 4 frequency bytes |
+| DAC1 adaptive range or context binary | 0 |
+
+**Planned formats** count the entire body in P, including all codec
+parameters. In all formats the encoder selects compression only if the
+complete body is smaller than N. Ties use RAW. Decoders accept valid
+compressed frames whose bodies equal or exceed N within the format and
+configured limits.
+
+## Validation and publication
+
+- Validate options before reading or writing. The default block is 1 MiB.
+  Both `block_size_` and `max_frame_size_` must be between 1 byte and
+  16 MiB inclusive. The default frame limit is 16 MiB.
+- For data frames require N and P individually in that same range and
+  no larger than the configured frame limit. Validate sizes before staging
+  a body. Bound metadata separately where it is excluded from P.
+- `max_output_bytes_` defaults to `UINT64_MAX`. Zero permits only empty
+  output. Check N against the remaining cumulative budget before decoding.
+  Check additions, products and narrowing conversions. Bound each run,
+  match or phrase by the remaining frame output before expansion.
+- Require exactly N decoded bytes and exact payload consumption including
+  the specified termination and padding. Verify the CRC before publishing
+  any bytes of that frame. Earlier verified writes may survive a later
+  failure. A failing sink can leave a partial write.
+- Exhaust decode views to validate END and EOF. Successful stream statistics
+  count input and output bytes, including all archive overhead on the wire
+  side, and data frames only. Counters use checked 64-bit arithmetic.
+
+The library reports [structured errors](../include/dacoexec/error.hpp)
+through `dacoexec::exception`. Source, sink and allocation exceptions
+propagate unchanged.
+
+| Condition | `dacoexec::errc` |
+| --- | --- |
+| Invalid options, including zero block or frame size | `invalid_argument` |
+| Unsupported coder selector | `unsupported_coder` |
+| Bad magic, nonzero flags or reserved bytes, or data after END | `invalid_archive` |
+| Short archive read, including missing or partial END | `truncated_archive` |
+| Invalid frame header, including unknown tag, illegal size or nonzero END fields | `invalid_frame` |
+| Malformed complete payload, including bad padding or termination | `invalid_payload` |
+| Decoded bytes fail the CRC check | `checksum_mismatch` |
+| Configured frame limit or cumulative output limit exceeded | `output_limit_exceeded` |
+| Counter overflow | `numeric_overflow` |
+
+## Sequential working memory
+
+For a single frame, budget **B + C + T + W** bytes to encode and
+**P + N + W** to decode, plus fixed framing storage. B is the staged input
+block limit, C the candidate payload buffer before RAW selection, T any
+temporary payload buffer and W the workspace below. Include metadata in W
+for shipped codecs. Use peak buffer capacities when budgeting allocations,
+including overlapping allocations during vector growth. Logical payload
+lengths alone exclude allocator overhead and unused capacity.
+
+| Coder | C and T | Workspace W |
+| --- | --- | --- |
+| Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
+| rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
+| tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |
+| Static range | Range bytes including flush, T = 0 | Byte histogram and fixed frequency and cumulative tables |
+| Adaptive range | Range bytes including flush, T = 0 | Two 256-entry tables and total |
+| Binary | Packed arithmetic bits including termination, T = 0 | Two outcome counts and a fixed binary model |
+| Context binary | Packed arithmetic bits including termination, T = 0 | 32 adaptive binary models and history |
+
+The alphabets, table logs and coding precision are bounded. Candidate
+storage grows at most linearly with B, even when a candidate loses to RAW.
+Streaming memory is independent of total stream length. Exclude caller-owned
+source and sink buffers. Vector APIs additionally retain the complete result.
+Archive views can also retain the previous output buffer's capacity when
+loading the next frame.
+
+## Reproducing the baseline
+
+After building with tests enabled, run the focused check from the repository root.
+
+```sh
+ctest --test-dir out/plan -R 'Legacy archives' --output-on-failure --no-tests=error
+```
+
+The [cross-codec tests](../test/cross_codec_archive_tests.cpp)
+splice reviewed frames into mixed and multiframe archives and compare exact
+bytes. The [shared checks](../test/archive_contract.hpp) exercise vectors,
+streams and exhausted views. They flip a known second-frame CRC bit to check
+that only the first frame is published, then separately remove the last END
+byte from a valid archive to check truncation. Fixture notes cover
+[DHF1](../test/fixtures/dhf1.md), [DAN1](../test/fixtures/dan1.md) and
+[DAC1](../test/fixtures/dac1/README.md).
