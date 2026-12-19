@@ -5,7 +5,7 @@ and run `ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -V` in the Nix
 Clang shell. Requires Clang 22 and compiler-rt. Instrumentation remains private
 to the private fuzz executables; neither stdexec nor a test framework is needed.
 
-Harnesses cap input at 64 KiB except the cross-codec and MTF round-trip targets
+Harnesses cap input at 64 KiB except the cross-codec, MTF and BWT round-trip targets
 (4096 bytes) and arithmetic payload round-trip target (4097 bytes including
 the selector). CTest supplies matching libFuzzer `-max_len` values. Decoder output is limited to 64 KiB; framing
 limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
@@ -94,6 +94,15 @@ decode after encode and encode after decode, each on at most 4096 bytes.
 Every sequence of byte ranks is valid, so there are no malformed MTF blocks.
 `fuzz.mtf_corpus` replays the hand-written example `02 02 01 02`, the ascending
 alphabet, 256 zero ranks and 256 last ranks (`ff`) before the campaign.
+
+`bwt_round_trip` checks up to 4096 plain bytes through both transforms.
+`fuzz.bwt_corpus` replays `banana`, `bababa`, the ascending alphabet and
+256 zero bytes. The separate `bwt_inverse` harness reads a four-byte
+little-endian primary row followed by an arbitrary last column. It checks
+the returned length for in-range rows and requires `invalid_argument` for
+out-of-range rows. `fuzz.bwt_inverse_corpus` replays the hand-written
+`nnbaaa` and `bbbaaa` columns at row 3, empty columns with rows 0 and 1,
+and `nnbaaa` with row 6. The four-byte prefix belongs only to the harness.
 
 `ans_decoder` exercises bounded DAN1 decompression and rANS and tANS block decoding.
 Its corpus includes empty, RAW, and single-symbol compressed archives. Output is

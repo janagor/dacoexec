@@ -5,6 +5,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/bwt.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>

@@ -25,6 +25,9 @@ int main()
   if (dacoexec::lzw::decompress(dacoexec::lzw::compress(input)) != input) { return 1; }
   if (dacoexec::mtf::decode(dacoexec::mtf::encode(input)) != input) { return 1; }
 
+  auto const block = dacoexec::bwt::transform(input);
+  if (dacoexec::bwt::inverse(block.last_column_, block.primary_index_) != input) { return 1; }
+
   std::cout << "dacoexec subproject consumer ok\n";
   return 0;
 }

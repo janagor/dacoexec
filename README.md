@@ -1,7 +1,7 @@
 # dacoexec
 
 Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78 and LZW compression
-and a move-to-front byte transform. The core
+with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
 ```cmake
@@ -25,6 +25,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
 | `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
+| `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
 | `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
@@ -178,6 +179,42 @@ MTF adds no framing or checksum. Every byte is a valid rank, so callers
 must preserve block boundaries and check integrity separately. For N bytes,
 each call uses N bytes of output and a 256-byte list plus constant bookkeeping.
 The input span borrows the caller's storage.
+
+## Burrows–Wheeler transform
+
+`dacoexec::bwt::transform` takes a `std::span<std::byte const>` and returns
+a `dacoexec::bwt::block`. Its `last_column_` is a byte vector containing the
+last byte of each lexicographically sorted cyclic rotation. Equal rotations
+are ordered by ascending start offset. The `std::uint32_t primary_index_`
+is the zero-based row of the original block. Keep both fields together.
+
+```cpp
+#include <dacoexec/bwt.hpp>
+#include <span>
+#include <string_view>
+
+std::string_view input = "banana";
+auto block = dacoexec::bwt::transform(std::as_bytes(std::span(input)));
+// The last column is "nnbaaa" and the primary index is 3.
+auto restored = dacoexec::bwt::inverse(block.last_column_, block.primary_index_);
+```
+
+`inverse` accepts the last column as a `std::span<std::byte const>` and
+the primary index as a `std::uint32_t`. It returns a `std::vector<std::byte>`
+of the same length. Empty input maps to an empty column with index zero.
+For nonempty columns the index must be smaller than the column length.
+Both functions reject blocks over 16 MiB and `inverse` rejects invalid
+indices with `dacoexec::exception` carrying `errc::invalid_argument`.
+There is no sentinel, framing or integrity check. An in-range row can
+produce different output if the column or row was corrupted.
+
+For N borrowed input bytes the forward transform takes O(N log N) time.
+Sorting uses three N-element arrays of 32-bit indices and a count array
+of max(N, 256) such indices. Only the sorted offsets remain live when the
+N-byte output is built. Peak buffer storage is 12N + 4 × max(N, 256)
+bytes plus constant bookkeeping. Inversion takes O(N) time and uses
+4N bytes for occurrence ranks, 1,024 bytes for cumulative starts and
+N bytes for output.
 
 ## Views and bit I/O
 

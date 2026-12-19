@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/bwt.hpp>
 #include <dacoexec/detail/bwt/transform.hpp>
 #include <dacoexec/error.hpp>
 #include <limits>
@@ -34,10 +35,10 @@ auto check_rotations(bytes input) -> void
     last.push_back(rotation.back());
   }
   REQUIRE(impl::rotation_order(input) == offsets);
-  auto const result = impl::transform(input);
+  auto const result = dacoexec::bwt::transform(input);
   REQUIRE(result.last_column_ == last);
   REQUIRE(result.primary_index_ == primary);
-  REQUIRE(impl::inverse(last, primary) == input);
+  REQUIRE(dacoexec::bwt::inverse(last, primary) == input);
 }
 }// namespace
 
@@ -59,7 +60,7 @@ TEST_CASE("BWT records the primary row without adding a sentinel", "[bwt]")
   constexpr byte byte_a{ 'a' };
   constexpr byte byte_b{ 'b' };
   constexpr byte byte_n{ 'n' };
-  auto const result = impl::transform(bytes{ byte_b, byte_a, byte_n, byte_a, byte_n, byte_a });
+  auto const result = dacoexec::bwt::transform(bytes{ byte_b, byte_a, byte_n, byte_a, byte_n, byte_a });
   CHECK(result.last_column_ == bytes{ byte_n, byte_n, byte_b, byte_a, byte_a, byte_a });
   CHECK(result.primary_index_ == 3);
   constexpr byte high{ 255 };
@@ -72,17 +73,34 @@ TEST_CASE("BWT inversion walks the entire output even on short cycles", "[bwt]")
   constexpr byte byte_a{ 'a' };
   constexpr byte byte_b{ 'b' };
   bytes const column{ byte_b, byte_b, byte_b, byte_a, byte_a, byte_a };
-  CHECK(impl::inverse(column, 0) == bytes{ byte_a, byte_b, byte_a, byte_b, byte_a, byte_b });
-  CHECK(impl::inverse(column, 3) == bytes{ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
-  CHECK(impl::inverse(column, 5) == impl::inverse(column, 3));
-  CHECK(impl::inverse({}, 0).empty());
+  CHECK(dacoexec::bwt::inverse(column, 0) == bytes{ byte_a, byte_b, byte_a, byte_b, byte_a, byte_b });
+  CHECK(dacoexec::bwt::inverse(column, 3) == bytes{ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
+  CHECK(dacoexec::bwt::inverse(column, 5) == dacoexec::bwt::inverse(column, 3));
+  CHECK(dacoexec::bwt::inverse({}, 0).empty());
 }
 
 TEST_CASE("BWT rejects an out-of-range primary row", "[bwt]")
 {
   auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
-  CHECK_THROWS_MATCHES(impl::inverse({}, 1), dacoexec::exception, invalid);
+  CHECK_THROWS_MATCHES(dacoexec::bwt::inverse({}, 1), dacoexec::exception, invalid);
   bytes const input{ byte{}, byte{ 1 } };
-  CHECK_THROWS_MATCHES(impl::inverse(input, 2), dacoexec::exception, invalid);
-  CHECK_THROWS_MATCHES(impl::inverse(input, std::numeric_limits<std::uint32_t>::max()), dacoexec::exception, invalid);
+  CHECK_THROWS_MATCHES(dacoexec::bwt::inverse(input, 2), dacoexec::exception, invalid);
+  CHECK_THROWS_MATCHES(
+    dacoexec::bwt::inverse(input, std::numeric_limits<std::uint32_t>::max()), dacoexec::exception, invalid);
+}
+
+TEST_CASE("BWT accepts 16 MiB and rejects one byte more in either direction", "[bwt]")
+{
+  constexpr std::size_t limit = std::size_t{ 16 } * 1024U * 1024U;
+  bytes input(limit);
+  for (std::size_t i = 0; i < limit; i += 2) { input.at(i) = byte{ 1 }; }
+  auto const result = dacoexec::bwt::transform(input);
+  CHECK(result.primary_index_ == limit / 2);
+  CHECK(result.last_column_.size() == limit);
+  CHECK(dacoexec::bwt::inverse(result.last_column_, result.primary_index_) == input);
+
+  input.push_back(byte{});
+  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
+  CHECK_THROWS_MATCHES(dacoexec::bwt::transform(input), dacoexec::exception, invalid);
+  CHECK_THROWS_MATCHES(dacoexec::bwt::inverse(input, 0), dacoexec::exception, invalid);
 }
