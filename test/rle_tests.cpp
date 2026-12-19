@@ -1,15 +1,33 @@
+#include "archive_contract.hpp"
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/stream.hpp>
+#include <dacoexec/detail/rle/archive_format.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
+#include <dacoexec/error.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <span>
 #include <vector>
 
 namespace {
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::rle::decode_packets;
 using dacoexec::detail::rle::encode_packets;
-constexpr std::byte a{ 0x41 };
-constexpr std::byte b{ 0x42 };
+constexpr std::byte byte_a{ 0x41 };
+constexpr std::byte byte_b{ 0x42 };
+
+constexpr std::byte run_three{ 0x80 };
+constexpr std::byte run_four{ 0x81 };
+constexpr std::byte run_five{ 0x82 };
+constexpr std::size_t max_repeat = 130;
+constexpr std::size_t max_literal = 128;
+constexpr unsigned run_bias = 125;
 
 auto check_packets(bytes const &plain, bytes const &packets) -> void
 {
@@ -21,34 +39,34 @@ auto check_packets(bytes const &plain, bytes const &packets) -> void
 TEST_CASE("RLE greedily splits repeats at 130 and reconsiders the tail", "[rle]")
 {
   check_packets({}, {});
-  check_packets({ a }, { std::byte{ 0 }, a });
-  check_packets({ a, a }, { std::byte{ 1 }, a, a });
-  check_packets({ a, a, a }, { std::byte{ 128 }, a });
-  check_packets({ a, a, a, a }, { std::byte{ 129 }, a });
+  check_packets({ byte_a }, { std::byte{ 0 }, byte_a });
+  check_packets({ byte_a, byte_a }, { std::byte{ 1 }, byte_a, byte_a });
+  check_packets({ byte_a, byte_a, byte_a }, { run_three, byte_a });
+  check_packets({ byte_a, byte_a, byte_a, byte_a }, { run_four, byte_a });
   for (auto length : { 127U, 128U, 129U, 130U }) {
-    check_packets(bytes(length, a), { static_cast<std::byte>(length + 125), a });
+    check_packets(bytes(length, byte_a), { static_cast<std::byte>(length + run_bias), byte_a });
   }
   constexpr std::byte full{ 255 };
-  check_packets(bytes(131, a), { full, a, std::byte{ 0 }, a });
-  check_packets(bytes(260, a), { full, a, full, a });
-  check_packets(bytes(261, a), { full, a, full, a, std::byte{ 0 }, a });
-  check_packets(bytes(262, a), { full, a, full, a, std::byte{ 1 }, a, a });
-  check_packets(
-    { b, a, a, a, b, b, b, a }, { std::byte{ 0 }, b, std::byte{ 128 }, a, std::byte{ 128 }, b, std::byte{ 0 }, a });
+  check_packets(bytes(max_repeat + 1, byte_a), { full, byte_a, std::byte{ 0 }, byte_a });
+  check_packets(bytes(2 * max_repeat, byte_a), { full, byte_a, full, byte_a });
+  check_packets(bytes((2 * max_repeat) + 1, byte_a), { full, byte_a, full, byte_a, std::byte{ 0 }, byte_a });
+  check_packets(bytes((2 * max_repeat) + 2, byte_a), { full, byte_a, full, byte_a, std::byte{ 1 }, byte_a, byte_a });
+  check_packets({ byte_b, byte_a, byte_a, byte_a, byte_b, byte_b, byte_b, byte_a },
+    { std::byte{ 0 }, byte_b, run_three, byte_a, run_three, byte_b, std::byte{ 0 }, byte_a });
 }
 
 TEST_CASE("RLE literals stop before a run or at 128 bytes", "[rle]")
 {
   bytes plain;
-  for (std::size_t index = 0; index < 128; ++index) { plain.push_back(static_cast<std::byte>(index)); }
-  bytes packets{ std::byte{ 127 } };
+  for (std::size_t index = 0; index < max_literal; ++index) { plain.push_back(static_cast<std::byte>(index)); }
+  bytes packets{ std::byte{ max_literal - 1 } };
   packets.insert(packets.end(), plain.begin(), plain.end());
   check_packets(plain, packets);
-  plain.push_back(a);
-  packets.insert(packets.end(), { std::byte{ 0 }, a });
+  plain.push_back(byte_a);
+  packets.insert(packets.end(), { std::byte{ 0 }, byte_a });
   check_packets(plain, packets);
-  plain.insert(plain.end(), 3, b);
-  packets.insert(packets.end(), { std::byte{ 128 }, b });
+  plain.insert(plain.end(), 3, byte_b);
+  packets.insert(packets.end(), { run_three, byte_b });
   check_packets(plain, packets);
 }
 
@@ -58,10 +76,77 @@ TEST_CASE("RLE rejects incomplete, extra and overlong packets", "[rle]")
     CHECK_THROWS_MATCHES(
       decode_packets(packets, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   };
-  rejects({ std::byte{ 128 } }, 3);
-  rejects({ std::byte{ 1 }, a }, 2);
-  rejects({ std::byte{ 0 }, a, std::byte{ 0 }, b }, 1);
-  rejects({ std::byte{ 128 }, a }, 2);
-  rejects({ std::byte{ 1 }, a, b }, 1);
-  rejects({ std::byte{ 0 }, a }, 2);
+  rejects({ run_three }, 3);
+  rejects({ std::byte{ 1 }, byte_a }, 2);
+  rejects({ std::byte{ 0 }, byte_a, std::byte{ 0 }, byte_b }, 1);
+  rejects({ run_three, byte_a }, 2);
+  rejects({ std::byte{ 1 }, byte_a, byte_b }, 1);
+  rejects({ std::byte{ 0 }, byte_a }, 2);
+}
+
+namespace {
+auto fixture(char const *name) -> bytes
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "rle" / name, std::ios::binary);
+  REQUIRE(file.is_open());
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  auto const view = std::as_bytes(std::span(data));
+  return { view.begin(), view.end() };
+}
+}// namespace
+
+TEST_CASE("DRL1 counts the complete body and uses RAW on a tie", "[rle][archive]")
+{
+  using format = dacoexec::detail::rle::stream_format;
+  namespace codec = dacoexec::detail::codec;
+  namespace contract = dacoexec::test::archive;
+  auto const check_wire = [](bytes const &plain, bytes const &wire) -> void {
+    contract::span_sink sink;
+    auto const stats = codec::compress_stream<format>(plain, sink, {});
+    CHECK(sink.data_ == wire);
+    CHECK(stats.output_bytes_ == wire.size());
+  };
+  check_wire(bytes(4, byte_a), fixture("repeat.drl"));
+  check_packets({ byte_a, byte_a, byte_a, byte_b }, { run_three, byte_a, std::byte{ 0 }, byte_b });
+  check_wire({ byte_a, byte_a, byte_a, byte_b }, fixture("tie.drl"));
+
+  // N = 1 and P = 2 is legal, but both must fit the configured frame limit.
+  auto const expanded = fixture("expanded.drl");
+  contract::span_sink sink;
+  auto const stats = codec::decompress_stream<format>(expanded, sink, { .max_frame_size_ = 2 });
+  CHECK(sink.data_ == bytes{ byte_a });
+  CHECK(stats.input_bytes_ == expanded.size());
+  auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
+  CHECK_THROWS_MATCHES(codec::decompress_stream<format>(header, sink, { .max_frame_size_ = 1 }),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+}
+
+TEST_CASE("DRL1 distinguishes complete malformed payloads from truncated input", "[rle][archive]")
+{
+  namespace codec = dacoexec::detail::codec;
+  namespace contract = dacoexec::test::archive;
+  using format = dacoexec::detail::rle::stream_format;
+  auto const rejects = [](bytes const &body, dacoexec::errc expected) -> void {
+    auto wire = fixture("repeat.drl");
+    wire.at(contract::archive_header + codec::payload_field_offset) = static_cast<std::byte>(body.size());
+    wire.resize(contract::archive_header + contract::frame_header);
+    wire.insert(wire.end(), body.begin(), body.end());
+    contract::span_sink sink;
+    CHECK_THROWS_MATCHES(
+      codec::decompress_stream<format>(wire, sink, {}), dacoexec::exception, dacoexec::test::error_is(expected));
+    CHECK(sink.data_.empty());
+  };
+  rejects({ run_four }, dacoexec::errc::invalid_payload);
+  rejects({ std::byte{ 3 }, byte_a }, dacoexec::errc::invalid_payload);
+  rejects({ run_four, byte_a, std::byte{ 0 }, byte_b }, dacoexec::errc::invalid_payload);
+  rejects({ run_five, byte_a }, dacoexec::errc::invalid_payload);
+  rejects({ run_three, byte_a }, dacoexec::errc::invalid_payload);
+  rejects({ run_four, byte_b }, dacoexec::errc::checksum_mismatch);
+  auto truncated = fixture("repeat.drl");
+  truncated.resize(contract::archive_header + contract::frame_header + 1);
+  contract::span_sink sink;
+  CHECK_THROWS_MATCHES(codec::decompress_stream<format>(truncated, sink, {}),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::truncated_archive));
 }

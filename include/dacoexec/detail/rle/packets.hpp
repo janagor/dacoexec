@@ -14,13 +14,16 @@ inline constexpr std::size_t max_run = 130;
 inline constexpr std::size_t run_bias = max_literals - min_run;
 
 [[nodiscard]] inline auto starts_run(std::span<std::byte const> input) noexcept -> bool
-{ return input.size() >= min_run && input[0] == input[1] && input[0] == input[2]; }
+{
+  return input.size() >= min_run && input.front() == input.subspan(1).front()
+         && input.front() == input.subspan(2).front();
+}
 
 [[nodiscard]] inline auto encode_packets(std::span<std::byte const> input) -> std::vector<std::byte>
 {
   std::vector<std::byte> output;
   // Each repeat saves at least one byte, paying for a preceding short literal packet.
-  auto const overhead = input.size() / max_literals + static_cast<std::size_t>(input.size() % max_literals != 0);
+  auto const overhead = (input.size() / max_literals) + static_cast<std::size_t>(input.size() % max_literals != 0);
   if (input.size() > output.max_size() - overhead) {
     throw exception(errc::numeric_overflow, "RLE packet buffer too large");
   }
@@ -28,7 +31,7 @@ inline constexpr std::size_t run_bias = max_literals - min_run;
   while (!input.empty()) {
     if (starts_run(input)) {
       auto length = min_run;
-      while (length < max_run && length < input.size() && input[length] == input.front()) { ++length; }
+      while (length < max_run && length < input.size() && input.subspan(length).front() == input.front()) { ++length; }
       output.push_back(static_cast<std::byte>(length + run_bias));
       output.push_back(input.front());
       input = input.subspan(length);
