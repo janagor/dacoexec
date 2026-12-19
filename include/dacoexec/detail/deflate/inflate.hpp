@@ -2,6 +2,7 @@
 #ifndef DACOEXEC_DEFLATE_INFLATE_HPP
 #define DACOEXEC_DEFLATE_INFLATE_HPP
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -98,6 +99,56 @@ private:
   std::size_t pending_ = 0;
 };
 
+// The literal and distance widths form a single sequence. Repeats may
+// cross the boundary, including a repeat of a previous zero width.
+template<class R> void read_widths(bit_reader<R> &input, huffman_tree const &header, std::span<unsigned> widths)
+{
+  constexpr unsigned repeat_previous = 16;
+  constexpr unsigned short_zeros = 17;
+  constexpr unsigned long_minimum = 11;
+  constexpr unsigned long_bits = 7;
+  std::size_t next = 0;
+  while (next < widths.size()) {
+    auto const symbol = header.decode(input);
+    unsigned value = 0;
+    unsigned count = 1;
+    if (symbol < repeat_previous) {
+      value = symbol;
+    } else if (symbol == repeat_previous) {
+      if (next == 0) { throw exception(errc::invalid_payload, "No preceding DEFLATE width"); }
+      value = widths.first(next).back();
+      count = 3 + input.read(2);
+    } else if (symbol == short_zeros) {
+      count = 3 + input.read(3);
+    } else {
+      count = long_minimum + input.read(long_bits);
+    }
+    if (count > widths.size() - next) { throw exception(errc::invalid_payload, "Excess DEFLATE widths"); }
+    std::ranges::fill(widths.subspan(next, count), value);
+    next += count;
+  }
+}
+
+template<class R, class S> void dynamic_block(bit_reader<R> &input, inflate_output<S> &output)
+{
+  constexpr unsigned count_bits = 5;
+  auto const literal_size = end_of_block + 1 + input.read(count_bits);
+  if (literal_size > lengths.symbol_limit()) {
+    throw exception(errc::invalid_payload, "Invalid DEFLATE literal count");
+  }
+  auto const distance_size = 1 + input.read(count_bits);
+  auto const header_size = 4 + input.read(4);
+  std::array<unsigned, code_length_count> header{};
+  for (auto index : std::span(code_length_order).first(header_size)) { header.at(index) = input.read(3); }
+
+  std::array<unsigned, lengths.symbol_limit() + distance_count> widths{};
+  auto const combined = std::span(widths).first(literal_size + distance_size);
+  read_widths(input, huffman_tree(alphabet::code_length, header), combined);
+  huffman_tree const literals(alphabet::literal_length, combined.first(literal_size));
+  huffman_tree const distance_tree(alphabet::distance, combined.last(distance_size));
+  output.compressed(literals, input, distance_tree);
+}
+
 template<byte_input_range R, io::byte_output_sink S>
 [[nodiscard]] auto inflate(R &source, S &sink, std::uint64_t limit) -> inflate_statistics
 {
@@ -113,6 +164,9 @@ template<byte_input_range R, io::byte_output_sink S>
       break;
     case 1:
       output.compressed(fixed_literals, input, fixed_distances);
+      break;
+    case 2:
+      dynamic_block(input, output);
       break;
     default:
       throw exception(errc::invalid_payload, "Invalid DEFLATE block type");
