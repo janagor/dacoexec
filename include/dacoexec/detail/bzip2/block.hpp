@@ -15,6 +15,7 @@
 #include <limits>
 #include <ranges>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace dacoexec::detail::bzip2 {
@@ -88,7 +89,7 @@ template<byte_input_range R, class Emit> auto split_blocks(R &source, std::size_
   std::byte pending{};
   std::size_t copies = 0;
   for (auto &&item : source) {
-    auto const value = support::to_byte(static_cast<std::ranges::range_value_t<R>>(item));
+    auto const value = support::to_byte(static_cast<std::ranges::range_value_t<R>>(std::forward<decltype(item)>(item)));
     if (copies != 0 && (pending != value || copies == max_run)) {
       append(pending, copies);
       copies = 0;

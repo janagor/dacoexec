@@ -352,3 +352,44 @@ TEST_CASE("bzip2 publishes only earlier blocks when a later block fails its CRC"
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+namespace {
+struct character_proxy
+{
+  char value_;
+
+  // Conversion is implicit for the iterator's common reference with char.
+  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
+  operator char() const && { return value_; }
+};
+
+struct proxy_iterator
+{
+  using value_type = char;
+  using difference_type = std::ptrdiff_t;
+  using iterator_concept = std::input_iterator_tag;
+
+  std::string_view remaining_;
+
+  auto operator*() const -> character_proxy { return { remaining_.front() }; }
+
+  auto operator++() -> proxy_iterator &
+  {
+    remaining_.remove_prefix(1);
+    return *this;
+  }
+
+  void operator++(int) { ++*this; }
+
+  auto operator==([[maybe_unused]] std::default_sentinel_t sentinel) const -> bool { return remaining_.empty(); }
+};
+
+static_assert(std::input_iterator<proxy_iterator>);
+}// namespace
+
+TEST_CASE("bzip2 preserves rvalue-only proxy conversions in single-pass sources", "[bzip2]")
+{
+  constexpr std::string_view plain = "aaaabbbbba";
+  auto source = std::ranges::subrange(proxy_iterator{ plain }, std::default_sentinel);
+  CHECK(bz::compress(source) == bz::compress(plain));
+}
