@@ -29,6 +29,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
+| `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, byte, block, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |

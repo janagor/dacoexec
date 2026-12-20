@@ -1,4 +1,7 @@
 #include "error_test_utils.hpp"
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -11,7 +14,9 @@
 #include <ios>
 #include <iterator>
 #include <limits>
+#include <random>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -93,6 +98,151 @@ TEST_CASE("Numeric shuffles reject invalid widths even when empty and reject inc
   for (std::size_t width = 2; width <= sizeof(std::uint64_t); width *= 2) {
     for (std::size_t size = 1; size <= input.size(); ++size) {
       if (size % width != 0) { reject_layout(std::span(input).first(size), width); }
+    }
+  }
+}
+
+namespace {
+template<class Word>
+concept predictable = requires(std::span<Word> input) { numeric::differences(input); };
+static_assert(!predictable<bool> && !predictable<std::int32_t> && !predictable<float>);
+
+// Treat the same arbitrary input as both originals and residuals. Use a single-pass
+// recurrence for each direction, independently of the library's two-pass transform.
+template<class Word> auto check_word_oracle(std::span<Word const> input) -> void
+{
+  std::vector<Word> first;
+  std::vector<Word> second;
+  std::vector<Word> xors;
+  std::vector<Word> sums;
+  std::vector<Word> double_sums;
+  std::vector<Word> cumulative_xors;
+  std::uint64_t previous = 0;
+  std::uint64_t previous_difference = 0;
+  std::uint64_t slope = 0;
+  std::uint64_t restored = 0;
+  std::uint64_t sum = 0;
+  std::uint64_t parity = 0;
+  for (std::uint64_t word : input) {
+    auto const difference = word - previous;
+    first.push_back(static_cast<Word>(difference));
+    second.push_back(static_cast<Word>(difference - previous_difference));
+    xors.push_back(static_cast<Word>(previous ^ word));
+    previous = word;
+    if (first.size() == 1) {
+      restored = word;
+    } else {
+      previous_difference = difference;
+      slope += word;
+      restored += slope;
+    }
+    sum += word;
+    parity ^= word;
+    sums.push_back(static_cast<Word>(sum));
+    double_sums.push_back(static_cast<Word>(restored));
+    cumulative_xors.push_back(static_cast<Word>(parity));
+  }
+  CHECK(numeric::differences(input) == first);
+  CHECK(numeric::second_differences(input) == second);
+  CHECK(numeric::xor_previous(input) == xors);
+  CHECK(numeric::inverse_differences(input) == sums);
+  CHECK(numeric::inverse_second_differences(input) == double_sums);
+  CHECK(numeric::inverse_xor_previous(input) == cumulative_xors);
+}
+
+template<class Word> auto check_random_words() -> void
+{
+  std::mt19937_64 random;
+  constexpr std::size_t count = 1024;
+  std::vector<Word> words(count);
+  std::ranges::generate(words, [&]() -> Word { return static_cast<Word>(random()); });
+  check_word_oracle<Word>(std::span(words).subspan(1));
+}
+
+template<class Float, class Word, std::size_t count>
+auto check_patterns(std::array<Word, count> const &patterns) -> void
+{
+  std::vector<Word> words;
+  words.reserve(count);
+  for (auto bits : patterns) { words.push_back(std::bit_cast<Word>(std::bit_cast<Float>(bits))); }
+  REQUIRE(std::ranges::equal(words, patterns));
+  check_word_oracle<Word>(words);
+  auto const residuals = numeric::xor_previous(std::span(words));
+  CHECK(numeric::inverse_xor_previous(std::span(residuals)) == words);
+}
+
+// Walk element bytes in storage order and scatter their bits to the destination planes.
+// For the inverse, read the corresponding bits from arbitrary plane data.
+auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -> void
+{
+  constexpr std::size_t group = 8;
+  auto const count = input.size() / width;
+  auto const complete = count - (count % group);
+  bytes columns(input.size());
+  bytes rows(input.size());
+  bytes planes(input.size());
+  bytes elements(input.size());
+  for (std::size_t offset = 0; offset < input.size(); ++offset) {
+    auto const element = offset / width;
+    auto const position = offset % width;
+    auto const value = input.subspan(offset).front();
+    auto const column = (count * position) + element;
+    columns.at(column) = value;
+    rows.at(offset) = input.subspan(column).front();
+    if (element >= complete) {
+      planes.at(offset) = elements.at(offset) = value;
+      continue;
+    }
+    auto const lane = static_cast<std::byte>(1U << (element % group));
+    for (std::size_t bit = 0; bit < group; ++bit) {
+      auto const mask = static_cast<std::byte>(1U << bit);
+      auto const target = ((((element / group) * width) + position) * group) + bit;
+      if ((value & mask) != std::byte{}) { planes.at(target) |= lane; }
+      if ((input.subspan(target).front() & lane) != std::byte{}) { elements.at(offset) |= mask; }
+    }
+  }
+  CHECK(numeric::byte_shuffle(input, width) == columns);
+  CHECK(numeric::byte_unshuffle(input, width) == rows);
+  CHECK(numeric::bit_shuffle(input, width) == planes);
+  CHECK(numeric::bit_unshuffle(input, width) == elements);
+}
+}// namespace
+
+TEST_CASE("Numeric word predictors match scalar recurrences in both directions", "[numeric]")
+{
+  check_random_words<std::uint8_t>();
+  check_random_words<std::uint16_t>();
+  check_random_words<std::uint32_t>();
+  check_random_words<std::uint64_t>();
+}
+
+TEST_CASE("Numeric words preserve floating-point signs, subnormals, infinities and NaN payloads", "[numeric]")
+{
+  constexpr std::array<std::uint32_t, 6> singles{ 0, 0x80000000U, 1, 0x7f800000U, 0xff800000U, 0x7fc01234U };
+  constexpr std::array<std::uint64_t, 6> doubles{
+    0, 0x8000000000000000ULL, 1, 0x7ff0000000000000ULL, 0xfff0000000000000ULL, 0x7ff8000000001234ULL
+  };
+  check_patterns<float>(singles);
+  check_patterns<double>(doubles);
+}
+
+TEST_CASE("Numeric shuffles match scalar permutations across group boundaries and offsets", "[numeric]")
+{
+  constexpr std::size_t alphabet = 256;
+  constexpr std::size_t last_count = 17;
+  bytes input(alphabet);
+  for (std::size_t i = 0; i < alphabet; ++i) { input.at(i) = static_cast<std::byte>(i); }
+  std::minstd_rand random;
+  bytes noise(alphabet);
+  std::ranges::generate(noise, [&]() -> std::byte { return static_cast<std::byte>(random()); });
+  constexpr std::string_view text = "ababababababababaaaaaaaaaaaaaaaa";
+  for (std::size_t width = 1; width <= sizeof(std::uint64_t); width *= 2) {
+    CAPTURE(width);
+    check_shuffle_oracle(input, width);
+    check_shuffle_oracle(std::as_bytes(std::span(text)), width);
+    for (std::size_t count = 0; count <= last_count; ++count) {
+      CAPTURE(count);
+      check_shuffle_oracle(std::span(noise).subspan(1, count * width), width);
     }
   }
 }

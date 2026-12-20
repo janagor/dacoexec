@@ -35,7 +35,7 @@ jobs:
       - name: Fuzz malformed inputs and round-trip properties
         run: >-
           ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -j 3
-          ${{ matrix.filter }} '^fuzz[.](lz|rle|mtf|bwt|cross_codec)'
+          ${{ matrix.filter }} '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric)'
           --output-on-failure --no-tests=error -V
       - name: Save corpus, failures and execution statistics
         if: always()

@@ -90,6 +90,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/fse.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/mtf.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/numeric.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/views.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bit.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt.hpp"

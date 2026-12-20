@@ -1,0 +1,45 @@
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <dacoexec/numeric.hpp>
+#include <span>
+#include <vector>
+
+namespace {
+namespace numeric = dacoexec::numeric;
+constexpr std::size_t byte_limit = 4096;
+constexpr std::size_t word_limit = 1024;
+
+template<class Word> auto check_words(std::span<std::byte const> input) -> void
+{
+  std::vector<Word> words(std::min(word_limit, input.size() / sizeof(Word)));
+  auto bytes = std::as_writable_bytes(std::span(words));
+  std::ranges::copy(input.first(bytes.size()), bytes.begin());
+  auto const values = std::span(words);
+  auto const first = numeric::differences(values);
+  if (numeric::inverse_differences(std::span(first)) != words) { std::abort(); }
+  auto const second = numeric::second_differences(values);
+  if (numeric::inverse_second_differences(std::span(second)) != words) { std::abort(); }
+  auto const residuals = numeric::xor_previous(values);
+  if (numeric::inverse_xor_previous(std::span(residuals)) != words) { std::abort(); }
+}
+}// namespace
+
+// NOLINTNEXTLINE(readability-identifier-naming) Entry point required by libFuzzer.
+extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int
+{
+  auto const input = std::as_bytes(std::span(data, std::min(size, byte_limit)));
+  check_words<std::uint8_t>(input);
+  check_words<std::uint16_t>(input);
+  check_words<std::uint32_t>(input);
+  check_words<std::uint64_t>(input);
+  for (std::size_t width = 1; width <= sizeof(std::uint64_t); width *= 2) {
+    auto const block = input.first(input.size() - (input.size() % width));
+    auto const bytes = numeric::byte_shuffle(block, width);
+    if (!std::ranges::equal(block, numeric::byte_unshuffle(bytes, width))) { std::abort(); }
+    auto const bits = numeric::bit_shuffle(block, width);
+    if (!std::ranges::equal(block, numeric::bit_unshuffle(bits, width))) { std::abort(); }
+  }
+  return 0;
+}

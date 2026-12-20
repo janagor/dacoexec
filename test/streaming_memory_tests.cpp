@@ -4,9 +4,12 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/numeric.hpp>
 #include <dacoexec/views.hpp>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -25,6 +28,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace {
 using dacoexec::test::allocation_statistics;
@@ -367,6 +371,41 @@ auto check_view_memory() -> void
   }
 }
 
+auto check_numeric_memory() -> void
+{
+  namespace numeric = dacoexec::numeric;
+  constexpr std::size_t count = 8192;
+  std::array<std::uint64_t, count> const input{};
+  auto const words = std::span(input);
+  auto const bytes = std::as_bytes(words);
+  auto const check = [&bytes](auto transform) -> void {
+    // Account for implementation-specific vector metadata (e.g. checked iterators).
+    constexpr std::size_t overhead = 256;
+    peak_allocations const storage;
+    {
+      auto const result = transform();
+      // Keep counter reads on this side of the allocation even when the transform is inlined.
+      std::atomic_signal_fence(std::memory_order_seq_cst);
+      if (!std::ranges::equal(std::as_bytes(std::span(result)), bytes) || storage.bytes() > bytes.size() + overhead) {
+        throw std::logic_error("Numeric transform exceeded one result allocation");
+      }
+    }
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    std::cout << "numeric bytes=" << bytes.size() << " peak=" << storage.bytes() << '\n';
+    if (!storage.released()) { throw std::logic_error("Numeric transform retained storage"); }
+  };
+  check([&]() -> std::vector<std::uint64_t> { return numeric::differences(words); });
+  check([&]() -> std::vector<std::uint64_t> { return numeric::inverse_differences(words); });
+  check([&]() -> std::vector<std::uint64_t> { return numeric::second_differences(words); });
+  check([&]() -> std::vector<std::uint64_t> { return numeric::inverse_second_differences(words); });
+  check([&]() -> std::vector<std::uint64_t> { return numeric::xor_previous(words); });
+  check([&]() -> std::vector<std::uint64_t> { return numeric::inverse_xor_previous(words); });
+  for (auto transform :
+    { numeric::byte_shuffle, numeric::byte_unshuffle, numeric::bit_shuffle, numeric::bit_unshuffle }) {
+    check([&]() -> std::vector<std::byte> { return transform(bytes, sizeof(std::uint64_t)); });
+  }
+}
+
 }// namespace
 
 auto main(int argc, char **argv) -> int
@@ -390,6 +429,7 @@ auto main(int argc, char **argv) -> int
       static_cast<void>(exercise<false>(large_size));
       static_cast<void>(exercise<true>(large_size));
     } else {
+      check_numeric_memory();
       check_codec_memory(false);
       check_codec_memory(true);
       check_block_lifetime();

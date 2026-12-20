@@ -5,7 +5,7 @@ and run `ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -V` in the Nix
 Clang shell. Requires Clang 22 and compiler-rt. Instrumentation remains private
 to the private fuzz executables; neither stdexec nor a test framework is needed.
 
-Harnesses cap input at 64 KiB except the cross-codec, MTF and BWT round-trip targets
+Harnesses cap input at 64 KiB except the cross-codec, MTF, BWT, numeric and DEFLATE round-trip targets
 (4096 bytes) and arithmetic payload round-trip target (4097 bytes including
 the selector). CTest supplies matching libFuzzer `-max_len` values. Decoder output is limited to 64 KiB; framing
 limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
@@ -242,3 +242,12 @@ size as the output cap. Seeds cover bytes 0–255, 514 copies of `A`, two
 copies of the ascending byte sequence with a zero appended to each for a
 cross-block match, and all triples `(i, j, 255)` for i and j in 0–31.
 The triples force dynamic coding with no repeated three-byte sequence.
+
+`numeric_round_trip` tests all three word predictors and both shuffles
+at all four widths. It keeps whole elements from up to 4096 input bytes
+and caps each typed predictor block at 1024 words. Its seeds are the
+wraparound example and bytes 0 through 71. `numeric_layout` consumes a
+one-byte width and up to 65535 bytes of arbitrary input. Only invalid
+widths and partial elements may throw `invalid_argument`. Its seeds use
+the [nine-element fixture](../test/fixtures/numeric/) with width 2,
+a one-byte truncation, width 3, and an empty block with width 0.

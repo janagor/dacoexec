@@ -15,6 +15,7 @@
 [[nodiscard]] auto installed_fse_round_trip() -> bool;
 [[nodiscard]] auto installed_inflate() -> bool;
 [[nodiscard]] auto installed_mtf_round_trip() -> bool;
+[[nodiscard]] auto installed_numeric_round_trip() -> bool;
 [[nodiscard]] auto installed_bwt_round_trip() -> bool;
 [[nodiscard]] auto installed_bit_round_trip() -> bool;
 
@@ -28,7 +29,7 @@ int main()
              && installed_lz78_round_trip() && installed_lzw_round_trip() && installed_bwt_rle_round_trip()
              && installed_ppm_round_trip() && installed_fse_round_trip() && installed_inflate()
              && installed_views_round_trip() && installed_mtf_round_trip() && installed_bwt_round_trip()
-             && installed_bit_round_trip()
+             && installed_bit_round_trip() && installed_numeric_round_trip()
            ? 0
            : 1;
 }
