@@ -1,7 +1,7 @@
 // One complete 1 MiB stream per sample. Verification and fixture construction
 // happen outside the measured loop. Use a single thread for the heap probe.
 #include "codec_cases.hpp"
-#include "peak_allocations.hpp"
+#include "matrix.hpp"
 #include <algorithm>
 #include <array>
 #include <benchmark/benchmark.h>
@@ -9,7 +9,10 @@
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/detail/support/endian.hpp>
+#include <dacoexec/lz4.hpp>
+#include <dacoexec/lzf.hpp>
 #include <dacoexec/mtf.hpp>
+#include <dacoexec/snappy.hpp>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -24,9 +27,17 @@
 #include <type_traits>
 #include <vector>
 
+void matrix::dump(std::filesystem::path const &path, view data)
+{
+  std::ofstream file(path, std::ios::binary);
+  for (auto value : data) { file.put(static_cast<char>(value)); }
+  file.close();
+  if (!file) { throw std::runtime_error("Cannot write benchmark fixture"); }
+}
+
 namespace {
-using bytes = std::vector<std::byte>;
-using view = std::span<std::byte const>;
+using matrix::bytes;
+using matrix::view;
 constexpr std::size_t input_size = 1U << 20U;
 constexpr std::size_t block_size = 32U << 10U;
 constexpr auto block_count = input_size / block_size;
@@ -62,11 +73,7 @@ struct sink
 {
   bytes data_;
 
-  sink()
-  {
-    constexpr std::size_t overhead = 21 + (block_count * 13);
-    data_.reserve(input_size + overhead);
-  }
+  sink() { data_.reserve(input_size * 2); }
 
   void write(view chunk) { data_.insert(data_.end(), chunk.begin(), chunk.end()); }
 };
@@ -105,17 +112,28 @@ auto raw_rate(view wire, std::string_view magic) -> double
   return static_cast<double>(raw) / block_count;
 }
 
-void measure(benchmark::State &state, auto operation)
+// The LZ4 writer emits a seven-byte header, independent blocks and
+// an eight-byte trailer. Snappy starts with a ten-byte identifier.
+auto stored_rate(view wire, bool lz4) -> double
 {
-  std::size_t peak = 0;
-  for ([[maybe_unused]] auto iteration : state) {
-    dacoexec::test::peak_allocations const allocations;
-    operation();
-    peak = std::max(peak, allocations.bytes());
-    if (!allocations.released()) { throw std::logic_error("Unexpected retained heap storage"); }
+  constexpr std::size_t frame_header = 7;
+  constexpr std::size_t identifier = 10;
+  constexpr std::size_t trailer = 8;
+  constexpr std::uint32_t stored_flag = 1U << 31U;
+  auto const chunks = lz4 ? input_size / dacoexec::lz4::stream_options{}.block_size_ : block_count;
+  wire = wire.subspan(lz4 ? frame_header : identifier);
+  std::size_t stored = 0;
+  for (std::size_t index = 0; index < chunks; ++index) {
+    if (wire.size() < 4) { throw std::logic_error("Missing chunk"); }
+    auto const field = dacoexec::detail::support::read_u32_le(wire.first<4>());
+    auto const length = lz4 ? field & ~stored_flag : field >> 8U;
+    if (lz4 ? (field & stored_flag) != 0 : wire.front() == std::byte{ 1 }) { ++stored; }
+    wire = wire.subspan(4);
+    if (wire.size() < length) { throw std::logic_error("Short chunk"); }
+    wire = wire.subspan(length);
   }
-  state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(input_size));
-  state.counters["peak_bytes"] = static_cast<double>(peak);
+  if (wire.size() != (lz4 ? trailer : 0U)) { throw std::logic_error("Unexpected trailer"); }
+  return static_cast<double>(stored) / static_cast<double>(chunks);
 }
 
 void codec(benchmark::State &state,
@@ -132,6 +150,10 @@ void codec(benchmark::State &state,
     if constexpr (!std::is_same_v<decltype(options), dacoexec::lz4::stream_options>) {
       options.block_size_ = block_size;
     }
+    state.counters["block_bytes"] = static_cast<double>(options.block_size_);
+  } else {
+    constexpr std::size_t level_unit = 100000;
+    state.counters["block_bytes"] = static_cast<double>(options.level_ * level_unit);
   }
   auto const forward = [&]() -> void {
     compressed.data_.clear();
@@ -144,16 +166,45 @@ void codec(benchmark::State &state,
     auto stats = decode(wire, restored, {});
     benchmark::DoNotOptimize(stats.output_bytes_);
   };
-  if (inverse) {
-    forward();
-    measure(state, backward);
-  } else {
-    measure(state, forward);
-    backward();
-  }
+  matrix::run(state, inverse, plain.size(), forward, backward);
   if (!std::ranges::equal(restored.data_, plain)) { throw std::logic_error("Stream round trip failed"); }
-  state.counters["ratio"] = static_cast<double>(compressed.data_.size()) / input_size;
+  matrix::sizes(state, compressed.data_.size(), input_size);
+  if constexpr (std::is_same_v<decltype(options), dacoexec::lz4::stream_options>) {
+    state.counters["raw_rate"] = stored_rate(compressed.data_, true);
+  }
+  if constexpr (std::is_same_v<decltype(options), dacoexec::snappy::stream_options>) {
+    state.counters["raw_rate"] = stored_rate(compressed.data_, false);
+  }
   if (!magic.empty()) { state.counters["raw_rate"] = raw_rate(compressed.data_, magic); }
+}
+
+void raw_block(benchmark::State &state, view plain, auto encode, auto decode, bool inverse)
+{
+  std::array<std::size_t, block_count> lengths{};
+  sink encoded;
+  sink restored;
+  auto const forward = [&]() -> void {
+    encoded.data_.clear();
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+      auto const result = encode(plain.subspan(i * block_size, block_size));
+      lengths.at(i) = result.size();
+      encoded.write(result);
+    }
+  };
+  auto const backward = [&]() -> void {
+    restored.data_.clear();
+    view remaining(encoded.data_);
+    for (auto length : lengths) {
+      auto const block = decode(remaining.first(length));
+      if (block.size() != block_size) { throw std::logic_error("Raw block size mismatch"); }
+      restored.write(block);
+      remaining = remaining.subspan(length);
+    }
+  };
+  matrix::run(state, inverse, plain.size(), forward, backward);
+  if (!std::ranges::equal(restored.data_, plain)) { throw std::logic_error("Raw block round trip failed"); }
+  state.counters["block_bytes"] = block_size;
+  matrix::sizes(state, encoded.data_.size(), input_size);
 }
 
 void transform(benchmark::State &state, view plain, bool bwt, bool inverse)
@@ -181,13 +232,8 @@ void transform(benchmark::State &state, view plain, bool bwt, bool inverse)
       restored.write(bwt ? dacoexec::bwt::inverse(block, rows.at(i)) : dacoexec::mtf::decode(block));
     }
   };
-  if (inverse) {
-    forward();
-    measure(state, backward);
-  } else {
-    measure(state, forward);
-    backward();
-  }
+  matrix::run(state, inverse, plain.size(), forward, backward);
+  state.counters["block_bytes"] = block_size;
   if (!std::ranges::equal(restored.data_, plain)) { throw std::logic_error("Transform round trip failed"); }
 }
 
@@ -198,7 +244,8 @@ void register_matrix()
       auto const suffix = std::string("/") + dataset + (inverse ? "/decode" : "/encode");
       dacoexec::test::for_each_codec<view, sink, view const, sink>(
         [=](char const *name, std::string_view magic, auto encode, auto decode, auto options) -> void {
-          auto const label = std::string(magic.empty() ? "raw/" : "archive/") + name + suffix;
+          auto const *const group = std::string_view(name) == "deflate" ? "raw/" : "stream/";
+          auto const label = std::string(magic.empty() ? group : "archive/") + name + suffix;
           benchmark::RegisterBenchmark(label,
             [=](benchmark::State &state) -> void {
               auto const input = fixture(dataset);
@@ -207,6 +254,24 @@ void register_matrix()
             ->Iterations(1)
             ->UseRealTime();
         });
+      auto const add = [=](std::string const &name, auto encode, auto decode) -> void {
+        benchmark::RegisterBenchmark(std::string("block/").append(name).append(suffix),
+          [=](benchmark::State &state) -> void { raw_block(state, fixture(dataset), encode, decode, inverse); })
+          ->Iterations(1)
+          ->UseRealTime();
+      };
+      add(
+        "lzf",
+        [](view data) -> bytes { return dacoexec::lzf::compress(data); },
+        [](view data) -> bytes { return dacoexec::lzf::decompress(data, block_size); });
+      add(
+        "lz4",
+        [](view data) -> bytes { return dacoexec::lz4::compress_block(data); },
+        [](view data) -> bytes { return dacoexec::lz4::decompress_block(data); });
+      add(
+        "snappy",
+        [](view data) -> bytes { return dacoexec::snappy::compress_block(data); },
+        [](view data) -> bytes { return dacoexec::snappy::decompress_block(data); });
       for (bool const bwt : { false, true }) {
         auto const label = (bwt ? "transform/bwt" : "transform/mtf") + suffix;
         benchmark::RegisterBenchmark(label,
@@ -228,17 +293,14 @@ try {
   if (args.size() == 3 && std::string_view(args.subspan(1).front()) == "--dump-inputs") {
     std::filesystem::path const directory(args.back());
     std::filesystem::create_directories(directory);
-    for (auto const *dataset : datasets) {
-      std::ofstream file(directory / dataset, std::ios::binary);
-      for (auto value : fixture(dataset)) { file.put(static_cast<char>(value)); }
-      file.close();
-      if (!file) { throw std::runtime_error("Cannot write benchmark fixture"); }
-    }
+    for (auto const *dataset : datasets) { matrix::dump(directory / dataset, fixture(dataset)); }
+    matrix::dump_typed(directory);
     return 0;
   }
   benchmark::Initialize(&argc, argv);
   if (benchmark::ReportUnrecognizedArguments(argc, argv)) { return 1; }
   register_matrix();
+  matrix::register_typed();
   benchmark::RunSpecifiedBenchmarks();
   benchmark::Shutdown();
   return 0;

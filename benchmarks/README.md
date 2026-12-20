@@ -9,42 +9,68 @@ single-threaded. Stop other CPU-intensive tasks before measuring.
 ```sh
 cmake --preset unixlike-clang-bench
 cmake --build out/build/unixlike-clang-bench --target dacoexec_codec_matrix
-out/build/unixlike-clang-bench/benchmarks/dacoexec_codec_matrix \
-  --dump-inputs out/matrix-inputs
-sha256sum README_design.md out/matrix-inputs/*
-out/build/unixlike-clang-bench/benchmarks/dacoexec_codec_matrix \
-  --benchmark_repetitions=5 --benchmark_out=out/codec-matrix.json --benchmark_out_format=json
+matrix=out/build/unixlike-clang-bench/benchmarks/dacoexec_codec_matrix
+"$matrix" --dump-inputs out/matrix-v2-inputs
+(cd out/matrix-v2-inputs && sha256sum --check ../../benchmarks/matrix-inputs.sha256)
+taskset -c 2 "$matrix" --benchmark_context="revision=$(git rev-parse HEAD),affinity=2" \
+  --benchmark_repetitions=5 --benchmark_out=out/codec-matrix-v2.json --benchmark_out_format=json
+python3 benchmarks/matrix_report.py out/codec-matrix-v2.json --inputs out/matrix-v2-inputs >out/tables.md
 ```
 
-Each repetition times one 1 MiB stream in 32 KiB blocks. The keys
-`archive/selector/input/direction`, `raw/deflate/input/direction` and
-`transform/name/input/direction` separate complete native archives, a raw
-RFC 1951 stream and standalone transforms. The archive matrix uses the
-CLI defaults for all settings except block size. In particular, arithmetic
-uses static range coding. A transform sample applies the public operation
-to each block and copies each result into a preallocated sink. BWT retains
-one primary index per block.
+Choose an allowed core or record unpinned execution. Run the measurement
+without concurrent builds, tests or other benchmarks. Check the versioned
+report without rebuilding by running the following command.
+
+```sh
+python3 benchmarks/matrix_report.py docs/codec-matrix-v2.json --check docs/codec-matrix-v2.md
+```
+
+The report tool expects 436 cases. It checks every input size, direction,
+repetition index, throughput unit, stored fraction and five-sample median.
+It also reconciles the CLI examples, umbrella and CMake header inventories.
+The CLI test executes each example and checks registry magic and help.
+Use the [live suite](../test/interop/README.md) for cross-decoding.
+
+The 140 [phase-one](../docs/codec-matrix.md) names remain available.
+Byte samples cover a full MiB. The native `archive` group includes all DAC1
+profiles, with `arithmetic` denoting static range. The `raw` group remains
+a single RFC 1951 stream. Other external streams use `stream`. The `block`
+group concatenates 32 independent results in memory and keeps their byte
+lengths separately. Native frames, raw blocks, DEFLATE, zlib, gzip, Snappy
+and standalone byte transforms use 32 KiB. LZ4 frames use 64 KiB. BZh9
+uses 900000 post-RLE bytes. BWT retains one primary index per block.
 
 The fixtures are all zeros, repeated ASCII `abracadabra`, skewed bytes,
 uniform bytes and the checked-in `README_design.md` repeated to fill the
 input. Both random cases start a fresh `std::mt19937` with seed 1729.
 Uniform takes the low byte of each draw. Skewed emits zero unless a draw
 is divisible by 16, in which case it uses the low byte of the next draw.
-The dump command exports exactly the measured inputs for hashing.
 
-The benchmark generates fixtures, prepares decode inputs and verifies
-every restored byte outside timing. Caller-owned sinks reserve space
-before timing. The allocation probe runs during each operation, counting
-the peak live bytes requested via ordinary and aligned C++ allocation.
-The probe excludes caller buffers, stack state, allocator bookkeeping and
-the Google Benchmark harness. It adds allocation overhead to measured time.
+[Typed fixtures](matrix_typed.cpp) contain 32768 words or samples each.
+The dump uses little-endian 64-bit words, with timestamps before value bits.
+Each random series starts a fresh `std::mt19937_64` seeded with 1729.
+Unsigned cases are all ones, i + 1, 1 + 4096 × floor(i / 128) + draw mod 16,
+and 1 + draw mod (2^60 − 1). Signed monotone values subtract 16384.
+Other signed datasets negate the odd values. Both time series accumulate
+998 + draw mod 5 from zero. Value bits start at 0x3ff0000000000000
+and either stay fixed or increase by one per sample.
 
-Divide the median `bytes_per_second` by 1048576 for plaintext MiB/s
-using elapsed wall time. `peak_bytes` is per direction. `ratio` includes
-all wire bytes divided by plaintext bytes. `raw_rate` is the fraction
-of native data frames tagged RAW, obtained by walking frame lengths
-and format-specific metadata. Raw streams have no such tags. Standalone
-transforms have no wire ratio.
+A sample times one operation after fixture generation and decode setup.
+All paths check full restoration outside timing. Caller-owned sinks reserve
+space beforehand. Vector-returning operations copy their results into
+these buffers during timing. The allocation probe runs during each
+operation, counting the peak live bytes requested via ordinary and aligned
+C++ allocation. It excludes caller buffers, stack state, allocator bookkeeping
+and the Google Benchmark harness. It adds allocation overhead to measured time.
+
+Divide median `bytes_per_second` by 1048576 for plaintext MiB/s using
+elapsed wall time. `peak_bytes` is per direction. `ratio` includes all
+wire bytes divided by plaintext bytes. `raw_rate` walks native frame tags
+or the LZ4 and Snappy stored flags. Transforms have no wire ratio.
+`items_per_second` counts typed values or samples. The total byte size
+includes final bit padding. Counts, scalar valid bit lengths, Exp-Golomb
+order zero and fixed packing width are external. Width selection uses
+the maximum value outside timing.
 
 ## Arithmetic model microbenchmarks
 

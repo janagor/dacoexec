@@ -48,7 +48,7 @@ add_executable(dacoexec_codec_allocations codec_allocations.cpp)
 dacoexec_configure_linker(dacoexec_codec_allocations)
 target_link_libraries(dacoexec_codec_allocations PRIVATE dacoexec::dacoexec dacoexec_warnings)
 
-add_executable(dacoexec_codec_matrix codec_matrix.cpp ../test/support/peak_allocations.cpp)
+add_executable(dacoexec_codec_matrix codec_matrix.cpp matrix_typed.cpp ../test/support/peak_allocations.cpp)
 dacoexec_configure_linker(dacoexec_codec_matrix)
 target_include_directories(dacoexec_codec_matrix PRIVATE ../test/support)
 target_compile_definitions(dacoexec_codec_matrix PRIVATE DACOEXEC_MATRIX_TEXT="${PROJECT_SOURCE_DIR}/README_design.md")
