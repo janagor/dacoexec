@@ -95,7 +95,7 @@ struct native_archive
 
   static auto validate_options(options_type const &options) -> void
   {
-    if (!compressed(options.kind_)) { throw exception(errc::invalid_argument, "Invalid native coding profile"); }
+    if (!compressed(options.kind_)) { throw exception(errc::unsupported_coder, "Unsupported native coding profile"); }
   }
 
   [[nodiscard]] static auto metadata_size([[maybe_unused]] native_frame const &frame) noexcept -> std::size_t

@@ -48,9 +48,13 @@ void check_profile(auto const &api, std::string const &name, std::size_t tie, st
   bytes const run(tie, std::byte{ 'A' });
   CHECK(api.compress_(run, api.options_).at(contract::archive_header) == std::byte{});
   auto invalid = api.options_;
-  invalid.coder_ = static_cast<decltype(invalid.coder_)>(3);
   contract::failing_sink sink;
-  CHECK_THROWS_MATCHES(api.compress_stream_(plain, sink, invalid), exception, error_is(errc::invalid_argument));
+  constexpr unsigned end_tag = 0xffU;
+  for (auto tag : { 0U, 3U, end_tag }) {
+    invalid.coder_ = static_cast<decltype(invalid.coder_)>(tag);
+    CHECK_THROWS_MATCHES(api.compress_stream_(plain, sink, invalid), exception, error_is(errc::unsupported_coder));
+    CHECK_THROWS_MATCHES(api.compress_(plain, invalid), exception, error_is(errc::unsupported_coder));
+  }
   wire.at(wire.size() - contract::frame_header - 1) ^= std::byte{ 1 };
   CHECK_THROWS_MATCHES(api.decompress_(wire, api.limits_), exception, error_is(errc::invalid_payload));
 }
