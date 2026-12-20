@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstddef>
 #include <dacoexec/error.hpp>
+#include <dacoexec/mtf.hpp>
 #include <dacoexec/views.hpp>
 #include <iterator>
 #include <ranges>
@@ -49,9 +50,9 @@ TEST_CASE("Byte blocks stage only the requested vectors and preserve the short t
   CHECK(collect(std::string{} | dv::blocks(2)).empty());
   auto const input = std::string("abcde");
   std::size_t reads = 0;
-  auto source = input | std::views::transform([&reads](char c) -> char {
+  auto source = input | std::views::transform([&reads](char value) -> char {
     ++reads;
-    return c;
+    return value;
   });
   CHECK(collect(source | dv::blocks(2) | std::views::take(0)).empty());
   auto blocks = dv::blocks(2)(source);
@@ -64,7 +65,66 @@ TEST_CASE("Byte blocks stage only the requested vectors and preserve the short t
   CHECK(reads == 2);
   auto owner = std::move(blocks);
   CHECK(*cursor == collect(std::string("cd") | dv::bytes()));
-  CHECK(collect(std::move(owner) | std::views::join) == collect(std::string("cde") | dv::bytes()));
+  auto tail = std::move(owner) | std::views::join;
+  CHECK(collect(tail) == collect(std::string("cde") | dv::bytes()));
   CHECK(first == collect(std::string("ab") | dv::bytes()));
   CHECK(collect(std::string("abcd") | dv::blocks(2)).size() == 2);
+}
+
+TEST_CASE("MTF advances its permutation exactly once per demanded symbol", "[transform-views]")
+{
+  static_assert(!std::invocable<decltype(dv::encode::mtf()), std::vector<int>>);
+  auto const input = std::array<unsigned char, 4>{ 2, 2, 1, 2 };
+  std::size_t reads = 0;
+  auto source = input | std::views::transform([&reads](unsigned char value) -> unsigned char {
+    ++reads;
+    return value;
+  });
+  auto view = source | dv::encode::mtf();
+  auto cursor = view.begin();
+  auto alias = cursor;
+  CHECK(reads == 0);
+  CHECK(*cursor == std::byte{ 2 });
+  CHECK(*alias == std::byte{ 2 });
+  ++cursor;
+  CHECK(reads == 1);
+  auto owner = std::move(view);
+  CHECK(*alias == std::byte{ 0 });
+  CHECK(collect(owner) == bytes{ std::byte{ 0 }, std::byte{ 2 }, std::byte{ 1 } });
+  CHECK(reads == input.size());
+  auto const normalized = collect(input | dv::bytes());
+  CHECK(collect(dv::encode::mtf()(input)) == dacoexec::mtf::encode(normalized));
+  CHECK(collect(input | dv::encode::mtf() | dv::decode::mtf()) == normalized);
+  CHECK(collect(bytes{} | dv::decode::mtf()).empty());
+}
+
+TEST_CASE("BWT preserves block boundaries, primary indices and invalid-row failures", "[transform-views]")
+{
+  static_assert(!std::invocable<decltype(dv::encode::bwt()), bytes>);
+  static_assert(!std::invocable<decltype(dv::decode::bwt()), std::vector<bytes>>);
+  constexpr std::size_t size = 6;
+  auto const text = std::string("banana banana");
+  auto indexed = collect(text | dv::blocks(size) | dv::encode::bwt());
+  REQUIRE(indexed.size() == 3);
+  CHECK(indexed.front().last_column_ == collect(std::string("nnbaaa") | dv::bytes()));
+  CHECK(indexed.front().primary_index_ == 3);
+  CHECK(collect(dv::decode::bwt()(indexed)) == collect(text | dv::blocks(size)));
+  CHECK(collect(text | dv::blocks(size) | dv::encode::bwt() | dv::decode::bwt() | std::views::join | dv::encode::mtf()
+                | dv::decode::mtf())
+        == collect(text | dv::bytes()));
+  std::vector<bytes> const empty_block(1);
+  CHECK(collect(empty_block | dv::encode::bwt() | dv::decode::bwt()) == empty_block);
+  indexed.back().primary_index_ = 1;
+  CHECK(collect(indexed | dv::decode::bwt() | std::views::take(2)).size() == 2);
+  auto malformed = indexed | dv::decode::bwt();
+  CHECK_THROWS_MATCHES(collect(malformed), exception, error_is(errc::invalid_argument));
+  CHECK(malformed.begin() == malformed.end());
+}
+
+TEST_CASE("Transform views propagate source failures and stop permanently", "[transform-views]")
+{
+  auto failing = std::string("a") | std::views::transform([](char) -> char { throw std::runtime_error("source"); });
+  auto encoded = std::move(failing) | dv::encode::mtf();
+  CHECK_THROWS_AS(collect(encoded), std::runtime_error);
+  CHECK(encoded.begin() == encoded.end());
 }

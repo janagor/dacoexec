@@ -67,7 +67,7 @@ public:
   public:
     using iterator_concept = std::input_iterator_tag;
     using iterator_category = std::input_iterator_tag;
-    using value_type = typename chunk_type::value_type;
+    using value_type = chunk_type::value_type;
     using difference_type = std::ptrdiff_t;
     // Preserve the by-value byte API and let consumers move whole blocks out.
     using reference = std::conditional_t<std::is_same_v<value_type, std::byte>, std::byte, value_type &>;

@@ -325,6 +325,29 @@ Empty input produces no blocks. Zero size throws `errc::invalid_argument`.
 Blocks follow the single-pass rules above. Each reference is valid until
 advancing the cursor. Copy or move the vector to retain it.
 
+`views::encode::mtf()` and `views::decode::mtf()` operate one byte at a
+time with one permutation for the entire pass. `views::encode::bwt()`
+accepts blocks convertible to `std::span<std::byte const>` and yields
+`bwt::block` values containing the last column and primary index.
+`views::decode::bwt()` restores one byte vector per indexed block.
+The same 16 MiB limit and primary index checks apply as in the block API.
+These adaptors cache the current element and follow the single-pass rules
+above. To flatten restored blocks, use `std::views::join`.
+
+```cpp
+#include <dacoexec/views.hpp>
+#include <algorithm>
+#include <ranges>
+#include <string>
+
+namespace dv = dacoexec::views;
+std::string input = "banana banana";
+auto restored = input | dv::blocks(6)
+    | dv::encode::bwt() | dv::decode::bwt() | std::views::join
+    | dv::encode::mtf() | dv::decode::mtf();
+bool same = std::ranges::equal(restored, input | dv::bytes());
+```
+
 ### Integer and bit views
 
 Integer adaptors include `encode::gamma()`, `encode::delta()`,

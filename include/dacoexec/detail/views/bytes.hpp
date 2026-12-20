@@ -32,7 +32,7 @@ struct bytes_closure
 
 struct block_bytes
 {
-  [[nodiscard]] auto operator()(byte_block &&block) const -> std::vector<std::byte> { return std::move(block.bytes_); }
+  [[nodiscard]] auto operator()(byte_block &&block) const -> std::vector<std::byte> { return std::move(block).bytes_; }
 };
 
 struct byte_blocks_closure

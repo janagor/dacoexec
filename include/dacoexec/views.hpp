@@ -7,13 +7,17 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
 #include <dacoexec/detail/views/bits.hpp>
+#include <dacoexec/detail/views/bwt.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
 #include <dacoexec/detail/views/integer_decode.hpp>
 #include <dacoexec/detail/views/integer_encode.hpp>
+#include <dacoexec/detail/views/mtf.hpp>
 #include <dacoexec/detail/views/positive.hpp>
+#include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
@@ -55,6 +59,14 @@ struct decode_limits
 //! deferred until dereference, increment, or end comparison; these operations can
 //! throw. std::views::take(0) performs no producer work, even on invalid archives.
 namespace encode {
+  //! Map bytes to ranks with one move-to-front list per pass.
+  [[nodiscard]] constexpr auto mtf()
+  { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::encode>{}; }
+
+  //! Transform byte blocks into indexed bwt::block values.
+  [[nodiscard]] constexpr auto bwt()
+  { return ::dacoexec::detail::views::transform_closure<::dacoexec::detail::views::bwt_encode>{}; }
+
   //! Maps signed integers to uint64_t, keeping values near zero small.
   //! Mapping views use transform semantics: values are computed on dereference
   //! without caching. Signed input types up to 64 bits are accepted.
@@ -156,6 +168,14 @@ namespace encode {
 }// namespace encode
 
 namespace decode {
+  //! Restore symbols with one move-to-front list per pass.
+  [[nodiscard]] constexpr auto mtf()
+  { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::decode>{}; }
+
+  //! Restore indexed bwt::block values to individual byte vectors.
+  [[nodiscard]] constexpr auto bwt()
+  { return ::dacoexec::detail::views::transform_closure<::dacoexec::detail::views::bwt_decode>{}; }
+
   //! Reverses ZigZag mapping of unsigned integers, yielding int64_t.
   [[nodiscard]] constexpr auto zigzag() { return ::dacoexec::detail::views::decode::zigzag(); }
 
