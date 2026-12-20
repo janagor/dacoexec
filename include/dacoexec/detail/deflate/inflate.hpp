@@ -87,8 +87,7 @@ template<class R> [[nodiscard]] auto read_trees(bit_reader<R> &input) -> decode_
 class inflate_block
 {
 public:
-  explicit inflate_block(std::uint64_t limit, std::size_t window = lz77::window_size)
-    : remaining_(limit), window_(window)
+  explicit inflate_block(std::uint64_t limit, unsigned window = lz77::window_size) : remaining_(limit), window_(window)
   {}
 
   template<class R> void start(bit_reader<R> &input, unsigned type)
@@ -160,7 +159,7 @@ private:
   }
 
   std::uint64_t remaining_;
-  std::size_t window_;
+  unsigned window_;
   lz77::history history_;
   std::array<std::byte, lz77::max_length> buffer_{};
   std::optional<decode_trees> dynamic_;
@@ -175,7 +174,7 @@ public:
 
   // Wrappers supply a byte-aligned reader after parsing their header.
   // Keep the same cursor for the trailer, including on single-pass sources.
-  inflater(bit_reader<R> input, std::uint64_t limit, std::size_t window)
+  inflater(bit_reader<R> input, std::uint64_t limit, unsigned window)
     : input_(std::move(input)), block_(limit, window), limit_(limit), start_(input_.position()), wrapped_(true)
   {}
 

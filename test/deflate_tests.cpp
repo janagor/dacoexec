@@ -22,7 +22,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -429,7 +428,7 @@ TEST_CASE("Embedded DEFLATE preserves the next byte on a single pass", "[deflate
   auto source = std::ranges::subrange(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>{});
   impl::bit_reader reader(source);
   CHECK(reader.read(impl::octet) == prefix);
-  impl::inflater decoder(std::move(reader), plain.size(), window);
+  impl::inflater decoder(reader, plain.size(), window);
   collecting_sink sink;
   auto const stats = impl::drain(decoder, sink);
   CHECK(stats.input_bytes_ == size);
