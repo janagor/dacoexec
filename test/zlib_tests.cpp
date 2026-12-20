@@ -125,11 +125,35 @@ TEST_CASE("zlib bounds matches by the advertised window across blocks", "[zlib]"
 namespace {
 namespace wrapped = dacoexec::zlib;
 
+// Template deduction requires an actual span, even for the fixed-size framing bytes.
+struct span_sink
+{
+  bytes output_;
+
+  template<std::size_t extent> void write(std::span<std::byte const, extent> data)
+  { output_.insert(output_.end(), data.begin(), data.end()); }
+};
+
+static_assert(dacoexec::detail::io::byte_output_sink<span_sink>);
+
 struct throwing_sink
 {
   static void write([[maybe_unused]] std::span<std::byte const> data) { throw std::logic_error("sink"); }
 };
 }// namespace
+
+TEST_CASE("zlib sends the entire stream to sinks that deduce the span extent", "[zlib]")
+{
+  constexpr std::string_view plain = "Wikipedia";
+  span_sink wire;
+  auto const encoded = wrapped::compress_stream(plain, wire);
+  CHECK(wire.output_ == wrapped::compress(plain));
+  CHECK(encoded.output_bytes_ == wire.output_.size());
+  span_sink decoded;
+  auto const stats = wrapped::decompress_stream(wire.output_, decoded);
+  CHECK(std::ranges::equal(decoded.output_, std::as_bytes(std::span(plain))));
+  CHECK(stats.output_bytes_ == plain.size());
+}
 
 TEST_CASE("zlib reads Python's RFC 1950 fixture and preserves raw wire bytes", "[zlib]")
 {

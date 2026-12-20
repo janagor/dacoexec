@@ -49,7 +49,7 @@ template<byte_input_range R, io::byte_output_sink S>
 [[nodiscard]] auto encode(R &source, S &sink, std::size_t block_size) -> deflate::encode_statistics
 {
   deflate::validate_block_size(block_size);
-  sink.write(header);
+  sink.write(std::span<std::byte const>{ header });
   adler32 checksum;
   auto stats = deflate::encode(source,
     sink,
@@ -66,7 +66,7 @@ template<byte_input_range R, io::byte_output_sink S>
     byte = static_cast<std::byte>(value);
     value >>= deflate::octet;
   }
-  sink.write(trailer);
+  sink.write(std::span<std::byte const>{ trailer });
   return stats;
 }
 
