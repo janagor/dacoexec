@@ -206,6 +206,7 @@ foreach(
   rle
   lz77
   lzss
+  adaptive-huffman
   lz78
   lzw
   bwt-rle
@@ -355,6 +356,11 @@ check_native_archive(
   6
   "AAAAAAZ"
   "44535331000000000106000000040000007ede1caa0141002000")
+check_native_archive(
+  adaptive-huffman
+  6
+  "AAAAAAZ"
+  "44414831000000000106000000020000007ede1caa41f800")
 check_native_archive(
   lz78
   18
@@ -618,6 +624,7 @@ foreach(
   rle
   lz77
   lzss
+  adaptive-huffman
   lz78
   lzw
   bwt-rle

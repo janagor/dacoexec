@@ -71,6 +71,11 @@ a missing repeat byte, short literal, extra packet, overlong run, bad CRC and
 truncated END. The separate `cross_codec_round_trip` harness also tests RLE
 packets directly so that RAW fallback cannot hide packet failures.
 
+`adaptive_huffman_decoder` checks DAH1 with 64 KiB input, frame and total limits.
+The entropy group replays [the DAH1 seeds](../test/fixtures/adaptive_huffman/README.md)
+before mutation. The separate `cross_codec_round_trip` harness checks RAW
+and compressed DAH1 archives with up to 4096 plaintext bytes.
+
 `lzss_decoder` tests DSS1 with 64 KiB input, frame and total limits.
 The cross-codec round trip checks both DSS1 archives and token bodies.
 `lzf_decoder` reads a little-endian u16 expected size before its raw block,

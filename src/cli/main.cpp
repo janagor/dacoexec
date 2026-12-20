@@ -1,9 +1,11 @@
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
+#include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/deflate.hpp>
+#include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/archive_format.hpp>
@@ -149,6 +151,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     static_cast<void>(dacoexec::lz77::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzss") {
     static_cast<void>(dacoexec::lzss::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "adaptive-huffman") {
+    static_cast<void>(
+      dacoexec::adaptive_huffman::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz78") {
     static_cast<void>(dacoexec::lz78::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzw") {
@@ -228,6 +233,7 @@ auto process(process_options const &options) -> void
     auto const is_rle = matches(dacoexec::detail::rle::stream_format::archive_header_bytes);
     auto const is_lz77 = matches(dacoexec::detail::lz77::stream_format::archive_header_bytes);
     auto const is_lzss = matches(dacoexec::detail::lzss::stream_format::archive_header_bytes);
+    auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::stream_format::archive_header_bytes);
     auto const is_lz78 = matches(dacoexec::detail::lz78::stream_format::archive_header_bytes);
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
@@ -242,6 +248,9 @@ auto process(process_options const &options) -> void
     } else if (is_lzss) {
       static_cast<void>(
         dacoexec::lzss::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    } else if (is_adaptive_huffman) {
+      static_cast<void>(
+        dacoexec::adaptive_huffman::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_lz78) {
       static_cast<void>(
         dacoexec::lz78::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -281,7 +290,8 @@ auto process(process_options const &options) -> void
 auto main(int argc, char **argv) -> int
 try {
   CLI::App app{
-    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, LZ4, Snappy, gzip, zlib and "
+    "Sequential Huffman, adaptive Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, LZ4, "
+    "Snappy, gzip, zlib and "
     "raw "
     "DEFLATE file compression"
   };
@@ -295,7 +305,8 @@ try {
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
-    "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DFE1, LZ4, Snappy, gzip, zlib or "
+    "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DFE1, LZ4, Snappy, gzip, "
+    "zlib or "
     "raw "
     "DEFLATE");
   compress->add_option("--algorithm", algorithm, "Compression selector (arithmetic uses static range coding)")
@@ -307,6 +318,7 @@ try {
       "rle",
       "lz77",
       "lzss",
+      "adaptive-huffman",
       "lz78",
       "lzw",
       "bwt-rle",

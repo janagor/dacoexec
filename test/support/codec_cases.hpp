@@ -1,6 +1,7 @@
 // Shared test and benchmark inventory, in CLI selector order. Empty magic denotes a raw stream.
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
+#include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
@@ -52,6 +53,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     lzss::compress_stream<Source &, WireSink &>,
     lzss::decompress_stream<Archive &, PlainSink &>,
     lzss::stream_options{});
+  visit("adaptive-huffman",
+    "DAH1",
+    adaptive_huffman::compress_stream<Source &, WireSink &>,
+    adaptive_huffman::decompress_stream<Archive &, PlainSink &>,
+    adaptive_huffman::stream_options{});
   visit("lz78",
     "D781",
     lz78::compress_stream<Source &, WireSink &>,

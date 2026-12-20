@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -18,6 +18,7 @@ Only declarations documented in these facade headers are supported:
 | --- | --- |
 | `<dacoexec/dacoexec.hpp>` | All dependency-free facades below |
 | `<dacoexec/huffman.hpp>` | Huffman archive compression and decompression |
+| `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
 | `<dacoexec/rle.hpp>` | Run-length archive compression and decompression |
@@ -65,7 +66,7 @@ auto restored = dacoexec::huffman::decompress(compressed); // vector<byte>
 `arithmetic::decompress` have the same interface. They read and
 write complete archives, including empty archives, and estimate models
 automatically. Custom ANS probability distributions are not currently public.
-Huffman uses DHF1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
+Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
 
 For repeated bytes use `dacoexec::rle::compress` and `dacoexec::rle::decompress`.
@@ -547,6 +548,8 @@ compare size, throughput and peak allocation on five input distributions.
 ```sh
 dacoexec compress --algorithm huffman input.bin output.dhf
 dacoexec decompress output.dhf restored-huffman.bin
+dacoexec compress --algorithm adaptive-huffman input.bin output.dah
+dacoexec decompress output.dah restored-adaptive.bin
 dacoexec compress --algorithm rans input.bin output.dan
 dacoexec decompress output.dan restored-rans.bin
 dacoexec compress --algorithm tans --table-log 10 input.bin output-tans.dan

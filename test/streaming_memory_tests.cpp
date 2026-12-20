@@ -166,6 +166,7 @@ auto ceilings(std::string_view selector) -> peaks
   if (selector == "snappy") { return { .encoding_ = 52, .decoding_ = 16 }; }
   if (selector == "lz4-frame") { return { .encoding_ = 645, .decoding_ = 128 }; }
   if (selector == "lzss") { return { .encoding_ = 448, .decoding_ = 32 }; }
+  if (selector == "adaptive-huffman") { return { .encoding_ = 32, .decoding_ = 32 }; }
   if (selector == "lz77") { return { .encoding_ = 896, .decoding_ = 32 }; }
   if (selector == "lz78") { return { .encoding_ = 896, .decoding_ = 320 }; }
   if (selector == "lzw") { return { .encoding_ = 448, .decoding_ = 64 }; }

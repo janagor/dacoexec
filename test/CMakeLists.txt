@@ -49,6 +49,7 @@ add_executable(
   rle_tests.cpp
   lz77_tests.cpp
   lzss_tests.cpp
+  adaptive_huffman_tests.cpp
   lz4_tests.cpp
   lz4_frame_tests.cpp
   snappy_tests.cpp

@@ -50,6 +50,7 @@ foreach(
         rle_decoder
         lz77_decoder
         lzss_decoder
+        adaptive_huffman_decoder
         lz4_frame_decoder
         snappy_frame_decoder
         lz4_frame_round_trip
@@ -148,6 +149,7 @@ foreach(
         rle
         lz77
         lzss
+        adaptive_huffman
         lz4_frame
         snappy_frame
         lz4

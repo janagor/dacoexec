@@ -28,6 +28,9 @@ concept byte_output_sink = requires(S &sink, std::span<std::byte const> bytes) {
   { sink.write(bytes) } -> std::same_as<void>;
 };
 
+// Pass a named span to support sinks that advance their cursor by reference.
+template<byte_output_sink S> void write_bytes(S &sink, std::span<std::byte const> bytes) { sink.write(bytes); }
+
 /**
  * Non-owning adapter for a std::ostream, which must outlive the adapter.
  *

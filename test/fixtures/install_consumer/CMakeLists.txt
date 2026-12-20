@@ -110,6 +110,7 @@ add_executable(
   rle_header.cpp
   lz77_header.cpp
   lzss_header.cpp
+  adaptive_huffman_header.cpp
   lz4_header.cpp
   snappy_header.cpp
   lzf_header.cpp
@@ -189,6 +190,11 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lzss_hpp.cpp"
   CONTENT "#include <dacoexec/lzss.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lzss_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/adaptive_huffman_hpp.cpp"
+  CONTENT "#include <dacoexec/adaptive_huffman.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/adaptive_huffman_hpp.cpp")
 file(
   GENERATE
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lzf_hpp.cpp"

@@ -2,6 +2,7 @@
 //! Dependency-free supported API. Optional parallel compression is in execution.hpp.
 #ifndef DACOEXEC_DACOEXEC_HPP
 #define DACOEXEC_DACOEXEC_HPP
+#include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>

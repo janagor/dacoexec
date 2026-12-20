@@ -39,7 +39,7 @@ inline auto write_symbol(tree &model, std::byte value, auto &writer) -> void
 {
   tree model;
   std::vector<std::byte> bytes;
-  bytes.reserve(input.size() + tree::alphabet / literal_bits + 1);
+  bytes.reserve(input.size() + (tree::alphabet / literal_bits) + 1);
   bit_writer writer(std::back_inserter(bytes));
   for (auto value : input) {
     write_symbol(model, value, writer);

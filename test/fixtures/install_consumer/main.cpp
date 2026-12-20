@@ -9,6 +9,7 @@
 [[nodiscard]] auto installed_rle_round_trip() -> bool;
 [[nodiscard]] auto installed_lz77_round_trip() -> bool;
 [[nodiscard]] auto installed_lzss_round_trip() -> bool;
+[[nodiscard]] auto installed_adaptive_huffman_round_trip() -> bool;
 [[nodiscard]] auto installed_lz4_round_trip() -> bool;
 [[nodiscard]] auto installed_snappy_round_trip() -> bool;
 [[nodiscard]] auto installed_lzf_round_trip() -> bool;
@@ -33,12 +34,13 @@ int main()
   auto output = dacoexec::huffman::decompress(archive);
   return output.size() == input.size() && installed_huffman_round_trip() && installed_ans_round_trip()
              && installed_arithmetic_round_trip() && installed_rle_round_trip() && installed_lz77_round_trip()
-             && installed_lzss_round_trip() && installed_lzf_round_trip() && installed_lz78_round_trip()
-             && installed_lzw_round_trip() && installed_bwt_rle_round_trip() && installed_ppm_round_trip()
-             && installed_fse_round_trip() && installed_inflate() && installed_gzip_round_trip()
-             && installed_zlib_round_trip() && installed_views_round_trip() && installed_mtf_round_trip()
-             && installed_bwt_round_trip() && installed_bit_round_trip() && installed_numeric_round_trip()
-             && installed_integer_round_trip() && installed_lz4_round_trip() && installed_snappy_round_trip()
+             && installed_lzss_round_trip() && installed_adaptive_huffman_round_trip() && installed_lzf_round_trip()
+             && installed_lz78_round_trip() && installed_lzw_round_trip() && installed_bwt_rle_round_trip()
+             && installed_ppm_round_trip() && installed_fse_round_trip() && installed_inflate()
+             && installed_gzip_round_trip() && installed_zlib_round_trip() && installed_views_round_trip()
+             && installed_mtf_round_trip() && installed_bwt_round_trip() && installed_bit_round_trip()
+             && installed_numeric_round_trip() && installed_integer_round_trip() && installed_lz4_round_trip()
+             && installed_snappy_round_trip()
            ? 0
            : 1;
 }

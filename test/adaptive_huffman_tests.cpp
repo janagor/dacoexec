@@ -1,11 +1,24 @@
+#include "archive_contract.hpp"
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/bit.hpp>
+#include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
 #include <dacoexec/detail/adaptive_huffman/payload.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
+#include <dacoexec/detail/views/archive_decode.hpp>
+#include <dacoexec/detail/views/archive_encode.hpp>
+#include <dacoexec/error.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
 #include <iterator>
 #include <ranges>
+#include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -117,4 +130,135 @@ TEST_CASE("FGK handles all byte values and closes NYT when the alphabet is exhau
   CHECK_THROWS_MATCHES(
     fgk::read_symbol(model, reader), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   CHECK(reader.remaining_bits() >= fgk::literal_bits);
+}
+
+namespace {
+auto fixture(char const *name) -> bytes
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "adaptive_huffman" / name, std::ios::binary);
+  REQUIRE(file.is_open());
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  auto const view = std::as_bytes(std::span(data));
+  return { view.begin(), view.end() };
+}
+}// namespace
+
+namespace {
+namespace adaptive = dacoexec::adaptive_huffman;
+namespace contract = dacoexec::test::archive;
+constexpr std::size_t sample_size = 6;
+}// namespace
+
+TEST_CASE("DAH1 follows the archive contract", "[adaptive-huffman][archive]")
+{
+  using format = fgk::stream_format;
+  contract::check_contract(
+    contract::facade{ .options_ = adaptive::stream_options{},
+      .limits_ = adaptive::decode_options{},
+      .compress_ = [](auto &source, auto options) -> auto { return adaptive::compress(source, options); },
+      .decompress_ = [](auto &source, auto options) -> auto { return adaptive::decompress(source, options); },
+      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
+        return adaptive::compress_stream(source, sink, options);
+      },
+      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
+        return adaptive::decompress_stream(source, sink, options);
+      },
+      .encode_ = [](adaptive::stream_options options) -> auto {
+        return dacoexec::detail::views::archive_encode_closure<format>{ { .block_size_ = options.block_size_ } };
+      },
+      .decode_ = [](adaptive::decode_options options) -> auto {
+        return dacoexec::detail::views::archive_decode_closure<format>{ { .max_frame_size_ = options.max_frame_size_,
+          .max_output_bytes_ = options.max_output_bytes_ } };
+      } },
+    { .empty_ = fixture("empty.dah"),
+      .raw_ = fixture("raw.dah"),
+      .compressed_ = fixture("repeat.dah"),
+      .plain_ = bytes(sample_size, letter) });
+}
+
+TEST_CASE("DAH1 resets history at full block boundaries", "[adaptive-huffman][archive]")
+{
+  for (auto size : { contract::default_block, contract::max_block }) {
+    bytes const plain(size + 1, letter);
+    contract::span_sink encoded;
+    auto const stats = adaptive::compress_stream(plain, encoded, { .block_size_ = size });
+    CHECK(stats.frames_ == 2);
+    CHECK(stats.input_bytes_ == plain.size());
+    CHECK(stats.output_bytes_ == encoded.data_.size());
+    REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
+    auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
+    CHECK(encoded.data_.at(last) == std::byte{ 0 });
+    CHECK(adaptive::decompress(encoded.data_) == plain);
+  }
+}
+
+namespace {
+struct consuming_sink
+{
+  bytes data_;
+
+  template<std::size_t extent> void write(std::span<std::byte const, extent> &chunk)
+  {
+    data_.insert(data_.end(), chunk.begin(), chunk.end());
+    chunk = {};
+  }
+};
+}// namespace
+
+TEST_CASE("DAH1 emits RAW ties and verifies each frame before publication", "[adaptive-huffman][archive]")
+{
+  consuming_sink sink;
+  bytes const tie(2, letter);
+  CHECK(fgk::encode_payload(tie).size() == tie.size());
+  CHECK(adaptive::compress(tie) == fixture("tie.dah"));
+  bytes const plain(2 * sample_size, letter);
+  CHECK(adaptive::compress_stream(plain, sink, { .block_size_ = sample_size }).frames_ == 2);
+  auto const archive = std::move(sink.data_);
+  sink.data_.clear();
+  CHECK(adaptive::decompress_stream(archive, sink).frames_ == 2);
+  CHECK(sink.data_ == plain);
+  sink.data_.clear();
+  CHECK_THROWS_MATCHES(adaptive::decompress_stream(fixture("duplicate.dah"), sink),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK(sink.data_ == bytes(sample_size, letter));
+  CHECK_THROWS_MATCHES(adaptive::decompress(fixture("padding.dah")),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+}
+
+TEST_CASE("DAH1 matches independent paths, orders and weights after each symbol", "[adaptive-huffman][archive]")
+{
+  std::ifstream trace(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "adaptive_huffman" / "trace.txt");
+  REQUIRE(trace.is_open());
+  tree model;
+  bytes plain;
+  unsigned symbol = 0;
+  unsigned count = 0;
+  while (trace >> symbol >> count) {
+    plain.push_back(static_cast<std::byte>(symbol));
+    model.observe(plain.back());
+    REQUIRE(std::cmp_equal(count, tree::none - model.nyt()));
+    for (unsigned i = 0; i < count; ++i) {
+      unsigned order = 0;
+      unsigned weight = 0;
+      int expected = -1;
+      std::string path;
+      REQUIRE(static_cast<bool>(trace >> order >> path >> weight >> expected));
+      auto number = tree::root;
+      if (path != "-") {
+        for (auto edge : path) {
+          auto const &branch = model.at(number);
+          REQUIRE(!branch.leaf());
+          number = edge == '0' ? branch.left_ : branch.right_;
+        }
+      }
+      CHECK(number == order);
+      CHECK(model.at(number).weight_ == weight);
+      CHECK(model.at(number).symbol_ == (expected < 0 ? tree::none : expected));
+    }
+  }
+  CHECK(trace.eof());
+  CHECK(adaptive::compress(plain) == fixture("mixed.dah"));
+  CHECK(adaptive::decompress(fixture("mixed.dah")) == plain);
 }
