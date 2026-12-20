@@ -5,9 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/bzip2/block.hpp>
+#include <dacoexec/detail/bzip2/decode.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
 #include <iterator>
 #include <span>
 #include <string>
@@ -74,6 +78,89 @@ TEST_CASE("bzip2 dense MTF uses bijective zero runs and shifted ranks", "[bzip2]
   CHECK_THROWS_MATCHES(impl::decode_symbols([]() -> unsigned { return impl::run_b; }, table, 900000),
     exception,
     error_is(errc::invalid_payload));
+}
+
+namespace {
+auto fixture(std::string const &name) -> bytes
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "bzip2" / (name + ".bz2"), std::ios::binary);
+  REQUIRE(file);
+  std::string const wire(std::istreambuf_iterator<char>{ file }, {});
+  auto const data = std::as_bytes(std::span(wire));
+  return { data.begin(), data.end() };
+}
+
+auto decode_fixture(bytes const &wire, std::uint64_t blocks) -> bytes
+{
+  bytes plain;
+  iterator_sink sink(std::back_inserter(plain));
+  auto const stats = impl::decode(wire, sink, UINT64_MAX);
+  CHECK(stats.input_bytes_ == wire.size());
+  CHECK(stats.output_bytes_ == plain.size());
+  CHECK(stats.frames_ == blocks);
+  return plain;
+}
+}// namespace
+
+TEST_CASE("bzip2 decodes pinned reference levels, unaligned blocks, runs and members", "[bzip2]")
+{
+  CHECK(decode_fixture(fixture("empty"), 0).empty());
+  CHECK(decode_fixture(fixture("single"), 1) == bytes{ std::byte{ 'A' } });
+  CHECK(decode_fixture(fixture("concat"), 2) == bytes(2, std::byte{ 'A' }));
+  CHECK(decode_fixture(fixture("runs"), 1) == bytes(255001, std::byte{ 'Z' }));
+  bytes expected;
+  for (unsigned i = 0; i < 210000; ++i) { expected.push_back(static_cast<std::byte>('a' + (i % 3))); }
+  CHECK(decode_fixture(fixture("multi"), 3) == expected);
+  expected.clear();
+  for (unsigned i = 0; i < 1024; ++i) { expected.push_back(static_cast<std::byte>(i)); }
+  for (unsigned level = 1; level <= 9; ++level) {
+    CHECK(decode_fixture(fixture("level" + std::to_string(level)), 1) == expected);
+  }
+}
+
+TEST_CASE("bzip2 validates the bit fields in the singleton trace and publishes verified blocks only", "[bzip2]")
+{
+  auto const member = fixture("single");
+  auto const reject = [&](std::size_t bit, errc code = errc::invalid_payload, std::size_t prefix = 0) -> void {
+    auto wire = member;
+    wire.at(bit / 8) ^= static_cast<std::byte>(0x80U >> (bit % 8));
+    bytes observed;
+    iterator_sink sink(std::back_inserter(observed));
+    CHECK_THROWS_MATCHES(impl::decode(wire, sink, UINT64_MAX), exception, error_is(code));
+    CHECK(observed == bytes(prefix, std::byte{ 'A' }));
+  };
+  reject(0, errc::invalid_archive);
+  reject(31, errc::invalid_archive);
+  reject(32);
+  reject(80, errc::checksum_mismatch);
+  reject(112, errc::unsupported_coder);
+  reject(113);
+  reject(136);
+  reject(141);
+  reject(154);
+  reject(170);
+  reject(172);
+  reject(186);
+  reject(191);
+  reject(194);
+  reject(198);
+  reject(208);
+  reject(211, errc::invalid_payload, 1);
+  reject(259, errc::checksum_mismatch, 1);
+  reject(295, errc::invalid_payload, 1);
+  for (std::size_t length = 0; length < member.size(); ++length) {
+    auto wire = std::span(member).first(length);
+    bytes observed;
+    iterator_sink sink(std::back_inserter(observed));
+    CHECK_THROWS_MATCHES(impl::decode(wire, sink, UINT64_MAX), exception, error_is(errc::truncated_input));
+    CHECK(observed.size() == (length >= 27 ? 1 : 0));
+  }
+  auto wire = member;
+  wire.at(23) |= std::byte{ 0x18 };// two leading ones for two groups
+  CHECK_THROWS_MATCHES(decode_fixture(wire, 1), exception, error_is(errc::invalid_payload));
+  wire = member;
+  wire.at(24) |= std::byte{ 0x40 };// incomplete tree
+  CHECK_THROWS_MATCHES(decode_fixture(wire, 1), exception, error_is(errc::invalid_payload));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
