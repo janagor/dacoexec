@@ -339,3 +339,10 @@ with 64 KiB limits on input and decoded sample storage. The round-trip
 target takes at most 4096 bytes as big-endian interval and value-bit pairs.
 It keeps the low 56 interval bits so at most 256 intervals can accumulate
 without overflow. Both replay [committed seeds](../test/fixtures/timeseries/).
+
+The ANS decoder exercises DAN1 and private single-state, four-state
+and tANS payloads. [rANS4 seeds](../test/fixtures/rans4/README.md)
+include a valid two-symbol archive and one with an invalid fourth lane.
+The cross-codec round trip forces private rANS4 payloads even when
+the complete writer would select RAW. CTest replays both harnesses'
+committed corpora before their campaigns.

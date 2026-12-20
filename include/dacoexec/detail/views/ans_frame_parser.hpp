@@ -35,9 +35,8 @@ struct ans_frame_format
 
   template<class Reader> static auto read_metadata(Reader &reader, frame_type &frame) -> void
   {
-    if (!(frame.header_.kind_ == ans::frame_kind::rans || frame.header_.kind_ == ans::frame_kind::tans)) { return; }
+    if (frame.header_.kind_ == ans::frame_kind::raw) { return; }
     auto &block = frame.block_;
-    block.encoding_ = ans::block_encoding::rans;
     auto const precision = std::to_integer<unsigned>(reader.read_byte());
     auto const count = dacoexec::detail::support::read_u16_le(reader.template read_array<sizeof(std::uint16_t)>());
     if (count == 0 || count > model::alphabet_size) {

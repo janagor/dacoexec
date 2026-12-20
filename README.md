@@ -556,6 +556,8 @@ dacoexec compress --algorithm adaptive-huffman input.bin output.dah
 dacoexec decompress output.dah restored-adaptive.bin
 dacoexec compress --algorithm rans input.bin output.dan
 dacoexec decompress output.dan restored-rans.bin
+dacoexec compress --algorithm rans4 input.bin output-rans4.dan
+dacoexec decompress output-rans4.dan restored-rans4.bin
 dacoexec compress --algorithm tans --table-log 10 input.bin output-tans.dan
 dacoexec decompress output-tans.dan restored-tans.bin
 dacoexec compress --algorithm arithmetic input.bin output.dac
@@ -681,6 +683,10 @@ The existing presets `unixlike-clang-debug`, `unixlike-clang-release`, `unixlike
 * [Building](README_building.md)
 * [Troubleshooting](README_troubleshooting.md)
 * [Docker](README_docker.md)
+
+For [four interleaved rANS states](docs/rans4.md), select
+`dacoexec::ans::entropy_coder::rans4` in `stream_options::coder_` or
+`--algorithm rans4` in the CLI. Older DAN1 readers reject tag `03`.
 
 The ANS facade also supports `dacoexec::ans::entropy_coder::tans` through
 `stream_options::coder_`; the CLI accepts `--algorithm tans`. rANS remains the

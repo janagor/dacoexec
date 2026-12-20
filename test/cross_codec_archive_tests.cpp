@@ -66,7 +66,8 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
       [](auto const &archive) -> auto { return dacoexec::arithmetic::decompress(archive); });
   }
   using ans = dacoexec::ans::entropy_coder;
-  for (auto const &[coder, tag] : { std::pair{ ans::rans, 0x01U }, std::pair{ ans::tans, 0x02U } }) {
+  for (auto const &[coder, tag] :
+    { std::pair{ ans::rans, 0x01U }, std::pair{ ans::tans, 0x02U }, std::pair{ ans::rans4, 0x03U } }) {
     CAPTURE(coder);
     check(dacoexec::ans::compress(input, { .block_size_ = block_size, .coder_ = coder }),
       tag,
@@ -170,16 +171,24 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
   {
     auto const corpus = root.parent_path().parent_path() / "fuzz_test" / "corpus" / "ans_decoder";
     constexpr std::size_t repeated = 4096;
-    constexpr std::size_t rans_tie = 10;
-    constexpr std::size_t tans_tie = 14;
-    for (auto coder : { ans::entropy_coder::rans, ans::entropy_coder::tans }) {
+
+    struct example
+    {
+      ans::entropy_coder coder_;
+      std::filesystem::path wire_;
+      std::size_t tie_;
+    };
+
+    for (auto const &[coder, wire, tie] :
+      { example{ .coder_ = ans::entropy_coder::rans, .wire_ = corpus / "repeated.dan", .tie_ = 10 },
+        example{ .coder_ = ans::entropy_coder::tans, .wire_ = root / "tans-repeated.dan", .tie_ = 14 },
+        example{ .coder_ = ans::entropy_coder::rans4, .wire_ = root / "rans4" / "repeated.dan", .tie_ = 22 } }) {
       CAPTURE(coder);
-      auto const wire = coder == ans::entropy_coder::rans ? corpus / "repeated.dan" : root / "tans-repeated.dan";
       check_legacy({ .empty_ = read_fixture(corpus / "empty.dan"),
                      .raw_ = read_fixture(corpus / "raw.dan"),
                      .compressed_ = read_fixture(wire),
                      .plain_ = bytes(repeated, std::byte{ 'A' }) },
-        coder == ans::entropy_coder::rans ? rans_tie : tans_tie,
+        tie,
         contract::facade{ .options_ = ans::stream_options{ .coder_ = coder },
           .limits_ = ans::decode_options{},
           .compress_ = [](auto &source, auto options) -> auto { return ans::compress(source, options); },
@@ -278,4 +287,54 @@ TEST_CASE("Native readers reject every foreign magic before publishing bytes", "
         }
       }
     });
+}
+
+TEST_CASE("DAN1 interleaves rANS4 with legacy coders and rejects a bad lane before publication",
+  "[ans][rans4][archive]")
+{
+  namespace ans = dacoexec::ans;
+  namespace contract = dacoexec::test::archive;
+  auto const corpus =
+    std::filesystem::path(DACOEXEC_FIXTURE_DIR).parent_path().parent_path() / "fuzz_test" / "corpus" / "ans_decoder";
+  auto const four = read_fixture(corpus / "rans4.dan");
+  std::string input;
+  constexpr unsigned repetitions = 16;
+  for (unsigned i = 0; i < repetitions; ++i) { input += "ABBAABAB"; }
+  REQUIRE(ans::compress(input, { .coder_ = ans::entropy_coder::rans4 }) == four);
+  for (std::size_t length = 0; length < four.size(); ++length) {
+    CHECK_THROWS_MATCHES(ans::decompress(std::span(four).first(length)),
+      dacoexec::exception,
+      dacoexec::test::error_is(dacoexec::errc::truncated_archive));
+  }
+  auto short_header = four;
+  constexpr std::size_t payload_size_offset = contract::archive_header + 5;
+  constexpr std::byte short_state_prefix{ 15 };
+  short_header.at(payload_size_offset) = short_state_prefix;
+  CHECK_THROWS_MATCHES(
+    ans::decompress(short_header), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  std::string const first(input.size(), 'X');
+  std::string const last(input.size(), 'Z');
+  auto mixed = ans::compress(first);
+  auto const table = ans::compress(last, { .coder_ = ans::entropy_coder::tans });
+  REQUIRE(mixed.at(contract::archive_header) == std::byte{ 1 });
+  REQUIRE(table.at(contract::archive_header) == std::byte{ 2 });
+  auto const append = [&](bytes const &frame) -> void {
+    mixed.resize(mixed.size() - contract::frame_header);
+    mixed.insert(mixed.end(), frame.begin() + contract::archive_header, frame.end());
+  };
+  append(four);
+  append(table);
+  auto const plain = first + input + last;
+  bytes output;
+  auto const stats = ans::decompress_stream(mixed, std::back_inserter(output));
+  CHECK(stats.frames_ == 3);
+  CHECK(stats.input_bytes_ == mixed.size());
+  CHECK(stats.output_bytes_ == plain.size());
+  CHECK(std::ranges::equal(output, std::as_bytes(std::span(plain))));
+  append(read_fixture(corpus / "rans4-invalid.dan"));
+  bytes prefix;
+  CHECK_THROWS_MATCHES(ans::decompress_stream(mixed, std::back_inserter(prefix)),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK(prefix == output);
 }

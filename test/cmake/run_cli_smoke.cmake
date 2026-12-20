@@ -156,6 +156,57 @@ if(NOT
   message(FATAL_ERROR "Failed ANS operation replaced existing output")
 endif()
 
+string(
+  REPEAT
+  "ABBAABAB"
+  16
+  rans4_input)
+file(WRITE "${WORK_DIR}/rans4.bin" "${rans4_input}")
+run_success(
+  compress
+  --algorithm
+  rans4
+  --force
+  "${WORK_DIR}/rans4.bin"
+  "${ans_archive}")
+file(
+  READ "${ans_archive}" rans4_tag
+  OFFSET 8
+  LIMIT 1
+  HEX)
+if(NOT
+   rans4_tag
+   STREQUAL
+   "03")
+  message(FATAL_ERROR "Expected a coded rANS4 frame")
+endif()
+run_success(
+  decompress
+  --force
+  "${ans_archive}"
+  "${ans_restored}")
+file(READ "${ans_restored}" rans4_actual)
+if(NOT
+   rans4_actual
+   STREQUAL
+   rans4_input)
+  message(FATAL_ERROR "rANS4 CLI round trip differs")
+endif()
+run_failure(
+  decompress
+  --force
+  --max-output-size
+  0
+  "${ans_archive}"
+  "${ans_restored}")
+file(READ "${ans_restored}" rans4_preserved)
+if(NOT
+   rans4_preserved
+   STREQUAL
+   rans4_input)
+  message(FATAL_ERROR "Failed rANS4 decode replaced existing output")
+endif()
+
 foreach(table_log 8 10 12)
   run_success(
     compress
@@ -201,6 +252,7 @@ run_failure(
 foreach(
   other_algorithm
   rans
+  rans4
   huffman
   arithmetic
   rle
@@ -643,6 +695,7 @@ foreach(
   selector
   huffman
   rans
+  rans4
   tans
   arithmetic
   rle

@@ -159,8 +159,8 @@ struct peaks
 auto ceilings(std::string_view selector) -> peaks
 {
   if (selector == "huffman") { return { .encoding_ = 128, .decoding_ = 128 }; }
-  if (selector == "rans" || selector == "arithmetic" || selector == "adaptive-range" || selector == "binary"
-      || selector == "context-binary") {
+  if (selector == "rans" || selector == "rans4" || selector == "arithmetic" || selector == "adaptive-range"
+      || selector == "binary" || selector == "context-binary") {
     return { .encoding_ = 64, .decoding_ = 64 };
   }
   if (selector == "tans") { return { .encoding_ = 96, .decoding_ = 96 }; }
@@ -404,7 +404,8 @@ auto check_view_memory() -> void
     }
   };
   check(dv::encode::huffman({ .block_size_ = view_memory_block_size }), dv::decode::huffman());
-  for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
+  for (auto coder :
+    { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::rans4, dacoexec::ans::entropy_coder::tans }) {
     check(dv::encode::ans({ .block_size_ = view_memory_block_size, .coder_ = coder }), dv::decode::ans());
   }
 }

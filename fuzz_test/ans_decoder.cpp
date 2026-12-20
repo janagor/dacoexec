@@ -1,4 +1,5 @@
 #include "error_policy.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/ans/rans/codec.hpp>
@@ -18,7 +19,7 @@ constexpr std::size_t output_limit = 64U << 10U;
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int
 {
-  auto const bytes = std::as_bytes(std::span(data, size));
+  auto const bytes = std::as_bytes(std::span(data, std::min(size, output_limit)));
   discard_sink sink;
   try {
     static_cast<void>(dacoexec::detail::ans::decompress_stream(
@@ -39,6 +40,11 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   constexpr std::size_t symbols = 1024;
   try {
     static_cast<void>(dacoexec::detail::ans::rans::decode_block(bytes, byte_model, symbols, output_limit));
+  } catch (dacoexec::exception const &error) {
+    if (!dacoexec::fuzz::expected_ans_block_error(error.code())) { throw; }
+  }
+  try {
+    static_cast<void>(dacoexec::detail::ans::rans::decode_block<4>(bytes, byte_model, symbols, output_limit));
   } catch (dacoexec::exception const &error) {
     if (!dacoexec::fuzz::expected_ans_block_error(error.code())) { throw; }
   }

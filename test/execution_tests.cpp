@@ -1353,23 +1353,29 @@ TEST_CASE("Public parallel facades propagate scheduler and output errors without
   check_public_failures<true>();
 }
 
-TEST_CASE("Parallel tANS matches sequential archives", "[ans][tans][execution]")
+TEST_CASE("Parallel tANS and rANS4 match sequential archives", "[ans][tans][rans4][execution]")
 {
   namespace ans = dacoexec::detail::ans;
   constexpr std::size_t input_size = 16384;
-  constexpr std::size_t tans_block_size = 4096;
+  constexpr std::size_t ans_block_size = 4096;
   bytes input(input_size, std::byte{ 'A' });
-  vector_sink sequential;
-  static_cast<void>(
-    ans::compress_stream(input, sequential, { .block_size_ = tans_block_size, .coder_ = ans::entropy_coder::tans }));
-  exec::static_thread_pool pool{ 2 };
-  vector_sink parallel;
-  auto result = stdexec::sync_wait(ans::encode_parallel_on(pool.get_scheduler(),
-    input,
-    parallel,
-    { .block_size_ = tans_block_size, .max_in_flight_ = 2, .coder_ = ans::entropy_coder::tans }));
-  REQUIRE(result.has_value());
-  REQUIRE(parallel.bytes_ == sequential.bytes_);
+  for (auto coder : { ans::entropy_coder::tans, ans::entropy_coder::rans4 }) {
+    vector_sink sequential;
+    auto const stats = ans::compress_stream(input, sequential, { .block_size_ = ans_block_size, .coder_ = coder });
+    exec::static_thread_pool pool{ 2 };
+    vector_sink parallel;
+    auto result = stdexec::sync_wait(ans::encode_parallel_on(
+      pool.get_scheduler(), input, parallel, { .block_size_ = ans_block_size, .max_in_flight_ = 2, .coder_ = coder }));
+    if (result) {
+      auto const &parallel_stats = std::get<0>(*result);
+      CHECK(parallel_stats.input_bytes_ == stats.input_bytes_);
+      CHECK(parallel_stats.output_bytes_ == stats.output_bytes_);
+      CHECK(parallel_stats.frames_ == stats.frames_);
+      REQUIRE(parallel.bytes_ == sequential.bytes_);
+    } else {
+      FAIL("Parallel ANS stopped before writing the archive");
+    }
+  }
 }
 
 TEST_CASE("Parallel ANS rejects unknown coders before writing", "[ans][tans][execution]")

@@ -41,6 +41,15 @@ int main()
     { .timestamp_ = 1, .value_bits_ = 0 }, { .timestamp_ = 2, .value_bits_ = 1 }, { .timestamp_ = 3, .value_bits_ = 0 }
   };
   if (ts::decode(ts::encode(points), points.size()) != points) { return 1; }
+  constexpr std::size_t block_size = 128;
+  std::vector<std::byte> const block_input(block_size);
+  try {
+    auto const four = dacoexec::ans::compress(block_input, { .coder_ = dacoexec::ans::entropy_coder::rans4 });
+    if (dacoexec::ans::decompress(four) != block_input) { return 1; }
+  } catch (dacoexec::exception const &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
   // NOLINTEND(misc-include-cleaner)
   if (dacoexec::lz78::decompress(dacoexec::lz78::compress(input)) != input) { return 1; }
   if (dacoexec::lzw::decompress(dacoexec::lzw::compress(input)) != input) { return 1; }

@@ -5,7 +5,7 @@
 #include <dacoexec/error.hpp>
 
 namespace dacoexec::ans {
-enum class entropy_coder : std::uint8_t { rans, tans };
+enum class entropy_coder : std::uint8_t { rans, tans, rans4 };
 }
 
 namespace dacoexec::detail::ans {
@@ -15,6 +15,7 @@ inline auto validate_coder(entropy_coder coder, unsigned table_log) -> void
 {
   switch (coder) {
   case entropy_coder::rans:
+  case entropy_coder::rans4:
     return;
   case entropy_coder::tans:
     tans::validate_precision(table_log);

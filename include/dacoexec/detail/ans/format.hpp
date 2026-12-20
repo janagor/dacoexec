@@ -1,10 +1,10 @@
 //! \file
 //! DAN1: eight-byte magic (DAN1 and four zero bytes), followed by frames.
 //! Each frame has a tag and little-endian uint32 output size, payload size,
-//! and uncompressed IEEE CRC32. Tags: RAW=0, rANS=1, tANS=2, END=255. END fields
-//! are zero and no bytes follow. rANS carries one precision byte, a uint16 entry count, and sorted
+//! and uncompressed IEEE CRC32. Tags: RAW=0, rANS=1, tANS=2, rANS4=3, END=255. END fields
+//! are zero and no bytes follow. Each compressed frame carries one precision byte, a uint16 entry count, and sorted
 //! (uint8 symbol, uint16 frequency-minus-one) entries before its payload (excluded from payload size).
-//! Payload includes the little-endian decoder state. Sizes are bounded to 16 MiB.
+//! Payload includes all little-endian decoder states. Sizes are bounded to 16 MiB.
 
 #ifndef DACOEXEC_ANS_FORMAT_HPP
 #define DACOEXEC_ANS_FORMAT_HPP
@@ -38,7 +38,7 @@ inline constexpr std::array<std::byte, archive_header_size> archive_header_bytes
   std::byte{ 0 },
   std::byte{ 0 },
   std::byte{ 0 } };
-enum class frame_kind : std::uint8_t { raw = 0x00, rans = 0x01, tans = 0x02, end = 0xFF };
+enum class frame_kind : std::uint8_t { raw = 0x00, rans = 0x01, tans = 0x02, rans4 = 0x03, end = 0xFF };
 
 struct frame_header
 {
@@ -46,7 +46,7 @@ struct frame_header
   frame_kind kind_ = frame_kind::end;
   //! Exact output bytes of this frame; zero for END.
   std::uint32_t uncompressed_size_ = 0;
-  //! rANS or RAW bytes, excluding the normalized model; zero for END.
+  //! Payload bytes, excluding the normalized model; zero for END.
   std::uint32_t payload_size_ = 0;
   //! IEEE CRC32 of uncompressed bytes; zero for END.
   std::uint32_t crc32_ = 0;
@@ -74,7 +74,8 @@ inline auto validate_frame_header(frame_header const &header, std::size_t limit 
     }
     return;
   }
-  if (header.kind_ != frame_kind::raw && header.kind_ != frame_kind::rans && header.kind_ != frame_kind::tans) {
+  if (header.kind_ != frame_kind::raw && header.kind_ != frame_kind::rans && header.kind_ != frame_kind::tans
+      && header.kind_ != frame_kind::rans4) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_frame, "Unknown frame type");
   }
   if (header.uncompressed_size_ == 0 || header.payload_size_ == 0 || header.uncompressed_size_ > max_frame_size
@@ -84,7 +85,8 @@ inline auto validate_frame_header(frame_header const &header, std::size_t limit 
   if (header.uncompressed_size_ > limit || header.payload_size_ > limit) {
     throw ::dacoexec::exception(::dacoexec::errc::output_limit_exceeded, "Frame exceeds configured size limit");
   }
-  if (header.kind_ == frame_kind::rans && header.payload_size_ < rans::state_bytes) {
+  if ((header.kind_ == frame_kind::rans && header.payload_size_ < rans::state_bytes)
+      || (header.kind_ == frame_kind::rans4 && header.payload_size_ < rans::interleaved_lanes * rans::state_bytes)) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_frame, "Truncated ANS state");
   }
   if (header.kind_ == frame_kind::tans && header.payload_size_ < tans::payload_prefix_size) {
@@ -134,7 +136,7 @@ template<io::byte_output_sink S> inline auto write_frame(S &sink, encoded_frame 
     throw ::dacoexec::exception(::dacoexec::errc::invalid_frame, "Inconsistent ANS model metadata");
   }
   write_frame_header(sink, frame.header_);
-  if (frame.header_.kind_ == frame_kind::rans || frame.header_.kind_ == frame_kind::tans) {
+  if (frame.header_.kind_ != frame_kind::raw) {
     if (!block.model_) { throw ::dacoexec::exception(::dacoexec::errc::invalid_frame, "Missing ANS model"); }
     constexpr auto max_metadata_size = ::dacoexec::detail::ans::metadata_prefix_size
                                        + (model::alphabet_size * ::dacoexec::detail::ans::metadata_entry_size);

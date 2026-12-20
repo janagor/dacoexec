@@ -1,6 +1,8 @@
 #include "error_test_utils.hpp"
 #include <array>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/ans/rans/codec.hpp>
@@ -45,7 +47,7 @@ void check_trace(std::span<std::byte const> input, unsigned precision)
     bool const rare = input.subspan(index).front() == std::byte{ 1 };
     auto const frequency = rare ? 1U : total - 1;
     auto const start = rare ? total - 1 : 0U;
-    auto const next = [&] { return state / frequency * total + start + state % frequency; };
+    auto const next = [&]() -> std::uint64_t { return (state / frequency * total) + start + (state % frequency); };
     while (next() >= 2147483648ULL) {
       stack.push_back(static_cast<std::byte>(state % 256));
       state /= 256;
@@ -76,9 +78,9 @@ TEST_CASE("Four rANS lanes reject damaged initial, unused and terminal states", 
     REQUIRE(payload.size() == 16);
     for (std::size_t lane = 0; lane < 4; ++lane) {
       auto damaged = payload;
-      damaged.at(4 * lane + 2) = std::byte{ 0 };
+      damaged.at((4 * lane) + 2) = std::byte{ 0 };
       REQUIRE_THROWS_MATCHES((rans::decode_block<4>(damaged, model, count, count)), dacoexec::exception, invalid);
-      damaged.at(4 * lane + 3) = std::byte{ 128 };
+      damaged.at((4 * lane) + 3) = std::byte{ 128 };
       REQUIRE_THROWS_MATCHES((rans::decode_block<4>(damaged, model, count, count)), dacoexec::exception, invalid);
       // L+1 lies inside the interval but cannot terminate at L for this model.
       damaged = payload;

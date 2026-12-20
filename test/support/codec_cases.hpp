@@ -30,6 +30,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     ans::compress_stream<Source &, WireSink &>,
     ans::decompress_stream<Archive &, PlainSink &>,
     ans::stream_options{ .coder_ = ans::entropy_coder::rans });
+  visit("rans4",
+    "DAN1",
+    ans::compress_stream<Source &, WireSink &>,
+    ans::decompress_stream<Archive &, PlainSink &>,
+    ans::stream_options{ .coder_ = ans::entropy_coder::rans4 });
   visit("tans",
     "DAN1",
     ans::compress_stream<Source &, WireSink &>,

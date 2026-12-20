@@ -50,3 +50,71 @@ then read bytes from the shared payload while x < L, updating
 x to 256 × x + byte. After N outputs, all four states must equal L
 and no payload bytes may remain. An invalid state, missing
 renormalization byte or trailing payload byte gives `invalid_payload`.
+
+## DAN1 integration
+
+Select `dacoexec::ans::entropy_coder::rans4` in the sequential or
+parallel compression options. The CLI accepts `--algorithm rans4` and
+rejects `--table-log` for it. The C++ API ignores `table_log_` for both
+rANS variants. Scalar rANS remains the default. Older readers reject
+the new tag `03`. Each data frame starts fresh, so archives may mix
+RAW, scalar rANS (`01`), tANS (`02`) and rANS4 (`03`).
+
+```cpp
+#include <dacoexec/ans.hpp>
+#include <cstddef>
+#include <vector>
+
+int main()
+{
+  namespace ans = dacoexec::ans;
+  std::vector<std::byte> input(4096, std::byte{'A'});
+  auto wire = ans::compress(input, {.coder_ = ans::entropy_coder::rans4});
+  return wire.at(8) == std::byte{3} && ans::decompress(wire) == input ? 0 : 1;
+}
+```
+
+Follow the [native archive contract](archive-formats.md) for magic,
+little-endian frame headers, frame sizes, IEEE CRC32 over plaintext,
+END and immediate EOF. For tag `03`, P counts the 16 state bytes and
+all renormalization bytes. Before those P bytes, write the same model
+as tag `01`. Store precision p as u8, number of present symbols K as
+u16, then K entries (u8 symbol, u16 frequency minus one) in strictly
+increasing symbol order. Require 1 ≤ K ≤ 256, 1 ≤ p ≤ 16 and frequency
+sum 2^p. Cumulative starts are exclusive prefix sums in symbol order.
+The writer uses p = 12 and the shared DAN1 normalization rule. Reserve
+one slot per present symbol, allocate the remaining slots in proportion
+to counts, then distribute rounding residue in descending order of
+fractional remainder, breaking ties by lower symbol. Choose RAW whenever
+P + 3 + 3K ≥ N. For a one-symbol frame this means RAW through N = 22.
+
+Reject P < 16 and invalid model metadata with `invalid_frame`.
+Physical truncation gives `truncated_archive`. A bad CRC gives
+`checksum_mismatch`. The decoder enforces the frame and cumulative
+output limits (`output_limit_exceeded`) before expanding a frame.
+Only verified frames reach the sink. Parallel decoding publishes only
+after the whole batch passes. Earlier writes may survive a later error.
+Successful statistics include the entire archive on the wire side and
+count only data frames.
+
+## Cost
+
+With alphabet size A = 256, encoding takes O(N + A²) time including
+largest-remainder normalization. Decoding takes O(N + A + 2^p).
+For sequential streams with block bound B, peak logical encoder storage
+is B staged bytes plus a candidate of at most 16 + 2N bytes. Even at
+p = 16, shifting a state right twice leaves it below the smallest
+emission threshold. The stack is reversed in place. Allow for overlapping
+old and new capacities when the vector grows. Decoder storage is P
+staged bytes plus N output bytes and a lookup of 2^p bytes. Both paths
+also have fixed scratch for four u32 states, a bounded number of model
+copies (two A-entry u32 tables each), counters and framing. Encoder
+scratch includes A-entry u64 histogram and remainder arrays and up to
+771 serialized metadata bytes. No history is retained between frames.
+Budget these per-frame terms for each in-flight worker block in parallel.
+Caller source and sink storage are separate. Vector APIs retain the
+complete result, and archive views may keep a previous buffer's capacity.
+
+The [fixture generator](../test/fixtures/rans4/README.md) records independent
+wire examples. The [trace test](../test/rans4_tests.cpp) compares every
+state and byte after each reverse step, including partial lane groups.

@@ -6,12 +6,15 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/bwt_rle/payload.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/detail/lzss/tokens.hpp>
 #include <dacoexec/detail/lzw/codes.hpp>
+#include <dacoexec/detail/model/frequency.hpp>
+#include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/fse.hpp>
@@ -23,6 +26,7 @@
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
 #include <span>
+#include <utility>
 
 namespace {
 template<class Encode, class Decode>
@@ -35,6 +39,33 @@ void check(std::span<std::byte const> input, Encode encode, Decode decode, unsig
   }
   auto const restored = decode(archive);
   if (!std::ranges::equal(input, restored)) { std::abort(); }
+}
+
+void check_ans(std::span<std::byte const> input, std::size_t block_size)
+{
+  using coder = dacoexec::ans::entropy_coder;
+  for (auto const &[selected, tag] :
+    { std::pair{ coder::rans, 1U }, std::pair{ coder::tans, 2U }, std::pair{ coder::rans4, 3U } }) {
+    check(
+      input,
+      [=](auto source) -> auto {
+        return dacoexec::ans::compress(source, { .block_size_ = block_size, .coder_ = selected });
+      },
+      [](auto const &archive) -> auto {
+        constexpr std::size_t limit = 64U << 10U;
+        return dacoexec::ans::decompress(archive, { .max_frame_size_ = limit, .max_output_bytes_ = limit });
+      },
+      tag);
+  }
+  // Also force a private payload when RAW wins.
+  if (input.empty()) { return; }
+  namespace rans = dacoexec::detail::ans::rans;
+  namespace model = dacoexec::detail::model;
+  auto const frequencies = model::make_model(model::count_frequencies(input));
+  auto const encoded = rans::encode_block<4>(input, frequencies);
+  if (!std::ranges::equal(input, rans::decode_block<4>(encoded, frequencies, input.size(), input.size()))) {
+    std::abort();
+  }
 }
 }// namespace
 
@@ -59,13 +90,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       : coder == dacoexec::arithmetic::entropy_coder::binary         ? 3U
                                                                      : 4U);
   }
-  for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
-    check(
-      input,
-      [=](auto source) { return dacoexec::ans::compress(source, { .block_size_ = block_size, .coder_ = coder }); },
-      [](auto const &archive) { return dacoexec::ans::decompress(archive); },
-      coder == dacoexec::ans::entropy_coder::rans ? 1U : 2U);
-  }
+  check_ans(input, block_size);
   check(
     input,
     [=](auto source) { return dacoexec::huffman::compress(source, { .block_size_ = block_size }); },

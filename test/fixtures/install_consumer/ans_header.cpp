@@ -13,6 +13,10 @@
   std::ostringstream output;
   auto decoded = dacoexec::ans::decompress_stream(archive, output);
   auto tans = dacoexec::ans::compress(input, { .coder_ = dacoexec::ans::entropy_coder::tans });
-  return dacoexec::ans::decompress(tans) == dacoexec::ans::decompress(archive) && output.str() == "abcab"
+  constexpr std::size_t block_size = 128;
+  std::vector<std::byte> const block(block_size);
+  auto const four = dacoexec::ans::compress(block, { .coder_ = dacoexec::ans::entropy_coder::rans4 });
+  return dacoexec::ans::decompress(four) == block
+         && dacoexec::ans::decompress(tans) == dacoexec::ans::decompress(archive) && output.str() == "abcab"
          && encoded.frames_ == 3 && decoded.output_bytes_ == input.size();
 }

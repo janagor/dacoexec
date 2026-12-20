@@ -26,9 +26,20 @@ public:
     encoded_block result;
     auto const model = model::make_model(
       model::count_frequencies(input), coder_ == entropy_coder::tans ? precision_ : model::default_precision_bits);
-    result.payload_ =
-      coder_ == entropy_coder::tans ? tans::encode_block(input, model) : rans::encode_block(input, model);
-    result.encoding_ = coder_ == entropy_coder::tans ? block_encoding::tans : block_encoding::rans;
+    switch (coder_) {
+    case entropy_coder::rans:
+      result.encoding_ = block_encoding::rans;
+      result.payload_ = rans::encode_block(input, model);
+      break;
+    case entropy_coder::rans4:
+      result.encoding_ = block_encoding::rans4;
+      result.payload_ = rans::encode_block<rans::interleaved_lanes>(input, model);
+      break;
+    case entropy_coder::tans:
+      result.encoding_ = block_encoding::tans;
+      result.payload_ = tans::encode_block(input, model);
+      break;
+    }
     result.model_ = model;
     return result;
   }

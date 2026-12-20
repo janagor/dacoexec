@@ -26,7 +26,9 @@ namespace dacoexec::ans {
 struct stream_options
 {
   std::size_t block_size_ = ::dacoexec::detail::ans::default_block_size;
+  //! Scalar rANS by default. Opt into four interleaved lanes with rans4.
   entropy_coder coder_ = entropy_coder::rans;
+  //! Used only by tANS.
   unsigned table_log_ = ::dacoexec::detail::ans::tans::default_table_log;
 };
 

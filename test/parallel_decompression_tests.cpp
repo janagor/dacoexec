@@ -1,5 +1,6 @@
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <dacoexec/ans.hpp>
 #include <dacoexec/execution.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
@@ -30,13 +31,13 @@ struct observed_sink
 };
 
 enum class codec_family { huffman, ans, arithmetic };
-enum class coder_variant { primary, tans };
+enum class coder_variant : std::uint8_t { primary, tans, rans4 };
 
 template<codec_family family> struct codec
 {
   static constexpr auto variants = [] {
     if constexpr (family == codec_family::ans) {
-      return std::array{ coder_variant::primary, coder_variant::tans };
+      return std::array{ coder_variant::primary, coder_variant::tans, coder_variant::rans4 };
     } else {
       return std::array{ coder_variant::primary };
     }
@@ -47,10 +48,11 @@ template<codec_family family> struct codec
     if constexpr (family == codec_family::arithmetic) {
       return dacoexec::arithmetic::compress(input, { .block_size_ = frame_size });
     } else if constexpr (family == codec_family::ans) {
-      return dacoexec::ans::compress(input,
-        { .block_size_ = frame_size,
-          .coder_ =
-            variant == coder_variant::tans ? dacoexec::ans::entropy_coder::tans : dacoexec::ans::entropy_coder::rans });
+      using coder = dacoexec::ans::entropy_coder;
+      auto selected = coder::rans;
+      if (variant == coder_variant::tans) { selected = coder::tans; }
+      if (variant == coder_variant::rans4) { selected = coder::rans4; }
+      return dacoexec::ans::compress(input, { .block_size_ = frame_size, .coder_ = selected });
     } else {
       return dacoexec::huffman::compress(input, { .block_size_ = frame_size });
     }

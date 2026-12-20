@@ -1,4 +1,5 @@
 #include <benchmark/benchmark.h>
+#include <cstdint>
 #include <cstdlib>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/ans/format.hpp>
@@ -28,6 +29,7 @@ void report_frames(benchmark::State &state, std::span<std::byte const> archive, 
 {
   std::size_t raw = 0;
   std::size_t rans = 0;
+  std::size_t rans4 = 0;
   std::size_t tans = 0;
   std::size_t canonical = 0;
   if (huffman) {
@@ -47,6 +49,9 @@ void report_frames(benchmark::State &state, std::span<std::byte const> archive, 
       case dacoexec::detail::ans::frame_kind::rans:
         ++rans;
         break;
+      case dacoexec::detail::ans::frame_kind::rans4:
+        ++rans4;
+        break;
       case dacoexec::detail::ans::frame_kind::tans:
         ++tans;
         break;
@@ -55,15 +60,24 @@ void report_frames(benchmark::State &state, std::span<std::byte const> archive, 
       }
     }
   }
-  auto const total = raw + rans + tans + canonical;
+  auto const total = raw + rans + rans4 + tans + canonical;
   auto const percent = [total](std::size_t count) {
     return total == 0 ? 0.0 : 100.0 * static_cast<double>(count) / static_cast<double>(total);
   };
   state.counters["frames"] = static_cast<double>(total);
   state.counters["raw_frame_pct"] = percent(raw);
   state.counters["rans_frame_pct"] = percent(rans);
+  state.counters["rans4_frame_pct"] = percent(rans4);
   state.counters["tans_frame_pct"] = percent(tans);
   state.counters["huffman_frame_pct"] = percent(canonical);
+}
+
+auto ans_coder(std::int64_t selection) -> dacoexec::ans::entropy_coder
+{
+  using coder = dacoexec::ans::entropy_coder;
+  if (selection == 0) { return coder::rans; }
+  if (selection == 1) { return coder::tans; }
+  return coder::rans4;
 }
 
 void archive(benchmark::State &state)
@@ -74,10 +88,7 @@ void archive(benchmark::State &state)
   for (auto iteration : state) {
     static_cast<void>(iteration);
     auto output =
-      coder == 2
-        ? dacoexec::huffman::compress(input)
-        : dacoexec::ans::compress(
-            input, { .coder_ = coder == 0 ? dacoexec::ans::entropy_coder::rans : dacoexec::ans::entropy_coder::tans });
+      coder == 2 ? dacoexec::huffman::compress(input) : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
     benchmark::DoNotOptimize(output.data());
     encoded = std::move(output);
   }
@@ -106,9 +117,7 @@ void archive_decode(benchmark::State &state)
   auto input = corpus(static_cast<std::size_t>(state.range(0)), 17);
   auto const coder = state.range(1);
   auto encoded =
-    coder == 2 ? dacoexec::huffman::compress(input)
-               : dacoexec::ans::compress(input,
-                   { .coder_ = coder == 0 ? dacoexec::ans::entropy_coder::rans : dacoexec::ans::entropy_coder::tans });
+    coder == 2 ? dacoexec::huffman::compress(input) : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
   for (auto iteration : state) {
     static_cast<void>(iteration);
     auto decoded = coder == 2 ? dacoexec::huffman::decompress(encoded) : dacoexec::ans::decompress(encoded);
@@ -189,10 +198,8 @@ void file_archive(benchmark::State &state, bool decoding)
   auto const input = std::as_bytes(std::span{ chars });
   auto const coder = state.range(0);
   auto encode = [&] {
-    return coder == 2
-             ? dacoexec::huffman::compress(input)
-             : dacoexec::ans::compress(input,
-                 { .coder_ = coder == 0 ? dacoexec::ans::entropy_coder::rans : dacoexec::ans::entropy_coder::tans });
+    return coder == 2 ? dacoexec::huffman::compress(input)
+                      : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
   };
   std::vector<std::byte> encoded;
   if (decoding) { encoded = encode(); }
@@ -231,11 +238,11 @@ BENCHMARK(table_setup)
   ->Repetitions(5)
   ->ReportAggregatesOnly();
 BENCHMARK(archive_decode)
-  ->ArgsProduct({ { 4096, 65536, 1048576 }, { 0, 1, 2 } })
+  ->ArgsProduct({ { 4096, 65536, 1048576 }, { 0, 1, 2, 3 } })
   ->Repetitions(5)
   ->ReportAggregatesOnly();
 BENCHMARK(archive)
-  ->ArgsProduct({ { 4096, 65536, 1048576 }, { 2, 17, 256 }, { 0, 1, 2 } })
+  ->ArgsProduct({ { 4096, 65536, 1048576 }, { 2, 17, 256 }, { 0, 1, 2, 3 } })
   ->Repetitions(5)
   ->ReportAggregatesOnly();
 }// namespace
@@ -247,12 +254,14 @@ int main(int argc, char **argv)
       ->Arg(0)
       ->Arg(1)
       ->Arg(2)
+      ->Arg(3)
       ->Repetitions(5)
       ->ReportAggregatesOnly();
     benchmark::RegisterBenchmark("file_archive_decode", [](benchmark::State &state) { file_archive(state, true); })
       ->Arg(0)
       ->Arg(1)
       ->Arg(2)
+      ->Arg(3)
       ->Repetitions(5)
       ->ReportAggregatesOnly();
   }

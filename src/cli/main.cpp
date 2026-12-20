@@ -48,8 +48,10 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 
 namespace {
 namespace fs = std::filesystem;
@@ -140,15 +142,20 @@ struct process_options
   unsigned table_log_;
 };
 
+auto ans_coder(std::string_view algorithm) -> std::optional<dacoexec::ans::entropy_coder>
+{
+  using coder = dacoexec::ans::entropy_coder;
+  if (algorithm == "rans") { return coder::rans; }
+  if (algorithm == "rans4") { return coder::rans4; }
+  if (algorithm == "tans") { return coder::tans; }
+  return std::nullopt;
+}
+
 auto compress_file(process_options const &options, file_bytes &source, dacoexec::cli::temporary_output &output) -> void
 {
-  if (options.algorithm_ == "rans" || options.algorithm_ == "tans") {
-    static_cast<void>(dacoexec::ans::compress_stream(source,
-      output,
-      { .block_size_ = options.block_size_,
-        .coder_ =
-          options.algorithm_ == "tans" ? dacoexec::ans::entropy_coder::tans : dacoexec::ans::entropy_coder::rans,
-        .table_log_ = options.table_log_ }));
+  if (auto const selected = ans_coder(options.algorithm_)) {
+    static_cast<void>(dacoexec::ans::compress_stream(
+      source, output, { .block_size_ = options.block_size_, .coder_ = *selected, .table_log_ = options.table_log_ }));
   } else if (options.algorithm_ == "rle") {
     static_cast<void>(dacoexec::rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz77") {
@@ -345,6 +352,7 @@ try {
     ->required()
     ->check(CLI::IsMember({ "huffman",
       "rans",
+      "rans4",
       "tans",
       "arithmetic",
       "rle",

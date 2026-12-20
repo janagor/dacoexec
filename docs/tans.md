@@ -61,14 +61,14 @@ refill byte exists; debug builds also assert this immediately before reading it.
 
 Table construction benchmarks vary table log (8–12), alphabet size (1, 2, 17,
 256), and uniform versus skewed counts. Both archive directions include Huffman,
-rANS and tANS (coder arguments 2, 0 and 1 respectively). To register optional
+rANS, tANS and [rANS4](rans4.md) (coder arguments 2, 0, 1 and 3 respectively). To register optional
 whole-file benchmarks, set `DACOEXEC_BENCHMARK_INPUT` to a local dataset path and
 select `--benchmark_filter=file_archive`. Input loading and, for decoding,
 compression happen outside the timing loop. Real-file measurements have not
 been run as part of this revision.
 
 Archive benchmark counters report the percentage of data frames using RAW,
-rANS, tANS and Huffman, plus the total frame count. These are frame percentages,
+rANS, rANS4, tANS and Huffman, plus the total frame count. These are frame percentages,
 not byte percentages, and are computed from the resulting archive outside the
 timed loop. Empty archives report zero for every percentage.
 

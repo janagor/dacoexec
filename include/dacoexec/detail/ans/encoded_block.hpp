@@ -14,7 +14,7 @@
 
 namespace dacoexec::detail::ans {
 
-enum class block_encoding : std::uint8_t { raw, rans, tans };
+enum class block_encoding : std::uint8_t { raw, rans, tans, rans4 };
 
 struct encoded_block
 {

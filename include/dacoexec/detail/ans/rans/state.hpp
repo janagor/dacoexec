@@ -109,7 +109,8 @@ template<class Symbol = std::uint8_t, std::size_t lanes = 1, std::size_t symbol_
       state = (state << byte_bits) | std::to_integer<std::uint32_t>(payload.subspan(position++).front());
     }
   }
-  if (position != payload.size() || !std::ranges::all_of(states, [](auto state) { return state == lower_bound; })) {
+  if (position != payload.size()
+      || !std::ranges::all_of(states, [](auto state) -> bool { return state == lower_bound; })) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_payload, "Invalid ANS terminal state or trailing bytes");
   }
   return output;

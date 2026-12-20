@@ -156,6 +156,7 @@ endfunction()
 foreach(
   codec IN
   ITEMS arithmetic
+        ans
         rle
         lz77
         lzss
@@ -178,6 +179,7 @@ foreach(
         fse)
   dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()
+dacoexec_add_corpus_replay(cross_codec cross_codec_round_trip 4096)
 dacoexec_add_corpus_replay(models models_round_trip 4096)
 dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)
 dacoexec_add_corpus_replay(bwt bwt_round_trip 4096)
