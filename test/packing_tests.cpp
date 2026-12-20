@@ -70,4 +70,49 @@ TEST_CASE("Packed fields require exact extents and bounded counts even without b
   CHECK_THROWS_MATCHES(packing::unpack({}, 64, huge, { 0, huge }), exception, error_is(errc::numeric_overflow));
 }
 
+TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 words", "[packing]")
+{
+  CHECK(packing::encode_for({}).empty());
+  CHECK(packing::decode_for({}, 0, { 0, 0 }).empty());
+  for (auto count : { 1U, 127U, 128U, 129U, 256U, 257U }) {
+    words values(count, maximum);
+    bytes expected;
+    for (unsigned index = 0; index < count; index += 128) {
+      expected.insert(expected.end(), 8, std::byte{ 255 });
+      expected.emplace_back();
+    }
+    CHECK(packing::encode_for(values) == expected);
+    CHECK(packing::decode_for(expected, count) == values);
+    values.front() = 0;
+    CHECK(packing::decode_for(packing::encode_for(values), count) == values);
+  }
+  words const values{ 259, 257, 260 };
+  bytes const expected{ std::byte{ 1 }, std::byte{ 1 }, {}, {}, {}, {}, {}, {}, std::byte{ 2 }, std::byte{ 0x32 } };
+  CHECK(packing::encode_for(values) == expected);
+  CHECK(packing::decode_for(expected, 3) == values);
+  for (std::size_t n = 0; n < expected.size(); ++n) {
+    CHECK_THROWS_MATCHES(
+      packing::decode_for(std::span(expected).first(n), 3), exception, error_is(errc::truncated_input));
+  }
+}
+
+TEST_CASE("Frames reject invalid metadata, padding and reconstruction overflow", "[packing]")
+{
+  auto wire = packing::encode_for(words{ maximum - 1, maximum });
+  CHECK_THROWS_MATCHES(
+    packing::decode_for(wire, 2, { wire.size(), 1 }), exception, error_is(errc::output_limit_exceeded));
+  CHECK_THROWS_MATCHES(
+    packing::decode_for(wire, 2, { wire.size() - 1, 2 }), exception, error_is(errc::capacity_exceeded));
+  wire.front() = std::byte{ 255 };
+  CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::numeric_overflow));
+  wire.front() = std::byte{};
+  for (auto field : { 0, 3, 6 }) {
+    wire.back() = static_cast<std::byte>(field);
+    CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::invalid_payload));
+  }
+  wire.at(8) = std::byte{ 65 };
+  CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(packing::decode_for(wire, 0), exception, error_is(errc::invalid_payload));
+}
+
 // NOLINTEND(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)

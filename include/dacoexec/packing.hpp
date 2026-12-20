@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/packing/fixed.hpp>
+#include <dacoexec/detail/packing/frame.hpp>
 #include <dacoexec/error.hpp>
 #include <span>
 #include <vector>
@@ -57,6 +58,21 @@ namespace dacoexec::packing {
   std::vector<std::uint64_t> output(count);
   detail::packing::read_fields(input, output, width);
   return output;
+}
+
+//! Write consecutive blocks of up to 128 words, each relative to its minimum.
+[[nodiscard]] inline auto encode_for(std::span<std::uint64_t const> input) -> std::vector<std::byte>
+{
+  detail::packing::check_count(input.size());
+  return detail::packing::encode_frames(input);
+}
+
+//! Recover count words from minimal-width frames of reference.
+[[nodiscard]] inline auto decode_for(std::span<std::byte const> input, std::size_t count, decode_options options = {})
+  -> std::vector<std::uint64_t>
+{
+  detail::packing::check_decode(input, count, options);
+  return detail::packing::decode_frames(input, count);
 }
 }// namespace dacoexec::packing
 #endif

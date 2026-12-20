@@ -25,10 +25,12 @@ inline auto require_extent(bytes input, std::size_t expected) -> void
   if (input.size() > expected) { throw exception(errc::invalid_payload, "Trailing packed bytes"); }
 }
 
-inline auto append_fields(std::vector<std::byte> &output, words input, std::size_t width) -> void
+inline auto append_fields(std::vector<std::byte> &output, words input, std::size_t width, std::uint64_t base = 0)
+  -> void
 {
   std::size_t used = 0;
   for (auto value : input) {
+    value -= base;
     if (width < word_bits && (value >> width) != 0) {
       throw exception(errc::invalid_argument, "Value exceeds packed field");
     }
@@ -60,6 +62,27 @@ inline auto read_fields(bytes input, std::span<std::uint64_t> output, std::size_
   if (used != 0 && (input.front() >> used) != std::byte{}) {
     throw exception(errc::invalid_payload, "Nonzero packed padding");
   }
+}
+
+inline auto append_word(std::vector<std::byte> &output, std::uint64_t value) -> void
+{
+  for (std::size_t i = 0; i < sizeof(value); ++i) {
+    output.push_back(static_cast<std::byte>(value));
+    value >>= byte_bits;
+  }
+}
+
+[[nodiscard]] inline auto take_word(bytes &input) -> std::uint64_t
+{
+  std::uint64_t value = 0;
+  if (input.size() < sizeof(value)) { throw exception(errc::truncated_input); }
+  std::size_t shift = 0;
+  for (auto part : input.first(sizeof(value))) {
+    value |= std::to_integer<std::uint64_t>(part) << shift;
+    shift += byte_bits;
+  }
+  input = input.subspan(sizeof(value));
+  return value;
 }
 }// namespace dacoexec::detail::packing
 #endif
