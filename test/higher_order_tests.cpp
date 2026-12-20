@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -6,8 +7,11 @@
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
 #include <dacoexec/detail/context_range/model.hpp>
+#include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/error.hpp>
 #include <map>
+#include <random>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -97,4 +101,120 @@ TEST_CASE("DCR1 matches independent context intervals at startup and rescaling",
   for (unsigned i = 0; i < 256; ++i) { input.push_back(static_cast<symbol>(i)); }
   check_trace<context::probabilities<1>>(input, range_reference(input, 1));
   check_trace<context::probabilities<2>>(input, range_reference(input, 2));
+}
+
+namespace {
+namespace ppm = dacoexec::detail::ppm;
+namespace third = dacoexec::detail::ppm3;
+using counts = std::map<symbol, unsigned>;
+
+void learn(counts &row, symbol value)
+{
+  ++row[value];
+  unsigned sum = 0;
+  for (auto const &entry : row) { sum += entry.second; }
+  if (sum > 32768) {
+    for (auto &entry : row) { entry.second = (entry.second + 1) / 2; }
+  }
+}
+
+auto ppm_reference(history const &input, bool doubled) -> trace
+{
+  std::map<history, counts> rows;
+  std::size_t triples = 0;
+  history key;
+  trace result;
+  for (auto value : input) {
+    std::set<symbol> excluded;
+    auto suffix = key;
+    bool found = false;
+    for (;;) {
+      if (suffix.size() < 3 || triples < 16384 || rows.contains(suffix)) {
+        if (suffix.size() == 3 && !rows.contains(suffix)) { ++triples; }
+        auto &row = rows[suffix];
+        if (!found) {
+          unsigned width = 0;
+          unsigned low = 0;
+          unsigned frequency = 0;
+          unsigned escape = 0;
+          for (auto const &[byte, count] : row) {
+            if (!excluded.insert(byte).second) { continue; }
+            auto const weight = doubled ? 2 * count - 1 : count;
+            ++escape;
+            if (byte == value) {
+              low = width;
+              frequency = weight;
+            }
+            width += weight;
+          }
+          found = frequency != 0;
+          if (found) {
+            result.encode(low, frequency, width + escape);
+          } else if (escape != 0) {
+            result.encode(width, escape, width + escape);
+          }
+        }
+        learn(row, value);
+      }
+      if (suffix.empty()) { break; }
+      suffix.erase(suffix.begin());
+    }
+    if (!found) {
+      unsigned low = value;
+      for (auto byte : excluded) {
+        if (byte < value) { --low; }
+      }
+      result.encode(low, 1, 256 - static_cast<unsigned>(excluded.size()));
+    }
+    key.push_back(value);
+    if (key.size() > 3) { key.erase(key.begin()); }
+  }
+  return result;
+}
+}// namespace
+
+TEST_CASE("DPC1 intervals agree through all escape depths and rescaling", "[models]")
+{
+  history input{ 1, 2, 3, 4, 0, 2, 3, 5, 0, 0, 3, 6, 0, 0, 0, 7, 1, 2, 3, 8 };
+  for (unsigned i = 0; i < 33000; ++i) { input.push_back(8); }
+  for (unsigned i = 0; i < 256; ++i) { input.push_back(static_cast<symbol>(i)); }
+  check_trace<third::probabilities<ppm::method::c>>(input, ppm_reference(input, false));
+  check_trace<third::probabilities<ppm::method::d>>(input, ppm_reference(input, true));
+
+  ppm::context full;
+  for (unsigned i = 0; i < 256; ++i) { full.observe(static_cast<symbol>(i)); }
+  std::array const suffixes{ &full };
+  for (auto method : { ppm::method::c, ppm::method::d }) {
+    CHECK_THROWS_MATCHES(
+      ppm::walk(
+        suffixes, [](auto const &values) { return values.for_slot(values.total() - 1).symbol_; }, method),
+      dacoexec::exception,
+      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  }
+}
+
+TEST_CASE("DPC1 freezes only new triples at capacity", "[models]")
+{
+  std::mt19937 random(28);
+  history input(17000);
+  for (auto &byte : input) { byte = static_cast<symbol>(random()); }
+  auto const original = input;
+  input.insert(input.end(), original.begin(), original.begin() + 128);
+  input.insert(input.end(), original.end() - 128, original.end());
+  third::probabilities<ppm::method::c> model;
+  trace recorded;
+  std::set<history> seen;
+  history key;
+  for (auto value : input) {
+    if (key.size() == 3) {
+      seen.insert(key);
+      key.erase(key.begin());
+    }
+    key.push_back(value);
+    model.encode(value, recorded);
+    REQUIRE(model.triple_count() == std::min(seen.size(), third::row_limit));
+  }
+  REQUIRE(seen.size() > third::row_limit);
+  check_trace<third::probabilities<ppm::method::c>>(input, ppm_reference(input, false));
+  check_trace<third::probabilities<ppm::method::d>>(input, ppm_reference(input, true));
 }

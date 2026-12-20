@@ -1,4 +1,4 @@
-//! DPP1 context counts and exclusion-aware PPM intervals.
+//! Shared DPP1 and DPC1 context counts and exclusion-aware PPM intervals.
 #ifndef DACOEXEC_PPM_MODEL_HPP
 #define DACOEXEC_PPM_MODEL_HPP
 
@@ -17,6 +17,8 @@ namespace dacoexec::detail::ppm {
 inline constexpr auto alphabet = ::dacoexec::detail::model::alphabet_size;
 inline constexpr std::uint32_t threshold = 32768;
 using exclusions = std::bitset<alphabet>;
+
+enum class method { c, d };
 
 struct context
 {
@@ -58,17 +60,18 @@ struct interval
 class distribution
 {
 public:
-  distribution(context const *row, exclusions const &excluded) : row_(row), excluded_(excluded)
+  distribution(context const *row, exclusions const &excluded, method policy = method::c)
+    : row_(row), excluded_(excluded), policy_(policy)
   {
     if (row_ == nullptr) {
       total_ = static_cast<std::uint32_t>(alphabet - excluded_.count());
       if (total_ == 0) { throw exception(errc::invalid_payload, "PPM escape excludes every byte"); }
     } else if (excluded_.none()) {
-      total_ = row_->sum_ + row_->distinct_;
+      total_ = policy_ == method::d ? 2U * row_->sum_ : row_->sum_ + row_->distinct_;
     } else {
       for (auto i = row_->first_; i < row_->end_; ++i) {
         auto const count = row_->counts_.at(i);
-        if (count != 0 && !excluded_.test(i)) { total_ += count + 1U; }
+        if (count != 0 && !excluded_.test(i)) { total_ += weight(count) + 1U; }
       }
     }
   }
@@ -94,6 +97,9 @@ public:
   }
 
 private:
+  [[nodiscard]] auto weight(std::uint32_t count) const noexcept -> std::uint32_t
+  { return policy_ == method::d ? 2U * count - 1U : count; }
+
   [[nodiscard]] auto select(auto matches) const -> interval
   {
     std::uint32_t cumulative = 0;
@@ -101,28 +107,31 @@ private:
     for (auto i = row_ != nullptr ? row_->first_ : 0; i < end; ++i) {
       auto const count = row_ != nullptr ? std::uint32_t{ row_->counts_.at(i) } : 1U;
       if (count == 0 || excluded_.test(i)) { continue; }
-      if (matches(i, cumulative + count)) {
+      auto const frequency = weight(count);
+      if (matches(i, cumulative + frequency)) {
         return {
-          .symbol_ = static_cast<std::uint8_t>(i), .cumulative_ = cumulative, .frequency_ = count, .total_ = total_
+          .symbol_ = static_cast<std::uint8_t>(i), .cumulative_ = cumulative, .frequency_ = frequency, .total_ = total_
         };
       }
-      cumulative += count;
+      cumulative += frequency;
     }
     return { .symbol_ = std::nullopt, .cumulative_ = cumulative, .frequency_ = total_ - cumulative, .total_ = total_ };
   }
 
   context const *row_;
   exclusions excluded_;
+  method policy_;
   std::uint32_t total_ = 0;
 };
 
 // Visit available suffixes longest first. A skipped row codes no interval.
-[[nodiscard]] inline auto walk(std::span<context const *const> suffixes, auto consume) -> std::uint8_t
+[[nodiscard]] inline auto walk(std::span<context const *const> suffixes, auto consume, method policy = method::c)
+  -> std::uint8_t
 {
   exclusions excluded;
   for (auto const *row : suffixes) {
     if (row == nullptr) { continue; }
-    distribution const values(row, excluded);
+    distribution const values(row, excluded, policy);
     if (values.total() == 0) { continue; }
     auto const symbol = consume(values);
     if (symbol.has_value()) { return *symbol; }
@@ -138,18 +147,18 @@ private:
 class probabilities
 {
 public:
-  void encode(std::uint8_t symbol, auto &encoder)
+  void encode(std::uint8_t symbol, auto &encoder, context *triple = nullptr, method policy = method::c)
   {
-    static_cast<void>(process([&](distribution const &values) -> auto {
+    static_cast<void>(process(triple, policy, [&](distribution const &values) -> auto {
       auto const part = values.for_symbol(symbol);
       encoder.encode(part.cumulative_, part.frequency_, part.total_);
       return part.symbol_;
     }));
   }
 
-  [[nodiscard]] auto decode(auto &decoder) -> std::uint8_t
+  [[nodiscard]] auto decode(auto &decoder, context *triple = nullptr, method policy = method::c) -> std::uint8_t
   {
-    return process([&](distribution const &values) -> auto {
+    return process(triple, policy, [&](distribution const &values) -> auto {
       auto const part = values.for_slot(decoder.cumulative(values.total()));
       decoder.decode(part.cumulative_, part.frequency_, part.total_);
       return part.symbol_;
@@ -165,7 +174,7 @@ private:
     return *entry;
   }
 
-  auto process(auto consume) -> std::uint8_t
+  auto process(context *triple, method policy, auto consume) -> std::uint8_t
   {
     context *pair = nullptr;
     context *single = nullptr;
@@ -174,8 +183,8 @@ private:
       pair = &ensure(group.at(recent_));
     }
     if (has_history_) { single = &ensure(singles_.at(recent_)); }
-    std::array const suffixes{ pair, single, &root_ };
-    auto const symbol = walk(suffixes, consume);
+    std::array const suffixes{ triple, pair, single, &root_ };
+    auto const symbol = walk(suffixes, consume, policy);
     for (auto *row : suffixes) {
       if (row != nullptr) { row->observe(symbol); }
     }
