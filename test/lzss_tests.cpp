@@ -16,6 +16,8 @@ constexpr std::byte zero{};
 constexpr std::byte full{ 0xff };
 }// namespace
 
+// Literal wire examples and boundary values.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 TEST_CASE("DSS1 flag groups and packed match boundaries", "[lzss]")
 {
   auto const exact = [](bytes const &plain, bytes const &body) -> void {
@@ -62,3 +64,5 @@ TEST_CASE("DSS1 rejects truncated and inconsistent token groups", "[lzss]")
   rejects({ full, letter }, 1);
   rejects({ one, letter, zero }, 1);
 }
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

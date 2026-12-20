@@ -49,6 +49,7 @@ add_executable(
   rle_tests.cpp
   lz77_tests.cpp
   lzss_tests.cpp
+  lzf_tests.cpp
   lz78_tests.cpp
   lzw_tests.cpp
   mtf_tests.cpp
@@ -326,4 +327,20 @@ if(dacoexec_BUILD_EXECUTION)
   if(MSVC)
     target_compile_options(dacoexec_execution_header_tests PRIVATE /Zc:__cplusplus)
   endif()
+endif()
+
+# Optional source checkout for live comparisons. The public target remains header-only.
+set(dacoexec_LIBLZF_SOURCE_DIR
+    ""
+    CACHE PATH "Pinned liblzf source directory for interoperability tests")
+if(dacoexec_LIBLZF_SOURCE_DIR)
+  enable_language(C)
+  add_library(dacoexec_liblzf_reference STATIC "${dacoexec_LIBLZF_SOURCE_DIR}/lzf_c.c"
+                                               "${dacoexec_LIBLZF_SOURCE_DIR}/lzf_d.c")
+  target_include_directories(dacoexec_liblzf_reference SYSTEM PUBLIC "${dacoexec_LIBLZF_SOURCE_DIR}")
+  target_compile_definitions(dacoexec_liblzf_reference PRIVATE INIT_HTAB=1 STRICT_ALIGN=1)
+  add_executable(dacoexec_lzf_interop interop/lzf.cpp)
+  target_link_libraries(dacoexec_lzf_interop PRIVATE dacoexec::dacoexec dacoexec_liblzf_reference dacoexec_warnings)
+  dacoexec_configure_linker(dacoexec_lzf_interop)
+  add_test(NAME interop.lzf COMMAND dacoexec_lzf_interop)
 endif()

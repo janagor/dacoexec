@@ -21,6 +21,29 @@ env:
   VERBOSE: 1
 
 jobs:
+  lzf-interop:
+    name: Raw LZF cross-decode
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: nemequ/liblzf
+          ref: fb25820c3c0aeafd127956ae6c115063b47e459a
+          path: out/liblzf
+          persist-credentials: false
+      - uses: aminya/setup-cpp@v1
+        with:
+          cmake: true
+          ninja: true
+      - name: Cross-decode raw blocks in both directions
+        run: |
+          cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_TESTS=ON -Ddacoexec_LIBLZF_SOURCE_DIR="$PWD/out/liblzf"
+          cmake --build out/interop --target dacoexec_lzf_interop
+          ctest --test-dir out/interop -R '^interop[.]lzf$' --output-on-failure --no-tests=error
+
   fse-interop:
     name: Standalone FSE cross-decode
     runs-on: ubuntu-24.04

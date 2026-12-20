@@ -20,7 +20,7 @@ inline constexpr std::size_t longest = 18;
 [[nodiscard]] inline auto encode_tokens(std::span<std::byte const> input) -> std::vector<std::byte>
 {
   std::vector<std::byte> output;
-  auto const groups = input.size() / group_size + static_cast<std::size_t>(input.size() % group_size != 0);
+  auto const groups = (input.size() / group_size) + static_cast<std::size_t>(input.size() % group_size != 0);
   if (input.size() > output.max_size() - groups) {
     throw exception(errc::numeric_overflow, "LZSS candidate too large");
   }
