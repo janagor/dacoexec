@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <dacoexec/detail/numeric/predict.hpp>
+#include <dacoexec/detail/numeric/shuffle.hpp>
 #include <span>
 #include <type_traits>
 #include <vector>
@@ -39,5 +40,21 @@ template<detail::numeric::word Word, std::size_t extent>
 template<detail::numeric::word Word, std::size_t extent>
 [[nodiscard]] auto inverse_xor_previous(std::span<Word, extent> input) -> std::vector<std::remove_const_t<Word>>
 { return detail::numeric::decode<detail::numeric::predictor::exclusive_or>(input); }
+
+//! Concatenate byte columns across whole elements of width 1, 2, 4 or 8 bytes.
+[[nodiscard]] inline auto byte_shuffle(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+{ return detail::numeric::byte_planes<false>(input, width); }
+
+//! Interleave byte columns using the original element width in bytes.
+[[nodiscard]] inline auto byte_unshuffle(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+{ return detail::numeric::byte_planes<true>(input, width); }
+
+//! Transpose eight elements at a time, low bit first per byte position. Copy leftover elements verbatim.
+[[nodiscard]] inline auto bit_shuffle(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+{ return detail::numeric::bit_planes<false>(input, width); }
+
+//! Reassemble each group from its bit planes using the original element width in bytes.
+[[nodiscard]] inline auto bit_unshuffle(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+{ return detail::numeric::bit_planes<true>(input, width); }
 }// namespace dacoexec::numeric
 #endif// DACOEXEC_NUMERIC_HPP
