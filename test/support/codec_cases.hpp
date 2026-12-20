@@ -5,6 +5,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
@@ -13,6 +14,7 @@
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
 
 namespace dacoexec::test {
@@ -78,6 +80,26 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     ppm::compress_stream<Source &, WireSink &>,
     ppm::decompress_stream<Archive &, PlainSink &>,
     ppm::stream_options{});
+  visit("ppm-d",
+    "DPC1",
+    ppm3::compress_stream<Source &, WireSink &>,
+    ppm3::decompress_stream<Archive &, PlainSink &>,
+    ppm3::stream_options{ .coder_ = ppm3::entropy_coder::ppm_d });
+  visit("ppm-c",
+    "DPC1",
+    ppm3::compress_stream<Source &, WireSink &>,
+    ppm3::decompress_stream<Archive &, PlainSink &>,
+    ppm3::stream_options{ .coder_ = ppm3::entropy_coder::ppm_c });
+  visit("range2",
+    "DCR1",
+    context_range::compress_stream<Source &, WireSink &>,
+    context_range::decompress_stream<Archive &, PlainSink &>,
+    context_range::stream_options{ .coder_ = context_range::entropy_coder::range2 });
+  visit("range1",
+    "DCR1",
+    context_range::compress_stream<Source &, WireSink &>,
+    context_range::decompress_stream<Archive &, PlainSink &>,
+    context_range::stream_options{ .coder_ = context_range::entropy_coder::range1 });
   visit("fse",
     "DFE1",
     fse::compress_stream<Source &, WireSink &>,

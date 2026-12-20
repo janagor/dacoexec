@@ -25,9 +25,12 @@ jobs:
           - group: snappy
             filter: -R
             pattern: '^fuzz[.](snappy)'
+          - group: models
+            filter: -R
+            pattern: '^fuzz[.](context_range|ppm3|models)'
           - group: entropy
             filter: -E
-            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|deflate|inflate|zlib|gzip|snappy)'
+            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|deflate|inflate|zlib|gzip|snappy|context_range|ppm3|models)'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

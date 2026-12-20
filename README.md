@@ -30,6 +30,8 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
 | `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
+| `<dacoexec/context_range.hpp>` | [Order-one and order-two range archives](docs/context_range.md) |
+| `<dacoexec/ppm3.hpp>` | [Order-three PPM-C and PPM-D archives](docs/ppm3.md) |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
@@ -568,6 +570,14 @@ dacoexec compress --algorithm lzw input.bin output.dlw
 dacoexec decompress output.dlw restored-lzw.bin
 dacoexec compress --algorithm bwt-rle input.bin output.dbr
 dacoexec decompress output.dbr restored-bwt-rle.bin
+dacoexec compress --algorithm range1 input.bin range1.dcr
+dacoexec decompress range1.dcr restored-range1.bin
+dacoexec compress --algorithm range2 input.bin range2.dcr
+dacoexec decompress range2.dcr restored-range2.bin
+dacoexec compress --algorithm ppm-c input.bin ppm-c.dpc
+dacoexec decompress ppm-c.dpc restored-ppm-c.bin
+dacoexec compress --algorithm ppm-d input.bin ppm-d.dpc
+dacoexec decompress ppm-d.dpc restored-ppm-d.bin
 dacoexec compress --algorithm ppm input.bin output.dpp
 dacoexec decompress output.dpp restored-ppm.bin
 dacoexec compress --algorithm fse input.bin output.dfe

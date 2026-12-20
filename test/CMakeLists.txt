@@ -64,6 +64,7 @@ add_executable(
   bwt_rle_tests.cpp
   ppm_tests.cpp
   higher_order_tests.cpp
+  higher_order_archive_tests.cpp
   fse_tests.cpp
   deflate_primitives_tests.cpp
   deflate_tests.cpp

@@ -8,6 +8,7 @@
 #include <dacoexec/bit.hpp>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -23,6 +24,7 @@
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/numeric.hpp>// IWYU pragma: export
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/views.hpp>

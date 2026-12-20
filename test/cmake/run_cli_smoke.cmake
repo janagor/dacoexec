@@ -211,6 +211,10 @@ foreach(
   lzw
   bwt-rle
   ppm
+  range1
+  range2
+  ppm-c
+  ppm-d
   fse)
   run_failure(
     compress
@@ -381,6 +385,26 @@ check_native_archive(
   16
   "AAAAAAAAAAAAAAAAZ"
   "44505031000000000110000000060000000b5704bb0040ffffbf0000")
+check_native_archive(
+  range1
+  32
+  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ"
+  "44435231000000000120000000170000001e6f31ad00414140ffffc5ce2c96f26099ff4b7f73d6a9e17bff0000")
+check_native_archive(
+  range2
+  32
+  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ"
+  "44435231000000000220000000170000001e6f31ad00414140ffffffc5ce2c96f26099ff4b7f73d6a94d847c00")
+check_native_archive(
+  ppm-c
+  32
+  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ"
+  "44504331000000000120000000060000001e6f31ad0040ffffbf0000")
+check_native_archive(
+  ppm-d
+  32
+  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ"
+  "44504331000000000220000000060000001e6f31ad0040ffffbf0000")
 check_native_archive(
   fse
   32
@@ -629,6 +653,10 @@ foreach(
   lzw
   bwt-rle
   ppm
+  range1
+  range2
+  ppm-c
+  ppm-d
   fse
   deflate
   zlib

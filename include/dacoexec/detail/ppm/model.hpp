@@ -18,7 +18,7 @@ inline constexpr auto alphabet = ::dacoexec::detail::model::alphabet_size;
 inline constexpr std::uint32_t threshold = 32768;
 using exclusions = std::bitset<alphabet>;
 
-enum class method { c, d };
+enum class method : std::uint8_t { c, d };
 
 struct context
 {
@@ -98,7 +98,7 @@ public:
 
 private:
   [[nodiscard]] auto weight(std::uint32_t count) const noexcept -> std::uint32_t
-  { return policy_ == method::d ? 2U * count - 1U : count; }
+  { return policy_ == method::d ? (2U * count) - 1U : count; }
 
   [[nodiscard]] auto select(auto matches) const -> interval
   {

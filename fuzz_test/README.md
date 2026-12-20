@@ -312,3 +312,11 @@ separated by an empty member. Python 3.13.13 `gzip.compress` with
 `A`. The round-trip seed repeats `gzip` 130 times. `gzip_round_trip` encodes
 up to 4096 bytes both as one member and as two independently compressed
 halves with 257-byte blocks, then checks the concatenated plaintext.
+
+The models group covers DCR1 and DPC1. `context_range_decoder` and
+`ppm3_decoder` cap input, frames and total output at 64 KiB. Each frame
+has at most 65793 lower-order rows and PPM adds at most 16384 triples.
+[Decoder seeds](../test/fixtures/models/README.md) include mixed tags,
+unknown tags, short and trailing range bodies. `models_round_trip`
+checks all four profiles on at most 4096 bytes with 1024-byte archive
+frames and separate payload round trips even when RAW would win.

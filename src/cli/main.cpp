@@ -4,11 +4,13 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/archive_format.hpp>
+#include <dacoexec/detail/context_range/archive_format.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/archive_format.hpp>
 #include <dacoexec/detail/lz4/descriptor.hpp>
@@ -17,6 +19,7 @@
 #include <dacoexec/detail/lzss/archive_format.hpp>
 #include <dacoexec/detail/lzw/archive_format.hpp>
 #include <dacoexec/detail/ppm/archive_format.hpp>
+#include <dacoexec/detail/ppm3/archive_format.hpp>
 #include <dacoexec/detail/rle/archive_format.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/detail/support/byte.hpp>
@@ -30,6 +33,7 @@
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/zlib.hpp>
@@ -162,6 +166,20 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     static_cast<void>(dacoexec::bwt_rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "ppm") {
     static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "range1") {
+    static_cast<void>(dacoexec::context_range::compress_stream(source,
+      output,
+      { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range1 }));
+  } else if (options.algorithm_ == "range2") {
+    static_cast<void>(dacoexec::context_range::compress_stream(source,
+      output,
+      { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range2 }));
+  } else if (options.algorithm_ == "ppm-c") {
+    static_cast<void>(dacoexec::ppm3::compress_stream(
+      source, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }));
+  } else if (options.algorithm_ == "ppm-d") {
+    static_cast<void>(dacoexec::ppm3::compress_stream(
+      source, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }));
   } else if (options.algorithm_ == "fse") {
     static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz4") {
@@ -192,6 +210,21 @@ auto validate_destination(fs::path const &input_path, fs::path const &output_pat
   }
 }
 
+auto read_magic(std::ifstream &input) -> auto
+{
+  std::array<char, dacoexec::detail::ans::archive_header_size> prefix{};
+  input.read(prefix.data(), static_cast<std::streamsize>(prefix.size()));
+  auto const complete = input.gcount() == static_cast<std::streamsize>(prefix.size());
+  input.clear();
+  input.seekg(0);
+  if (!input) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot rewind input file"); }
+  return [prefix, complete](auto const &header) -> bool {
+    return complete && std::ranges::equal(prefix, header, [](char left, std::byte right) -> bool {
+      return dacoexec::detail::support::to_byte(left) == right;
+    });
+  };
+}
+
 auto process(process_options const &options) -> void
 {
   auto const input_path = fs::absolute(options.input_name_);
@@ -220,14 +253,7 @@ auto process(process_options const &options) -> void
     static_cast<void>(
       dacoexec::deflate::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else {
-    std::array<char, dacoexec::detail::ans::archive_header_size> prefix{};
-    input.read(prefix.data(), static_cast<std::streamsize>(prefix.size()));
-    auto const matches = [&](auto const &header) -> bool {
-      return input.gcount() == static_cast<std::streamsize>(prefix.size())
-             && std::ranges::equal(prefix, header, [](char left, std::byte right) -> bool {
-                  return dacoexec::detail::support::to_byte(left) == right;
-                });
-    };
+    auto const matches = read_magic(input);
     auto const is_ans = matches(dacoexec::detail::ans::archive_header_bytes);
     auto const is_arithmetic = matches(dacoexec::detail::arithmetic::archive_header_bytes);
     auto const is_rle = matches(dacoexec::detail::rle::stream_format::archive_header_bytes);
@@ -238,10 +264,9 @@ auto process(process_options const &options) -> void
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
     auto const is_ppm = matches(dacoexec::detail::ppm::stream_format::archive_header_bytes);
+    auto const is_ppm3 = matches(dacoexec::detail::ppm3::stream_format::archive_header_bytes);
+    auto const is_context_range = matches(dacoexec::detail::context_range::stream_format::archive_header_bytes);
     auto const is_fse = matches(dacoexec::detail::fse::stream_format::archive_header_bytes);
-    input.clear();
-    input.seekg(0);
-    if (!input) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot rewind input file"); }
     if (is_lz77) {
       static_cast<void>(
         dacoexec::lz77::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -263,6 +288,12 @@ auto process(process_options const &options) -> void
     } else if (is_ppm) {
       static_cast<void>(
         dacoexec::ppm::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    } else if (is_ppm3) {
+      static_cast<void>(
+        dacoexec::ppm3::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    } else if (is_context_range) {
+      static_cast<void>(
+        dacoexec::context_range::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_fse) {
       static_cast<void>(
         dacoexec::fse::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -305,7 +336,8 @@ try {
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
-    "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DFE1, LZ4, Snappy, gzip, "
+    "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DPC1, DCR1, DFE1, LZ4, "
+    "Snappy, gzip, "
     "zlib or "
     "raw "
     "DEFLATE");
@@ -323,6 +355,10 @@ try {
       "lzw",
       "bwt-rle",
       "ppm",
+      "ppm-c",
+      "ppm-d",
+      "range1",
+      "range2",
       "fse",
       "deflate",
       "zlib",

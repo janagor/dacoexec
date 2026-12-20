@@ -65,6 +65,9 @@ foreach(
         lzw_decoder
         bwt_rle_decoder
         ppm_decoder
+        ppm3_decoder
+        context_range_decoder
+        models_round_trip
         fse_decoder
         deflate_primitives_decoder
         deflate_round_trip
@@ -87,6 +90,7 @@ foreach(
        "${CMAKE_CURRENT_BINARY_DIR}/artifacts/${harness}")
   set(fuzz_max_len 65536)
   if(harness STREQUAL "cross_codec_round_trip"
+     OR harness STREQUAL "models_round_trip"
      OR harness STREQUAL "deflate_round_trip"
      OR harness STREQUAL "lz4_frame_round_trip"
      OR harness STREQUAL "snappy_frame_round_trip"
@@ -159,6 +163,8 @@ foreach(
         lzw
         bwt_rle
         ppm
+        ppm3
+        context_range
         deflate_primitives
         inflate
         zlib
@@ -166,6 +172,7 @@ foreach(
         fse)
   dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()
+dacoexec_add_corpus_replay(models models_round_trip 4096)
 dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)
 dacoexec_add_corpus_replay(bwt bwt_round_trip 4096)
 dacoexec_add_corpus_replay(bwt_inverse bwt_inverse 65536)

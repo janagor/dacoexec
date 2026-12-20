@@ -41,7 +41,9 @@ private:
 
   void append(std::uint8_t symbol) noexcept
   {
-    history_ = ((history_ << 8U) | symbol) & 0xFFFFFFU;
+    constexpr unsigned byte_bits = 8;
+    constexpr std::uint32_t triple_mask = 0xFFFFFFU;
+    history_ = ((history_ << byte_bits) | symbol) & triple_mask;
     if (length_ < 3) { ++length_; }
   }
 

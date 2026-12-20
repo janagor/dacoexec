@@ -172,6 +172,9 @@ auto ceilings(std::string_view selector) -> peaks
   if (selector == "lzw") { return { .encoding_ = 448, .decoding_ = 64 }; }
   if (selector == "bwt-rle") { return { .encoding_ = 160, .decoding_ = 64 }; }
   if (selector == "ppm") { return { .encoding_ = 5376, .decoding_ = 5376 }; }
+  if (selector == "range1") { return { .encoding_ = 192, .decoding_ = 192 }; }
+  if (selector == "range2") { return { .encoding_ = 5376, .decoding_ = 5376 }; }
+  if (selector == "ppm-c" || selector == "ppm-d") { return { .encoding_ = 10240, .decoding_ = 10240 }; }
   if (selector == "fse") { return { .encoding_ = 64, .decoding_ = 96 }; }
   if (selector == "deflate" || selector == "zlib" || selector == "gzip") {
     return { .encoding_ = 4096, .decoding_ = 16 };

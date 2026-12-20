@@ -18,6 +18,8 @@ archive uses one magic, even when frames select different coders.
 | [D781](lz78.md) | Shipped | `lz78` | `01` LZ78 | `lz78` |
 | [DLW1](lzw.md) | Shipped | `lzw` | `01` LZW | `lzw` |
 | [DBR1](bwt_rle.md) | Shipped | `bwt_rle` | `01` BWT → MTF → RLE | `bwt-rle` |
+| [DCR1](context_range.md) | Shipped | `context_range` | `01` order one (default), `02` order two | `range1`, `range2` |
+| [DPC1](ppm3.md) | Shipped | `ppm3` | `01` PPM-C (default), `02` PPM-D | `ppm-c`, `ppm-d` |
 | [DPP1](ppm.md) | Shipped | `ppm` | `01` PPM | `ppm` |
 | [DFE1](fse.md) | Shipped | `fse` | `01` FSE | `fse` |
 
@@ -67,7 +69,7 @@ the frame header and the P payload bytes.
 | DAC1 binary | 4 frequency bytes |
 | DAC1 adaptive range or context binary | 0 |
 
-**DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1 and DFE1** count the entire body in P, including all codec
+**DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DCR1, DPC1 and DFE1** count the entire body in P, including all codec
 parameters. In all formats the encoder selects compression only if the
 complete body is smaller than N. Ties use RAW. Decoders accept valid
 compressed frames whose bodies equal or exceed N within the format and
@@ -127,6 +129,8 @@ lengths alone exclude allocator overhead and unused capacity.
 | LZ78 | 3N bytes reserved, T = 0 | Up to 65535 prefix nodes, plus a bounded parent table on decode |
 | LZW | ceil(3N / 2) bytes reserved, T = 0 | Up to 3840 prefix nodes on encode, 4096 parent entries on decode |
 | [BWT-RLE](bwt_rle.md) | 4 + N + ceil(N / 128) bytes reserved, T = 0 | 12N + 4 × max(N, 256) bytes for sorting, 5N bytes on decode, plus fixed tables |
+| [Context range](context_range.md) | Up to 2N + 5 bytes, T = 0 | At most 65793 rows of 256 u16 counters and a u32 total plus up to 66048 index pointers |
+| [PPM3](ppm3.md) | Up to 10N + 5 bytes, T = 0 | DPP1 storage plus at most 16384 ordered map nodes with a triple key and row |
 | [PPM](ppm.md) | At most 8N + 5 range bytes including flush, T = 0 | Up to 65793 rows of 256 u16 counters with totals and scan bounds, plus up to 66048 index pointers |
 | [FSE](fse.md) | At most 417 + ceil((10N + 1) / 8) bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
@@ -178,6 +182,9 @@ file buffers, allocator overhead and caller storage. The ceilings apply only to 
 | LZ78 | 896 | 320 |
 | LZW | 448 | 64 |
 | BWT-RLE | 160 | 64 |
+| Range1 | 192 | 192 |
+| Range2 | 5376 | 5376 |
+| PPM-C and PPM-D | 10240 | 10240 |
 | PPM | 5376 | 5376 |
 | FSE | 64 | 96 |
 | Raw DEFLATE / inflate | 4096 | 16 |

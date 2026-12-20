@@ -17,11 +17,12 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace dacoexec::detail::codec {
-enum class native_kind : std::uint8_t { raw = 0, compressed = 1, end = 0xff };
+enum class native_kind : std::uint8_t { raw = 0, compressed = 1, alternate = 2, end = 0xff };
 
 struct native_header
 {
@@ -49,7 +50,12 @@ struct native_frame
 // or an empty vector if this input has no compressed representation.
 // decode_payload must consume the entire span and check each expansion against the
 // remaining declared output before writing. The decoder base also checks final size.
-template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> struct native_archive
+template<std::array<char, 4> magic,
+  auto encode_payload,
+  auto decode_payload,
+  auto encode_alternate = nullptr,
+  auto decode_alternate = nullptr>
+struct native_archive
 {
   using frame_type = native_frame;
   static constexpr std::size_t max_frame_size = 16U << 20U;
@@ -64,6 +70,7 @@ template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> st
   struct options_type
   {
     std::size_t block_size_ = default_block_size;
+    native_kind kind_ = native_kind::compressed;
   };
 
   struct decode_options_type
@@ -80,24 +87,40 @@ template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> st
   [[nodiscard]] static auto checksum_message() noexcept -> char const * { return "Native frame checksum mismatch"; }
 
   // The shared stream and view entry points already check block size.
-  static auto validate_options([[maybe_unused]] options_type const &options) noexcept -> void {}
+  static constexpr bool has_alternate = !std::is_null_pointer_v<decltype(encode_alternate)>;
+  static_assert(has_alternate == !std::is_null_pointer_v<decltype(decode_alternate)>);
+
+  [[nodiscard]] static constexpr auto compressed(native_kind kind) noexcept -> bool
+  { return kind == native_kind::compressed || (has_alternate && kind == native_kind::alternate); }
+
+  static auto validate_options(options_type const &options) -> void
+  {
+    if (!compressed(options.kind_)) { throw exception(errc::invalid_argument, "Invalid native coding profile"); }
+  }
 
   [[nodiscard]] static auto metadata_size([[maybe_unused]] native_frame const &frame) noexcept -> std::size_t
   { return 0; }
 
   struct encoder : encoder_base<encoder, native_block>
   {
-    encoder() = default;
+    explicit encoder(native_kind kind = native_kind::compressed) : kind_(kind) {}
 
-    [[nodiscard]] static auto try_encode(std::span<std::byte const> input) -> std::optional<native_block>
+    [[nodiscard]] auto try_encode(std::span<std::byte const> input) const -> std::optional<native_block>
     {
-      auto payload = encode_payload(input);
+      auto function = encode_payload;
+      if constexpr (has_alternate) {
+        if (kind_ == native_kind::alternate) { function = encode_alternate; }
+      }
+      auto payload = function(input);
       if (payload.empty()) { return std::nullopt; }
-      return native_block{ .kind_ = native_kind::compressed, .payload_ = std::move(payload) };
+      return native_block{ .kind_ = kind_, .payload_ = std::move(payload) };
     }
 
     [[nodiscard]] static auto metadata_size([[maybe_unused]] native_block const &block) noexcept -> std::size_t
     { return 0; }
+
+  private:
+    native_kind kind_;
   };
 
   struct decoder : decoder_base<decoder, native_block>
@@ -113,23 +136,29 @@ template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> st
 
     static auto validate(native_block const &block) -> void
     {
-      if (!is_raw(block) && block.kind_ != native_kind::compressed) {
+      if (!is_raw(block) && !compressed(block.kind_)) {
         throw exception(errc::invalid_payload, "Invalid native block kind");
       }
     }
 
     [[nodiscard]] static auto decode_compressed(native_block const &block, [[maybe_unused]] std::size_t limit)
       -> std::vector<std::byte>
-    { return decode_payload(block.payload_, static_cast<std::size_t>(block.uncompressed_size_)); }
+    {
+      auto function = decode_payload;
+      if constexpr (has_alternate) {
+        if (block.kind_ == native_kind::alternate) { function = decode_alternate; }
+      }
+      return function(block.payload_, static_cast<std::size_t>(block.uncompressed_size_));
+    }
   };
 
-  [[nodiscard]] static auto encode_frame(byte_block block, [[maybe_unused]] options_type const &options) -> native_frame
+  [[nodiscard]] static auto encode_frame(byte_block block, options_type const &options) -> native_frame
   {
     if (block.bytes_.empty() || block.bytes_.size() > max_frame_size) {
       throw exception(errc::invalid_frame, "Invalid native block size");
     }
     auto const crc = support::crc32(block.bytes_);
-    auto encoded = encoder{}.encode(std::move(block));
+    auto encoded = encoder{ options.kind_ }.encode(std::move(block));
     // RAW fallback guarantees P <= N <= max_frame_size before either narrowing.
     native_header const header{ .kind_ = encoded.kind_,
       .uncompressed_size_ = static_cast<std::uint32_t>(encoded.uncompressed_size_),
@@ -170,7 +199,7 @@ template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> st
       }
       return header;
     }
-    if (header.kind_ != native_kind::raw && header.kind_ != native_kind::compressed) {
+    if (header.kind_ != native_kind::raw && !compressed(header.kind_)) {
       throw exception(errc::invalid_frame, "Unknown native frame tag");
     }
     if (plain == 0 || payload == 0 || plain > max_frame_size || payload > max_frame_size

@@ -10,6 +10,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/context_range.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
@@ -18,6 +19,7 @@
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
@@ -40,6 +42,20 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     CHECK(decode(archive) == input);
   };
   using arithmetic = dacoexec::arithmetic::entropy_coder;
+  check(dacoexec::ppm3::compress(input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }),
+    2U,
+    [](auto const &archive) -> auto { return dacoexec::ppm3::decompress(archive); });
+  check(dacoexec::ppm3::compress(input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }),
+    1U,
+    [](auto const &archive) -> auto { return dacoexec::ppm3::decompress(archive); });
+  check(dacoexec::context_range::compress(
+          input, { .block_size_ = block_size, .coder_ = dacoexec::context_range::entropy_coder::range2 }),
+    2U,
+    [](auto const &archive) -> auto { return dacoexec::context_range::decompress(archive); });
+  check(dacoexec::context_range::compress(
+          input, { .block_size_ = block_size, .coder_ = dacoexec::context_range::entropy_coder::range1 }),
+    1U,
+    [](auto const &archive) -> auto { return dacoexec::context_range::decompress(archive); });
   for (auto const &[coder, tag] : { std::pair{ arithmetic::static_range, 0x01U },
          std::pair{ arithmetic::adaptive_range, 0x02U },
          std::pair{ arithmetic::binary, 0x03U },

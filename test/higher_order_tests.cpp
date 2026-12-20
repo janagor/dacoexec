@@ -7,17 +7,23 @@
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
 #include <dacoexec/detail/context_range/model.hpp>
+#include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/error.hpp>
 #include <map>
 #include <random>
 #include <set>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
 namespace engine = dacoexec::detail::arithmetic;
 namespace context = dacoexec::detail::context_range;
+constexpr unsigned alphabet = 256;
+constexpr unsigned threshold = 32768;
+constexpr unsigned run_length = 33000;
+constexpr unsigned triple_limit = 16384;
 using symbol = std::uint8_t;
 using history = std::vector<symbol>;
 
@@ -35,9 +41,9 @@ struct trace
   std::size_t cursor_ = 0;
 
   void encode(std::uint32_t low, std::uint32_t weight, std::uint32_t total)
-  { parts_.push_back({ low, weight, total }); }
+  { parts_.push_back({ .low_ = low, .weight_ = weight, .total_ = total }); }
 
-  auto cumulative(std::uint32_t total) const -> std::uint32_t
+  [[nodiscard]] auto cumulative(std::uint32_t total) const -> std::uint32_t
   {
     auto const &part = parts_.at(cursor_);
     REQUIRE(part.total_ == total);
@@ -61,7 +67,7 @@ template<class Model> void check_trace(history const &input, trace const &expect
 
   auto const plain = std::as_bytes(std::span(input));
   auto payload = engine::encode_model<Model>(plain);
-  auto const decode = [&]() { return engine::decode_model<Model>(payload, input.size()); };
+  auto const decode = [&]() -> auto { return engine::decode_model<Model>(payload, input.size()); };
   REQUIRE(decode() == std::vector<std::byte>(plain.begin(), plain.end()));
   payload.push_back(std::byte{});
   CHECK_THROWS_MATCHES(decode(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
@@ -77,14 +83,14 @@ auto range_reference(history const &input, std::size_t order) -> trace
   for (auto value : input) {
     auto &counts = extra[key];
     std::uint32_t low = value;
-    std::uint32_t total = 256;
+    std::uint32_t total = alphabet;
     for (auto const &[byte, count] : counts) {
       if (byte < value) { low += count; }
       total += count;
     }
     result.encode(low, 1 + counts[value], total);
     ++counts[value];
-    if (total == 32768) {
+    if (total == threshold) {
       for (auto &entry : counts) { entry.second /= 2; }
     }
     key.push_back(value);
@@ -96,9 +102,9 @@ auto range_reference(history const &input, std::size_t order) -> trace
 
 TEST_CASE("DCR1 matches independent context intervals at startup and rescaling", "[models]")
 {
-  history input{ 0, 1, 2, 1, 0, 1, 2, 2, 1, 2, 0, 255 };
-  for (unsigned i = 0; i < 33000; ++i) { input.push_back(3); }
-  for (unsigned i = 0; i < 256; ++i) { input.push_back(static_cast<symbol>(i)); }
+  history input{ 0, 1, 2, 1, 0, 1, 2, 2, 1, 2, 0, alphabet - 1 };
+  for (unsigned i = 0; i < run_length; ++i) { input.push_back(3); }
+  for (unsigned i = 0; i < alphabet; ++i) { input.push_back(static_cast<symbol>(i)); }
   check_trace<context::probabilities<1>>(input, range_reference(input, 1));
   check_trace<context::probabilities<2>>(input, range_reference(input, 2));
 }
@@ -113,7 +119,7 @@ void learn(counts &row, symbol value)
   ++row[value];
   unsigned sum = 0;
   for (auto const &entry : row) { sum += entry.second; }
-  if (sum > 32768) {
+  if (sum > threshold) {
     for (auto &entry : row) { entry.second = (entry.second + 1) / 2; }
   }
 }
@@ -129,7 +135,7 @@ auto ppm_reference(history const &input, bool doubled) -> trace
     auto suffix = key;
     bool found = false;
     for (;;) {
-      if (suffix.size() < 3 || triples < 16384 || rows.contains(suffix)) {
+      if (suffix.size() < 3 || triples < triple_limit || rows.contains(suffix)) {
         if (suffix.size() == 3 && !rows.contains(suffix)) { ++triples; }
         auto &row = rows[suffix];
         if (!found) {
@@ -139,7 +145,7 @@ auto ppm_reference(history const &input, bool doubled) -> trace
           unsigned escape = 0;
           for (auto const &[byte, count] : row) {
             if (!excluded.insert(byte).second) { continue; }
-            auto const weight = doubled ? 2 * count - 1 : count;
+            auto const weight = doubled ? (2 * count) - 1 : count;
             ++escape;
             if (byte == value) {
               low = width;
@@ -164,7 +170,7 @@ auto ppm_reference(history const &input, bool doubled) -> trace
       for (auto byte : excluded) {
         if (byte < value) { --low; }
       }
-      result.encode(low, 1, 256 - static_cast<unsigned>(excluded.size()));
+      result.encode(low, 1, alphabet - static_cast<unsigned>(excluded.size()));
     }
     key.push_back(value);
     if (key.size() > 3) { key.erase(key.begin()); }
@@ -175,19 +181,21 @@ auto ppm_reference(history const &input, bool doubled) -> trace
 
 TEST_CASE("DPC1 intervals agree through all escape depths and rescaling", "[models]")
 {
-  history input{ 1, 2, 3, 4, 0, 2, 3, 5, 0, 0, 3, 6, 0, 0, 0, 7, 1, 2, 3, 8 };
-  for (unsigned i = 0; i < 33000; ++i) { input.push_back(8); }
-  for (unsigned i = 0; i < 256; ++i) { input.push_back(static_cast<symbol>(i)); }
+  // The final ABCX escapes through all previously observed suffixes.
+  constexpr std::string_view escapes = "ABCD0BCE00CF000GABCX";
+  history input(escapes.begin(), escapes.end());
+  for (unsigned i = 0; i < run_length; ++i) { input.push_back('X'); }
+  for (unsigned i = 0; i < alphabet; ++i) { input.push_back(static_cast<symbol>(i)); }
   check_trace<third::probabilities<ppm::method::c>>(input, ppm_reference(input, false));
   check_trace<third::probabilities<ppm::method::d>>(input, ppm_reference(input, true));
 
   ppm::context full;
-  for (unsigned i = 0; i < 256; ++i) { full.observe(static_cast<symbol>(i)); }
+  for (unsigned i = 0; i < alphabet; ++i) { full.observe(static_cast<symbol>(i)); }
   std::array const suffixes{ &full };
   for (auto method : { ppm::method::c, ppm::method::d }) {
     CHECK_THROWS_MATCHES(
       ppm::walk(
-        suffixes, [](auto const &values) { return values.for_slot(values.total() - 1).symbol_; }, method),
+        suffixes, [](auto const &values) -> auto { return values.for_slot(values.total() - 1).symbol_; }, method),
       dacoexec::exception,
       dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   }
@@ -195,12 +203,15 @@ TEST_CASE("DPC1 intervals agree through all escape depths and rescaling", "[mode
 
 TEST_CASE("DPC1 freezes only new triples at capacity", "[models]")
 {
-  std::mt19937 random(28);
-  history input(17000);
+  constexpr unsigned seed = 28;
+  constexpr std::size_t sample_size = 17000;
+  constexpr std::size_t repeat = 128;
+  std::mt19937 random(seed);
+  history input(sample_size);
   for (auto &byte : input) { byte = static_cast<symbol>(random()); }
   auto const original = input;
-  input.insert(input.end(), original.begin(), original.begin() + 128);
-  input.insert(input.end(), original.end() - 128, original.end());
+  input.insert(input.end(), original.begin(), original.begin() + repeat);
+  input.insert(input.end(), original.end() - repeat, original.end());
   third::probabilities<ppm::method::c> model;
   trace recorded;
   std::set<history> seen;

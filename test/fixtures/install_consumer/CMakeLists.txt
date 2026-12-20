@@ -118,6 +118,8 @@ add_executable(
   lzw_header.cpp
   bwt_rle_header.cpp
   ppm_header.cpp
+  ppm3_header.cpp
+  context_range_header.cpp
   fse_header.cpp
   deflate_header.cpp
   zlib_header.cpp
@@ -220,6 +222,16 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp"
   CONTENT "#include <dacoexec/ppm.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ppm3_hpp.cpp"
+  CONTENT "#include <dacoexec/ppm3.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ppm3_hpp.cpp")
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/context_range_hpp.cpp"
+  CONTENT "#include <dacoexec/context_range.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/context_range_hpp.cpp")
 file(
   GENERATE
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp"
