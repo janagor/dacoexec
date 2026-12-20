@@ -1,9 +1,10 @@
 //! \file
-//! Single-state byte-renormalized rANS engine.
+//! Byte-renormalized rANS engine.
 #ifndef DACOEXEC_ANS_RANS_STATE_HPP
 #define DACOEXEC_ANS_RANS_STATE_HPP
 
 #include <algorithm>
+#include <array>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -20,16 +21,25 @@ inline constexpr std::uint32_t radix = 1U << byte_bits;
 inline constexpr std::uint32_t byte_mask = radix - 1;
 inline constexpr std::size_t state_bytes = sizeof(std::uint32_t);
 
-template<std::ranges::bidirectional_range R, std::size_t symbol_count>
+inline constexpr std::size_t interleaved_lanes = 4;
+
+template<std::size_t lanes = 1, std::ranges::bidirectional_range R, std::size_t symbol_count>
 [[nodiscard]] auto encode(R &&source, model::frequency_model<symbol_count> const &model) -> std::vector<std::byte>
 {
   static_assert(symbol_count <= model::alphabet_size);
-  std::uint32_t state = lower_bound;
-  std::vector<std::byte> output(state_bytes);
+  static_assert(lanes == 1 || lanes == interleaved_lanes);
+  std::array<std::uint32_t, lanes> states{};
+  states.fill(lower_bound);
+  std::vector<std::byte> output(lanes * state_bytes);
   auto &&input = std::forward<R>(source);
   auto const first = std::ranges::begin(input);
   auto cursor = std::ranges::next(first, std::ranges::end(input));
+  // Start one past the lane of the last symbol, including partial groups.
+  std::size_t lane = 0;
+  if constexpr (lanes > 1) { lane = static_cast<std::size_t>(std::ranges::distance(input)) % lanes; }
   while (cursor != first) {
+    lane = (lane + lanes - 1) % lanes;
+    auto &state = states.at(lane);
     --cursor;
     using source_value = std::ranges::range_value_t<R>;
     auto const symbol =
@@ -45,9 +55,11 @@ template<std::ranges::bidirectional_range R, std::size_t symbol_count>
     }
     state = ((state / frequency) << model.precision_bits()) + (state % frequency) + model.cumulative().at(symbol);
   }
-  auto const bytes = dacoexec::detail::support::write_u32_le(state);
-  std::ranges::reverse(std::ranges::subrange(output.begin() + state_bytes, output.end()));
-  std::ranges::copy(bytes, output.begin());
+  auto destination = output.begin();
+  for (auto state : states) {
+    destination = std::ranges::copy(dacoexec::detail::support::write_u32_le(state), destination).out;
+  }
+  std::ranges::reverse(destination, output.end());
   return output;
 }
 

@@ -46,6 +46,7 @@ add_executable(
   archive_view_tests.cpp
   transform_view_tests.cpp
   ans_tests.cpp
+  rans4_tests.cpp
   rle_tests.cpp
   lz77_tests.cpp
   lzss_tests.cpp
