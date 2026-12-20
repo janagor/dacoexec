@@ -4,8 +4,8 @@
 #include <cstddef>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/views/archive_bytes.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
+#include <dacoexec/detail/views/chunk_view.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
 #include <optional>
@@ -77,7 +77,7 @@ public:
   [[nodiscard]] auto operator()(R &&source) const
   {
     using producer = archive_encoder<std::views::all_t<R>, Format>;
-    return archive_bytes_view<producer>{ producer{ std::views::all(std::forward<R>(source)), options_ } };
+    return chunk_view<producer>{ producer{ std::views::all(std::forward<R>(source)), options_ } };
   }
 
   template<std::ranges::viewable_range R>

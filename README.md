@@ -30,7 +30,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
-| `<dacoexec/views.hpp>` | Archive, bit, and integer adaptors |
+| `<dacoexec/views.hpp>` | Archive, byte, block, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
 | `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
 | `<dacoexec/execution.hpp>` | Optional parallel compression and decompression with stdexec |
@@ -314,6 +314,18 @@ Destruction never drains a view. Processing exceptions propagate and permanently
 end the pass; previously consumed bytes remain with the caller. Exceptions in
 downstream consumers are outside this failure handling. The convenience codec
 functions continue to materialize their complete result.
+
+### Byte and block views
+
+`views::bytes()` maps the supported byte input types to `std::byte` on
+dereference. It preserves high bits and uses standard transform view semantics.
+`views::blocks(n)` accepts the same inputs directly and yields
+`std::vector<std::byte>` blocks of size `n` with a possibly shorter final block.
+Empty input produces no blocks. Zero size throws `errc::invalid_argument`.
+Blocks follow the single-pass rules above. Each reference is valid until
+advancing the cursor. Copy or move the vector to retain it.
+
+### Integer and bit views
 
 Integer adaptors include `encode::gamma()`, `encode::delta()`,
 `encode::golomb(divisor)`, and `encode::rice(shift)`. Decoders take a count:

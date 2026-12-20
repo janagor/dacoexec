@@ -44,6 +44,7 @@ add_executable(
   error_category_identity.cpp
   facade_tests.cpp
   archive_view_tests.cpp
+  transform_view_tests.cpp
   ans_tests.cpp
   rle_tests.cpp
   lz77_tests.cpp

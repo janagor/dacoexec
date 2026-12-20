@@ -1,17 +1,19 @@
-//! Shared single-pass byte cursor over bounded producer chunks.
-#ifndef DACOEXEC_VIEWS_ARCHIVE_BYTES_HPP
-#define DACOEXEC_VIEWS_ARCHIVE_BYTES_HPP
+//! Shared single-pass cursor over bounded producer chunks.
+#ifndef DACOEXEC_VIEWS_CHUNK_VIEW_HPP
+#define DACOEXEC_VIEWS_CHUNK_VIEW_HPP
 #include <cstddef>
 #include <iterator>
 #include <memory>
 #include <ranges>
-#include <span>
+#include <type_traits>
 #include <utility>
 
 namespace dacoexec::detail::views {
 // Producer::next() returns storage valid until its next call. An empty chunk is EOF.
-template<class Producer> class archive_bytes_view : public std::ranges::view_interface<archive_bytes_view<Producer>>
+template<class Producer> class chunk_view : public std::ranges::view_interface<chunk_view<Producer>>
 {
+  using chunk_type = decltype(std::declval<Producer &>().next());
+
   struct state
   {
     explicit state(Producer producer) : producer_(std::move(producer)) {}
@@ -35,7 +37,7 @@ template<class Producer> class archive_bytes_view : public std::ranges::view_int
       ++index_;
     }
 
-    // The initial empty chunk and an increment past a chunk's final byte both
+    // The initial empty chunk and an increment past a chunk's final element both
     // leave producer work pending. Only an operation that needs the current
     // position loads it; begin() and counted consumers taking zero do no work.
     auto ensure_current() -> void
@@ -44,35 +46,36 @@ template<class Producer> class archive_bytes_view : public std::ranges::view_int
     }
 
     Producer producer_;
-    std::span<std::byte const> chunk_;
+    chunk_type chunk_;
     std::size_t index_ = 0;
     bool finished_ = false;
   };
 
 public:
-  archive_bytes_view() = default;
+  chunk_view() = default;
 
-  explicit archive_bytes_view(Producer producer) : state_(std::make_unique<state>(std::move(producer))) {}
+  explicit chunk_view(Producer producer) : state_(std::make_unique<state>(std::move(producer))) {}
 
-  archive_bytes_view(archive_bytes_view const &) = delete;
-  auto operator=(archive_bytes_view const &) -> archive_bytes_view & = delete;
-  archive_bytes_view(archive_bytes_view &&) noexcept = default;
-  auto operator=(archive_bytes_view &&) noexcept -> archive_bytes_view & = default;
-  ~archive_bytes_view() = default;
+  chunk_view(chunk_view const &) = delete;
+  auto operator=(chunk_view const &) -> chunk_view & = delete;
+  chunk_view(chunk_view &&) noexcept = default;
+  auto operator=(chunk_view &&) noexcept -> chunk_view & = default;
+  ~chunk_view() = default;
 
   class iterator
   {
   public:
     using iterator_concept = std::input_iterator_tag;
     using iterator_category = std::input_iterator_tag;
-    using value_type = std::byte;
+    using value_type = typename chunk_type::value_type;
     using difference_type = std::ptrdiff_t;
-    using reference = std::byte;
+    // Preserve the by-value byte API and let consumers move whole blocks out.
+    using reference = std::conditional_t<std::is_same_v<value_type, std::byte>, std::byte, value_type &>;
     using pointer = void;
 
     iterator() = default;
 
-    [[nodiscard]] auto operator*() const -> std::byte
+    [[nodiscard]] auto operator*() const -> reference
     {
       state_->ensure_current();
       return state_->chunk_.subspan(state_->index_).front();
@@ -95,7 +98,7 @@ public:
     }
 
   private:
-    friend class archive_bytes_view;
+    friend class chunk_view;
 
     explicit iterator(state *position) : state_(position) {}
 
