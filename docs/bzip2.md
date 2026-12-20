@@ -47,3 +47,12 @@ The block CRC starts at all ones, feeds original bytes MSB first
 with polynomial 0x04c11db7 (no reflection), and complements the result.
 Start the combined CRC at zero per member. For each block, rotate it
 left by one bit and XOR in that block CRC.
+
+## Encoder choices
+
+The writer builds a single frequency histogram including EOB, giving a
+weight of one to absent symbols. It reuses the length-limited package
+merge from DEFLATE with a 15-bit limit. Both transmitted Huffman tables
+are identical and all selectors choose table zero. This avoids iterative
+table selection but can cost more bits than adapting to local statistics.
+The reader accepts differing tables, including lengths up to 20.

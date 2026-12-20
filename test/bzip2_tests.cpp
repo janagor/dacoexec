@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <dacoexec/detail/bzip2/block.hpp>
 #include <dacoexec/detail/bzip2/decode.hpp>
+#include <dacoexec/detail/bzip2/encode.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
@@ -161,6 +162,47 @@ TEST_CASE("bzip2 validates the bit fields in the singleton trace and publishes v
   wire = member;
   wire.at(24) |= std::byte{ 0x40 };// incomplete tree
   CHECK_THROWS_MATCHES(decode_fixture(wire, 1), exception, error_is(errc::invalid_payload));
+}
+
+namespace {
+auto encode_fixture(std::size_t level, bytes const &plain, std::uint64_t blocks) -> bytes
+{
+  bytes wire;
+  iterator_sink sink(std::back_inserter(wire));
+  auto const stats = impl::encode(plain, sink, level);
+  CHECK(stats.input_bytes_ == plain.size());
+  CHECK(stats.output_bytes_ == wire.size());
+  CHECK(stats.frames_ == blocks);
+  REQUIRE(wire.size() >= 14);
+  CHECK(wire.at(3) == static_cast<std::byte>('0' + level));
+  CHECK(decode_fixture(wire, blocks) == plain);
+  return wire;
+}
+}// namespace
+
+TEST_CASE("bzip2 writer budgets post-RLE bytes and packs consecutive blocks without alignment", "[bzip2]")
+{
+  CHECK(encode_fixture(9, {}, 0) == fixture("empty"));
+  for (auto size : { 99999U, 100000U, 100001U, 200000U, 200001U }) {
+    bytes plain(size);
+    for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % 2); }
+    auto const wire = encode_fixture(1, plain, (size + 99999) / 100000);
+    CHECK(wire.size() < plain.size());
+  }
+  // 4-byte runs expand by one byte each. A full record must fit.
+  bytes plain;
+  for (unsigned i = 0; i < 20000; ++i) { plain.insert(plain.end(), 4, static_cast<std::byte>(i)); }
+  static_cast<void>(encode_fixture(1, plain, 1));
+  plain.insert(plain.begin(), std::byte{ 1 });
+  static_cast<void>(encode_fixture(1, plain, 2));
+  static_cast<void>(encode_fixture(1, bytes(200000, std::byte{ 0xff }), 1));
+  bytes noise;
+  std::uint32_t state = 42;
+  for (std::size_t i = 0; i < 4096; ++i) {
+    state = (state * 1664525U) + 1013904223U;
+    noise.push_back(static_cast<std::byte>(state >> 24U));
+  }
+  for (std::size_t level = 1; level <= 9; ++level) { static_cast<void>(encode_fixture(level, noise, 1)); }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
