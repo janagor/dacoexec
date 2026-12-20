@@ -1,4 +1,6 @@
 #include "error_test_utils.hpp"
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -102,5 +104,69 @@ TEST_CASE("LEB128 signed and unsigned boundaries concatenate at any bit offset",
         CHECK(reader.remaining_bits() == 0);
       }
     }
+  }
+}
+
+TEST_CASE("Fibonacci and omega have exact low-weight and nested prefix order", "[integer]")
+{
+  // 11 011 0011 1011 00011 then 0 100 110 101000 101010
+  constexpr std::array<std::uint64_t, 5> input{ 1, 2, 3, 4, 5 };
+  bytes data;
+  dacoexec::bit_writer out(std::back_inserter(data));
+  codes::write_fibonacci_sequence(out, input);
+  codes::write_omega_sequence(out, input);
+  auto const padding = out.finish();
+  CHECK(padding == 3);
+  CHECK(data == bytes{ std::byte{ 0xd9 }, std::byte{ 0xd8 }, std::byte{ 0xd3 }, std::byte{ 0x51 }, std::byte{ 0x50 } });
+  dacoexec::bit_reader reader(data, (data.size() * byte_bits) - padding);
+  std::array<std::uint64_t, 1> first{};
+  CHECK(codes::read_fibonacci_sequence(reader, 1, first.begin()) == first.end());
+  CHECK(first.front() == 1);
+  std::vector<std::uint64_t> output{ first.front() };
+  codes::read_fibonacci_sequence(reader, input.size() - 1, std::back_inserter(output));
+  CHECK(std::ranges::equal(output, input));
+  output.clear();
+  codes::read_omega_sequence(reader, input.size(), std::back_inserter(output));
+  CHECK(std::ranges::equal(output, input));
+  CHECK(reader.remaining_bits() == 0);
+}
+
+TEST_CASE("Universal codes check positive domains, truncation and overflow", "[integer]")
+{
+  bytes data;
+  dacoexec::bit_writer out(std::back_inserter(data));
+  auto const invalid = error_is(errc::invalid_argument);
+  CHECK_THROWS_MATCHES(codes::write_fibonacci(out, 0), exception, invalid);
+  CHECK_THROWS_MATCHES(codes::write_omega(out, 0), exception, invalid);
+  CHECK(out.finish() == 0);
+  CHECK(data.empty());
+  constexpr unsigned capacity = 12;
+  auto const overflow = error_is(errc::numeric_overflow);
+  auto const truncated = error_is(errc::truncated_input);
+  data.assign(capacity, ~std::byte{});
+  dacoexec::bit_reader omega(data, data.size() * byte_bits);
+  CHECK_THROWS_MATCHES(codes::read_omega(omega), exception, overflow);
+  for (auto digit : { std::byte{ 0 }, std::byte{ 0x55 } }) {
+    data.assign(capacity, digit);
+    dacoexec::bit_reader fib(data, data.size() * byte_bits);
+    CHECK_THROWS_MATCHES(codes::read_fibonacci(fib), exception, overflow);
+  }
+  for (auto decode : { codes::read_fibonacci, codes::read_omega }) {
+    data.clear();
+    dacoexec::bit_writer writer(std::back_inserter(data));
+    if (decode == codes::read_fibonacci) {
+      codes::write_fibonacci(writer, UINT64_MAX);
+    } else {
+      codes::write_omega(writer, UINT64_MAX);
+    }
+    auto const padding = writer.finish();
+    auto const bits = (data.size() * byte_bits) - padding;
+    for (std::size_t cut = 0; cut < bits; ++cut) {
+      dacoexec::bit_reader reader(data, cut);
+      CHECK_THROWS_MATCHES(decode(reader), exception, truncated);
+    }
+    dacoexec::bit_reader full(data, bits);
+    CHECK(decode(full) == UINT64_MAX);
+    CHECK(full.remaining_bits() == 0);
   }
 }

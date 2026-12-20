@@ -14,6 +14,7 @@
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/detail/integer_coding/gamma.hpp>
+#include <dacoexec/detail/integer_coding/universal.hpp>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -96,6 +97,30 @@ constexpr auto read_delta_sequence(bit_reader &reader, std::size_t count, Out ou
   return read_sequence(
     reader, count, std::move(out), [](bit_reader &input_reader) -> std::uint64_t { return read_delta(input_reader); });
 }
+
+/** Writes positive integers using Fibonacci coding without finalizing out. */
+template<bit_output Writer, unsigned_integer_range R>
+constexpr auto write_fibonacci_sequence(Writer &out, R &&input) -> void
+{
+  write_sequence(
+    out, std::forward<R>(input), [](auto &writer, std::uint64_t value) -> void { write_fibonacci(writer, value); });
+}
+
+template<std::output_iterator<std::uint64_t> Out>
+constexpr auto read_fibonacci_sequence(bit_reader &reader, std::size_t count, Out out) -> Out
+{ return read_sequence(reader, count, std::move(out), read_fibonacci); }
+
+/** Writes positive integers using Omega coding without finalizing out. */
+template<bit_output Writer, unsigned_integer_range R>
+constexpr auto write_omega_sequence(Writer &out, R &&input) -> void
+{
+  write_sequence(
+    out, std::forward<R>(input), [](auto &writer, std::uint64_t value) -> void { write_omega(writer, value); });
+}
+
+template<std::output_iterator<std::uint64_t> Out>
+constexpr auto read_omega_sequence(bit_reader &reader, std::size_t count, Out out) -> Out
+{ return read_sequence(reader, count, std::move(out), read_omega); }
 
 /** Writes a golomb sequence; parameters are validated even for empty input. */
 template<bit_output Writer, unsigned_integer_range R>
