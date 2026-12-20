@@ -6,15 +6,19 @@
 #include <cstdint>
 #include <dacoexec/detail/packing/fixed.hpp>
 #include <dacoexec/detail/packing/frame.hpp>
+#include <dacoexec/detail/packing/simple8b.hpp>
 #include <dacoexec/error.hpp>
 #include <span>
 #include <vector>
 
 namespace dacoexec::packing {
+inline constexpr std::size_t default_input_bytes = 32U << 20U;
+inline constexpr std::size_t default_word_count = 2U << 20U;
+
 struct decode_options
 {
-  std::size_t max_input_bytes_ = 32U << 20U;
-  std::size_t max_words_ = 2U << 20U;
+  std::size_t max_input_bytes_ = default_input_bytes;
+  std::size_t max_words_ = default_word_count;
 };
 
 }// namespace dacoexec::packing
@@ -43,7 +47,7 @@ namespace dacoexec::packing {
   detail::packing::check_count(input.size());
   std::vector<std::byte> output;
   output.reserve(detail::packing::packed_size(input.size(), width));
-  detail::packing::append_fields(output, input, width);
+  detail::packing::append_fields(output, width, input);
   return output;
 }
 
@@ -73,6 +77,22 @@ namespace dacoexec::packing {
 {
   detail::packing::check_decode(input, count, options);
   return detail::packing::decode_frames(input, count);
+}
+
+//! Greedily group values below 2^60 and write little-endian Simple-8b words.
+[[nodiscard]] inline auto encode_simple8b(std::span<std::uint64_t const> input) -> std::vector<std::byte>
+{
+  detail::packing::check_count(input.size());
+  return detail::packing::encode_simple8b(input);
+}
+
+//! Expand whole selector groups to exactly count words, including implicit runs of ones.
+[[nodiscard]] inline auto decode_simple8b(std::span<std::byte const> input,
+  std::size_t count,
+  decode_options options = {}) -> std::vector<std::uint64_t>
+{
+  detail::packing::check_decode(input, count, options);
+  return detail::packing::decode_simple8b(input, count);
 }
 }// namespace dacoexec::packing
 #endif

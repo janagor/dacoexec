@@ -387,3 +387,15 @@ if(dacoexec_TEST_GO_SNAPPY)
     COMMAND "${dacoexec_GO_EXECUTABLE}" run -mod=readonly . verify $<TARGET_FILE:dacoexec_snappy_interop>
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/interop/snappy")
 endif()
+
+option(dacoexec_TEST_GO_SIMPLE8B "Compare Simple-8b words with InfluxDB on Linux" OFF)
+if(dacoexec_TEST_GO_SIMPLE8B)
+  find_program(dacoexec_GO_EXECUTABLE go REQUIRED)
+  add_executable(dacoexec_simple8b_interop interop/simple8b.cpp)
+  target_link_libraries(dacoexec_simple8b_interop PRIVATE dacoexec::dacoexec dacoexec_warnings)
+  dacoexec_configure_linker(dacoexec_simple8b_interop)
+  add_test(
+    NAME interop.simple8b
+    COMMAND "${dacoexec_GO_EXECUTABLE}" run -mod=readonly . $<TARGET_FILE:dacoexec_simple8b_interop>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/interop/simple8b")
+endif()

@@ -2,6 +2,7 @@
 #include <dacoexec/dacoexec.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <ranges>
 #include <span>
@@ -33,6 +34,8 @@ int main()
   if (dacoexec::snappy::decompress_block(dacoexec::snappy::compress_block(input)) != input) { return 1; }
   if (dacoexec::ppm3::decompress(dacoexec::ppm3::compress(input)) != input) { return 1; }
   if (dacoexec::context_range::decompress(dacoexec::context_range::compress(input)) != input) { return 1; }
+  std::vector<std::uint64_t> const words{ 1, 2, 3 };
+  if (dacoexec::packing::decode_for(dacoexec::packing::encode_for(words), words.size()) != words) { return 1; }
   // NOLINTEND(misc-include-cleaner)
   if (dacoexec::lz78::decompress(dacoexec::lz78::compress(input)) != input) { return 1; }
   if (dacoexec::lzw::decompress(dacoexec::lzw::compress(input)) != input) { return 1; }

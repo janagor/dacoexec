@@ -44,6 +44,27 @@ jobs:
           cmake --build out/interop --target dacoexec_lzf_interop
           ctest --test-dir out/interop -R '^interop[.]lzf$' --output-on-failure --no-tests=error
 
+  simple8b-interop:
+    name: Simple-8b numeric word comparison
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: test/interop/simple8b/go.sum
+      - uses: aminya/setup-cpp@v1
+        with:
+          cmake: true
+          ninja: true
+      - name: Compare with InfluxDB Simple-8b
+        run: |
+          cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_TESTS=ON -Ddacoexec_TEST_GO_SIMPLE8B=ON
+          cmake --build out/interop --target dacoexec_simple8b_interop
+          ctest --test-dir out/interop -R '^interop[.]simple8b$' --output-on-failure --no-tests=error
+
   snappy-interop:
     name: Snappy block and framed cross-decode
     runs-on: ubuntu-24.04

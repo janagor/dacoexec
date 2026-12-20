@@ -126,6 +126,7 @@ add_executable(
   gzip_header.cpp
   mtf_header.cpp
   integer_header.cpp
+  packing_header.cpp
   numeric_header.cpp
   bwt_header.cpp
   views_header.cpp
@@ -254,6 +255,12 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bwt_hpp.cpp"
   CONTENT "#include <dacoexec/bwt.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bwt_hpp.cpp")
+
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/packing_hpp.cpp"
+  CONTENT "#include <dacoexec/packing.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/packing_hpp.cpp")
 
 file(
   GENERATE

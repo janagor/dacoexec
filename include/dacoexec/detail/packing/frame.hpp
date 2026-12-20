@@ -25,11 +25,11 @@ inline constexpr std::size_t header_size = sizeof(std::uint64_t) + 1;
   output.reserve(input.size_bytes() + headers);
   while (!input.empty()) {
     auto const block = input.first(std::min(block_words, input.size()));
-    auto const [low, high] = std::minmax_element(block.begin(), block.end());
+    auto const [low, high] = std::ranges::minmax_element(block);
     auto const width = static_cast<std::uint8_t>(std::bit_width(*high - *low));
     append_word(output, *low);
     output.push_back(static_cast<std::byte>(width));
-    append_fields(output, block, width, *low);
+    append_fields(output, width, block, *low);
     input = input.subspan(block.size());
   }
   return output;
@@ -46,7 +46,7 @@ inline auto restore_block(bytes &input, std::span<std::uint64_t> block) -> void
   if (input.size() < size) { throw exception(errc::truncated_input); }
   read_fields(input.first(size), block, width);
   input = input.subspan(size);
-  auto const [low, high] = std::minmax_element(block.begin(), block.end());
+  auto const [low, high] = std::ranges::minmax_element(block);
   if (*high > std::numeric_limits<std::uint64_t>::max() - base) { throw exception(errc::numeric_overflow); }
   if (*low != 0 || std::bit_width(*high) != width) {
     throw exception(errc::invalid_payload, "Nonminimal frame of reference");

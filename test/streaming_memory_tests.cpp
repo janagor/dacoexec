@@ -10,6 +10,7 @@
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
+#include <dacoexec/packing.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>
@@ -497,6 +498,46 @@ auto check_raw_memory() -> void
     (count * (1 + sizeof(std::uint32_t))) + (count / divisor) + overhead);
 }
 
+auto check_packing_memory() -> void
+{
+  namespace packing = dacoexec::packing;
+  constexpr std::size_t count = 8192;
+  constexpr std::size_t width = 8;
+  constexpr std::size_t headers = (count / 128) * 9;
+  std::array<std::uint64_t, count> input{};
+  for (std::size_t i = 0; i < count; ++i) { input.at(i) = std::to_integer<unsigned>(source_byte(i, true)); }
+  auto const check = [&input](auto encode, auto decode, std::size_t limit) -> void {
+    constexpr std::size_t overhead = 256;
+    peak_allocations const writer;
+    auto const encoded = encode(input);
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    auto const encoding = writer.bytes();
+    peak_allocations const reader;
+    {
+      auto const decoded = decode(encoded);
+      std::atomic_signal_fence(std::memory_order_seq_cst);
+      if (!std::ranges::equal(decoded, input) || reader.bytes() > sizeof(input) + overhead
+          || encoding > limit + overhead) {
+        throw std::logic_error("Packing memory check failed");
+      }
+    }
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    if (!reader.released()) { throw std::logic_error("Packing decoder retained storage"); }
+    std::cout << "packing encode=" << encoding << " decode=" << reader.bytes() << '\n';
+  };
+  check([](auto const &data) -> auto { return packing::pack(data, width); },
+    [](auto const &data) -> auto { return packing::unpack(data, width, count); },
+    count);
+  check(
+    packing::encode_for,
+    [](auto const &data) -> auto { return packing::decode_for(data, count); },
+    sizeof(input) + headers);
+  check(
+    packing::encode_simple8b,
+    [](auto const &data) -> auto { return packing::decode_simple8b(data, count); },
+    sizeof(input));
+}
+
 auto check_numeric_memory() -> void
 {
   namespace numeric = dacoexec::numeric;
@@ -557,6 +598,7 @@ auto main(int argc, char **argv) -> int
     } else {
       check_integer_memory();
       check_numeric_memory();
+      check_packing_memory();
       check_lzf_memory();
       check_raw_memory();
       check_codec_memory(false);

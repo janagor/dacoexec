@@ -320,3 +320,15 @@ has at most 65793 lower-order rows and PPM adds at most 16384 triples.
 unknown tags, short and trailing range bodies. `models_round_trip`
 checks all four profiles on at most 4096 bytes with 1024-byte archive
 frames and separate payload round trips even when RAW would win.
+
+## Packed integers
+
+The primitives group runs `packing_decoder` and `packing_round_trip`.
+The decoder reads a width byte and little-endian 16-bit count, then tries
+the same remaining bytes as fixed fields, frame of reference and Simple-8b.
+Input and output each have a 64 KiB limit, including at most 8192 decoded
+words. The round-trip harness uses the first byte modulo 65 as a width.
+It groups the rest into up to 512 unsigned big-endian words, keeping a
+short last word. It checks full words with frame of reference, masks
+them to the given width for fixed packing, then to 60 bits for Simple-8b.
+Both harnesses replay [committed seeds](../test/fixtures/packing/README.md).

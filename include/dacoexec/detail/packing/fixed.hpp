@@ -17,7 +17,7 @@ using bytes = std::span<std::byte const>;
 // Callers bound count by vector<uint64_t>::max_size(). Group by eight to
 // avoid forming a possibly unrepresentable count of bits.
 [[nodiscard]] constexpr auto packed_size(std::size_t count, std::size_t width) noexcept -> std::size_t
-{ return count / byte_bits * width + (count % byte_bits * width + byte_bits - 1) / byte_bits; }
+{ return (count / byte_bits * width) + (((count % byte_bits * width) + byte_bits - 1) / byte_bits); }
 
 inline auto require_extent(bytes input, std::size_t expected) -> void
 {
@@ -25,7 +25,7 @@ inline auto require_extent(bytes input, std::size_t expected) -> void
   if (input.size() > expected) { throw exception(errc::invalid_payload, "Trailing packed bytes"); }
 }
 
-inline auto append_fields(std::vector<std::byte> &output, words input, std::size_t width, std::uint64_t base = 0)
+inline auto append_fields(std::vector<std::byte> &output, std::size_t width, words input, std::uint64_t base = 0)
   -> void
 {
   std::size_t used = 0;
