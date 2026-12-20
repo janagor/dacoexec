@@ -50,6 +50,7 @@ add_executable(
   lz77_tests.cpp
   lzss_tests.cpp
   lz4_tests.cpp
+  lz4_frame_tests.cpp
   lzf_tests.cpp
   lz78_tests.cpp
   lzw_tests.cpp
