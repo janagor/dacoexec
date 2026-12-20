@@ -267,6 +267,9 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      - name: Verify integer codes against Python arbitrary-precision encoders
+        run: ctest --test-dir build -R '^interop[.]integer$' --output-on-failure --no-tests=error
+
       - name: Verify raw DEFLATE interoperability with Python zlib
         run: ctest --test-dir build -R '^interop[.]deflate$' --output-on-failure --no-tests=error
 

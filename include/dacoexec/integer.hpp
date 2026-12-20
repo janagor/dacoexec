@@ -7,8 +7,8 @@
 #include <cstdint>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
+#include <dacoexec/detail/integer_coding/exp_golomb.hpp>
 #include <dacoexec/detail/integer_coding/leb128.hpp>
-
 #include <dacoexec/detail/integer_coding/sequence.hpp>
 #include <dacoexec/detail/integer_coding/universal.hpp>
 
@@ -49,6 +49,10 @@ constexpr auto write_zigzag_uleb128(Writer &out, std::int64_t value) -> void
   return std::bit_cast<std::int64_t>((code & 1U) != 0 ? ~magnitude : magnitude);
 }
 
+using detail::integer_coding::read_exp_golomb;
+using detail::integer_coding::write_exp_golomb;
+using detail::integer_coding::read_exp_golomb_sequence;
+using detail::integer_coding::write_exp_golomb_sequence;
 using detail::integer_coding::read_fibonacci;
 using detail::integer_coding::write_fibonacci;
 using detail::integer_coding::read_fibonacci_sequence;

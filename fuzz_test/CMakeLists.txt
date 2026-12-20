@@ -43,6 +43,8 @@ foreach(
         mtf_round_trip
         numeric_round_trip
         numeric_layout
+        integer_round_trip
+        integer_decoder
         bwt_round_trip
         bwt_inverse
         rle_decoder
@@ -72,6 +74,7 @@ foreach(
      OR harness STREQUAL "deflate_round_trip"
      OR harness STREQUAL "mtf_round_trip"
      OR harness STREQUAL "numeric_round_trip"
+     OR harness STREQUAL "integer_round_trip"
      OR harness STREQUAL "bwt_round_trip")
     set(fuzz_max_len 4096)
   elseif(harness STREQUAL "arithmetic_payload_round_trip")
@@ -137,3 +140,5 @@ dacoexec_add_corpus_replay(bwt_inverse bwt_inverse 65536)
 dacoexec_add_corpus_replay(deflate deflate_round_trip 4096)
 dacoexec_add_corpus_replay(numeric numeric_round_trip 4096)
 dacoexec_add_corpus_replay(numeric_layout numeric_layout 65536)
+dacoexec_add_corpus_replay(integer integer_round_trip 4096)
+dacoexec_add_corpus_replay(integer_decoder integer_decoder 65536)

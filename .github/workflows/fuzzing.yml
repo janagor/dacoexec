@@ -15,8 +15,13 @@ jobs:
         include:
           - group: blocks
             filter: -R
+            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec)'
+          - group: primitives
+            filter: -R
+            pattern: '^fuzz[.](numeric|integer)'
           - group: entropy
             filter: -E
+            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer)'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -35,7 +40,7 @@ jobs:
       - name: Fuzz malformed inputs and round-trip properties
         run: >-
           ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -j 3
-          ${{ matrix.filter }} '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric)'
+          ${{ matrix.filter }} '${{ matrix.pattern }}'
           --output-on-failure --no-tests=error -V
       - name: Save corpus, failures and execution statistics
         if: always()

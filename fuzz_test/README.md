@@ -5,7 +5,7 @@ and run `ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -V` in the Nix
 Clang shell. Requires Clang 22 and compiler-rt. Instrumentation remains private
 to the private fuzz executables; neither stdexec nor a test framework is needed.
 
-Harnesses cap input at 64 KiB except the cross-codec, MTF, BWT, numeric and DEFLATE round-trip targets
+Harnesses cap input at 64 KiB except the cross-codec, MTF, BWT, integer, numeric and DEFLATE round-trip targets
 (4096 bytes) and arithmetic payload round-trip target (4097 bytes including
 the selector). CTest supplies matching libFuzzer `-max_len` values. Decoder output is limited to 64 KiB; framing
 limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
@@ -251,3 +251,14 @@ one-byte width and up to 65535 bytes of arbitrary input. Only invalid
 widths and partial elements may throw `invalid_argument`. Its seeds use
 the [nine-element fixture](../test/fixtures/numeric/) with width 2,
 a one-byte truncation, width 3, and an empty block with width 0.
+
+## Integer codes
+
+`integer_round_trip` takes up to 512 big-endian words, including a final
+short word. Each word selects its own order and offset. A 72-byte scratch
+array holds the mixed stream. The seeds exercise extrema and unaligned I/O.
+`integer_decoder` uses byte zero modulo 64 as the order and the low three
+bits of the last payload byte as the padding count. It attempts one scalar
+of each family on the same bounded payload. Seeds cover valid ULEB128,
+overlong zero, continuation past ten groups and a truncated prefix.
+Both targets replay the committed corpus in the primitives CI group.

@@ -190,8 +190,16 @@ if(dacoexec_TEST_LARGE_STREAMS)
                TIMEOUT
                7200)
 endif()
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
+  add_executable(dacoexec_integer_interop interop/integer.cpp)
+  target_link_libraries(dacoexec_integer_interop PRIVATE dacoexec::dacoexec dacoexec_warnings)
+  dacoexec_configure_linker(dacoexec_integer_interop)
+  add_test(NAME interop.integer COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/integer.py"
+                                        $<TARGET_FILE:dacoexec_integer_interop>)
+endif()
+
 if(dacoexec_BUILD_CLI)
-  find_package(Python3 QUIET COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
     add_test(NAME interop.deflate COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/deflate.py"
                                           $<TARGET_FILE:dacoexec_cli>)

@@ -2,8 +2,10 @@
 #include "support/peak_allocations.hpp"
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/bit.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/integer.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/views.hpp>
 
@@ -371,6 +373,31 @@ auto check_view_memory() -> void
   }
 }
 
+auto check_integer_memory() -> void
+{
+  namespace codes = dacoexec::integer;
+  constexpr std::size_t capacity = 72;
+  constexpr std::size_t byte_bits = 8;
+  std::array<std::byte, capacity> buffer{};
+  peak_allocations const storage;
+  dacoexec::bit_writer writer(buffer.begin());
+  codes::write_varint(writer, UINT64_MAX);
+  codes::write_sleb128(writer, INT64_MIN);
+  codes::write_zigzag_uleb128(writer, INT64_MIN);
+  codes::write_fibonacci(writer, UINT64_MAX);
+  codes::write_omega(writer, UINT64_MAX);
+  codes::write_exp_golomb(writer, UINT64_MAX, 0);
+  (void)writer.finish();
+  dacoexec::bit_reader reader(buffer, capacity * byte_bits);
+  if (codes::read_varint(reader) != UINT64_MAX || codes::read_sleb128(reader) != INT64_MIN
+      || codes::read_zigzag_uleb128(reader) != INT64_MIN || codes::read_fibonacci(reader) != UINT64_MAX
+      || codes::read_omega(reader) != UINT64_MAX || codes::read_exp_golomb(reader, 0) != UINT64_MAX) {
+    throw std::logic_error("Integer memory check round trip failed");
+  }
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  if (storage.bytes() != 0 || !storage.released()) { throw std::logic_error("Integer code allocated storage"); }
+}
+
 auto check_numeric_memory() -> void
 {
   namespace numeric = dacoexec::numeric;
@@ -429,6 +456,7 @@ auto main(int argc, char **argv) -> int
       static_cast<void>(exercise<false>(large_size));
       static_cast<void>(exercise<true>(large_size));
     } else {
+      check_integer_memory();
       check_numeric_memory();
       check_codec_memory(false);
       check_codec_memory(true);
