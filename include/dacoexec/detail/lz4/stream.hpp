@@ -128,6 +128,7 @@ void decode_frame(frame_reader<R> &input, S &sink, std::uint64_t limit, codec::s
     if (!header.has(independent)) { history.append(plain); }
     if (header.has(content_check)) { hash.update(plain); }
     if (!plain.empty()) {
+      // NOLINTNEXTLINE(misc-const-correctness) The sink may take its span by mutable reference.
       block bytes(plain);
       sink.write(bytes);
     }
