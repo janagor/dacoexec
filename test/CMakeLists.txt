@@ -223,6 +223,15 @@ if(dacoexec_BUILD_CLI)
                                         $<TARGET_FILE:dacoexec_cli> "${dacoexec_BZIP2_EXECUTABLE}")
     add_test(NAME cli.examples COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/cli_matrix.py"
                                        $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.release COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/release.py"
+                                          $<TARGET_FILE:dacoexec_cli>)
+    option(dacoexec_TEST_FSE "Cross-decode with out/fse-tool from test/interop/fse/build.sh" OFF)
+    if(dacoexec_TEST_FSE)
+      add_test(
+        NAME interop.fse
+        COMMAND Python3::Interpreter -B "${CMAKE_CURRENT_SOURCE_DIR}/interop/fse/check.py" $<TARGET_FILE:dacoexec_cli>
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    endif()
     add_test(NAME interop.gzip COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/gzip_stream.py"
                                        $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.zlib COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/zlib_stream.py"
@@ -408,4 +417,30 @@ if(dacoexec_TEST_GO_SIMPLE8B)
     NAME interop.simple8b
     COMMAND "${dacoexec_GO_EXECUTABLE}" run -mod=readonly . $<TARGET_FILE:dacoexec_simple8b_interop>
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/interop/simple8b")
+endif()
+
+# Keep optional tools out of ordinary builds, but fail closed for release measurements.
+option(dacoexec_REQUIRE_RELEASE_INTEROP "Require the complete live reference suite" OFF)
+if(dacoexec_REQUIRE_RELEASE_INTEROP)
+  foreach(
+    name IN
+    ITEMS release
+          fse
+          deflate
+          zlib
+          gzip
+          lzf
+          lz4
+          lz4_frame
+          snappy
+          bzip2
+          simple8b
+          integer)
+    if(NOT TEST interop.${name})
+      message(FATAL_ERROR "Missing required interop.${name} (see test/interop/README.md)")
+    endif()
+  endforeach()
+  if(NOT EXISTS "${dacoexec_BZIP2_EXECUTABLE}" OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../out/fse-tool")
+    message(FATAL_ERROR "Build the pinned bzip2 and FSE references before configuring release checks")
+  endif()
 endif()

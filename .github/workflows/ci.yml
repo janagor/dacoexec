@@ -156,9 +156,11 @@ jobs:
           git diff --exit-code -- test/fixtures/fse fuzz_test/corpus/fse_decoder
       - name: Cross-decode compressed bodies in both directions
         run: |
-          cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_CLI=ON -Ddacoexec_BUILD_TESTS=OFF
+          cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_CLI=ON -Ddacoexec_BUILD_TESTS=ON -Ddacoexec_TEST_FSE=ON
           cmake --build out/interop --target dacoexec_cli
-          python3 -B test/interop/fse/check.py out/interop/src/cli/dacoexec
+          for name in interop.fse interop.release cli.examples; do
+            ctest --test-dir out/interop -R "^${name}$" --output-on-failure --no-tests=error
+          done
 
   linux:
     name: Linux ${{ matrix.name }} ${{ matrix.build_type }}
