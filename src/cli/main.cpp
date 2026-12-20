@@ -7,6 +7,7 @@
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/archive_format.hpp>
+#include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/archive_format.hpp>
 #include <dacoexec/detail/lz77/archive_format.hpp>
 #include <dacoexec/detail/lz78/archive_format.hpp>
@@ -22,6 +23,7 @@
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/zlib.hpp>
 
 #include <algorithm>
 #include <array>
@@ -118,7 +120,7 @@ struct process_options
   std::string output_name_;
   bool force_;
   bool compress_;
-  bool raw_deflate_;
+  std::string format_;
   std::string algorithm_;
   std::size_t block_size_;
   std::uint64_t output_limit_;
@@ -148,6 +150,8 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "fse") {
     static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "zlib") {
+    static_cast<void>(dacoexec::zlib::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "deflate") {
     static_cast<void>(dacoexec::deflate::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "arithmetic") {
@@ -175,7 +179,10 @@ auto process(process_options const &options) -> void
   file_bytes source(input);
   if (options.compress_) {
     compress_file(options, source, output);
-  } else if (options.raw_deflate_) {
+  } else if (options.format_ == "zlib") {
+    static_cast<void>(
+      dacoexec::zlib::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+  } else if (options.format_ == "deflate") {
     static_cast<void>(
       dacoexec::deflate::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else {
@@ -241,7 +248,8 @@ auto process(process_options const &options) -> void
 auto main(int argc, char **argv) -> int
 try {
   CLI::App app{
-    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78, LZW, BWT-RLE, PPM, FSE and raw DEFLATE file compression"
+    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78, LZW, BWT-RLE, PPM, FSE, zlib and raw DEFLATE file "
+    "compression"
   };
   app.require_subcommand(1);
   std::string input;
@@ -253,27 +261,38 @@ try {
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand(
-    "compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1, DFE1 or raw DEFLATE");
+    "compress", "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1, DFE1, zlib or raw DEFLATE");
   compress->add_option("--algorithm", algorithm, "Compression selector (arithmetic uses static range coding)")
     ->required()
-    ->check(CLI::IsMember(
-      { "huffman", "rans", "tans", "arithmetic", "rle", "lz77", "lz78", "lzw", "bwt-rle", "ppm", "fse", "deflate" }));
+    ->check(CLI::IsMember({ "huffman",
+      "rans",
+      "tans",
+      "arithmetic",
+      "rle",
+      "lz77",
+      "lz78",
+      "lzw",
+      "bwt-rle",
+      "ppm",
+      "fse",
+      "deflate",
+      "zlib" }));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
   auto *block_size_option =
     compress
       ->add_option("--block-size",
         block_size,
-        "Source bytes per block (native 1-16777216, default 1048576, DEFLATE 1-65535, default 65535)")
+        "Source bytes per block (native 1-16777216, default 1048576, DEFLATE/zlib 1-65535, default 65535)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::decode_options{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
   compress->add_flag("--force", force);
-  auto *decompress = app.add_subcommand("decompress", "Decompress a native archive or an explicit raw stream");
+  auto *decompress = app.add_subcommand("decompress", "Decompress a native archive or an explicit external stream");
   decompress
     ->add_option(
-      "--format", format, "Detect native archives by default. Select deflate for raw RFC 1951 without checksum")
-    ->check(CLI::IsMember({ "deflate" }));
+      "--format", format, "Detect native archives by default. Select deflate for raw RFC 1951 or zlib for RFC 1950")
+    ->check(CLI::IsMember({ "deflate", "zlib" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();
@@ -282,14 +301,15 @@ try {
   if (table_log_option->count() != 0 && algorithm != "tans") {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--table-log requires --algorithm tans");
   }
-  if (algorithm == "deflate" && block_size_option->count() == 0) {
-    block_size = dacoexec::deflate::stream_options{}.block_size_;
+  if (algorithm == "deflate" || algorithm == "zlib") {
+    if (block_size_option->count() == 0) { block_size = dacoexec::deflate::stream_options{}.block_size_; }
+    dacoexec::detail::deflate::validate_block_size(block_size);
   }
   process({ .input_name_ = input,
     .output_name_ = output,
     .force_ = force,
     .compress_ = compress->parsed(),
-    .raw_deflate_ = format == "deflate",
+    .format_ = format,
     .algorithm_ = algorithm,
     .block_size_ = block_size,
     .output_limit_ = output_limit,

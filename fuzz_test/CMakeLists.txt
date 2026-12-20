@@ -56,6 +56,8 @@ foreach(
         fse_decoder
         deflate_primitives_decoder
         deflate_round_trip
+        zlib_decoder
+        zlib_round_trip
         inflate_decoder
         ans_decoder
         arithmetic_decoder
@@ -72,6 +74,7 @@ foreach(
   set(fuzz_max_len 65536)
   if(harness STREQUAL "cross_codec_round_trip"
      OR harness STREQUAL "deflate_round_trip"
+     OR harness STREQUAL "zlib_round_trip"
      OR harness STREQUAL "mtf_round_trip"
      OR harness STREQUAL "numeric_round_trip"
      OR harness STREQUAL "integer_round_trip"
@@ -131,6 +134,7 @@ foreach(
         ppm
         deflate_primitives
         inflate
+        zlib
         fse)
   dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()
@@ -138,6 +142,7 @@ dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)
 dacoexec_add_corpus_replay(bwt bwt_round_trip 4096)
 dacoexec_add_corpus_replay(bwt_inverse bwt_inverse 65536)
 dacoexec_add_corpus_replay(deflate deflate_round_trip 4096)
+dacoexec_add_corpus_replay(zlib_round_trip zlib_round_trip 4096)
 dacoexec_add_corpus_replay(numeric numeric_round_trip 4096)
 dacoexec_add_corpus_replay(numeric_layout numeric_layout 65536)
 dacoexec_add_corpus_replay(integer integer_round_trip 4096)

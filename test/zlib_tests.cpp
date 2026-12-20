@@ -5,15 +5,24 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/deflate.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/zlib/stream.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/zlib.hpp>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
+#include <ios>
 #include <iterator>
+#include <ranges>
 #include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -111,4 +120,99 @@ TEST_CASE("zlib bounds matches by the advertised window across blocks", "[zlib]"
     std::ranges::copy(larger, encoded.begin());
     CHECK(unpack(encoded) == expected);
   }
+}
+
+namespace {
+namespace wrapped = dacoexec::zlib;
+
+struct throwing_sink
+{
+  static void write([[maybe_unused]] std::span<std::byte const> data) { throw std::logic_error("sink"); }
+};
+}// namespace
+
+TEST_CASE("zlib reads Python's RFC 1950 fixture and preserves raw wire bytes", "[zlib]")
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "zlib" / "wikipedia.z", std::ios::binary);
+  REQUIRE(file.is_open());
+  auto source = std::ranges::subrange(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>{});
+  std::ostringstream stream;
+  auto const stats = wrapped::decompress_stream(source, stream);
+  constexpr std::string_view expected = "Wikipedia";
+  CHECK(stream.str() == expected);
+  CHECK(stats.output_bytes_ == expected.size());
+  CHECK(stats.blocks_ == 1);
+  auto const wire = wrapped::compress(expected);
+  CHECK(stats.input_bytes_ == wire.size());
+  file.clear();
+  file.seekg(0);
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  CHECK(std::ranges::equal(wire, std::as_bytes(std::span(data))));
+  REQUIRE(wire.size() > impl::overhead);
+  auto const payload = std::span(wire).subspan(impl::header.size());
+  CHECK(std::ranges::equal(payload.first(payload.size() - impl::trailer_size), dacoexec::deflate::compress(expected)));
+  CHECK_THROWS_MATCHES(dacoexec::deflate::decompress(payload), exception, error_is(errc::invalid_payload));
+}
+
+TEST_CASE("zlib counts complete streams and limits plaintext across blocks", "[zlib]")
+{
+  constexpr std::size_t small = 3;
+  for (auto block : { std::size_t{ 1 }, small, raw::max_block_size }) {
+    for (auto count : { std::size_t{ 0 }, block - 1, block, block + 1, block * 2 }) {
+      std::string const plain(count, 'A');
+      std::istringstream input(plain);
+      auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+      bytes wire;
+      auto const stats = wrapped::compress_stream(source, std::back_inserter(wire), { .block_size_ = block });
+      CHECK(stats.input_bytes_ == count);
+      CHECK(stats.output_bytes_ == wire.size());
+      CHECK(stats.blocks_ == std::max(std::size_t{ 1 }, (count + block - 1) / block));
+      std::ostringstream stream;
+      auto const second = wrapped::compress_stream(plain, stream, { .block_size_ = block });
+      CHECK(second.output_bytes_ == wire.size());
+      auto const encoded = stream.str();
+      CHECK(std::ranges::equal(std::as_bytes(std::span(encoded)), wire));
+      for (auto limit : { count, count + 1 }) {
+        bytes decoded;
+        auto const read = wrapped::decompress_stream(wire, std::back_inserter(decoded), { .max_output_bytes_ = limit });
+        CHECK(read.input_bytes_ == wire.size());
+        CHECK(read.output_bytes_ == count);
+        CHECK(read.blocks_ == stats.blocks_);
+        CHECK(std::ranges::equal(decoded, std::as_bytes(std::span(plain))));
+      }
+      if (count != 0) {
+        for (auto limit : { std::size_t{ 0 }, count - 1 }) {
+          CHECK_THROWS_MATCHES(wrapped::decompress(wire, { .max_output_bytes_ = limit }),
+            exception,
+            error_is(errc::output_limit_exceeded));
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("zlib validates options before I/O, propagates client failures and publishes before checksum validation",
+  "[zlib]")
+{
+  constexpr std::string_view plain = "late checksum";
+  auto broken = plain | std::views::transform([](char) -> char { throw std::logic_error("source"); });
+  for (auto size : { std::size_t{ 0 }, raw::max_block_size + 1 }) {
+    CHECK_THROWS_MATCHES(wrapped::compress_stream(broken, throwing_sink{}, { .block_size_ = size }),
+      exception,
+      error_is(errc::invalid_argument));
+  }
+  CHECK_THROWS_AS(wrapped::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(wrapped::decompress(broken), std::logic_error);
+  CHECK_THROWS_AS(wrapped::compress_stream(plain, throwing_sink{}), std::logic_error);
+  auto wire = wrapped::compress(plain);
+  CHECK_THROWS_AS(wrapped::decompress_stream(wire, throwing_sink{}), std::logic_error);
+  wire.back() ^= std::byte{ 1 };
+  std::ostringstream output;
+  CHECK_THROWS_MATCHES(wrapped::decompress_stream(wire, output), exception, error_is(errc::checksum_mismatch));
+  CHECK(output.str() == plain);
+  constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
+  constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
+  constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
+  CHECK(wrapped::compress(signed_bytes) == wrapped::compress(unsigned_bytes));
+  CHECK(wrapped::compress(utf8_bytes) == wrapped::compress(unsigned_bytes));
 }

@@ -482,6 +482,107 @@ foreach(size IN ITEMS 0 65536)
   endif()
 endforeach()
 
+# Only an explicit zlib reader accepts RFC 1950. Failures must preserve both files.
+set(wrapped "${WORK_DIR}/wrapped.z")
+run_success(
+  compress
+  --algorithm
+  zlib
+  --force
+  "${input}"
+  "${wrapped}")
+file(
+  READ
+  "${wrapped}"
+  actual
+  HEX)
+if(NOT
+   actual
+   STREQUAL
+   "789c73040000420042")
+  message(FATAL_ERROR "Unexpected zlib stream")
+endif()
+run_success(
+  decompress
+  --format
+  zlib
+  --max-output-size
+  1
+  --force
+  "${wrapped}"
+  "${restored}")
+file(READ "${restored}" actual)
+if(NOT
+   actual
+   STREQUAL
+   "A")
+  message(FATAL_ERROR "Explicit zlib decoding failed")
+endif()
+foreach(size IN ITEMS 0 65536)
+  run_failure(
+    compress
+    --algorithm
+    zlib
+    --block-size
+    "${size}"
+    --force
+    "${input}"
+    "${wrapped}")
+endforeach()
+run_failure_with_code(
+  1
+  compress
+  --algorithm
+  zlib
+  --table-log
+  9
+  --force
+  "${input}"
+  "${wrapped}")
+file(
+  READ
+  "${wrapped}"
+  actual
+  HEX)
+if(NOT
+   actual
+   STREQUAL
+   "789c73040000420042")
+  message(FATAL_ERROR "Invalid options replaced existing zlib stream")
+endif()
+file(WRITE "${restored}" "preserved")
+run_failure(
+  decompress
+  --force
+  "${wrapped}"
+  "${restored}")
+run_failure_with_code(
+  8
+  decompress
+  --format
+  zlib
+  --max-output-size
+  0
+  --force
+  "${wrapped}"
+  "${restored}")
+file(APPEND "${wrapped}" "suffix")
+run_failure_with_code(
+  6
+  decompress
+  --format
+  zlib
+  --force
+  "${wrapped}"
+  "${restored}")
+file(READ "${restored}" actual)
+if(NOT
+   actual
+   STREQUAL
+   "preserved")
+  message(FATAL_ERROR "Failed zlib decode replaced existing output")
+endif()
+
 # Every selector must accept the requested algorithm and report a missing
 # source as io_error. A rejected selector would fail during argument parsing.
 foreach(
@@ -497,7 +598,8 @@ foreach(
   bwt-rle
   ppm
   fse
-  deflate)
+  deflate
+  zlib)
   run_failure_with_code(
     10
     compress

@@ -82,13 +82,17 @@ template<class R> [[nodiscard]] auto read_trees(bit_reader<R> &input) -> decode_
     { alphabet::distance, combined.last(distance_size) } };
 }
 
+struct history_limit
+{
+  unsigned bytes_ = lz77::window_size;
+};
+
 // One history spans all block types. Each pull returns a single literal,
 // stored byte or complete overlap copy. An empty span marks the block end.
 class inflate_block
 {
 public:
-  explicit inflate_block(std::uint64_t limit, unsigned window = lz77::window_size) : remaining_(limit), window_(window)
-  {}
+  explicit inflate_block(std::uint64_t limit, history_limit window = {}) : remaining_(limit), window_(window.bytes_) {}
 
   template<class R> void start(bit_reader<R> &input, unsigned type)
   {
@@ -174,7 +178,7 @@ public:
 
   // Wrappers supply a byte-aligned reader after parsing their header.
   // Keep the same cursor for the trailer, including on single-pass sources.
-  inflater(bit_reader<R> input, std::uint64_t limit, unsigned window)
+  inflater(bit_reader<R> input, std::uint64_t limit, history_limit window)
     : input_(std::move(input)), block_(limit, window), limit_(limit), start_(input_.position()), wrapped_(true)
   {}
 

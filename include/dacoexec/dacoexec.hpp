@@ -20,5 +20,6 @@
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
+#include <dacoexec/zlib.hpp>// IWYU pragma: export
 
 #endif// DACOEXEC_DACOEXEC_HPP

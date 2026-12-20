@@ -106,7 +106,7 @@ template<byte_input_range R, io::byte_output_sink S>
 {
   deflate::bit_reader input(source);
   auto const window = read_header(input);
-  deflate::inflater stream(std::move(input), limit, window);
+  deflate::inflater stream(std::move(input), limit, deflate::history_limit{ window });
   checksum_sink<S> output{ sink, {} };
   auto stats = deflate::drain(stream, output);
   auto &reader = stream.reader();

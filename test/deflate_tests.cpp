@@ -428,7 +428,7 @@ TEST_CASE("Embedded DEFLATE preserves the next byte on a single pass", "[deflate
   auto source = std::ranges::subrange(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>{});
   impl::bit_reader reader(source);
   CHECK(reader.read(impl::octet) == prefix);
-  impl::inflater decoder(reader, plain.size(), window);
+  impl::inflater decoder(reader, plain.size(), impl::history_limit{ window });
   collecting_sink sink;
   auto const stats = impl::drain(decoder, sink);
   CHECK(stats.input_bytes_ == size);

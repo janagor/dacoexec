@@ -21,7 +21,9 @@ archive uses one magic, even when frames select different coders.
 
 The [CLI examples](../README.md#cli) cover every compression selector.
 [Raw DEFLATE](deflate.md) has no native magic. Use `--algorithm deflate`
-to encode and `--format deflate` to decode. The standalone `mtf` and
+to encode and `--format deflate` to decode. [zlib](zlib.md) uses RFC 1950
+framing with Adler-32 and requires `--algorithm zlib` or `--format zlib`.
+Neither stream uses the native envelope below. The standalone `mtf` and
 `bwt` transforms expose C++ block operations without an archive envelope.
 The [codec matrix](codec-matrix.md) reports measurements separately for
 native archives, raw streams and standalone transforms.
@@ -168,6 +170,7 @@ file buffers, allocator overhead and caller storage. The ceilings apply only to 
 | PPM | 5376 | 5376 |
 | FSE | 64 | 96 |
 | Raw DEFLATE / inflate | 4096 | 16 |
+| zlib | 4096 | 16 |
 
 ## Reproducing the baseline
 

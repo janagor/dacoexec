@@ -5,7 +5,7 @@ and run `ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -V` in the Nix
 Clang shell. Requires Clang 22 and compiler-rt. Instrumentation remains private
 to the private fuzz executables; neither stdexec nor a test framework is needed.
 
-Harnesses cap input at 64 KiB except the cross-codec, MTF, BWT, integer, numeric and DEFLATE round-trip targets
+Harnesses cap input at 64 KiB except the cross-codec, MTF, BWT, integer, numeric, zlib and DEFLATE round-trip targets
 (4096 bytes) and arithmetic payload round-trip target (4097 bytes including
 the selector). CTest supplies matching libFuzzer `-max_len` values. Decoder output is limited to 64 KiB; framing
 limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
@@ -262,3 +262,14 @@ bits of the last payload byte as the padding count. It attempts one scalar
 of each family on the same bounded payload. Seeds cover valid ULEB128,
 overlong zero, continuation past ten groups and a truncated prefix.
 Both targets replay the committed corpus in the primitives CI group.
+
+## zlib
+
+The streams CI group runs raw DEFLATE and zlib. `zlib_decoder` consumes
+one complete RFC 1950 stream with both input and output capped at 64 KiB.
+Seeds include the [Python fixture](../test/fixtures/zlib/), its final byte
+removed or replaced by `21` hex, its header replaced by `08 1d`, a preset
+dictionary header `78 20` with DICTID `00 00 00 01`, and Python zlib's default stream for 4096 copies
+of `A`. `zlib_round_trip` encodes at most 4096 bytes with block sizes 257
+and 4096 and limits decoding to the original length. Its seed contains
+two copies of the ascending byte sequence 0–255.
