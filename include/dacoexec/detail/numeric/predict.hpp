@@ -23,6 +23,7 @@ enum class predictor : std::uint8_t { first, second, exclusive_or };
 template<predictor mode, word Word, std::size_t extent>
 [[nodiscard]] auto encode(std::span<Word, extent> input) -> std::vector<std::remove_const_t<Word>>
 {
+  if (input.empty()) { return {}; }
   using value = std::remove_const_t<Word>;
   check_count<value>(input.size());
   std::vector<value> output(input.size());
