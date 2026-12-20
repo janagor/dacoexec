@@ -159,12 +159,13 @@ TEST_CASE("Snappy exact statistics and output limits across single-pass chunks",
     auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
     std::ostringstream stream;
     auto const stats = codec::compress_stream(source, stream);
+    auto const wire = stream.str();
     CHECK(stats.input_bytes_ == count);
-    CHECK(stats.output_bytes_ == stream.str().size());
+    CHECK(stats.output_bytes_ == wire.size());
     CHECK(stats.chunks_ == (count + 65535U) / 65536U);
-    CHECK(std::ranges::equal(codec::compress(plain), std::as_bytes(std::span(stream.view()))));
+    CHECK(std::ranges::equal(codec::compress(plain), std::as_bytes(std::span(wire))));
     for (auto limit : { count, count + 1 }) {
-      std::istringstream encoded(stream.str());
+      std::istringstream encoded(wire);
       auto data = std::ranges::subrange(std::istreambuf_iterator<char>(encoded), std::istreambuf_iterator<char>{});
       std::ostringstream output;
       auto const read = codec::decompress_stream(data, output, { .max_output_bytes_ = limit });
@@ -175,9 +176,8 @@ TEST_CASE("Snappy exact statistics and output limits across single-pass chunks",
     }
     if (count != 0) {
       for (auto limit : { 0U, count - 1 }) {
-        CHECK_THROWS_MATCHES(codec::decompress(stream.str(), { .max_output_bytes_ = limit }),
-          exception,
-          error_is(errc::output_limit_exceeded));
+        CHECK_THROWS_MATCHES(
+          codec::decompress(wire, { .max_output_bytes_ = limit }), exception, error_is(errc::output_limit_exceeded));
       }
     }
   }
