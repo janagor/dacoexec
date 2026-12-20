@@ -22,6 +22,12 @@ jobs:
         run: >-
           cmake --build out/build/unixlike-clang-bench --target
           dacoexec_benchmarks dacoexec_ans_benchmarks dacoexec_stream_memory dacoexec_streaming_memory_tests
+          dacoexec_codec_matrix
+      - name: Check release measurements and exported input hashes
+        run: |
+          out/build/unixlike-clang-bench/benchmarks/dacoexec_codec_matrix --dump-inputs out/matrix-v2-inputs
+          python3 benchmarks/matrix_report.py docs/codec-matrix-v2.json --inputs out/matrix-v2-inputs --check docs/codec-matrix-v2.md
+          python3 -B test/benchmark_matrix_tests.py
       - name: Verify benchmark comparison failure handling
         run: python3 -B test/benchmark_compare_tests.py
       - name: Benchmark in-memory codec and ordered execution

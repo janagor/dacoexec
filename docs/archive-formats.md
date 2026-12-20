@@ -36,8 +36,9 @@ use masked CRC32C per chunk and require `--algorithm snappy` or
 Select `--algorithm bzip2` or `--format bzip2`. These external streams omit the
 native envelope below. [Raw LZF](lzf.md) uses externally sized blocks in C++ only. The standalone `mtf` and
 `bwt` transforms expose C++ block operations without an archive envelope.
-The [codec matrix](codec-matrix.md) reports measurements separately for
-native archives, raw streams and standalone transforms.
+The [phase-two matrix](codec-matrix-v2.md) covers all selectors,
+raw blocks and typed data. The [phase-one matrix](codec-matrix.md)
+preserves the original measurements.
 
 ## Envelope
 

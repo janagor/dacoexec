@@ -554,8 +554,9 @@ The vector overload retains the entire decoded output.
 ## CLI
 
 The [format registry](docs/archive-formats.md#registry) maps each selector to
-its archive magic and C++ namespace. The [release measurements](docs/codec-matrix.md)
-compare size, throughput and peak allocation on five input distributions.
+its archive magic and C++ namespace. The [phase-two measurements](docs/codec-matrix-v2.md)
+compare size, throughput and peak allocation for streams, blocks, transforms
+and typed data. The [phase-one results](docs/codec-matrix.md) remain available.
 
 ```sh
 dacoexec compress --algorithm huffman input.bin output.dhf
