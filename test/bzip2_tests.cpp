@@ -1,9 +1,11 @@
 #include "error_test_utils.hpp"
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/bzip2.hpp>
 #include <dacoexec/detail/bzip2/block.hpp>
 #include <dacoexec/detail/bzip2/decode.hpp>
 #include <dacoexec/detail/bzip2/encode.hpp>
@@ -14,7 +16,10 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <ranges>
 #include <span>
+#include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -203,6 +208,147 @@ TEST_CASE("bzip2 writer budgets post-RLE bytes and packs consecutive blocks with
     noise.push_back(static_cast<std::byte>(state >> 24U));
   }
   for (std::size_t level = 1; level <= 9; ++level) { static_cast<void>(encode_fixture(level, noise, 1)); }
+}
+
+TEST_CASE("bzip2 counts EOB in selector groups and rejects unused or missing selectors", "[bzip2]")
+{
+  // A and B in group 4. Both tables assign two bits per symbol.
+  auto const decode = [](unsigned ranks, unsigned selectors) -> bytes {
+    bytes wire;
+    iterator_sink sink(std::back_inserter(wire));
+    impl::writer output(sink);
+    output.write(0, 25);// flag and row
+    output.write(0x0800, 16);
+    output.write(0x6000, 16);
+    output.write(2, 3);
+    output.write(selectors, 15);
+    output.write(0, selectors);
+    for (unsigned i = 0; i < 2; ++i) {
+      output.write(2, 5);
+      output.write(0, 4);
+    }
+    for (unsigned i = 0; i < ranks; ++i) { output.write(2, 2); }
+    output.write(3, 2);
+    static_cast<void>(output.finish());
+    impl::reader input(wire);
+    return impl::read_block(input, 100000);
+  };
+  CHECK(decode(49, 1).size() == 49);
+  CHECK(decode(50, 2).size() == 50);
+  CHECK_THROWS_MATCHES(decode(49, 2), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(decode(50, 1), exception, error_is(errc::invalid_payload));
+}
+
+TEST_CASE("bzip2 reads the maximum 20-bit Huffman codes and bounds every delta", "[bzip2]")
+{
+  bytes wire;
+  iterator_sink sink(std::back_inserter(wire));
+  impl::writer output(sink);
+  output.write(1, 5);
+  output.write(0, 1);
+  // One symbol each at depths 1 through 19, then two at depth 20.
+  for (unsigned i = 2; i <= 20; ++i) { output.write(4, 3); }
+  output.write(0, 1);
+  output.write(0xffffe, 20);
+  output.write(0xfffff, 20);
+  static_cast<void>(output.finish());
+  impl::reader input(wire);
+  auto const table = impl::read_table(input, 21);
+  CHECK(table.decode(input) == 19);
+  CHECK(table.decode(input) == 20);
+  for (auto value : { 0x0eU, 0xa4U, 0xa8U }) {// 1 down to 0, 20 up to 21, initial 21
+    bytes const invalid{ static_cast<std::byte>(value) };
+    impl::reader bad(invalid);
+    CHECK_THROWS_MATCHES(impl::read_table(bad, 3), exception, error_is(errc::invalid_payload));
+  }
+}
+
+namespace {
+namespace bz = dacoexec::bzip2;
+
+struct span_sink
+{
+  bytes output_;
+
+  void write(std::span<std::byte const> &data) { output_.insert(output_.end(), data.begin(), data.end()); }
+};
+
+struct broken_sink
+{
+  static void write([[maybe_unused]] std::span<std::byte const> data) { throw std::logic_error("sink"); }
+};
+}// namespace
+
+TEST_CASE("bzip2 streams arbitrary byte ranges and concatenated members with exact accounting", "[bzip2]")
+{
+  std::ostringstream wire;
+  std::string const plain(65537, 'Z');
+  std::istringstream input(plain);
+  auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+  auto const first = bz::compress_stream(source, wire, { .level_ = 1 });
+  CHECK(first.input_bytes_ == plain.size());
+  CHECK(first.output_bytes_ == wire.str().size());
+  CHECK(first.blocks_ == 1);
+  auto const empty = bz::compress_stream(std::string_view{}, wire);
+  CHECK(empty.blocks_ == 0);
+  CHECK(empty.input_bytes_ == 0);
+  CHECK(empty.output_bytes_ == 14);
+  auto const last = bz::compress_stream(std::string_view("end"), wire);
+  std::istringstream archive(wire.str());
+  auto members = std::ranges::subrange(std::istreambuf_iterator<char>(archive), std::istreambuf_iterator<char>{});
+  auto const expected = plain + "end";
+  std::ostringstream result;
+  auto const stats = bz::decompress_stream(members, result, { .max_output_bytes_ = expected.size() });
+  CHECK(result.str() == expected);
+  CHECK(stats.input_bytes_ == first.output_bytes_ + empty.output_bytes_ + last.output_bytes_);
+  CHECK(stats.output_bytes_ == expected.size());
+  CHECK(stats.blocks_ == 2);
+  CHECK(bz::decompress(fixture("empty"), { .max_output_bytes_ = 0 }).empty());
+  CHECK(bz::decompress(wire.str(), { .max_output_bytes_ = expected.size() + 1 }).size() == expected.size());
+  span_sink prefix;
+  CHECK_THROWS_MATCHES(bz::decompress_stream(wire.str(), prefix, { .max_output_bytes_ = expected.size() - 1 }),
+    exception,
+    error_is(errc::output_limit_exceeded));
+  CHECK(std::ranges::equal(prefix.output_, std::as_bytes(std::span(plain))));
+  CHECK_THROWS_MATCHES(
+    bz::decompress(wire.str(), { .max_output_bytes_ = 0 }), exception, error_is(errc::output_limit_exceeded));
+  CHECK_THROWS_MATCHES(bz::decompress(wire.str() + "junk"), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(bz::decompress(wire.str() + "BZ"), exception, error_is(errc::truncated_input));
+}
+
+TEST_CASE("bzip2 validates levels before I/O and propagates client exceptions", "[bzip2]")
+{
+  auto broken = std::views::iota(0, 1) | std::views::transform([](int) -> char { throw std::logic_error("source"); });
+  for (auto level : { 0U, 10U }) {
+    CHECK_THROWS_MATCHES(
+      bz::compress_stream(broken, broken_sink{}, { .level_ = level }), exception, error_is(errc::invalid_argument));
+  }
+  CHECK_THROWS_AS(bz::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(bz::decompress(broken), std::logic_error);
+  constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
+  constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
+  constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
+  span_sink sink;
+  CHECK(bz::compress_stream(signed_bytes, sink).input_bytes_ == 3);
+  CHECK(sink.output_ == bz::compress(unsigned_bytes));
+  CHECK(sink.output_ == bz::compress(utf8_bytes));
+  CHECK_THROWS_AS(bz::compress_stream(unsigned_bytes, broken_sink{}), std::logic_error);
+  CHECK_THROWS_AS(bz::decompress_stream(sink.output_, broken_sink{}), std::logic_error);
+  bytes plain;
+  CHECK(bz::decompress_stream(sink.output_, std::back_inserter(plain)).output_bytes_ == 3);
+  CHECK(std::ranges::equal(plain, std::as_bytes(std::span(unsigned_bytes))));
+}
+
+TEST_CASE("bzip2 publishes only earlier blocks when a later block fails its CRC", "[bzip2]")
+{
+  auto wire = fixture("multi");
+  wire.at((298 + 48) / 8) ^= std::byte{ 1 };
+  std::ostringstream sink;
+  CHECK_THROWS_MATCHES(bz::decompress_stream(wire, sink), exception, error_is(errc::checksum_mismatch));
+  REQUIRE(sink.str().size() == 99981);
+  auto const prefix = sink.str();
+  auto const complete = decode_fixture(fixture("multi"), 3);
+  CHECK(std::ranges::equal(std::as_bytes(std::span(prefix)), std::span(complete).first(prefix.size())));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

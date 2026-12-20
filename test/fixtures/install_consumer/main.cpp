@@ -20,6 +20,7 @@
 [[nodiscard]] auto installed_ppm3_round_trip() -> bool;
 [[nodiscard]] auto installed_context_range_round_trip() -> bool;
 [[nodiscard]] auto installed_fse_round_trip() -> bool;
+[[nodiscard]] auto installed_bzip2_round_trip() -> bool;
 [[nodiscard]] auto installed_gzip_round_trip() -> bool;
 [[nodiscard]] auto installed_zlib_round_trip() -> bool;
 [[nodiscard]] auto installed_inflate() -> bool;
@@ -42,10 +43,10 @@ int main()
              && installed_lz78_round_trip() && installed_lzw_round_trip() && installed_bwt_rle_round_trip()
              && installed_ppm_round_trip() && installed_ppm3_round_trip() && installed_context_range_round_trip()
              && installed_fse_round_trip() && installed_inflate() && installed_gzip_round_trip()
-             && installed_zlib_round_trip() && installed_views_round_trip() && installed_mtf_round_trip()
-             && installed_bwt_round_trip() && installed_bit_round_trip() && installed_numeric_round_trip()
-             && installed_packing_round_trip() && installed_timeseries_round_trip() && installed_integer_round_trip()
-             && installed_lz4_round_trip() && installed_snappy_round_trip()
+             && installed_bzip2_round_trip() && installed_zlib_round_trip() && installed_views_round_trip()
+             && installed_mtf_round_trip() && installed_bwt_round_trip() && installed_bit_round_trip()
+             && installed_numeric_round_trip() && installed_packing_round_trip() && installed_timeseries_round_trip()
+             && installed_integer_round_trip() && installed_lz4_round_trip() && installed_snappy_round_trip()
            ? 0
            : 1;
 }

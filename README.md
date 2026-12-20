@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, bzip2, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -35,6 +35,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
+| `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
 | `<dacoexec/gzip.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
 | `<dacoexec/zlib.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
@@ -478,6 +479,13 @@ blocks and a content checksum. The reader accepts linked blocks,
 concatenated frames and skippable frames. Use `compress_block` and
 `decompress_block` for raw blocks with externally supplied boundaries.
 
+## bzip2 members
+
+Use [`<dacoexec/bzip2.hpp>`](docs/bzip2.md) to encode one BZh member
+and decode one or more concatenated members. Each block reaches a sink
+after its own CRC passes, before the final combined CRC check. The
+decoder rejects legacy randomized blocks. Native BWT-RLE uses DBR1.
+
 ## gzip members
 
 Use [`<dacoexec/gzip.hpp>`](docs/gzip.md) to write a deterministic gzip
@@ -590,6 +598,8 @@ dacoexec compress --algorithm snappy input.bin stream.sz
 dacoexec decompress --format snappy --max-output-size 1048576 stream.sz restored-snappy.bin
 dacoexec compress --algorithm lz4 --block-size 262144 input.bin stream.lz4
 dacoexec decompress --format lz4 --max-output-size 1048576 stream.lz4 restored-lz4.bin
+dacoexec compress --algorithm bzip2 --level 9 input.bin stream.bz2
+dacoexec decompress --format bzip2 --max-output-size 1048576 stream.bz2 restored-bzip2.bin
 dacoexec compress --algorithm gzip input.bin stream.gz
 dacoexec decompress --format gzip --max-output-size 1048576 stream.gz restored-gzip.bin
 dacoexec compress --algorithm zlib input.bin stream.z
@@ -606,6 +616,9 @@ LZ4 accepts 65536 (default), 262144, 1048576 or 4194304 bytes. Use
 `--format lz4` explicitly. The output cap applies across all frames.
 Snappy accepts 1 through 65536 plaintext bytes per chunk (default 65536).
 Use `--format snappy` explicitly. The output cap applies across all chunks.
+bzip2 takes `--level` from 1 through 9 (default 9) in units of 100000
+bytes after the first RLE. It rejects `--block-size` and `--table-log`.
+Use `--format bzip2` explicitly. The output cap applies across all members.
 Enable `dacoexec_BUILD_CLI` to build the CLI. CLI11 is a private dependency.
 
 ## Install

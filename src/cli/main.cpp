@@ -4,6 +4,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
@@ -138,6 +139,7 @@ struct process_options
   std::string format_;
   std::string algorithm_;
   std::size_t block_size_;
+  std::size_t level_;
   std::uint64_t output_limit_;
   unsigned table_log_;
 };
@@ -193,6 +195,8 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     static_cast<void>(dacoexec::lz4::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "snappy") {
     static_cast<void>(dacoexec::snappy::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "bzip2") {
+    static_cast<void>(dacoexec::bzip2::compress_stream(source, output, { .level_ = options.level_ }));
   } else if (options.algorithm_ == "gzip") {
     static_cast<void>(dacoexec::gzip::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "zlib") {
@@ -250,6 +254,9 @@ auto process(process_options const &options) -> void
   } else if (options.format_ == "snappy") {
     static_cast<void>(
       dacoexec::snappy::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+  } else if (options.format_ == "bzip2") {
+    static_cast<void>(
+      dacoexec::bzip2::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else if (options.format_ == "gzip") {
     static_cast<void>(
       dacoexec::gzip::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -329,7 +336,7 @@ auto main(int argc, char **argv) -> int
 try {
   CLI::App app{
     "Sequential Huffman, adaptive Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, LZ4, "
-    "Snappy, gzip, zlib and "
+    "Snappy, bzip2, gzip, zlib and "
     "raw "
     "DEFLATE file compression"
   };
@@ -339,12 +346,13 @@ try {
   std::string algorithm;
   std::string format;
   bool force = false;
+  auto level = dacoexec::bzip2::stream_options{}.level_;
   auto table_log = dacoexec::ans::stream_options{}.table_log_;
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
     "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DPC1, DCR1, DFE1, LZ4, "
-    "Snappy, gzip, "
+    "Snappy, bzip2, gzip, "
     "zlib or "
     "raw "
     "DEFLATE");
@@ -370,9 +378,13 @@ try {
       "fse",
       "deflate",
       "zlib",
+      "bzip2",
       "gzip",
       "lz4",
       "snappy" }));
+  auto *level_option =
+    compress->add_option("--level", level, "bzip2 block size in 100000-byte units after first RLE (1-9, default 9)")
+      ->check(CLI::Range(std::size_t{ 1 }, dacoexec::bzip2::stream_options{}.level_));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
   auto *block_size_option =
@@ -390,13 +402,19 @@ try {
     ->add_option("--format",
       format,
       "Detect native archives by default. Select deflate for raw RFC 1951, zlib for RFC 1950, gzip for RFC 1952, lz4 "
-      "for LZ4 frames or snappy for framed Snappy")
-    ->check(CLI::IsMember({ "deflate", "zlib", "gzip", "lz4", "snappy" }));
+      "for LZ4 frames, bzip2 for BZh or snappy for framed Snappy")
+    ->check(CLI::IsMember({ "deflate", "zlib", "gzip", "bzip2", "lz4", "snappy" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
+  if (level_option->count() != 0 && algorithm != "bzip2") {
+    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--level requires --algorithm bzip2");
+  }
+  if (block_size_option->count() != 0 && algorithm == "bzip2") {
+    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "bzip2 uses --level instead of --block-size");
+  }
   if (table_log_option->count() != 0 && algorithm != "tans") {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--table-log requires --algorithm tans");
   }
@@ -419,6 +437,7 @@ try {
     .format_ = format,
     .algorithm_ = algorithm,
     .block_size_ = block_size,
+    .level_ = level,
     .output_limit_ = output_limit,
     .table_log_ = table_log });
   return 0;

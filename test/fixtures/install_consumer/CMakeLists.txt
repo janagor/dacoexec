@@ -124,6 +124,7 @@ add_executable(
   deflate_header.cpp
   zlib_header.cpp
   gzip_header.cpp
+  bzip2_header.cpp
   mtf_header.cpp
   integer_header.cpp
   packing_header.cpp
@@ -286,6 +287,12 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/zlib_hpp.cpp"
   CONTENT "#include <dacoexec/zlib.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/zlib_hpp.cpp")
+
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bzip2_hpp.cpp"
+  CONTENT "#include <dacoexec/bzip2.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bzip2_hpp.cpp")
 
 file(
   GENERATE

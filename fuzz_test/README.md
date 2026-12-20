@@ -346,3 +346,10 @@ include a valid two-symbol archive and one with an invalid fourth lane.
 The cross-codec round trip forces private rANS4 payloads even when
 the complete writer would select RAW. CTest replays both harnesses'
 committed corpora before their campaigns.
+
+The bzip2 decoder caps input and output at 64 KiB. Its independent BZh9
+workspace bound applies even to short streams. Replay the reference
+single, level9 and multi fixtures from [bzip2](../test/fixtures/bzip2/)
+and a copy of single with two leading selector ones (OR byte 23 with
+0x18). The round-trip harness splits at the midpoint for concatenated
+level-1 members and checks the whole input at level 9, up to 4096 bytes.

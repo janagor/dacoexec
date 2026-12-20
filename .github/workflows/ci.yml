@@ -21,6 +21,28 @@ env:
   VERBOSE: 1
 
 jobs:
+  bzip2-interop:
+    name: BZh cross-decode with Python and bzip2 1.0.8
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: aminya/setup-cpp@v1
+        with:
+          cmake: true
+          ninja: true
+      - name: Build pinned bzip2 and verify every level
+        run: |
+          mkdir -p out
+          curl -fsSL https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz -o out/bzip2.tar.gz
+          echo 'ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269  out/bzip2.tar.gz' | sha256sum --check
+          tar -xzf out/bzip2.tar.gz -C out
+          make -C out/bzip2-1.0.8 bzip2
+          cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_TESTS=ON -Ddacoexec_BUILD_CLI=ON -Ddacoexec_BZIP2_EXECUTABLE="$PWD/out/bzip2-1.0.8/bzip2"
+          cmake --build out/interop --target dacoexec_cli
+          ctest --test-dir out/interop -R '^interop[.]bzip2$' --output-on-failure --no-tests=error
+
   lzf-interop:
     name: Raw LZF cross-decode
     runs-on: ubuntu-24.04

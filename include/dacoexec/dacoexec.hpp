@@ -8,6 +8,7 @@
 #include <dacoexec/bit.hpp>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bzip2.hpp>// IWYU pragma: export
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/error.hpp>

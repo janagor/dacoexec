@@ -22,15 +22,15 @@ jobs:
           - group: streams
             filter: -R
             pattern: '^fuzz[.](deflate|inflate|zlib|gzip|lz4_frame)'
-          - group: snappy
+          - group: snappy_bzip2
             filter: -R
-            pattern: '^fuzz[.](snappy)'
+            pattern: '^fuzz[.](snappy|bzip2)'
           - group: models
             filter: -R
             pattern: '^fuzz[.](context_range|ppm3|models)'
           - group: entropy
             filter: -E
-            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|packing|timeseries|deflate|inflate|zlib|gzip|snappy|context_range|ppm3|models)'
+            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|packing|timeseries|deflate|inflate|zlib|gzip|snappy|bzip2|context_range|ppm3|models)'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

@@ -3,6 +3,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/bzip2.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
@@ -189,6 +190,38 @@ auto const close_file = [](std::FILE *value) noexcept -> void {
   // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
   static_cast<void>(std::fclose(value));
 };
+
+// Exactly one full BZh9 block after the first RLE, without materializing
+// either the plaintext or the expanded result.
+void check_bzip2_memory()
+{
+  constexpr std::size_t capacity = 900000;
+  constexpr std::size_t bytes_per_record = 5;
+  constexpr std::size_t originals = 255;
+  constexpr auto size = (capacity / bytes_per_record) * originals;
+  constexpr std::size_t encode_factor = 17;
+  constexpr std::size_t decode_factor = 6;
+  constexpr std::size_t overhead = std::size_t{ 64 } * 1024;
+  auto const generate = [](std::uint64_t) -> std::byte { return std::byte{ 'R' }; };
+  std::vector<std::byte> wire;
+  wire.reserve(overhead);
+  peak_allocations const writer;
+  auto const encoded = dacoexec::bzip2::compress_stream(generated_bytes(size, generate), std::back_inserter(wire));
+  auto const encoding = writer.bytes();
+  if (!writer.released() || encoding > (capacity * encode_factor) + overhead || encoded.input_bytes_ != size
+      || encoded.blocks_ != 1) {
+    throw std::logic_error("Invalid bzip2 level 9 encoder workspace or run count");
+  }
+  checking_sink<decltype(generate)> restored{ .expected_ = generate };
+  peak_allocations const reader;
+  auto const decoded = dacoexec::bzip2::decompress_stream(wire, restored, { .max_output_bytes_ = size });
+  auto const decoding = reader.bytes();
+  if (!reader.released() || decoding > (capacity * decode_factor) + overhead || decoded.output_bytes_ != size
+      || decoded.blocks_ != 1 || restored.count_ != size) {
+    throw std::logic_error("Invalid bzip2 level 9 decoder workspace or expanded size");
+  }
+  std::cout << "bzip2 level=9 size=" << size << " encode=" << encoding << " decode=" << decoding << '\n';
+}
 
 void check_codec_memory(bool high_entropy)
 {
@@ -632,6 +665,7 @@ auto main(int argc, char **argv) -> int
       check_timeseries_memory();
       check_lzf_memory();
       check_raw_memory();
+      check_bzip2_memory();
       check_codec_memory(false);
       check_codec_memory(true);
       check_block_lifetime();
