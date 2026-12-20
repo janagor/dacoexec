@@ -33,9 +33,10 @@ public:
 
   [[nodiscard]] auto encode(std::byte symbol) noexcept -> std::byte
   {
-    // The list stays a permutation, so each byte has exactly one rank.
+    // If no earlier byte matches, the permutation guarantees the last
+    // position. Keep the search result visibly within the array.
     // NOLINTNEXTLINE(readability-qualified-auto) An array iterator need not be a pointer.
-    auto const selected = std::ranges::find(symbols_, symbol);
+    auto const selected = std::ranges::find(symbols_.begin(), std::prev(symbols_.end()), symbol);
     auto const rank = static_cast<std::byte>(std::distance(symbols_.begin(), selected));
     move_to_front(selected);
     return rank;

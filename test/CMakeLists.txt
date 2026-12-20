@@ -64,6 +64,7 @@ add_executable(
   timeseries_tests.cpp
   integer_tests.cpp
   bwt_tests.cpp
+  bzip2_tests.cpp
   bwt_rle_tests.cpp
   ppm_tests.cpp
   higher_order_tests.cpp
