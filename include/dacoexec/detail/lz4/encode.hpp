@@ -35,11 +35,11 @@ inline auto sequence(std::vector<std::byte> &output, block literals, std::size_t
   extend(output, field);
 }
 
-[[nodiscard]] inline auto slot(block input, std::size_t position, std::size_t mask) -> std::size_t
+[[nodiscard]] inline auto slot(block input, std::size_t mask) -> std::size_t
 {
   constexpr std::uint32_t multiplier = 2654435761U;
   constexpr unsigned shift = 16;
-  auto const key = support::read_u32_le(input.subspan(position).first<minimum_match>());
+  auto const key = support::read_u32_le(input.first<minimum_match>());
   return ((key * multiplier) >> shift) & mask;
 }
 
@@ -56,7 +56,7 @@ inline auto sequence(std::vector<std::byte> &output, block literals, std::size_t
     std::vector<std::size_t> latest(slots, input.size());
     std::size_t position = 0;
     while (input.size() - position >= match_margin) {
-      auto &entry = latest.at(slot(input, position, slots - 1));
+      auto &entry = latest.at(slot(input.subspan(position), slots - 1));
       auto const candidate = entry;
       entry = position;
       if (candidate == input.size() || position - candidate > window) {

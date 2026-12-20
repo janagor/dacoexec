@@ -7,6 +7,7 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/integer.hpp>
+#include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/views.hpp>
@@ -438,6 +439,30 @@ auto check_lzf_memory() -> void
   std::cout << "lzf encode=" << encoding << " decode=" << reader.bytes() << '\n';
 }
 
+auto check_lz4_memory() -> void
+{
+  constexpr std::size_t count = 8192;
+  constexpr std::size_t overhead = 256;
+  constexpr std::size_t limit = (count * (1 + sizeof(std::size_t))) + overhead;
+  std::array<std::byte, count> input{};
+  for (std::size_t i = 0; i < count; ++i) { input.at(i) = source_byte(i, true); }
+  peak_allocations const writer;
+  auto const encoded = dacoexec::lz4::compress_block(input);
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  auto const encoding = writer.bytes();
+  peak_allocations const reader;
+  {
+    auto const decoded = dacoexec::lz4::decompress_block(encoded);
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    if (!std::ranges::equal(decoded, input) || reader.bytes() > count + overhead || encoding > limit) {
+      throw std::logic_error("LZ4 block memory check failed");
+    }
+  }
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  if (!reader.released()) { throw std::logic_error("LZ4 decoder retained storage"); }
+  std::cout << "lz4 encode=" << encoding << " decode=" << reader.bytes() << '\n';
+}
+
 auto check_numeric_memory() -> void
 {
   namespace numeric = dacoexec::numeric;
@@ -499,6 +524,7 @@ auto main(int argc, char **argv) -> int
       check_integer_memory();
       check_numeric_memory();
       check_lzf_memory();
+      check_lz4_memory();
       check_codec_memory(false);
       check_codec_memory(true);
       check_block_lifetime();

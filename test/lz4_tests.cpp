@@ -6,8 +6,15 @@
 #include <dacoexec/detail/lz4/decode.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/lz4.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <limits>
 #include <random>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace {
@@ -74,31 +81,31 @@ TEST_CASE("LZ4 emits exact literal and match extensions, including terminal zero
     CHECK(raw::encode(plain) == wire);
     CHECK(raw::decode(wire, plain.size()) == plain);
   };
-  for (auto n :
+  for (auto size :
     { 0U, 1U, 4U, 5U, 11U, 12U, 13U, 14U, 15U, 16U, 254U, 255U, 256U, 269U, 270U, 271U, 524U, 525U, 526U }) {
-    bytes const plain(noise.begin(), noise.begin() + n);
-    bytes wire{ static_cast<std::byte>(std::min(n, 15U) << 4) };
-    if (n >= 15) {
-      wire.insert(wire.end(), (n - 15) / 255, full);
-      wire.push_back(static_cast<std::byte>((n - 15) % 255));
+    bytes const plain(noise.begin(), noise.begin() + size);
+    bytes wire{ static_cast<std::byte>(std::min(size, 15U) << 4U) };
+    if (size >= 15) {
+      wire.insert(wire.end(), (size - 15) / 255, full);
+      wire.push_back(static_cast<std::byte>((size - 15) % 255));
     }
     wire.insert(wire.end(), plain.begin(), plain.end());
     exact(plain, wire);
   }
-  for (unsigned n = 1; n <= 12; ++n) {
-    bytes wire{ static_cast<std::byte>(n << 4) };
-    wire.insert(wire.end(), n, letter);
-    exact(bytes(n, letter), wire);
+  for (unsigned size = 1; size <= 12; ++size) {
+    bytes wire{ static_cast<std::byte>(size << 4U) };
+    wire.insert(wire.end(), size, letter);
+    exact(bytes(size, letter), wire);
   }
-  for (auto n : { 7U, 18U, 19U, 20U, 254U, 255U, 256U, 273U, 274U, 275U, 528U, 529U, 530U }) {
-    bytes wire{ static_cast<std::byte>(16 + std::min(n - 4, 15U)), letter, one, zero };
-    if (n >= 19) {
-      wire.insert(wire.end(), (n - 19) / 255, full);
-      wire.push_back(static_cast<std::byte>((n - 19) % 255));
+  for (auto size : { 7U, 18U, 19U, 20U, 254U, 255U, 256U, 273U, 274U, 275U, 528U, 529U, 530U }) {
+    bytes wire{ static_cast<std::byte>(16 + std::min(size - 4, 15U)), letter, one, zero };
+    if (size >= 19) {
+      wire.insert(wire.end(), (size - 19) / 255, full);
+      wire.push_back(static_cast<std::byte>((size - 19) % 255));
     }
     wire.push_back(tail);
     wire.insert(wire.end(), 5, letter);
-    exact(bytes(n + 6, letter), wire);
+    exact(bytes(size + 6, letter), wire);
   }
   bytes short_match(13, letter);
   short_match.at(5) = one;
@@ -120,14 +127,14 @@ TEST_CASE("LZ4 emits exact literal and match extensions, including terminal zero
 
 TEST_CASE("LZ4 can emit the largest offset and never wraps the next one", "[lz4]")
 {
-  for (auto n : { 65535U, 65536U }) {
-    bytes plain(n + 12, zero);
+  for (auto size : { 65535U, 65536U }) {
+    bytes plain(size + 12, zero);
     plain.front() = letter;
-    plain.at(n) = letter;
+    plain.at(size) = letter;
     auto const wire = raw::encode(plain);
     CHECK(raw::decode(wire, plain.size()) == plain);
     REQUIRE(wire.size() >= 9);
-    if (n == 65535) {
+    if (size == 65535) {
       CHECK(wire.at(wire.size() - 9) == std::byte{ 3 });
       CHECK(wire.at(wire.size() - 8) == full);
       CHECK(wire.at(wire.size() - 7) == full);
@@ -136,3 +143,62 @@ TEST_CASE("LZ4 can emit the largest offset and never wraps the next one", "[lz4]
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+TEST_CASE("LZ4 block boundaries and independent limits come from the caller", "[lz4]")
+{
+  using dacoexec::lz4::compress_block;
+  using dacoexec::lz4::decompress_block;
+  constexpr std::size_t count = 300;
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "lz4" / "repeat.bin", std::ios::binary);
+  REQUIRE(file.is_open());
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  auto const body = std::as_bytes(std::span(data));
+  REQUIRE(!body.empty());
+  bytes const plain(count, letter);
+  CHECK(compress_block({}, 0) == bytes{ zero });
+  CHECK(decompress_block(bytes{ zero }, { .max_input_bytes_ = 1, .max_output_bytes_ = 0 }).empty());
+  CHECK_THROWS_MATCHES(compress_block(plain, count - 1), dacoexec::exception, error_is(errc::capacity_exceeded));
+  CHECK_THROWS_MATCHES(decompress_block(body, { .max_input_bytes_ = body.size() - 1 }),
+    dacoexec::exception,
+    error_is(errc::capacity_exceeded));
+  CHECK_THROWS_MATCHES(decompress_block(body, { .max_output_bytes_ = count - 1 }),
+    dacoexec::exception,
+    error_is(errc::output_limit_exceeded));
+  CHECK(decompress_block(body, { .max_input_bytes_ = body.size(), .max_output_bytes_ = count }) == plain);
+  CHECK(decompress_block(body, { .max_input_bytes_ = body.size() + 1, .max_output_bytes_ = count + 1 }) == plain);
+  CHECK(decompress_block(body, { .max_output_bytes_ = std::numeric_limits<std::size_t>::max() }) == plain);
+  for (std::size_t cut = 0; cut < body.size(); ++cut) {
+    // Cutting immediately after the initial literal leaves a complete one-byte block.
+    if (cut == 2) {
+      CHECK(decompress_block(body.first(cut)) == bytes{ letter });
+    } else {
+      CHECK_THROWS_MATCHES(decompress_block(body.first(cut)), dacoexec::exception, error_is(errc::truncated_input));
+    }
+  }
+}
+
+TEST_CASE("LZ4 public API round trips structured and noisy inputs", "[lz4]")
+{
+  constexpr std::size_t alphabet_size = 256;
+  constexpr std::size_t count = 65537;
+  bytes plain(count);
+  auto const check = [&]() -> void {
+    auto const encoded = dacoexec::lz4::compress_block(plain, plain.size());
+    CHECK(dacoexec::lz4::decompress_block(
+            encoded, { .max_input_bytes_ = encoded.size(), .max_output_bytes_ = plain.size() })
+          == plain);
+  };
+  for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % alphabet_size); }
+  check();
+  std::mt19937 engine;
+  for (auto &value : plain) { value = static_cast<std::byte>(engine() % alphabet_size); }
+  check();
+  for (auto &value : plain) {
+    if (value != zero) { value = letter; }
+  }
+  check();
+  std::string const text = "A phrase repeats and a phrase repeats.";
+  auto const chars = std::as_bytes(std::span(text));
+  plain.assign(chars.begin(), chars.end());
+  check();
+}

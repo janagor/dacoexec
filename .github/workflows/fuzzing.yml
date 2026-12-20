@@ -15,10 +15,10 @@ jobs:
         include:
           - group: blocks
             filter: -R
-            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec)'
+            pattern: '^fuzz[.](lz|rle|cross_codec)'
           - group: primitives
             filter: -R
-            pattern: '^fuzz[.](numeric|integer)'
+            pattern: '^fuzz[.](numeric|integer|mtf|bwt)'
           - group: streams
             filter: -R
             pattern: '^fuzz[.](deflate|inflate|zlib|gzip)'

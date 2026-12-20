@@ -110,6 +110,7 @@ add_executable(
   rle_header.cpp
   lz77_header.cpp
   lzss_header.cpp
+  lz4_header.cpp
   lzf_header.cpp
   lz78_header.cpp
   lzw_header.cpp

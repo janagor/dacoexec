@@ -13,6 +13,7 @@
 #include <dacoexec/gzip.hpp>// IWYU pragma: export
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/integer.hpp>// IWYU pragma: export
+#include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzf.hpp>

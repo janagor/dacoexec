@@ -49,6 +49,7 @@ add_executable(
   rle_tests.cpp
   lz77_tests.cpp
   lzss_tests.cpp
+  lz4_tests.cpp
   lzf_tests.cpp
   lz78_tests.cpp
   lzw_tests.cpp
@@ -343,4 +344,17 @@ if(dacoexec_LIBLZF_SOURCE_DIR)
   target_link_libraries(dacoexec_lzf_interop PRIVATE dacoexec::dacoexec dacoexec_liblzf_reference dacoexec_warnings)
   dacoexec_configure_linker(dacoexec_lzf_interop)
   add_test(NAME interop.lzf COMMAND dacoexec_lzf_interop)
+endif()
+
+set(dacoexec_LIBLZ4_SOURCE_DIR
+    ""
+    CACHE PATH "Pinned liblz4 source directory for interoperability tests")
+if(dacoexec_LIBLZ4_SOURCE_DIR)
+  enable_language(C)
+  add_library(dacoexec_liblz4_reference STATIC "${dacoexec_LIBLZ4_SOURCE_DIR}/lib/lz4.c")
+  target_include_directories(dacoexec_liblz4_reference SYSTEM PUBLIC "${dacoexec_LIBLZ4_SOURCE_DIR}/lib")
+  add_executable(dacoexec_lz4_interop interop/lz4.cpp)
+  target_link_libraries(dacoexec_lz4_interop PRIVATE dacoexec::dacoexec dacoexec_liblz4_reference dacoexec_warnings)
+  dacoexec_configure_linker(dacoexec_lz4_interop)
+  add_test(NAME interop.lz4 COMMAND dacoexec_lz4_interop)
 endif()

@@ -33,12 +33,12 @@ using block = std::span<std::byte const>;
 {
   if (field > remaining) { throw exception(errc::output_limit_exceeded, "Excess LZ4 output"); }
   if (field == saturated) {
-    std::size_t extra = 0;
-    do {
-      extra = take(input);
+    for (;;) {
+      auto const extra = take(input);
       if (extra > remaining - field) { throw exception(errc::output_limit_exceeded, "Excess LZ4 extension"); }
       field += extra;
-    } while (extra == continuation);
+      if (extra != continuation) { break; }
+    }
   }
   return field;
 }
