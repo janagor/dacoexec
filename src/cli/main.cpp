@@ -11,6 +11,7 @@
 #include <dacoexec/detail/fse/archive_format.hpp>
 #include <dacoexec/detail/lz77/archive_format.hpp>
 #include <dacoexec/detail/lz78/archive_format.hpp>
+#include <dacoexec/detail/lzss/archive_format.hpp>
 #include <dacoexec/detail/lzw/archive_format.hpp>
 #include <dacoexec/detail/ppm/archive_format.hpp>
 #include <dacoexec/detail/rle/archive_format.hpp>
@@ -21,6 +22,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
@@ -141,6 +143,8 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     static_cast<void>(dacoexec::rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz77") {
     static_cast<void>(dacoexec::lz77::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "lzss") {
+    static_cast<void>(dacoexec::lzss::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz78") {
     static_cast<void>(dacoexec::lz78::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzw") {
@@ -164,16 +168,22 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   }
 }
 
+auto validate_destination(fs::path const &input_path, fs::path const &output_path, bool force) -> void
+{
+  if (!fs::exists(output_path)) { return; }
+  if (fs::equivalent(input_path, output_path)) {
+    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Input and output refer to the same file");
+  }
+  if (!force) {
+    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Output exists; use --force to replace it");
+  }
+}
+
 auto process(process_options const &options) -> void
 {
   auto const input_path = fs::absolute(options.input_name_);
   auto const output_path = fs::absolute(options.output_name_);
-  if (fs::exists(output_path) && fs::equivalent(input_path, output_path)) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Input and output refer to the same file");
-  }
-  if (fs::exists(output_path) && !options.force_) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Output exists; use --force to replace it");
-  }
+  validate_destination(input_path, output_path, options.force_);
   std::ifstream input(input_path, std::ios::binary);
   if (!input) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot open input file"); }
   // badbit distinguishes underlying read failures from ordinary EOF.
@@ -204,6 +214,7 @@ auto process(process_options const &options) -> void
     auto const is_arithmetic = matches(dacoexec::detail::arithmetic::archive_header_bytes);
     auto const is_rle = matches(dacoexec::detail::rle::stream_format::archive_header_bytes);
     auto const is_lz77 = matches(dacoexec::detail::lz77::stream_format::archive_header_bytes);
+    auto const is_lzss = matches(dacoexec::detail::lzss::stream_format::archive_header_bytes);
     auto const is_lz78 = matches(dacoexec::detail::lz78::stream_format::archive_header_bytes);
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
@@ -215,6 +226,9 @@ auto process(process_options const &options) -> void
     if (is_lz77) {
       static_cast<void>(
         dacoexec::lz77::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    } else if (is_lzss) {
+      static_cast<void>(
+        dacoexec::lzss::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_lz78) {
       static_cast<void>(
         dacoexec::lz78::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -254,8 +268,8 @@ auto process(process_options const &options) -> void
 auto main(int argc, char **argv) -> int
 try {
   CLI::App app{
-    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZ78, LZW, BWT-RLE, PPM, FSE, gzip, zlib and raw DEFLATE file "
-    "compression"
+    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, gzip, zlib and raw DEFLATE "
+    "file compression"
   };
   app.require_subcommand(1);
   std::string input;
@@ -267,7 +281,7 @@ try {
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
-    "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, D781, DLW1, DBR1, DPP1, DFE1, gzip, zlib or raw DEFLATE");
+    "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DFE1, gzip, zlib or raw DEFLATE");
   compress->add_option("--algorithm", algorithm, "Compression selector (arithmetic uses static range coding)")
     ->required()
     ->check(CLI::IsMember({ "huffman",
@@ -276,6 +290,7 @@ try {
       "arithmetic",
       "rle",
       "lz77",
+      "lzss",
       "lz78",
       "lzw",
       "bwt-rle",

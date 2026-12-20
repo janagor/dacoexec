@@ -4,8 +4,14 @@
 #include <cstddef>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzf.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <limits>
+#include <random>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace {
@@ -89,3 +95,42 @@ TEST_CASE("LZF distinguishes truncation, invalid expansion and limits", "[lzf]")
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+TEST_CASE("Decode a block produced by liblzf", "[lzf]")
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "lzf" / "repeat.bin", std::ios::binary);
+  REQUIRE(file.is_open());
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  auto const body = std::as_bytes(std::span(data));
+  constexpr std::size_t count = 300;
+  CHECK(lzf::decompress(body, count) == bytes(count, letter));
+  for (std::size_t cut = 0; cut < body.size(); ++cut) {
+    CHECK_THROWS_AS(lzf::decompress(body.first(cut), count), dacoexec::exception);
+  }
+}
+
+TEST_CASE("LZF round trips independent block inputs without liblzf", "[lzf]")
+{
+  constexpr std::size_t alphabet_size = 256;
+  constexpr std::size_t count = 8193;
+  bytes plain(count);
+  auto const check = [&]() -> void {
+    auto const encoded = lzf::compress(plain, plain.size());
+    CHECK(
+      lzf::decompress(encoded, plain.size(), { .max_input_bytes_ = encoded.size(), .max_output_bytes_ = plain.size() })
+      == plain);
+  };
+  for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % alphabet_size); }
+  check();
+  std::mt19937 engine;
+  for (auto &value : plain) { value = static_cast<std::byte>(engine() % alphabet_size); }
+  check();
+  for (auto &value : plain) {
+    if (value != zero) { value = letter; }
+  }
+  check();
+  std::string const text = "The same phrase. The same phrase.";
+  auto const chars = std::as_bytes(std::span(text));
+  plain.assign(chars.begin(), chars.end());
+  check();
+}

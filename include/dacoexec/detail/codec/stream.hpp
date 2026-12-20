@@ -12,6 +12,7 @@
 #include <dacoexec/error.hpp>
 #include <iterator>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -58,7 +59,7 @@ template<class Format, std::ranges::viewable_range R, io::byte_output_sink S>
     checked_add(statistics.input_bytes_, archive_bytes);
     checked_add(statistics.output_bytes_, frame.header_.uncompressed_size_);
     checked_add(statistics.frames_, 1);
-    sink.write(decoded.bytes_);
+    sink.write(std::span<std::byte const>{ decoded.bytes_ });
   }
   return statistics;
 }

@@ -13,6 +13,7 @@ archive uses one magic, even when frames select different coders.
 | [DAC1](dac1.md) | Shipped | `arithmetic` | `01` static range (default), `02` adaptive range, `03` binary, `04` context binary | `arithmetic` (static range) |
 | [DRL1](rle.md) | Shipped | `rle` | `01` run-length encoding | `rle` |
 | [D771](lz77.md) | Shipped | `lz77` | `01` LZ77 | `lz77` |
+| [DSS1](lzss.md) | Shipped | `lzss` | `01` LZSS | `lzss` |
 | [D781](lz78.md) | Shipped | `lz78` | `01` LZ78 | `lz78` |
 | [DLW1](lzw.md) | Shipped | `lzw` | `01` LZW | `lzw` |
 | [DBR1](bwt_rle.md) | Shipped | `bwt_rle` | `01` BWT → MTF → RLE | `bwt-rle` |
@@ -25,7 +26,7 @@ to encode and `--format deflate` to decode. [zlib](zlib.md) uses RFC 1950
 framing with Adler-32 and requires `--algorithm zlib` or `--format zlib`.
 [gzip](gzip.md) uses RFC 1952 members with CRC32 and requires
 `--algorithm gzip` or `--format gzip`. These external streams omit the
-native envelope below. The standalone `mtf` and
+native envelope below. [Raw LZF](lzf.md) uses externally sized blocks in C++ only. The standalone `mtf` and
 `bwt` transforms expose C++ block operations without an archive envelope.
 The [codec matrix](codec-matrix.md) reports measurements separately for
 native archives, raw streams and standalone transforms.
@@ -62,7 +63,7 @@ the frame header and the P payload bytes.
 | DAC1 binary | 4 frequency bytes |
 | DAC1 adaptive range or context binary | 0 |
 
-**DRL1, D771, D781, DLW1, DBR1, DPP1 and DFE1** count the entire body in P, including all codec
+**DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1 and DFE1** count the entire body in P, including all codec
 parameters. In all formats the encoder selects compression only if the
 complete body is smaller than N. Ties use RAW. Decoders accept valid
 compressed frames whose bodies equal or exceed N within the format and
@@ -117,6 +118,7 @@ lengths alone exclude allocator overhead and unused capacity.
 | Coder | C and T | Workspace W |
 | --- | --- | --- |
 | RLE | N + ceil(N / 128) bytes reserved, T = 0 | Constant packet counters and spans |
+| LZSS | N + ceil(N / 8) bytes reserved, T = 0 | Up to 4096 predecessor positions and prefix nodes on encode, 4 KiB ring on decode |
 | LZ77 | N + ceil(N / 8) bytes reserved, T = 0 | Up to 32768 predecessor positions and prefix nodes on encode, 32 KiB ring on decode |
 | LZ78 | 3N bytes reserved, T = 0 | Up to 65535 prefix nodes, plus a bounded parent table on decode |
 | LZW | ceil(3N / 2) bytes reserved, T = 0 | Up to 3840 prefix nodes on encode, 4096 parent entries on decode |
@@ -165,6 +167,7 @@ file buffers, allocator overhead and caller storage. The ceilings apply only to 
 | tANS | 96 | 96 |
 | All four arithmetic modes | 64 | 64 |
 | RLE | 32 | 32 |
+| LZSS | 448 | 32 |
 | LZ77 | 896 | 32 |
 | LZ78 | 896 | 320 |
 | LZW | 448 | 64 |

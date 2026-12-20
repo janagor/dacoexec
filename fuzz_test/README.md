@@ -71,6 +71,13 @@ a missing repeat byte, short literal, extra packet, overlong run, bad CRC and
 truncated END. The separate `cross_codec_round_trip` harness also tests RLE
 packets directly so that RAW fallback cannot hide packet failures.
 
+`lzss_decoder` tests DSS1 with 64 KiB input, frame and total limits.
+The cross-codec round trip checks both DSS1 archives and token bodies.
+`lzf_decoder` reads a little-endian u16 expected size before its raw block,
+with 64 KiB caps. `lzf_round_trip` encodes up to 4096 plaintext bytes.
+Regenerate the [DSS1](../test/fixtures/lzss/README.md) and
+[LZF](../test/fixtures/lzf/README.md) seeds with their fixture scripts.
+
 `lz77_decoder` bounds D771 input, frame size and total output at 64 KiB.
 `fuzz.lz77_corpus` replays the [independent archives](../test/fixtures/lz77/README.md)
 and mutations for malformed distances, truncated and overlong matches,

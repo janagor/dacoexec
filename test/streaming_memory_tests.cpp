@@ -7,6 +7,7 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/integer.hpp>
+#include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>
@@ -160,6 +161,7 @@ auto ceilings(std::string_view selector) -> peaks
   }
   if (selector == "tans") { return { .encoding_ = 96, .decoding_ = 96 }; }
   if (selector == "rle") { return { .encoding_ = 32, .decoding_ = 32 }; }
+  if (selector == "lzss") { return { .encoding_ = 448, .decoding_ = 32 }; }
   if (selector == "lz77") { return { .encoding_ = 896, .decoding_ = 32 }; }
   if (selector == "lz78") { return { .encoding_ = 896, .decoding_ = 320 }; }
   if (selector == "lzw") { return { .encoding_ = 448, .decoding_ = 64 }; }
@@ -412,6 +414,30 @@ auto check_integer_memory() -> void
   if (storage.bytes() != 0 || !storage.released()) { throw std::logic_error("Integer code allocated storage"); }
 }
 
+auto check_lzf_memory() -> void
+{
+  constexpr std::size_t count = 8192;
+  constexpr std::size_t overhead = 256;
+  constexpr std::size_t limit = std::size_t{ 896 } * 1024;
+  std::array<std::byte, count> input{};
+  for (std::size_t i = 0; i < count; ++i) { input.at(i) = source_byte(i, true); }
+  peak_allocations const writer;
+  auto const encoded = dacoexec::lzf::compress(input);
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  auto const encoding = writer.bytes();
+  peak_allocations const reader;
+  {
+    auto const decoded = dacoexec::lzf::decompress(encoded, count);
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    if (!std::ranges::equal(decoded, input) || reader.bytes() > count + overhead || encoding > limit) {
+      throw std::logic_error("LZF block memory check failed");
+    }
+  }
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  if (!reader.released()) { throw std::logic_error("LZF decoder retained storage"); }
+  std::cout << "lzf encode=" << encoding << " decode=" << reader.bytes() << '\n';
+}
+
 auto check_numeric_memory() -> void
 {
   namespace numeric = dacoexec::numeric;
@@ -472,6 +498,7 @@ auto main(int argc, char **argv) -> int
     } else {
       check_integer_memory();
       check_numeric_memory();
+      check_lzf_memory();
       check_codec_memory(false);
       check_codec_memory(true);
       check_block_lifetime();

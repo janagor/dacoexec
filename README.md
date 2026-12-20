@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -22,6 +22,8 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
 | `<dacoexec/rle.hpp>` | Run-length archive compression and decompression |
 | `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
+| `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
+| `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
 | `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
@@ -538,6 +540,8 @@ dacoexec compress --algorithm rle input.bin output.drl
 dacoexec decompress --max-output-size 1048576 output.drl restored-rle.bin
 dacoexec compress --algorithm lz77 input.bin output.d77
 dacoexec decompress output.d77 restored-lz77.bin
+dacoexec compress --algorithm lzss input.bin output.dss
+dacoexec decompress output.dss restored-lzss.bin
 dacoexec compress --algorithm lz78 input.bin output.d78
 dacoexec decompress output.d78 restored-lz78.bin
 dacoexec compress --algorithm lzw input.bin output.dlw

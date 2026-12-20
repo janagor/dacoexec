@@ -15,6 +15,8 @@
 #include <dacoexec/integer.hpp>// IWYU pragma: export
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzf.hpp>
+#include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/numeric.hpp>// IWYU pragma: export

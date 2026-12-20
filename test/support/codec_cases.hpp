@@ -9,6 +9,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
@@ -46,6 +47,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     lz77::compress_stream<Source &, WireSink &>,
     lz77::decompress_stream<Archive &, PlainSink &>,
     lz77::stream_options{});
+  visit("lzss",
+    "DSS1",
+    lzss::compress_stream<Source &, WireSink &>,
+    lzss::decompress_stream<Archive &, PlainSink &>,
+    lzss::stream_options{});
   visit("lz78",
     "D781",
     lz78::compress_stream<Source &, WireSink &>,

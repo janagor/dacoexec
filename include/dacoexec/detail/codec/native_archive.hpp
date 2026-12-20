@@ -139,16 +139,16 @@ template<std::array<char, 4> magic, auto encode_payload, auto decode_payload> st
   }
 
   template<io::byte_output_sink Sink> static auto write_archive_header(Sink &sink) -> void
-  { sink.write(archive_header_bytes); }
+  { sink.write(std::span<std::byte const>{ archive_header_bytes }); }
 
   template<io::byte_output_sink Sink> static auto write_frame(Sink &sink, native_frame const &frame) -> void
   {
-    sink.write(encode_frame_header(frame.header_));
-    sink.write(frame.block_.payload_);
+    sink.write(std::span<std::byte const>{ encode_frame_header(frame.header_) });
+    sink.write(std::span<std::byte const>{ frame.block_.payload_ });
   }
 
   template<io::byte_output_sink Sink> static auto write_end(Sink &sink) -> void
-  { sink.write(encode_frame_header(native_header{})); }
+  { sink.write(std::span<std::byte const>{ encode_frame_header(native_header{}) }); }
 
   static auto read_archive_header(std::array<std::byte, archive_header_size> const &bytes) -> void
   {

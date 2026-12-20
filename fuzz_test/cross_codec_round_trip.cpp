@@ -9,6 +9,7 @@
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
+#include <dacoexec/detail/lzss/tokens.hpp>
 #include <dacoexec/detail/lzw/codes.hpp>
 #include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
@@ -16,6 +17,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
@@ -84,6 +86,14 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
+    [=](auto source) -> auto { return dacoexec::lzss::compress(source, { .block_size_ = block_size }); },
+    [](auto const &archive) -> auto {
+      constexpr std::size_t limit = 64U << 10U;
+      return dacoexec::lzss::decompress(archive, { .max_frame_size_ = limit, .max_output_bytes_ = limit });
+    },
+    1U);
+  check(
+    input,
     [=](auto source) { return dacoexec::lz78::compress(source, { .block_size_ = block_size }); },
     [](auto const &archive) {
       return dacoexec::lz78::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
@@ -122,6 +132,8 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   if (!std::ranges::equal(input, dacoexec::detail::rle::decode_packets(packets, input.size()))) { std::abort(); }
   auto const tokens = dacoexec::detail::lz77::encode_tokens(input);
   if (!std::ranges::equal(input, dacoexec::detail::lz77::decode_tokens(tokens, input.size()))) { std::abort(); }
+  auto const grouped = dacoexec::detail::lzss::encode_tokens(input);
+  if (!std::ranges::equal(input, dacoexec::detail::lzss::decode_tokens(grouped, input.size()))) { std::abort(); }
   auto const pairs = dacoexec::detail::lz78::encode_pairs(input);
   if (!std::ranges::equal(input, dacoexec::detail::lz78::decode_pairs(pairs, input.size()))) { std::abort(); }
   auto const codes = dacoexec::detail::lzw::encode_codes(input);

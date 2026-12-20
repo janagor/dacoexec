@@ -205,6 +205,7 @@ foreach(
   arithmetic
   rle
   lz77
+  lzss
   lz78
   lzw
   bwt-rle
@@ -349,6 +350,11 @@ check_native_archive(
   6
   "AAAAAAZ"
   "44373731000000000106000000050000007ede1caa024101000200")
+check_native_archive(
+  lzss
+  6
+  "AAAAAAZ"
+  "44535331000000000106000000040000007ede1caa0141002000")
 check_native_archive(
   lz78
   18
@@ -598,6 +604,7 @@ foreach(
   arithmetic
   rle
   lz77
+  lzss
   lz78
   lzw
   bwt-rle
