@@ -40,6 +40,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
 | `<dacoexec/packing.hpp>` | [Fixed-width packing, frame of reference and Simple-8b](docs/packing.md) |
+| `<dacoexec/timeseries.hpp>` | [Gorilla-style timestamp and value blocks](docs/timeseries.md) |
 | `<dacoexec/integer.hpp>` | [VarInt, LEB128, ZigZag, Fibonacci, Elias omega and Exp-Golomb](docs/integer.md) |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, byte, block, bit, and integer adaptors |

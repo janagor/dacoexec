@@ -127,6 +127,7 @@ add_executable(
   mtf_header.cpp
   integer_header.cpp
   packing_header.cpp
+  timeseries_header.cpp
   numeric_header.cpp
   bwt_header.cpp
   views_header.cpp
@@ -255,6 +256,12 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bwt_hpp.cpp"
   CONTENT "#include <dacoexec/bwt.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bwt_hpp.cpp")
+
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/timeseries_hpp.cpp"
+  CONTENT "#include <dacoexec/timeseries.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/timeseries_hpp.cpp")
 
 file(
   GENERATE

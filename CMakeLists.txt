@@ -101,6 +101,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/mtf.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/numeric.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/packing.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/timeseries.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/integer.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/views.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bit.hpp"

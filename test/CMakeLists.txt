@@ -60,6 +60,7 @@ add_executable(
   mtf_tests.cpp
   numeric_tests.cpp
   packing_tests.cpp
+  timeseries_tests.cpp
   integer_tests.cpp
   bwt_tests.cpp
   bwt_rle_tests.cpp

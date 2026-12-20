@@ -5,7 +5,7 @@ and run `ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -V` in the Nix
 Clang shell. Requires Clang 22 and compiler-rt. Instrumentation remains private
 to the private fuzz executables; neither stdexec nor a test framework is needed.
 
-Harnesses cap input at 64 KiB except the cross-codec, Snappy, LZ4, LZF, MTF, BWT, integer, numeric, gzip, zlib and DEFLATE round-trip targets
+Harnesses cap input at 64 KiB except the cross-codec, Snappy, LZ4, LZF, MTF, BWT, integer, numeric, packing, time series, gzip, zlib and DEFLATE round-trip targets
 (4096 bytes) and arithmetic payload round-trip target (4097 bytes including
 the selector). CTest supplies matching libFuzzer `-max_len` values. Decoder output is limited to 64 KiB; framing
 limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
@@ -332,3 +332,10 @@ It groups the rest into up to 512 unsigned big-endian words, keeping a
 short last word. It checks full words with frame of reference, masks
 them to the given width for fixed packing, then to 60 bits for Simple-8b.
 Both harnesses replay [committed seeds](../test/fixtures/packing/README.md).
+
+The primitives group includes `timeseries_decoder` and `timeseries_round_trip`.
+The decoder reads a two-byte little-endian sample count and a raw block,
+with 64 KiB limits on input and decoded sample storage. The round-trip
+target takes at most 4096 bytes as big-endian interval and value-bit pairs.
+It keeps the low 56 interval bits so at most 256 intervals can accumulate
+without overflow. Both replay [committed seeds](../test/fixtures/timeseries/).

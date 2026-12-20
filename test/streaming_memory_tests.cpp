@@ -12,6 +12,7 @@
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
 #include <dacoexec/snappy.hpp>
+#include <dacoexec/timeseries.hpp>
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>
 
@@ -498,6 +499,34 @@ auto check_raw_memory() -> void
     (count * (1 + sizeof(std::uint32_t))) + (count / divisor) + overhead);
 }
 
+auto check_timeseries_memory() -> void
+{
+  namespace ts = dacoexec::timeseries;
+  constexpr std::size_t count = 8192;
+  constexpr std::size_t overhead = 256;
+  constexpr std::size_t bytes_per_sample = 19;
+  std::array<ts::sample, count> input{};
+  for (std::size_t i = 0; i < count; ++i) {
+    input.at(i) = { .timestamp_ = i, .value_bits_ = std::to_integer<unsigned>(source_byte(i, true)) };
+  }
+  peak_allocations const writer;
+  auto const encoded = ts::encode(input);
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  auto const encoding = writer.bytes();
+  peak_allocations const reader;
+  {
+    auto const decoded = ts::decode(encoded, count);
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    if (!std::ranges::equal(decoded, input) || reader.bytes() > sizeof(input) + overhead
+        || encoding > (count * bytes_per_sample) + overhead) {
+      throw std::logic_error("Time series memory check failed");
+    }
+  }
+  std::atomic_signal_fence(std::memory_order_seq_cst);
+  if (!reader.released()) { throw std::logic_error("Time series decoder retained storage"); }
+  std::cout << "timeseries encode=" << encoding << " decode=" << reader.bytes() << '\n';
+}
+
 auto check_packing_memory() -> void
 {
   namespace packing = dacoexec::packing;
@@ -599,6 +628,7 @@ auto main(int argc, char **argv) -> int
       check_integer_memory();
       check_numeric_memory();
       check_packing_memory();
+      check_timeseries_memory();
       check_lzf_memory();
       check_raw_memory();
       check_codec_memory(false);
