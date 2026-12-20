@@ -1,0 +1,81 @@
+#include "error_test_utils.hpp"
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
+#include <cstddef>
+#include <dacoexec/detail/snappy/block.hpp>
+#include <dacoexec/error.hpp>
+#include <random>
+#include <span>
+#include <vector>
+
+namespace {
+namespace raw = dacoexec::detail::snappy;
+using bytes = std::vector<std::byte>;
+using dacoexec::errc;
+using dacoexec::test::error_is;
+
+auto wire(std::initializer_list<unsigned> values) -> bytes
+{
+  bytes result;
+  for (auto value : values) { result.push_back(static_cast<std::byte>(value)); }
+  return result;
+}
+}// namespace
+
+// Exact wire examples and boundary values.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
+{
+  CHECK(raw::encode({}) == wire({ 0 }));
+  CHECK(raw::decode(wire({ 128, 128, 128, 128, 0 }), 0).empty());
+  CHECK(raw::decode(wire({ 5, 0, 65, 1, 1 }), 5) == bytes(5, std::byte{ 65 }));
+  CHECK(raw::decode(wire({ 5, 0, 65, 14, 1, 0 }), 5) == bytes(5, std::byte{ 65 }));
+  CHECK(raw::decode(wire({ 5, 0, 65, 15, 1, 0, 0, 0 }), 5) == bytes(5, std::byte{ 65 }));
+  CHECK(raw::encode(bytes(5, std::byte{ 65 })) == wire({ 5, 0, 65, 1, 1 }));
+  auto const exact = [](std::size_t count, bytes expected) -> void {
+    bytes plain(count);
+    std::mt19937 engine;
+    for (auto &byte : plain) { byte = static_cast<std::byte>(engine() % 256); }
+    expected.insert(expected.end(), plain.begin(), plain.end());
+    CHECK(raw::encode(plain) == expected);
+    CHECK(raw::decode(expected, count) == plain);
+  };
+  exact(60, wire({ 60, 236 }));
+  exact(61, wire({ 61, 240, 60 }));
+  exact(256, wire({ 128, 2, 240, 255 }));
+  exact(257, wire({ 129, 2, 244, 0, 1 }));
+  auto far = wire({ 129, 128, 4, 244, 255, 255 });
+  far.resize(far.size() + 65536);
+  far.at(6) = std::byte{ 42 };
+  far.insert(far.end(), { std::byte{ 3 }, std::byte{}, std::byte{}, std::byte{ 1 }, std::byte{} });
+  CHECK(raw::decode(far, 65537).back() == std::byte{ 42 });
+  auto high = wire({ 132, 2, 240, 255 });
+  high.resize(high.size() + 256);
+  high.push_back(std::byte{ 33 });
+  high.push_back(std::byte{});
+  CHECK(raw::decode(high, 260) == bytes(260));
+}
+
+TEST_CASE("Snappy rejects malformed prefixes, literals and copies", "[snappy]")
+{
+  auto const reject = [](bytes const &data, errc code = errc::invalid_payload) -> void {
+    CHECK_THROWS_MATCHES(raw::decode(data, 1024), dacoexec::exception, error_is(code));
+  };
+  reject(wire({ 128, 128, 128, 128, 16 }));
+  reject(wire({ 128, 128, 128, 128, 128 }));
+  reject(wire({ 255, 255, 255, 255, 15 }), errc::output_limit_exceeded);
+  reject(wire({ 0, 0 }));
+  reject(wire({ 1, 252, 255, 255, 255, 255 }));
+  reject(wire({ 4, 1, 0 }));
+  reject(wire({ 4, 1, 1 }));
+  reject(wire({ 5, 0, 0, 1, 0 }));
+  reject(wire({ 5, 0, 0, 1, 2 }));
+  reject(wire({ 4, 0, 0, 1, 1 }));
+  reject(wire({ 1, 240 }), errc::truncated_input);
+  auto const data = wire({ 5, 0, 65, 15, 1, 0, 0, 0 });
+  for (std::size_t n = 0; n < data.size(); ++n) {
+    reject(bytes(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(n)), errc::truncated_input);
+  }
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
