@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include <algorithm>
 #include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -38,9 +39,9 @@ void check_trace(std::span<std::byte const> input, unsigned precision)
     }
     expected.insert(expected.end(), stack.rbegin(), stack.rend());
     CAPTURE(index, precision);
-    REQUIRE(rans::encode_block<4>(input.subspan(index), model) == expected);
-    REQUIRE(rans::decode_block<4>(expected, model, input.size() - index, input.size())
-            == std::vector<std::byte>(input.subspan(index).begin(), input.end()));
+    auto const suffix = input.subspan(index);
+    REQUIRE(rans::encode_block<4>(suffix, model) == expected);
+    REQUIRE(std::ranges::equal(rans::decode_block<4>(expected, model, suffix.size(), input.size()), suffix));
     if (index == 0) { break; }
     --index;
     auto &state = states.at(index % 4);
