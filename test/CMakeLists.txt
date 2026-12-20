@@ -51,6 +51,7 @@ add_executable(
   lz78_tests.cpp
   lzw_tests.cpp
   mtf_tests.cpp
+  numeric_tests.cpp
   bwt_tests.cpp
   bwt_rle_tests.cpp
   ppm_tests.cpp
