@@ -228,6 +228,19 @@ struct span_sink
 
 static_assert(dacoexec::detail::io::byte_output_sink<span_sink>);
 
+struct consuming_sink
+{
+  bytes output_;
+
+  void write(std::span<std::byte const> &data)
+  {
+    output_.insert(output_.end(), data.begin(), data.end());
+    data = {};
+  }
+};
+
+static_assert(dacoexec::detail::io::byte_output_sink<consuming_sink>);
+
 struct throwing_sink
 {
   static void write([[maybe_unused]] std::span<std::byte const> data) { throw std::logic_error("sink"); }
@@ -245,6 +258,20 @@ TEST_CASE("lz4 sends the entire stream to sinks that deduce the span extent", "[
   auto const stats = wrapped::decompress_stream(wire.output_, decoded);
   CHECK(std::ranges::equal(decoded.output_, std::as_bytes(std::span(plain))));
   CHECK(stats.output_bytes_ == plain.size());
+}
+
+TEST_CASE("LZ4 frame sinks can consume their span by mutable reference", "[lz4][frame]")
+{
+  bytes const plain(impl::maxima.front() + 1, std::byte{ 'A' });
+  consuming_sink wire;
+  auto const encoded = wrapped::compress_stream(plain, wire);
+  CHECK(encoded.output_bytes_ == wire.output_.size());
+  CHECK(wire.output_ == wrapped::compress(plain));
+  consuming_sink decoded;
+  auto const stats = wrapped::decompress_stream(wire.output_, decoded);
+  CHECK(stats.blocks_ == 2);
+  CHECK(stats.output_bytes_ == plain.size());
+  CHECK(decoded.output_ == plain);
 }
 
 TEST_CASE("lz4 validates options before I/O, propagates client failures and publishes before checksum validation",

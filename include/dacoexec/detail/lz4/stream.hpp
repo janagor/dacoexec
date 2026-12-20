@@ -127,7 +127,10 @@ void decode_frame(frame_reader<R> &input, S &sink, std::uint64_t limit, codec::s
     }
     if (!header.has(independent)) { history.append(plain); }
     if (header.has(content_check)) { hash.update(plain); }
-    if (!plain.empty()) { sink.write(block(plain)); }
+    if (!plain.empty()) {
+      block bytes(plain);
+      sink.write(bytes);
+    }
   }
   if (header.size_ && stats.output_bytes_ - start != *header.size_) {
     throw exception(errc::invalid_payload, "Incorrect LZ4 content size");
