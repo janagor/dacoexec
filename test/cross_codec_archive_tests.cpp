@@ -270,15 +270,27 @@ TEST_CASE("Native readers reject every foreign magic before publishing bytes", "
       CHECK(std::ranges::equal(std::span(wire.data_).first(magic.size()), std::as_bytes(std::span(magic))));
       cases.push_back({ .selector_ = selector, .magic_ = magic, .wire_ = std::move(wire.data_) });
     });
+  constexpr std::size_t native_profiles = 21;
+  REQUIRE(cases.size() == native_profiles);
   for_each_codec<bytes const, sink, bytes const, sink>(
     [&](char const *reader, std::string_view magic, auto, auto decode, auto) -> void {
       if (magic.empty()) { return; }
+      bytes mixed;
+      bytes expected;
       for (auto const &[writer, format, wire] : cases) {
         CAPTURE(writer, reader);
         sink output;
         if (magic == format) {
           static_cast<void>(decode(wire, output, {}));
           CHECK(output.data_ == plain);
+          // Keep the first header and the last END when splicing compatible profiles.
+          if (mixed.empty()) {
+            mixed = wire;
+          } else {
+            mixed.resize(mixed.size() - dacoexec::test::archive::frame_header);
+            mixed.insert(mixed.end(), wire.begin() + dacoexec::test::archive::archive_header, wire.end());
+          }
+          expected.insert(expected.end(), plain.begin(), plain.end());
         } else {
           CHECK_THROWS_MATCHES(static_cast<void>(decode(wire, output, {})),
             dacoexec::exception,
@@ -286,6 +298,11 @@ TEST_CASE("Native readers reject every foreign magic before publishing bytes", "
           CHECK(output.data_.empty());
         }
       }
+      sink restored;
+      auto const stats = decode(mixed, restored, {});
+      CHECK(restored.data_ == expected);
+      CHECK(stats.output_bytes_ == expected.size());
+      CHECK(stats.input_bytes_ == mixed.size());
     });
 }
 

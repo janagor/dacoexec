@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -91,7 +92,9 @@ auto raw_rate(view wire, std::string_view magic) -> double
       ++raw;
     } else if (magic == "DHF1") {
       metadata = huffman_lengths;
-    } else if (magic == "DAN1" || magic == "DAC1") {
+    } else if (magic == "DAC1" && tag == std::byte{ 3 }) {
+      metadata = 4;
+    } else if (magic == "DAN1" || (magic == "DAC1" && tag == std::byte{ 1 })) {
       if (wire.size() < 3) { throw std::logic_error("Short model"); }
       metadata = 3U + (3U * dacoexec::detail::support::read_u16_le(wire.subspan<1, 2>()));
     }
@@ -125,7 +128,11 @@ void codec(benchmark::State &state,
 {
   sink compressed;
   sink restored;
-  options.block_size_ = block_size;
+  if constexpr (requires { options.block_size_; }) {
+    if constexpr (!std::is_same_v<decltype(options), dacoexec::lz4::stream_options>) {
+      options.block_size_ = block_size;
+    }
+  }
   auto const forward = [&]() -> void {
     compressed.data_.clear();
     auto stats = encode(plain, compressed, options);

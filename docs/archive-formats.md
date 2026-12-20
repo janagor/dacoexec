@@ -155,7 +155,9 @@ loading the next frame.
 ### Streaming regression ceilings
 
 The [memory test](../test/streaming_memory_tests.cpp) feeds a single-pass
-generator through 8 and 128 repetitions of the same 8 KiB block. It uses
+generator through 8 and 128 repetitions of the same 8 KiB block. LZ4 uses
+64 KiB. BZh1 uses 100000 post-RLE bytes per repetition (100000 noise
+bytes or 320000 bytes of alternating runs of length 16). The test uses
 a low-alphabet pattern and deterministic SplitMix64 noise. A counting file
 sink spools the wire bytes and a counting plaintext sink checks every
 restored byte. Each direction must release all measured storage and its
@@ -195,6 +197,7 @@ file buffers, allocator overhead and caller storage. The ceilings apply only to 
 | gzip | 4096 | 16 |
 | Snappy streams | 52 | 16 |
 | LZ4 frames (64 KiB blocks) | 645 | 128 |
+| bzip2 level 1 | 1728 | 656 |
 
 The [bzip2 level 9 check](bzip2.md#work-and-storage) uses a separate
 full post-RLE block representing 45900000 plaintext bytes.

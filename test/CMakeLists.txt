@@ -221,6 +221,8 @@ if(dacoexec_BUILD_CLI)
         CACHE FILEPATH "Pinned bzip2 1.0.8 executable for live comparisons")
     add_test(NAME interop.bzip2 COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/bzip2_stream.py"
                                         $<TARGET_FILE:dacoexec_cli> "${dacoexec_BZIP2_EXECUTABLE}")
+    add_test(NAME cli.examples COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/cli_matrix.py"
+                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.gzip COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/gzip_stream.py"
                                        $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.zlib COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/zlib_stream.py"

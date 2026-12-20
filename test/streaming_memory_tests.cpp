@@ -167,7 +167,8 @@ auto ceilings(std::string_view selector) -> peaks
   if (selector == "tans") { return { .encoding_ = 96, .decoding_ = 96 }; }
   if (selector == "rle") { return { .encoding_ = 32, .decoding_ = 32 }; }
   if (selector == "snappy") { return { .encoding_ = 52, .decoding_ = 16 }; }
-  if (selector == "lz4-frame") { return { .encoding_ = 645, .decoding_ = 128 }; }
+  if (selector == "bzip2") { return { .encoding_ = 1728, .decoding_ = 656 }; }
+  if (selector == "lz4") { return { .encoding_ = 645, .decoding_ = 128 }; }
   if (selector == "lzss") { return { .encoding_ = 448, .decoding_ = 32 }; }
   if (selector == "adaptive-huffman") { return { .encoding_ = 32, .decoding_ = 32 }; }
   if (selector == "lz77") { return { .encoding_ = 896, .decoding_ = 32 }; }
@@ -226,9 +227,9 @@ void check_bzip2_memory()
 void check_codec_memory(bool high_entropy)
 {
   constexpr std::size_t run_length = 16;
-  auto generate = [high_entropy](std::uint64_t offset) -> std::byte {
-    return high_entropy ? source_byte(offset % release_block_size, true)
-                        : static_cast<std::byte>((offset / run_length) % 2);
+  auto repetition = release_block_size;
+  auto generate = [high_entropy, &repetition](std::uint64_t offset) -> std::byte {
+    return high_entropy ? source_byte(offset % repetition, true) : static_cast<std::byte>((offset / run_length) % 2);
   };
 
   std::unique_ptr<std::FILE, decltype(close_file)> file(std::tmpfile(), close_file);
@@ -242,16 +243,28 @@ void check_codec_memory(bool high_entropy)
   using wire = generated_bytes<decltype(read)>;
   using sink = checking_sink<decltype(generate)>;
   auto check = [&](std::string_view name, auto, auto encode, auto decode, auto options) -> void {
-    if (name != "lz4-frame") { options.block_size_ = release_block_size; }
+    if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::stream_options>) {
+      options.level_ = 1;
+      // A 16-byte run takes five post-RLE bytes. Each repetition fills one BZh1 block.
+      constexpr std::size_t capacity = 100000;
+      constexpr std::size_t record = 5;
+      repetition = high_entropy ? capacity : (capacity / record) * run_length;
+    } else {
+      if (name != "lz4") { options.block_size_ = release_block_size; }
+      repetition = options.block_size_;
+    }
     // The function pointer arguments consume mutable single-pass sources and sinks.
     // NOLINTBEGIN(misc-const-correctness)
     auto const run = [&](std::uint64_t blocks) -> peaks {
-      auto const size = blocks * release_block_size;
+      auto const size = blocks * repetition;
       if (std::fseek(file.get(), 0, SEEK_SET) != 0) { throw std::runtime_error("Cannot rewind archive"); }
       plain source(size, generate);
       file_sink compressed{ .file_ = file.get() };
       peak_allocations const writer;
       auto const encoded = encode(source, compressed, options);
+      if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::stream_options>) {
+        if (encoded.blocks_ != blocks) { throw std::logic_error("Expected a complete BZh1 block per repetition"); }
+      }
       auto const encoding = writer.bytes();
       if (!writer.released() || encoded.input_bytes_ != size || encoded.output_bytes_ != compressed.count_) {
         throw std::logic_error("Encoder retained memory or reported incorrect counts");
@@ -281,37 +294,6 @@ void check_codec_memory(bool high_entropy)
     }
   };
   dacoexec::test::for_each_codec<plain, file_sink, wire, sink>(check);
-  check("zlib",
-    "",
-    dacoexec::zlib::compress_stream<plain &, file_sink &>,
-    dacoexec::zlib::decompress_stream<wire &, sink &>,
-    dacoexec::zlib::stream_options{});
-  check("lz4-frame",
-    "",
-    dacoexec::lz4::compress_stream<plain &, file_sink &>,
-    dacoexec::lz4::decompress_stream<wire &, sink &>,
-    dacoexec::lz4::stream_options{});
-  check("snappy",
-    "",
-    dacoexec::snappy::compress_stream<plain &, file_sink &>,
-    dacoexec::snappy::decompress_stream<wire &, sink &>,
-    dacoexec::snappy::stream_options{});
-  check("gzip",
-    "",
-    dacoexec::gzip::compress_stream<plain &, file_sink &>,
-    dacoexec::gzip::decompress_stream<wire &, sink &>,
-    dacoexec::gzip::stream_options{});
-  namespace arithmetic = dacoexec::arithmetic;
-  using coder = arithmetic::entropy_coder;
-  for (auto const &[name, mode] : { std::pair{ "adaptive-range", coder::adaptive_range },
-         std::pair{ "binary", coder::binary },
-         std::pair{ "context-binary", coder::context_binary } }) {
-    check(name,
-      "DAC1",
-      arithmetic::compress_stream<plain &, file_sink &>,
-      arithmetic::decompress_stream<wire &, sink &>,
-      arithmetic::stream_options{ .coder_ = mode });
-  }
 }
 
 template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = false) -> std::size_t

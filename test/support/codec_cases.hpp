@@ -1,14 +1,17 @@
-// Shared test and benchmark inventory, in CLI selector order. Empty magic denotes a raw stream.
+// Shared test and benchmark inventory, including C++-only DAC1 modes. Empty magic denotes an external stream.
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzss.hpp>
@@ -16,6 +19,10 @@
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/snappy.hpp>
+#include <dacoexec/zlib.hpp>
+
+#include <utility>
 
 namespace dacoexec::test {
 template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
@@ -45,6 +52,16 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     arithmetic::compress_stream<Source &, WireSink &>,
     arithmetic::decompress_stream<Archive &, PlainSink &>,
     arithmetic::stream_options{});
+  using coder = arithmetic::entropy_coder;
+  for (auto const &[name, mode] : { std::pair{ "adaptive-range", coder::adaptive_range },
+         std::pair{ "binary", coder::binary },
+         std::pair{ "context-binary", coder::context_binary } }) {
+    visit(name,
+      "DAC1",
+      arithmetic::compress_stream<Source &, WireSink &>,
+      arithmetic::decompress_stream<Archive &, PlainSink &>,
+      arithmetic::stream_options{ .coder_ = mode });
+  }
   visit("rle",
     "DRL1",
     rle::compress_stream<Source &, WireSink &>,
@@ -115,6 +132,31 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     deflate::compress_stream<Source &, WireSink &>,
     deflate::decompress_stream<Archive &, PlainSink &>,
     deflate::stream_options{});
+  visit("zlib",
+    "",
+    zlib::compress_stream<Source &, WireSink &>,
+    zlib::decompress_stream<Archive &, PlainSink &>,
+    zlib::stream_options{});
+  visit("gzip",
+    "",
+    gzip::compress_stream<Source &, WireSink &>,
+    gzip::decompress_stream<Archive &, PlainSink &>,
+    gzip::stream_options{});
+  visit("lz4",
+    "",
+    lz4::compress_stream<Source &, WireSink &>,
+    lz4::decompress_stream<Archive &, PlainSink &>,
+    lz4::stream_options{});
+  visit("snappy",
+    "",
+    snappy::compress_stream<Source &, WireSink &>,
+    snappy::decompress_stream<Archive &, PlainSink &>,
+    snappy::stream_options{});
+  visit("bzip2",
+    "",
+    bzip2::compress_stream<Source &, WireSink &>,
+    bzip2::decompress_stream<Archive &, PlainSink &>,
+    bzip2::stream_options{});
 }
 }// namespace dacoexec::test
 #endif

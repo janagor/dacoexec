@@ -564,7 +564,7 @@ dacoexec compress --algorithm adaptive-huffman input.bin output.dah
 dacoexec decompress output.dah restored-adaptive.bin
 dacoexec compress --algorithm rans input.bin output.dan
 dacoexec decompress output.dan restored-rans.bin
-dacoexec compress --algorithm rans4 input.bin output-rans4.dan
+dacoexec compress --algorithm rans4 --block-size 32768 input.bin output-rans4.dan
 dacoexec decompress output-rans4.dan restored-rans4.bin
 dacoexec compress --algorithm tans --table-log 10 input.bin output-tans.dan
 dacoexec decompress output-tans.dan restored-tans.bin
@@ -596,7 +596,7 @@ dacoexec compress --algorithm fse input.bin output.dfe
 dacoexec decompress output.dfe restored-fse.bin
 dacoexec compress --algorithm snappy input.bin stream.sz
 dacoexec decompress --format snappy --max-output-size 1048576 stream.sz restored-snappy.bin
-dacoexec compress --algorithm lz4 --block-size 262144 input.bin stream.lz4
+dacoexec compress --algorithm lz4 --block-size 65536 input.bin stream.lz4
 dacoexec decompress --format lz4 --max-output-size 1048576 stream.lz4 restored-lz4.bin
 dacoexec compress --algorithm bzip2 --level 9 input.bin stream.bz2
 dacoexec decompress --format bzip2 --max-output-size 1048576 stream.bz2 restored-bzip2.bin
