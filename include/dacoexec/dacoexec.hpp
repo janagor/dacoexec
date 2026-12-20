@@ -23,6 +23,7 @@
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/numeric.hpp>// IWYU pragma: export
+#include <dacoexec/packing.hpp>// IWYU pragma: export
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>

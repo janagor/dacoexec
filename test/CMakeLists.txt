@@ -59,6 +59,7 @@ add_executable(
   lzw_tests.cpp
   mtf_tests.cpp
   numeric_tests.cpp
+  packing_tests.cpp
   integer_tests.cpp
   bwt_tests.cpp
   bwt_rle_tests.cpp
