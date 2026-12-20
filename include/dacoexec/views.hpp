@@ -7,12 +7,15 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/deflate.hpp>
+#include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bwt.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
+#include <dacoexec/detail/views/deflate.hpp>
 #include <dacoexec/detail/views/integer_decode.hpp>
 #include <dacoexec/detail/views/integer_encode.hpp>
 #include <dacoexec/detail/views/mtf.hpp>
@@ -59,6 +62,15 @@ struct decode_limits
 //! deferred until dereference, increment, or end comparison; these operations can
 //! throw. std::views::take(0) performs no producer work, even on invalid archives.
 namespace encode {
+  //! Produce one raw RFC 1951 stream. Each request stages at most one block.
+  [[nodiscard]] inline auto deflate(::dacoexec::deflate::stream_options options = {})
+  {
+    ::dacoexec::detail::deflate::validate_block_size(options.block_size_);
+    return ::dacoexec::detail::views::deflate_closure<::dacoexec::detail::views::deflate_encoder, std::size_t>{
+      options.block_size_
+    };
+  }
+
   //! Map bytes to ranks with one move-to-front list per pass.
   [[nodiscard]] constexpr auto mtf()
   { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::encode>{}; }
@@ -168,6 +180,14 @@ namespace encode {
 }// namespace encode
 
 namespace decode {
+  //! Decode one raw RFC 1951 stream incrementally. Exhaust to check the final block and exact EOF.
+  [[nodiscard]] inline auto deflate(::dacoexec::deflate::decode_options options = {})
+  {
+    return ::dacoexec::detail::views::deflate_closure<::dacoexec::detail::views::deflate_decoder, std::uint64_t>{
+      options.max_output_bytes_
+    };
+  }
+
   //! Restore symbols with one move-to-front list per pass.
   [[nodiscard]] constexpr auto mtf()
   { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::decode>{}; }

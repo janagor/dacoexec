@@ -238,14 +238,17 @@ TEST_CASE("Raw DEFLATE selects stored, dynamic and fixed blocks in a single stre
   auto const encoded = automatic(mixed, count);
   impl::bit_reader input(encoded);
   collecting_sink sink;
-  impl::inflate_output decoded(sink, mixed.size());
-  REQUIRE(input.read(3) == 0);
-  decoded.stored(input);
-  REQUIRE(input.read(3) == 4);
-  impl::dynamic_block(input, decoded);
-  REQUIRE(input.read(3) == 3);
-  decoded.compressed(impl::fixed_literals, input, impl::fixed_distances);
-  decoded.flush();
+  impl::inflate_block decoded(mixed.size());
+  for (auto expected : { 0U, 4U, 3U }) {
+    auto const header = input.read(3);
+    REQUIRE(header == expected);
+    decoded.start(input, header >> 1U);
+    for (;;) {
+      auto const token_bytes = decoded.next(input);
+      if (token_bytes.empty()) { break; }
+      sink.write(token_bytes);
+    }
+  }
   CHECK(sink.output_ == mixed);
 }
 

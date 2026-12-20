@@ -5,11 +5,13 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <concepts>
 #include <cstddef>
+#include <dacoexec/deflate.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/views.hpp>
 #include <iterator>
 #include <ranges>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -127,4 +129,90 @@ TEST_CASE("Transform views propagate source failures and stop permanently", "[tr
   auto encoded = std::move(failing) | dv::encode::mtf();
   CHECK_THROWS_AS(collect(encoded), std::runtime_error);
   CHECK(encoded.begin() == encoded.end());
+}
+
+TEST_CASE("Raw DEFLATE views match the codec across partial and exact blocks", "[transform-views][deflate]")
+{
+  static_assert(!std::invocable<decltype(dv::encode::deflate()), std::vector<int>>);
+  static_assert(!std::invocable<decltype(dv::decode::deflate()), std::vector<bool>>);
+  constexpr std::size_t oversized = 65536;
+  CHECK_THROWS_MATCHES(dv::encode::deflate({ .block_size_ = 0 }), exception, error_is(errc::invalid_argument));
+  CHECK_THROWS_MATCHES(dv::encode::deflate({ .block_size_ = oversized }), exception, error_is(errc::invalid_argument));
+  CHECK(collect(bytes{} | dv::encode::deflate()) == bytes{ std::byte{ 3 }, std::byte{} });
+  CHECK(collect(bytes{} | dv::encode::deflate() | dv::decode::deflate({ .max_output_bytes_ = 0 })).empty());
+  constexpr std::size_t block_size = 4096;
+  std::string const plain(block_size * 2, 'a');
+  for (auto size : { block_size, block_size + 1, oversized - 1 }) {
+    dacoexec::deflate::stream_options const options{ .block_size_ = size };
+    auto const encoded = collect(dv::encode::deflate(options)(plain));
+    CHECK(encoded == dacoexec::deflate::compress(plain, options));
+    CHECK(collect(dv::decode::deflate({ .max_output_bytes_ = plain.size() })(encoded)) == collect(plain | dv::bytes()));
+  }
+  std::istringstream input("single-pass");
+  auto stream = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+  CHECK(collect(stream | dv::encode::deflate({ .block_size_ = 1 }) | dv::decode::deflate())
+        == collect(std::string("single-pass") | dv::bytes()));
+}
+
+TEST_CASE("Raw DEFLATE views suspend at block and token boundaries", "[transform-views][deflate]")
+{
+  std::size_t reads = 0;
+  auto source = std::string("abcdef") | std::views::transform([&reads](char value) -> char {
+    ++reads;
+    return value;
+  });
+  auto encoded = std::move(source) | dv::encode::deflate({ .block_size_ = 3 });
+  auto cursor = encoded.begin();
+  CHECK(reads == 0);
+  auto const first = *cursor;
+  CHECK(reads == 3);
+  auto owner = std::move(encoded);
+  CHECK(*owner.begin() == first);
+  CHECK(collect(owner) == dacoexec::deflate::compress(std::string("abcdef"), { .block_size_ = 3 }));
+  CHECK(cursor == owner.end());
+
+  // A non-final stored block followed by a missing block header.
+  std::vector<unsigned char> const stored{ 0, 3, 0, 252, 255, 'A', 'B', 'C' };
+  reads = 0;
+  auto observed = stored | std::views::transform([&reads](unsigned char value) -> unsigned char {
+    ++reads;
+    return value;
+  });
+  auto decoded = observed | dv::decode::deflate();
+  auto position = decoded.begin();
+  CHECK(reads == 0);
+  CHECK(*position == std::byte{ 'A' });
+  constexpr std::size_t header = 5;
+  CHECK(reads == header + 1);
+  auto moved = std::move(decoded);
+  ++position;
+  CHECK(*moved.begin() == std::byte{ 'B' });
+  CHECK_THROWS_MATCHES(collect(moved), exception, error_is(errc::truncated_input));
+  CHECK(position == moved.end());
+  CHECK(collect(stored | dv::decode::deflate() | std::views::take(3)).size() == 3);
+  CHECK(collect(bytes{} | dv::decode::deflate() | std::views::take(0)).empty());
+}
+
+TEST_CASE("Inflate views validate complete operations and exact EOF", "[transform-views][deflate]")
+{
+  std::vector<unsigned char> const stored{ 1, 2, 0, 253, 255, 'A', 'B' };
+  auto limited = stored | dv::decode::deflate({ .max_output_bytes_ = 1 });
+  CHECK_THROWS_MATCHES(*limited.begin(), exception, error_is(errc::output_limit_exceeded));
+  CHECK(limited.begin() == limited.end());
+  // Literal 'A' followed by a three-byte overlap match.
+  std::vector<unsigned char> const fixed{ 0x73, 4, 2, 0 };
+  auto overlap = fixed | dv::decode::deflate({ .max_output_bytes_ = 3 });
+  auto cursor = overlap.begin();
+  CHECK(*cursor == std::byte{ 'A' });
+  ++cursor;
+  CHECK_THROWS_MATCHES(*cursor, exception, error_is(errc::output_limit_exceeded));
+  CHECK(cursor == overlap.end());
+  CHECK(collect(fixed | dv::decode::deflate()) == bytes(4, std::byte{ 'A' }));
+  auto trailing = fixed;
+  trailing.push_back(0);
+  CHECK(collect(trailing | dv::decode::deflate() | std::views::take(4)).size() == 4);
+  CHECK_THROWS_MATCHES(collect(trailing | dv::decode::deflate()), exception, error_is(errc::invalid_payload));
+  CHECK_THROWS_MATCHES(collect(bytes{} | dv::decode::deflate()), exception, error_is(errc::truncated_input));
+  CHECK_THROWS_MATCHES(
+    collect(bytes{ std::byte{ 7 } } | dv::decode::deflate()), exception, error_is(errc::invalid_payload));
 }

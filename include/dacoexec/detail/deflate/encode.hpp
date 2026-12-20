@@ -18,6 +18,7 @@
 #include <limits>
 #include <ranges>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace dacoexec::detail::deflate {
@@ -197,32 +198,61 @@ private:
   std::vector<lz77::token> tokens_;
 };
 
-template<byte_input_range R, io::byte_output_sink S, class Emit>
-[[nodiscard]] auto encode(R &source, S &sink, std::size_t block_size, Emit emit) -> encode_statistics
+inline void validate_block_size(std::size_t block_size)
 {
   if (block_size == 0 || block_size > max_block_size) {
     throw exception(errc::invalid_argument, "DEFLATE block size must be in [1, 65535]");
   }
-  bit_writer output(sink);
-  encode_statistics stats;
-  std::vector<std::byte> block;
-  block.reserve(block_size);
-  // A full block stays pending until the next byte proves BFINAL must be zero.
-  // Empty input and exact multiples both end with one final emission.
-  for (auto &&value : source) {
-    if (block.size() == block_size) {
-      emit(output, std::span<std::byte const>(block), false);
-      codec::checked_add(stats.blocks_, 1);
-      block.clear();
+}
+
+// Keep the writer's pending bits and the matcher's history across requests.
+// Checking the source sentinel after a full block resolves BFINAL without
+// staging a second block. Empty input still gets one final block.
+template<byte_input_range R, io::byte_output_sink S, class Emit> class encoder
+{
+public:
+  encoder(R &source, S &sink, std::size_t block_size, Emit emit)
+    : cursor_(std::ranges::begin(source)), end_(std::ranges::end(source)), output_(sink), block_size_(block_size),
+      emit_(std::move(emit))
+  { block_.reserve(block_size); }
+
+  [[nodiscard]] auto next() -> bool
+  {
+    if (finished_) { return false; }
+    block_.clear();
+    while (block_.size() < block_size_ && cursor_ != end_) {
+      codec::checked_add(stats_.input_bytes_, 1);
+      block_.push_back(support::to_byte(static_cast<std::ranges::range_value_t<R>>(*cursor_)));
+      std::ranges::advance(cursor_, 1);
     }
-    codec::checked_add(stats.input_bytes_, 1);
-    block.push_back(support::to_byte(static_cast<std::ranges::range_value_t<R>>(value)));
+    finished_ = block_.size() < block_size_ || cursor_ == end_;
+    emit_(output_, std::span<std::byte const>(block_), finished_);
+    codec::checked_add(stats_.blocks_, 1);
+    if (finished_) { output_.align(); }
+    return true;
   }
-  emit(output, std::span<std::byte const>(block), true);
-  codec::checked_add(stats.blocks_, 1);
-  output.align();
-  stats.output_bytes_ = output.position() / octet;
-  return stats;
+
+  [[nodiscard]] auto statistics() const -> encode_statistics
+  { return { stats_.input_bytes_, output_.position() / octet, stats_.blocks_ }; }
+
+private:
+  std::ranges::iterator_t<R> cursor_;
+  std::ranges::sentinel_t<R> end_;
+  bit_writer<S> output_;
+  std::size_t block_size_;
+  Emit emit_;
+  std::vector<std::byte> block_;
+  encode_statistics stats_;
+  bool finished_ = false;
+};
+
+template<byte_input_range R, io::byte_output_sink S, class Emit>
+[[nodiscard]] auto encode(R &source, S &sink, std::size_t block_size, Emit emit) -> encode_statistics
+{
+  validate_block_size(block_size);
+  encoder stream(source, sink, block_size, std::move(emit));
+  while (stream.next()) {}
+  return stream.statistics();
 }
 }// namespace dacoexec::detail::deflate
 #endif// DACOEXEC_DEFLATE_ENCODE_HPP

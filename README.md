@@ -348,6 +348,26 @@ auto restored = input | dv::blocks(6)
 bool same = std::ranges::equal(restored, input | dv::bytes());
 ```
 
+### Raw DEFLATE views
+
+`views::encode::deflate(options)` and `views::decode::deflate(options)`
+use the [raw DEFLATE](docs/deflate.md) format and the same option types
+as the streaming functions. They share the single-pass cursor behavior
+of archive views. Encoding stages one block at a time. Decoding yields
+bytes from a literal, stored byte or match as soon as it is available.
+A later error can follow valid output. Exhaust the decoder to validate
+the final block and reject trailing bytes. Raw DEFLATE has no checksum.
+
+```cpp
+#include <dacoexec/views.hpp>
+#include <string>
+
+namespace dv = dacoexec::views;
+std::string input = "hello hello hello";
+auto restored = input | dv::encode::deflate({ .block_size_ = 8 })
+    | dv::decode::deflate({ .max_output_bytes_ = input.size() });
+```
+
 ### Integer and bit views
 
 Integer adaptors include `encode::gamma()`, `encode::delta()`,

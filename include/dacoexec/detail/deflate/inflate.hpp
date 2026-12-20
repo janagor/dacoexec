@@ -13,8 +13,9 @@
 #include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/history.hpp>
+#include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/error.hpp>
-#include <functional>
+#include <optional>
 #include <span>
 
 namespace dacoexec::detail::deflate {
@@ -23,80 +24,6 @@ struct inflate_statistics
   std::uint64_t input_bytes_ = 0;
   std::uint64_t output_bytes_ = 0;
   std::uint64_t blocks_ = 0;
-};
-
-// One history spans all block types. Reserve the entire operation against
-// the cumulative limit before reading stored data or starting an overlap copy.
-template<io::byte_output_sink S> class inflate_output
-{
-public:
-  inflate_output(S &sink, std::uint64_t limit) : sink_(sink), remaining_(limit) {}
-
-  template<class R> void stored(bit_reader<R> &input)
-  {
-    input.align();
-    auto const length = input.read(max_field_bits);
-    if ((length ^ input.read(max_field_bits)) != field_mask(max_field_bits)) {
-      throw exception(errc::invalid_payload, "Invalid DEFLATE stored length");
-    }
-    reserve(length);
-    for (unsigned index = 0; index < length; ++index) { append(static_cast<std::byte>(input.read(octet))); }
-  }
-
-  template<class R>
-  void compressed(huffman_tree const &literals, bit_reader<R> &input, huffman_tree const &distance_tree)
-  {
-    for (;;) {
-      auto const symbol = literals.decode(input);
-      if (symbol == end_of_block) { return; }
-      if (symbol < end_of_block) {
-        reserve(1);
-        append(static_cast<std::byte>(symbol));
-      } else {
-        auto const length = lengths.decode(symbol, input);
-        auto const distance = distances.decode(distance_tree.decode(input), input);
-        reserve(length);
-        // history::copy updates the sliding window itself.
-        history_.copy(distance, length, length, [this](std::byte value) -> void { emit(value); });
-      }
-    }
-  }
-
-  void flush()
-  {
-    if (pending_ != 0) {
-      sink_.get().write(std::span(buffer_).first(pending_));
-      pending_ = 0;
-    }
-  }
-
-  [[nodiscard]] auto remaining() const noexcept -> std::uint64_t { return remaining_; }
-
-private:
-  void reserve(unsigned length)
-  {
-    if (length > remaining_) { throw exception(errc::output_limit_exceeded, "DEFLATE output exceeds limit"); }
-    remaining_ -= length;
-  }
-
-  void append(std::byte value)
-  {
-    history_.push(value);
-    emit(value);
-  }
-
-  void emit(std::byte value)
-  {
-    buffer_.at(pending_++) = value;
-    if (pending_ == buffer_.size()) { flush(); }
-  }
-
-  static constexpr std::size_t buffer_size = 4096;
-  std::reference_wrapper<S> sink_;
-  std::uint64_t remaining_;
-  lz77::history history_;
-  std::array<std::byte, buffer_size> buffer_{};
-  std::size_t pending_ = 0;
 };
 
 // The literal and distance widths form a single sequence. Repeats may
@@ -129,7 +56,13 @@ template<class R> void read_widths(bit_reader<R> &input, huffman_tree const &hea
   }
 }
 
-template<class R, class S> void dynamic_block(bit_reader<R> &input, inflate_output<S> &output)
+struct decode_trees
+{
+  huffman_tree literals_;
+  huffman_tree distances_;
+};
+
+template<class R> [[nodiscard]] auto read_trees(bit_reader<R> &input) -> decode_trees
 {
   constexpr unsigned count_bits = 5;
   auto const literal_size = end_of_block + 1 + input.read(count_bits);
@@ -144,39 +77,144 @@ template<class R, class S> void dynamic_block(bit_reader<R> &input, inflate_outp
   std::array<unsigned, lengths.symbol_limit() + distance_count> widths{};
   auto const combined = std::span(widths).first(literal_size + distance_size);
   read_widths(input, huffman_tree(alphabet::code_length, header), combined);
-  huffman_tree const literals(alphabet::literal_length, combined.first(literal_size));
-  huffman_tree const distance_tree(alphabet::distance, combined.last(distance_size));
-  output.compressed(literals, input, distance_tree);
+  return { { alphabet::literal_length, combined.first(literal_size) },
+    { alphabet::distance, combined.last(distance_size) } };
 }
 
-template<byte_input_range R, io::byte_output_sink S>
-[[nodiscard]] auto inflate(R &source, S &sink, std::uint64_t limit) -> inflate_statistics
+// One history spans all block types. Each pull returns a single literal,
+// stored byte or complete overlap copy. An empty span marks the block end.
+class inflate_block
 {
-  bit_reader input(source);
-  inflate_output output(sink, limit);
-  std::uint64_t blocks = 0;
-  bool final = false;
-  while (!final) {
-    final = input.read(1) != 0;
-    switch (input.read(2)) {
+public:
+  explicit inflate_block(std::uint64_t limit) : remaining_(limit) {}
+
+  template<class R> void start(bit_reader<R> &input, unsigned type)
+  {
+    dynamic_.reset();
+    switch (type) {
     case 0:
-      output.stored(input);
+      input.align();
+      stored_ = input.read(max_field_bits);
+      if ((stored_ ^ input.read(max_field_bits)) != field_mask(max_field_bits)) {
+        throw exception(errc::invalid_payload, "Invalid DEFLATE stored length");
+      }
+      reserve(stored_);
       break;
     case 1:
-      output.compressed(fixed_literals, input, fixed_distances);
+      compressed_ = true;
       break;
     case 2:
-      dynamic_block(input, output);
+      dynamic_.emplace(read_trees(input));
+      compressed_ = true;
       break;
     default:
       throw exception(errc::invalid_payload, "Invalid DEFLATE block type");
     }
-    codec::checked_add(blocks, 1);
   }
-  input.align();
-  if (!input.empty()) { throw exception(errc::invalid_payload, "Trailing bytes after DEFLATE stream"); }
-  output.flush();
-  return { .input_bytes_ = input.position() / octet, .output_bytes_ = limit - output.remaining(), .blocks_ = blocks };
+
+  template<class R> [[nodiscard]] auto next(bit_reader<R> &input) -> std::span<std::byte const>
+  {
+    if (stored_ != 0) {
+      --stored_;
+      return literal(input.read(octet));
+    }
+    if (!compressed_) { return {}; }
+    auto const &literals = dynamic_ ? dynamic_->literals_ : fixed_literals;
+    auto const symbol = literals.decode(input);
+    if (symbol == end_of_block) {
+      compressed_ = false;
+      return {};
+    }
+    if (symbol < end_of_block) {
+      reserve(1);
+      return literal(symbol);
+    }
+    auto const &distance_tree = dynamic_ ? dynamic_->distances_ : fixed_distances;
+    auto const length = lengths.decode(symbol, input);
+    auto const distance = distances.decode(distance_tree.decode(input), input);
+    reserve(length);
+    std::size_t index = 0;
+    history_.copy(distance, length, length, [&](std::byte value) -> void { buffer_.at(index++) = value; });
+    return std::span(buffer_).first(length);
+  }
+
+  [[nodiscard]] auto remaining() const noexcept -> std::uint64_t { return remaining_; }
+
+private:
+  // Reserve the entire operation before emitting even its first byte.
+  void reserve(unsigned length)
+  {
+    if (length > remaining_) { throw exception(errc::output_limit_exceeded, "DEFLATE output exceeds limit"); }
+    remaining_ -= length;
+  }
+
+  [[nodiscard]] auto literal(unsigned value) -> std::span<std::byte const>
+  {
+    buffer_.front() = static_cast<std::byte>(value);
+    history_.push(buffer_.front());
+    return std::span(buffer_).first(1);
+  }
+
+  std::uint64_t remaining_;
+  lz77::history history_;
+  std::array<std::byte, lz77::max_length> buffer_{};
+  std::optional<decode_trees> dynamic_;
+  unsigned stored_ = 0;
+  bool compressed_ = false;
+};
+
+template<byte_input_range R> class inflater
+{
+public:
+  inflater(R &source, std::uint64_t limit) : input_(source), block_(limit), limit_(limit) {}
+
+  [[nodiscard]] auto next() -> std::span<std::byte const>
+  {
+    for (;;) {
+      auto const token = block_.next(input_);
+      if (!token.empty()) { return token; }
+      if (final_) {
+        input_.align();
+        if (!input_.empty()) { throw exception(errc::invalid_payload, "Trailing bytes after DEFLATE stream"); }
+        return {};
+      }
+      final_ = input_.read(1) != 0;
+      block_.start(input_, input_.read(2));
+      codec::checked_add(blocks_, 1);
+    }
+  }
+
+  [[nodiscard]] auto statistics() const -> inflate_statistics
+  { return { input_.position() / octet, limit_ - block_.remaining(), blocks_ }; }
+
+private:
+  bit_reader<R> input_;
+  inflate_block block_;
+  std::uint64_t limit_;
+  std::uint64_t blocks_ = 0;
+  bool final_ = false;
+};
+
+template<byte_input_range R, io::byte_output_sink S>
+[[nodiscard]] auto inflate(R &source, S &sink, std::uint64_t limit) -> inflate_statistics
+{
+  inflater stream(source, limit);
+  constexpr std::size_t buffer_size = 4096;
+  std::array<std::byte, buffer_size> buffer{};
+  std::size_t pending = 0;
+  for (;;) {
+    auto const token = stream.next();
+    if (token.empty()) { break; }
+    for (auto value : token) {
+      buffer.at(pending++) = value;
+      if (pending == buffer.size()) {
+        sink.write(std::span(buffer).first(pending));
+        pending = 0;
+      }
+    }
+  }
+  if (pending != 0) { sink.write(std::span(buffer).first(pending)); }
+  return stream.statistics();
 }
 }// namespace dacoexec::detail::deflate
 #endif// DACOEXEC_DEFLATE_INFLATE_HPP

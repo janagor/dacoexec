@@ -87,8 +87,15 @@ Tiny block sizes can increase work because the matcher indexes history
 afresh for each block.
 
 The streaming decoder uses a 32 KiB window, 4 KiB of staged output, up to
-two dynamic trees, 337 unsigned widths and constant-size state. Caller
+258 bytes for a single token, two dynamic trees, 337 unsigned widths and
+constant-size state. Caller
 storage, stream buffers and vector results are additional in both directions.
+
+The [range adaptors](../README.md#raw-deflate-views) use the same codec state.
+The encoder view also retains the complete output bytes from one block.
+The stored-block cost bounds this chunk by B + 6 bytes, including any
+partial byte carried from the previous block. The decoder view publishes
+one token at a time and omits the 4 KiB stream buffer.
 
 ## CLI and interoperability
 
