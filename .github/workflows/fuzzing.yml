@@ -15,13 +15,13 @@ jobs:
         include:
           - group: blocks
             filter: -R
-            pattern: '^fuzz[.](lz|rle|cross_codec)'
+            pattern: '^fuzz[.](lz77|lz78|lzw|lzss|lzf|lz4_(decoder|corpus|round_trip)|rle|cross_codec)'
           - group: primitives
             filter: -R
             pattern: '^fuzz[.](numeric|integer|mtf|bwt)'
           - group: streams
             filter: -R
-            pattern: '^fuzz[.](deflate|inflate|zlib|gzip)'
+            pattern: '^fuzz[.](deflate|inflate|zlib|gzip|lz4_frame)'
           - group: entropy
             filter: -E
             pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|deflate|inflate|zlib|gzip)'

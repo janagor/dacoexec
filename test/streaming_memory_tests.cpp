@@ -162,6 +162,7 @@ auto ceilings(std::string_view selector) -> peaks
   }
   if (selector == "tans") { return { .encoding_ = 96, .decoding_ = 96 }; }
   if (selector == "rle") { return { .encoding_ = 32, .decoding_ = 32 }; }
+  if (selector == "lz4-frame") { return { .encoding_ = 645, .decoding_ = 128 }; }
   if (selector == "lzss") { return { .encoding_ = 448, .decoding_ = 32 }; }
   if (selector == "lz77") { return { .encoding_ = 896, .decoding_ = 32 }; }
   if (selector == "lz78") { return { .encoding_ = 896, .decoding_ = 320 }; }
@@ -200,7 +201,7 @@ void check_codec_memory(bool high_entropy)
   using wire = generated_bytes<decltype(read)>;
   using sink = checking_sink<decltype(generate)>;
   auto check = [&](std::string_view name, auto, auto encode, auto decode, auto options) -> void {
-    options.block_size_ = release_block_size;
+    if (name != "lz4-frame") { options.block_size_ = release_block_size; }
     // The function pointer arguments consume mutable single-pass sources and sinks.
     // NOLINTBEGIN(misc-const-correctness)
     auto const run = [&](std::uint64_t blocks) -> peaks {
@@ -244,6 +245,11 @@ void check_codec_memory(bool high_entropy)
     dacoexec::zlib::compress_stream<plain &, file_sink &>,
     dacoexec::zlib::decompress_stream<wire &, sink &>,
     dacoexec::zlib::stream_options{});
+  check("lz4-frame",
+    "",
+    dacoexec::lz4::compress_stream<plain &, file_sink &>,
+    dacoexec::lz4::decompress_stream<wire &, sink &>,
+    dacoexec::lz4::stream_options{});
   check("gzip",
     "",
     dacoexec::gzip::compress_stream<plain &, file_sink &>,

@@ -44,7 +44,7 @@ public:
     if (empty()) { throw exception(errc::truncated_input, "Truncated LZ4 frame"); }
     codec::checked_add(total_, 1);
     auto const byte = support::to_byte(static_cast<std::ranges::range_value_t<R>>(*cursor_));
-    ++cursor_;
+    std::ranges::advance(cursor_, 1);
     return byte;
   }
 
@@ -65,7 +65,7 @@ struct descriptor
 {
   std::byte flags_{};
   std::size_t maximum_ = 0;
-  std::optional<std::uint64_t> size_{};
+  std::optional<std::uint64_t> size_;
 
   [[nodiscard]] auto has(std::byte flag) const -> bool { return (flags_ & flag) != std::byte{}; }
 };
@@ -90,7 +90,7 @@ template<byte_input_range R> [[nodiscard]] auto read_descriptor(frame_reader<R> 
   std::array<std::byte, required + sizeof(std::uint64_t)> fields{};
   auto bytes = std::span(fields).first(required);
   input.read(bytes);
-  descriptor result{ .flags_ = bytes.front() };
+  descriptor result{ .flags_ = bytes.front(), .size_ = std::nullopt };
   if ((result.flags_ & version_mask) != version || result.has(reserved)) {
     throw exception(errc::invalid_archive, "Invalid LZ4 flags or version");
   }

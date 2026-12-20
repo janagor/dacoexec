@@ -81,6 +81,9 @@ Regenerate the [DSS1](../test/fixtures/lzss/README.md) and
 `lz4_decoder` decodes one independent block, then uses the first half of
 the input as a dictionary for the remaining block. Input and output are
 capped at 64 KiB. `lz4_round_trip` takes up to 4096 plaintext bytes.
+The separate `lz4_frame_decoder` caps wire and plaintext at 64 KiB each
+and permits up to the format maximum of 4 MiB staged for one block.
+`lz4_frame_round_trip` encodes up to 4096 bytes in one or two data frames.
 Regenerate the [LZ4 seeds](../test/fixtures/lz4/README.md) with the fixture.
 
 `lz77_decoder` bounds D771 input, frame size and total output at 64 KiB.
@@ -277,7 +280,7 @@ Both targets replay the committed corpus in the primitives CI group.
 
 ## zlib
 
-The streams CI group runs raw DEFLATE, gzip and zlib. `zlib_decoder` consumes
+The streams CI group runs LZ4 frames, raw DEFLATE, gzip and zlib. `zlib_decoder` consumes
 one complete RFC 1950 stream with both input and output capped at 64 KiB.
 Seeds include the [Python fixture](../test/fixtures/zlib/), its final byte
 removed or replaced by `21` hex, its header replaced by `08 1d`, a preset

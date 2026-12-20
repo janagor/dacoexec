@@ -525,7 +525,11 @@ function(check_wrapper selector expected)
      "A")
     message(FATAL_ERROR "Explicit ${selector} decoding failed")
   endif()
-  foreach(size IN ITEMS 0 65536)
+  set(invalid_size 65536)
+  if(selector STREQUAL "lz4")
+    set(invalid_size 65535)
+  endif()
+  foreach(size IN ITEMS 0 ${invalid_size})
     run_failure(
       compress
       --algorithm
@@ -592,6 +596,7 @@ function(check_wrapper selector expected)
 
 endfunction()
 check_wrapper(zlib "789c73040000420042")
+check_wrapper(lz4 "04224d186440a70100008041000000004d9a6510")
 check_wrapper(gzip "1f8b08000000000000ff7304008b9ed9d301000000")
 
 # Every selector must accept the requested algorithm and report a missing
@@ -612,7 +617,8 @@ foreach(
   fse
   deflate
   zlib
-  gzip)
+  gzip
+  lz4)
   run_failure_with_code(
     10
     compress

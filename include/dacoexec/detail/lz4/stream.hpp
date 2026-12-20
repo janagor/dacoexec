@@ -41,7 +41,7 @@ template<byte_input_range R, io::byte_output_sink S>
     plain.reserve(maximum);
     while (plain.size() < maximum && cursor != end) {
       plain.push_back(support::to_byte(static_cast<std::ranges::range_value_t<R>>(*cursor)));
-      ++cursor;
+      std::ranges::advance(cursor, 1);
     }
     codec::checked_add(stats.input_bytes_, plain.size());
     codec::checked_add(stats.frames_, 1);

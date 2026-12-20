@@ -19,7 +19,12 @@ class xxh32
   static constexpr word prime4 = 0x27d4eb2fU;
   static constexpr word prime5 = 0x165667b1U;
   static constexpr std::size_t stripe_size = 16;
-  std::array<word, 4> lanes_{ prime1 + prime2, prime2, 0U, 0U - prime1 };
+  // Narrow the initial lane constants explicitly for checked builds.
+  static constexpr auto modulus = std::uint64_t{ 1 } << 32U;
+  std::array<word, 4> lanes_{ static_cast<word>(std::uint64_t{ prime1 } + prime2),
+    prime2,
+    0U,
+    static_cast<word>(modulus - prime1) };
   std::array<std::byte, stripe_size> pending_{};
   std::size_t buffered_ = 0;
   word length_ = 0;
@@ -31,7 +36,7 @@ class xxh32
   {
     striped_ = true;
     for (auto &lane : lanes_) {
-      lane = std::rotl(lane + support::read_u32_le(bytes.first<sizeof(word)>()) * prime2, 13) * prime1;
+      lane = std::rotl(lane + (support::read_u32_le(bytes.first<sizeof(word)>()) * prime2), 13) * prime1;
       bytes = bytes.subspan(sizeof(word));
     }
   }
@@ -65,10 +70,10 @@ public:
     result += length_;
     auto bytes = std::span(pending_).first(buffered_);
     while (bytes.size() >= sizeof(word)) {
-      result = std::rotl(result + support::read_u32_le(bytes.first<sizeof(word)>()) * prime3, 17) * prime4;
+      result = std::rotl(result + (support::read_u32_le(bytes.first<sizeof(word)>()) * prime3), 17) * prime4;
       bytes = bytes.subspan(sizeof(word));
     }
-    for (auto byte : bytes) { result = std::rotl(result + std::to_integer<word>(byte) * prime5, 11) * prime1; }
+    for (auto byte : bytes) { result = std::rotl(result + (std::to_integer<word>(byte) * prime5), 11) * prime1; }
     result = (result ^ (result >> 15U)) * prime2;
     result = (result ^ (result >> 13U)) * prime3;
     return result ^ (result >> 16U);

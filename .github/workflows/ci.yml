@@ -45,7 +45,7 @@ jobs:
           ctest --test-dir out/interop -R '^interop[.]lzf$' --output-on-failure --no-tests=error
 
   lz4-interop:
-    name: Raw LZ4 cross-decode
+    name: LZ4 block and frame cross-decode
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -61,10 +61,11 @@ jobs:
         with:
           cmake: true
           ninja: true
-      - name: Cross-decode raw blocks in both directions
+      - name: Cross-decode LZ4 blocks and frames in both directions
         run: |
           cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_TESTS=ON -Ddacoexec_LIBLZ4_SOURCE_DIR="$PWD/out/liblz4"
-          cmake --build out/interop --target dacoexec_lz4_interop
+          cmake --build out/interop --target dacoexec_lz4_interop dacoexec_lz4_frame_interop
+          ctest --test-dir out/interop -R '^interop[.]lz4_frame$' --output-on-failure --no-tests=error
           ctest --test-dir out/interop -R '^interop[.]lz4$' --output-on-failure --no-tests=error
 
   fse-interop:
