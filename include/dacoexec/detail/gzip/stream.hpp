@@ -69,10 +69,11 @@ template<byte_input_range R> void read_header(deflate::bit_reader<R> &input, boo
     checksum = support::extend_crc32(checksum, std::span(&byte, 1));
     return value;
   };
-  if (next() != std::to_integer<unsigned>(header[0]) || next() != std::to_integer<unsigned>(header[1])) {
+  auto const id1 = next();
+  if (id1 != std::to_integer<unsigned>(header.front()) || next() != std::to_integer<unsigned>(header.at(1))) {
     throw exception(first ? errc::invalid_archive : errc::invalid_payload, "Invalid gzip member signature");
   }
-  if (next() != std::to_integer<unsigned>(header[2])) {
+  if (next() != std::to_integer<unsigned>(header.at(2))) {
     throw exception(errc::unsupported_coder, "Unsupported gzip compression method");
   }
   auto const flags = next();
@@ -121,7 +122,7 @@ template<byte_input_range R, io::byte_output_sink S>
 {
   deflate::bit_reader input(source);
   codec::stream_statistics totals;
-  do {
+  while (totals.frames_ == 0 || !input.empty()) {
     read_header(input, totals.frames_ == 0);
     deflate::inflater stream(std::move(input), limit - totals.output_bytes_, deflate::history_limit{});
     checksum_sink<S> output{ sink };
@@ -133,7 +134,7 @@ template<byte_input_range R, io::byte_output_sink S>
     if (size != isize(stats.output_bytes_)) { throw exception(errc::invalid_payload, "Invalid gzip member size"); }
     codec::checked_add(totals.output_bytes_, stats.output_bytes_);
     codec::checked_add(totals.frames_, 1);
-  } while (!input.empty());
+  }
   totals.input_bytes_ = input.position() / deflate::octet;
   return totals;
 }

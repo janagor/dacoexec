@@ -482,106 +482,111 @@ foreach(size IN ITEMS 0 65536)
   endif()
 endforeach()
 
-# Only an explicit zlib reader accepts RFC 1950. Failures must preserve both files.
-set(wrapped "${WORK_DIR}/wrapped.z")
-run_success(
-  compress
-  --algorithm
-  zlib
-  --force
-  "${input}"
-  "${wrapped}")
-file(
-  READ
-  "${wrapped}"
-  actual
-  HEX)
-if(NOT
-   actual
-   STREQUAL
-   "789c73040000420042")
-  message(FATAL_ERROR "Unexpected zlib stream")
-endif()
-run_success(
-  decompress
-  --format
-  zlib
-  --max-output-size
-  1
-  --force
-  "${wrapped}"
-  "${restored}")
-file(READ "${restored}" actual)
-if(NOT
-   actual
-   STREQUAL
-   "A")
-  message(FATAL_ERROR "Explicit zlib decoding failed")
-endif()
-foreach(size IN ITEMS 0 65536)
-  run_failure(
+# Only an explicit wrapper reader accepts the corresponding stream.
+function(check_wrapper selector expected)
+  set(wrapped "${WORK_DIR}/wrapped.${selector}")
+  run_success(
     compress
     --algorithm
-    zlib
-    --block-size
-    "${size}"
+    ${selector}
     --force
     "${input}"
     "${wrapped}")
-endforeach()
-run_failure_with_code(
-  1
-  compress
-  --algorithm
-  zlib
-  --table-log
-  9
-  --force
-  "${input}"
-  "${wrapped}")
-file(
-  READ
-  "${wrapped}"
-  actual
-  HEX)
-if(NOT
-   actual
-   STREQUAL
-   "789c73040000420042")
-  message(FATAL_ERROR "Invalid options replaced existing zlib stream")
-endif()
-file(WRITE "${restored}" "preserved")
-run_failure(
-  decompress
-  --force
-  "${wrapped}"
-  "${restored}")
-run_failure_with_code(
-  8
-  decompress
-  --format
-  zlib
-  --max-output-size
-  0
-  --force
-  "${wrapped}"
-  "${restored}")
-file(APPEND "${wrapped}" "suffix")
-run_failure_with_code(
-  6
-  decompress
-  --format
-  zlib
-  --force
-  "${wrapped}"
-  "${restored}")
-file(READ "${restored}" actual)
-if(NOT
-   actual
-   STREQUAL
-   "preserved")
-  message(FATAL_ERROR "Failed zlib decode replaced existing output")
-endif()
+  file(
+    READ
+    "${wrapped}"
+    actual
+    HEX)
+  if(NOT
+     actual
+     STREQUAL
+     "${expected}")
+    message(FATAL_ERROR "Unexpected ${selector} stream")
+  endif()
+  run_success(
+    decompress
+    --format
+    ${selector}
+    --max-output-size
+    1
+    --force
+    "${wrapped}"
+    "${restored}")
+  file(READ "${restored}" actual)
+  if(NOT
+     actual
+     STREQUAL
+     "A")
+    message(FATAL_ERROR "Explicit ${selector} decoding failed")
+  endif()
+  foreach(size IN ITEMS 0 65536)
+    run_failure(
+      compress
+      --algorithm
+      ${selector}
+      --block-size
+      "${size}"
+      --force
+      "${input}"
+      "${wrapped}")
+  endforeach()
+  run_failure_with_code(
+    1
+    compress
+    --algorithm
+    ${selector}
+    --table-log
+    9
+    --force
+    "${input}"
+    "${wrapped}")
+  file(
+    READ
+    "${wrapped}"
+    actual
+    HEX)
+  if(NOT
+     actual
+     STREQUAL
+     "${expected}")
+    message(FATAL_ERROR "Invalid options replaced existing ${selector} stream")
+  endif()
+  file(WRITE "${restored}" "preserved")
+  run_failure(
+    decompress
+    --force
+    "${wrapped}"
+    "${restored}")
+  run_failure_with_code(
+    8
+    decompress
+    --format
+    ${selector}
+    --max-output-size
+    0
+    --force
+    "${wrapped}"
+    "${restored}")
+  file(APPEND "${wrapped}" "suffix")
+  run_failure_with_code(
+    6
+    decompress
+    --format
+    ${selector}
+    --force
+    "${wrapped}"
+    "${restored}")
+  file(READ "${restored}" actual)
+  if(NOT
+     actual
+     STREQUAL
+     "preserved")
+    message(FATAL_ERROR "Failed ${selector} decode replaced existing output")
+  endif()
+
+endfunction()
+check_wrapper(zlib "789c73040000420042")
+check_wrapper(gzip "1f8b08000000000000ff7304008b9ed9d301000000")
 
 # Every selector must accept the requested algorithm and report a missing
 # source as io_error. A rejected selector would fail during argument parsing.
@@ -599,7 +604,8 @@ foreach(
   ppm
   fse
   deflate
-  zlib)
+  zlib
+  gzip)
   run_failure_with_code(
     10
     compress

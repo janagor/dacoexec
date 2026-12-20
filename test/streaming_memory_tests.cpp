@@ -4,6 +4,7 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/numeric.hpp>
@@ -165,7 +166,9 @@ auto ceilings(std::string_view selector) -> peaks
   if (selector == "bwt-rle") { return { .encoding_ = 160, .decoding_ = 64 }; }
   if (selector == "ppm") { return { .encoding_ = 5376, .decoding_ = 5376 }; }
   if (selector == "fse") { return { .encoding_ = 64, .decoding_ = 96 }; }
-  if (selector == "deflate" || selector == "zlib") { return { .encoding_ = 4096, .decoding_ = 16 }; }
+  if (selector == "deflate" || selector == "zlib" || selector == "gzip") {
+    return { .encoding_ = 4096, .decoding_ = 16 };
+  }
   throw std::logic_error("Missing codec memory ceiling");
 }
 
@@ -238,6 +241,11 @@ void check_codec_memory(bool high_entropy)
     dacoexec::zlib::compress_stream<plain &, file_sink &>,
     dacoexec::zlib::decompress_stream<wire &, sink &>,
     dacoexec::zlib::stream_options{});
+  check("gzip",
+    "",
+    dacoexec::gzip::compress_stream<plain &, file_sink &>,
+    dacoexec::gzip::decompress_stream<wire &, sink &>,
+    dacoexec::gzip::stream_options{});
   namespace arithmetic = dacoexec::arithmetic;
   using coder = arithmetic::entropy_coder;
   for (auto const &[name, mode] : { std::pair{ "adaptive-range", coder::adaptive_range },

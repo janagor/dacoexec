@@ -203,6 +203,8 @@ endif()
 
 if(dacoexec_BUILD_CLI)
   if(Python3_Interpreter_FOUND)
+    add_test(NAME interop.gzip COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/gzip_stream.py"
+                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.zlib COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/zlib_stream.py"
                                        $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.deflate COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/deflate.py"

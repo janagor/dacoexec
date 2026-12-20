@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW, PPM, FSE, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -28,6 +28,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
+| `<dacoexec/gzip.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
 | `<dacoexec/zlib.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
@@ -453,6 +454,15 @@ Lvalue sources, sink/ostream objects, output storage, and scheduler contexts mus
 outlive completion. Output iterator adapters are owned by the sender. The generic
 ordered sender is private. The core target and umbrella never require stdexec.
 
+## gzip members
+
+Use [`<dacoexec/gzip.hpp>`](docs/gzip.md) to write a deterministic gzip
+member or read a sequence of members. `dacoexec::gzip` provides `compress`,
+`decompress`, `compress_stream` and `decompress_stream`. The output limit
+applies across the entire sequence. A sink may receive each member's
+plaintext before the decoder checks its CRC32 and size. The CLI publishes
+output only after validating the last member and reaching EOF.
+
 ## zlib streams
 
 Use [`<dacoexec/zlib.hpp>`](docs/zlib.md) for a single RFC 1950 stream.
@@ -538,6 +548,8 @@ dacoexec compress --algorithm ppm input.bin output.dpp
 dacoexec decompress output.dpp restored-ppm.bin
 dacoexec compress --algorithm fse input.bin output.dfe
 dacoexec decompress output.dfe restored-fse.bin
+dacoexec compress --algorithm gzip input.bin stream.gz
+dacoexec decompress --format gzip --max-output-size 1048576 stream.gz restored-gzip.bin
 dacoexec compress --algorithm zlib input.bin stream.z
 dacoexec decompress --format zlib --max-output-size 1048576 stream.z restored-zlib.bin
 dacoexec compress --algorithm deflate input.bin raw.deflate
@@ -547,7 +559,7 @@ dacoexec decompress --format deflate --max-output-size 1048576 raw.deflate resto
 The CLI detects native archives by magic. The `arithmetic` selector writes
 static range frames. Raw DEFLATE requires explicit selection and carries
 no checksum. Native blocks default to 1 MiB and accept sizes from 1 byte
-through 16 MiB. DEFLATE and zlib default to 65535 bytes and accept 1 through 65535.
+through 16 MiB. DEFLATE, zlib and gzip default to 65535 bytes and accept 1 through 65535.
 Enable `dacoexec_BUILD_CLI` to build the CLI. CLI11 is a private dependency.
 
 ## Install

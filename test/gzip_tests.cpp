@@ -5,11 +5,20 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/gzip/stream.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/gzip.hpp>
+#include <filesystem>
+#include <fstream>
+#include <ios>
 #include <iterator>
+#include <ranges>
 #include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -121,7 +130,7 @@ TEST_CASE("gzip rejects malformed member headers, trailers and trailing bytes", 
   reject(0, 1, errc::invalid_archive);
   reject(1, 1, errc::invalid_archive);
   reject(2, 1, errc::unsupported_coder);
-  for (unsigned flag : { 32U, 64U, 128U }) { reject(3, flag, errc::invalid_archive); }
+  for (unsigned const flag : { 32U, 64U, 128U }) { reject(3, flag, errc::invalid_archive); }
   reject(member.size() - 8, 1, errc::checksum_mismatch);
   reject(member.size() - 4, 1, errc::invalid_payload);
   auto wire = member;
@@ -155,3 +164,144 @@ TEST_CASE("gzip resets history and checks limits across independent members", "[
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+namespace wrapped = dacoexec::gzip;
+
+// Template deduction requires an actual span, even for the fixed-size framing bytes.
+struct span_sink
+{
+  bytes output_;
+
+  template<std::size_t extent> void write(std::span<std::byte const, extent> data)
+  { output_.insert(output_.end(), data.begin(), data.end()); }
+};
+
+static_assert(dacoexec::detail::io::byte_output_sink<span_sink>);
+
+struct throwing_sink
+{
+  static void write([[maybe_unused]] std::span<std::byte const> data) { throw std::logic_error("sink"); }
+};
+}// namespace
+
+TEST_CASE("gzip sends the entire stream to sinks that deduce the span extent", "[gzip]")
+{
+  constexpr std::string_view plain = "Wikipedia";
+  span_sink wire;
+  auto const encoded = wrapped::compress_stream(plain, wire);
+  CHECK(wire.output_ == wrapped::compress(plain));
+  CHECK(encoded.output_bytes_ == wire.output_.size());
+  span_sink decoded;
+  auto const stats = wrapped::decompress_stream(wire.output_, decoded);
+  CHECK(std::ranges::equal(decoded.output_, std::as_bytes(std::span(plain))));
+  CHECK(stats.output_bytes_ == plain.size());
+}
+
+TEST_CASE("gzip reads Python's RFC 1952 fixture and reproduces the reference member", "[gzip]")
+{
+  std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "gzip" / "wikipedia.gz", std::ios::binary);
+  REQUIRE(file.is_open());
+  auto source = std::ranges::subrange(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>{});
+  std::ostringstream stream;
+  auto const stats = wrapped::decompress_stream(source, stream);
+  constexpr std::string_view expected = "Wikipedia";
+  CHECK(stream.str() == expected);
+  CHECK(stats.output_bytes_ == expected.size());
+  CHECK(stats.members_ == 1);
+  auto const wire = wrapped::compress(expected);
+  CHECK(stats.input_bytes_ == wire.size());
+  file.clear();
+  file.seekg(0);
+  std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+  CHECK(std::ranges::equal(wire, std::as_bytes(std::span(data))));
+  REQUIRE(wire.size() > impl::header.size() + impl::trailer_size);
+  for (std::size_t cut = 0; cut < wire.size(); ++cut) {
+    CHECK_THROWS_MATCHES(wrapped::decompress(std::span(wire).first(cut)), exception, error_is(errc::truncated_input));
+  }
+}
+
+TEST_CASE("gzip counts complete streams and limits plaintext across blocks", "[gzip]")
+{
+  constexpr std::size_t small = 3;
+  for (auto block : { std::size_t{ 1 }, small, dacoexec::detail::deflate::max_block_size }) {
+    for (auto count : { std::size_t{ 0 }, block - 1, block, block + 1, block * 2 }) {
+      std::string const plain(count, 'A');
+      std::istringstream input(plain);
+      auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+      bytes wire;
+      auto const stats = wrapped::compress_stream(source, std::back_inserter(wire), { .block_size_ = block });
+      CHECK(stats.input_bytes_ == count);
+      CHECK(stats.output_bytes_ == wire.size());
+      CHECK(stats.members_ == 1);
+      std::ostringstream stream;
+      auto const second = wrapped::compress_stream(plain, stream, { .block_size_ = block });
+      CHECK(second.output_bytes_ == wire.size());
+      auto const encoded = stream.str();
+      CHECK(std::ranges::equal(std::as_bytes(std::span(encoded)), wire));
+      for (auto limit : { count, count + 1 }) {
+        bytes decoded;
+        auto const read = wrapped::decompress_stream(wire, std::back_inserter(decoded), { .max_output_bytes_ = limit });
+        CHECK(read.input_bytes_ == wire.size());
+        CHECK(read.output_bytes_ == count);
+        CHECK(read.members_ == stats.members_);
+        CHECK(std::ranges::equal(decoded, std::as_bytes(std::span(plain))));
+      }
+      if (count != 0) {
+        for (auto limit : { std::size_t{ 0 }, count - 1 }) {
+          CHECK_THROWS_MATCHES(wrapped::decompress(wire, { .max_output_bytes_ = limit }),
+            exception,
+            error_is(errc::output_limit_exceeded));
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("gzip validates options before I/O, propagates client failures and publishes before checksum validation",
+  "[gzip]")
+{
+  constexpr std::string_view plain = "late checksum";
+  auto broken = plain | std::views::transform([](char) -> char { throw std::logic_error("source"); });
+  for (auto size : { std::size_t{ 0 }, dacoexec::detail::deflate::max_block_size + 1 }) {
+    CHECK_THROWS_MATCHES(wrapped::compress_stream(broken, throwing_sink{}, { .block_size_ = size }),
+      exception,
+      error_is(errc::invalid_argument));
+  }
+  CHECK_THROWS_AS(wrapped::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(wrapped::decompress(broken), std::logic_error);
+  CHECK_THROWS_AS(wrapped::compress_stream(plain, throwing_sink{}), std::logic_error);
+  auto wire = wrapped::compress(plain);
+  CHECK_THROWS_AS(wrapped::decompress_stream(wire, throwing_sink{}), std::logic_error);
+  wire.at(wire.size() - impl::trailer_size) ^= std::byte{ 1 };
+  std::ostringstream output;
+  CHECK_THROWS_MATCHES(wrapped::decompress_stream(wire, output), exception, error_is(errc::checksum_mismatch));
+  CHECK(output.str() == plain);
+  constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
+  constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
+  constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
+  CHECK(wrapped::compress(signed_bytes) == wrapped::compress(unsigned_bytes));
+  CHECK(wrapped::compress(utf8_bytes) == wrapped::compress(unsigned_bytes));
+}
+
+TEST_CASE("gzip streams independent members through a single-pass source and reports a late failure", "[gzip]")
+{
+  std::ostringstream wire;
+  for (std::string_view const text : { "abc", "", "def" }) {
+    CHECK(wrapped::compress_stream(text, wire).members_ == 1);
+  }
+  std::istringstream input(wire.str());
+  auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+  std::ostringstream plain;
+  auto const stats = wrapped::decompress_stream(source, plain, { .max_output_bytes_ = 6 });
+  CHECK(stats.input_bytes_ == wire.str().size());
+  CHECK(stats.output_bytes_ == plain.str().size());
+  CHECK(stats.members_ == 3);
+  CHECK(plain.str() == "abcdef");
+  auto pair = wrapped::compress(std::string_view("abc"));
+  auto second = wrapped::compress(std::string_view("def"));
+  second.at(second.size() - impl::trailer_size) ^= std::byte{ 1 };
+  pair.insert(pair.end(), second.begin(), second.end());
+  std::ostringstream prefix;
+  CHECK_THROWS_MATCHES(wrapped::decompress_stream(pair, prefix), exception, error_is(errc::checksum_mismatch));
+  CHECK(prefix.str() == "abcdef");
+}

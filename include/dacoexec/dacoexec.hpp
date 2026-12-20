@@ -10,6 +10,7 @@
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/gzip.hpp>// IWYU pragma: export
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/integer.hpp>// IWYU pragma: export
 #include <dacoexec/lz77.hpp>
