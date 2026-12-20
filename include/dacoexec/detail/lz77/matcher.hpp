@@ -27,7 +27,7 @@ struct token
   auto operator==(token const &) const -> bool = default;
 };
 
-class matcher
+template<std::size_t window, std::size_t longest> class bounded_matcher
 {
   static constexpr auto absent = std::numeric_limits<std::size_t>::max();
   std::span<std::byte const> history_;
@@ -57,27 +57,27 @@ class matcher
   auto insert(std::size_t position) -> void
   {
     if (end_ - position < min_length) { return; }
-    // Search happens before eviction, so distance 32768 is still available.
-    if (position >= window_size) {
-      auto const expired = position - window_size;
+    // Search happens before eviction, so the maximum distance is still available.
+    if (position >= window) {
+      auto const expired = position - window;
       auto const head = newest_.find(prefix(expired));
       if (head->second == expired) { newest_.erase(head); }
     }
     auto const [head, inserted] = newest_.try_emplace(prefix(position), position);
-    previous_.at(position % window_size) = inserted ? absent : head->second;
+    previous_.at(position % window) = inserted ? absent : head->second;
     head->second = position;
   }
 
   [[nodiscard]] auto best(std::size_t position) const -> token
   {
     token result{ .literal_ = at(position) };
-    auto const limit = std::min(max_length, end_ - position);
+    auto const limit = std::min(longest, end_ - position);
     if (limit < min_length) { return result; }
     auto const head = newest_.find(prefix(position));
     if (head == newest_.end()) { return result; }
 
     auto candidate = head->second;
-    for (std::size_t count = 0; count < search_budget && candidate != absent && position - candidate <= window_size;
+    for (std::size_t count = 0; count < search_budget && candidate != absent && position - candidate <= window;
       ++count) {
       // Comparing against the input itself naturally handles overlapping copies.
       auto length = min_length;
@@ -86,18 +86,18 @@ class matcher
         result = { .length_ = length, .distance_ = position - candidate };
         if (length == limit) { break; }
       }
-      candidate = previous_.at(candidate % window_size);
+      candidate = previous_.at(candidate % window);
     }
     return result;
   }
 
 public:
-  matcher(std::span<std::byte const> input, std::span<std::byte const> history)
-    : history_(history.last(std::min(history.size(), window_size))), input_(input), end_(input.size())
+  bounded_matcher(std::span<std::byte const> input, std::span<std::byte const> history)
+    : history_(history.last(std::min(history.size(), window))), input_(input), end_(input.size())
   {
     if (end_ > absent - history_.size()) { throw exception(errc::numeric_overflow, "LZ77 input too large"); }
     end_ += history_.size();
-    previous_.resize(std::min(end_, window_size));
+    previous_.resize(std::min(end_, window));
   }
 
   template<class Emit> auto parse(Emit emit) -> void
@@ -114,6 +114,8 @@ public:
     }
   }
 };
+
+using matcher = bounded_matcher<window_size, max_length>;
 }// namespace dacoexec::detail::lz77
 
 #endif// DACOEXEC_LZ77_MATCHER_HPP

@@ -48,6 +48,7 @@ add_executable(
   ans_tests.cpp
   rle_tests.cpp
   lz77_tests.cpp
+  lzss_tests.cpp
   lz78_tests.cpp
   lzw_tests.cpp
   mtf_tests.cpp
