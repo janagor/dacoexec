@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
+#include <dacoexec/detail/timeseries/value.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
 #include <limits>
@@ -43,6 +44,35 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
   CHECK_THROWS_MATCHES(fields::write_change(writer, { maximum, true }), exception, error_is(errc::numeric_overflow));
   CHECK_THROWS_MATCHES(
     fields::write_change(writer, { (maximum / 2) + 1, false }), exception, error_is(errc::numeric_overflow));
+}
+
+TEST_CASE("Value windows persist across unchanged samples and reuse contained XOR bits", "[timeseries]")
+{
+  // 0x90 opens bits 7..4, then 0x10 and 0x80 both fit that original window.
+  std::vector<std::uint64_t> const words{ 0, 0x90, 0x90, 0x80, 0, maximum, 0 };
+  fields::values encoder;
+  bytes wire;
+  dacoexec::bit_writer writer(std::back_inserter(wire));
+  for (auto bits : words) { encoder.write(writer, bits); }
+  auto const padding = writer.finish();
+  CHECK((wire.size() * 8) - padding == 64 + 18 + 1 + 6 + 6 + 78 + 66);
+  dacoexec::bit_reader reader(wire, (wire.size() * 8) - padding);
+  fields::values decoder;
+  for (auto bits : words) { CHECK(decoder.read(reader) == bits); }
+  CHECK(reader.remaining_bits() == 0);
+}
+
+TEST_CASE("Value windows reject reuse before definition and impossible width sums", "[timeseries]")
+{
+  for (auto tag : { std::byte{ 0x80 }, std::byte{ 0xff } }) {
+    bytes wire(8);
+    wire.push_back(tag);
+    wire.push_back(std::byte{ 0xff });
+    dacoexec::bit_reader reader(wire, 80);
+    fields::values decoder;
+    CHECK(decoder.read(reader) == 0);
+    CHECK_THROWS_MATCHES(decoder.read(reader), exception, error_is(errc::invalid_payload));
+  }
 }
 
 // NOLINTEND(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)
