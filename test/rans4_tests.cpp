@@ -1,10 +1,11 @@
-#include <algorithm>
+#include "error_test_utils.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/ans/rans/state.hpp>
+#include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
+#include <dacoexec/error.hpp>
 #include <span>
 #include <vector>
 
@@ -35,7 +36,9 @@ void check_trace(std::span<std::byte const> input, unsigned precision)
     }
     expected.insert(expected.end(), stack.rbegin(), stack.rend());
     CAPTURE(index, precision);
-    REQUIRE(rans::encode<4>(input.subspan(index), model) == expected);
+    REQUIRE(rans::encode_block<4>(input.subspan(index), model) == expected);
+    REQUIRE(rans::decode_block<4>(expected, model, input.size() - index, input.size())
+            == std::vector<std::byte>(input.subspan(index).begin(), input.end()));
     if (index == 0) { break; }
     --index;
     auto &state = states.at(index % 4);
@@ -62,6 +65,47 @@ TEST_CASE("Four rANS lanes follow an independent scalar trace at every step", "[
     check_trace(std::span{ input }.first(17), precision);
     check_trace(input, precision);
   }
+}
+
+TEST_CASE("Four rANS lanes reject damaged initial, unused and terminal states", "[ans][rans4]")
+{
+  byte_model const model({ 4096 });
+  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_payload);
+  for (std::size_t count = 0; count <= 4; ++count) {
+    auto const payload = rans::encode_block<4>(std::vector<std::byte>(count), model);
+    REQUIRE(payload.size() == 16);
+    for (std::size_t lane = 0; lane < 4; ++lane) {
+      auto damaged = payload;
+      damaged.at(4 * lane + 2) = std::byte{ 0 };
+      REQUIRE_THROWS_MATCHES((rans::decode_block<4>(damaged, model, count, count)), dacoexec::exception, invalid);
+      damaged.at(4 * lane + 3) = std::byte{ 128 };
+      REQUIRE_THROWS_MATCHES((rans::decode_block<4>(damaged, model, count, count)), dacoexec::exception, invalid);
+      // L+1 lies inside the interval but cannot terminate at L for this model.
+      damaged = payload;
+      damaged.at(4 * lane) = std::byte{ 1 };
+      REQUIRE_THROWS_MATCHES((rans::decode_block<4>(damaged, model, count, count)), dacoexec::exception, invalid);
+    }
+  }
+}
+
+TEST_CASE("Four rANS lanes require an exact renormalization stream", "[ans][rans4]")
+{
+  byte_model const model({ 4095, 1 });
+  std::vector<std::byte> input(17, std::byte{ 1 });
+  auto payload = rans::encode_block<4>(input, model);
+  REQUIRE(payload.size() > 16);
+  REQUIRE_THROWS_MATCHES((rans::decode_block<4>(payload, model, input.size(), input.size() - 1)),
+    dacoexec::exception,
+    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_payload);
+  for (std::size_t size = 0; size < payload.size(); ++size) {
+    REQUIRE_THROWS_MATCHES((rans::decode_block<4>(std::span{ payload }.first(size), model, input.size(), input.size())),
+      dacoexec::exception,
+      invalid);
+  }
+  payload.push_back(std::byte{ 0 });
+  REQUIRE_THROWS_MATCHES(
+    (rans::decode_block<4>(payload, model, input.size(), input.size())), dacoexec::exception, invalid);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

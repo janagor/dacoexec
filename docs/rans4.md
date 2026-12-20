@@ -39,3 +39,14 @@ The payload in hex is
 ff ff 00 08  ff 8f 00 08  08 90 00 08  01 10 80 00
 ff 00 0f ff 00 00
 ```
+
+## Decoding
+
+Validate all four states against the interval above. For N < 4, every
+lane numbered N or higher must equal L. Visit indices i in ascending
+order. In lane i mod 4, find the symbol whose cumulative interval
+contains slot x mod M. Replace x with f × floor(x / M) + slot − c,
+then read bytes from the shared payload while x < L, updating
+x to 256 × x + byte. After N outputs, all four states must equal L
+and no payload bytes may remain. An invalid state, missing
+renormalization byte or trailing payload byte gives `invalid_payload`.

@@ -63,7 +63,7 @@ template<std::size_t lanes = 1, std::ranges::bidirectional_range R, std::size_t 
   return output;
 }
 
-template<class Symbol = std::uint8_t, std::size_t symbol_count>
+template<class Symbol = std::uint8_t, std::size_t lanes = 1, std::size_t symbol_count>
 [[nodiscard]] auto decode(std::span<std::byte const> payload,
   model::frequency_model<symbol_count> const &model,
   std::size_t count,
@@ -73,12 +73,20 @@ template<class Symbol = std::uint8_t, std::size_t symbol_count>
   if (count > limit) {
     throw ::dacoexec::exception(::dacoexec::errc::output_limit_exceeded, "ANS output exceeds configured limit");
   }
-  if (payload.size() < state_bytes) {
+  static_assert(lanes == 1 || lanes == interleaved_lanes);
+  if (payload.size() < lanes * state_bytes) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_payload, "Invalid ANS size");
   }
-  auto state = dacoexec::detail::support::read_u32_le(payload.first<state_bytes>());
-  if (state < lower_bound || state >= std::uint64_t{ lower_bound } * radix) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_payload, "Invalid ANS initial state");
+  std::array<std::uint32_t, lanes> states{};
+  std::size_t position = 0;
+  for (std::size_t lane = 0; lane < lanes; ++lane) {
+    auto const state = dacoexec::detail::support::read_u32_le(payload.subspan(position).first<state_bytes>());
+    if (state < lower_bound || state >= std::uint64_t{ lower_bound } * radix
+        || (lane >= count && state != lower_bound)) {
+      throw ::dacoexec::exception(::dacoexec::errc::invalid_payload, "Invalid ANS initial state");
+    }
+    states.at(lane) = state;
+    position += state_bytes;
   }
   std::vector<std::uint8_t> lookup(model.total());
   for (std::size_t symbol = 0; symbol < symbol_count; ++symbol) {
@@ -88,8 +96,8 @@ template<class Symbol = std::uint8_t, std::size_t symbol_count>
   }
   std::vector<Symbol> output;
   output.reserve(count);
-  auto position = state_bytes;
   for (std::size_t index = 0; index < count; ++index) {
+    auto &state = states.at(index % lanes);
     auto const slot = state & (model.total() - 1);
     auto const symbol = lookup.at(slot);
     output.push_back(static_cast<Symbol>(symbol));
@@ -101,7 +109,7 @@ template<class Symbol = std::uint8_t, std::size_t symbol_count>
       state = (state << byte_bits) | std::to_integer<std::uint32_t>(payload.subspan(position++).front());
     }
   }
-  if (position != payload.size() || state != lower_bound) {
+  if (position != payload.size() || !std::ranges::all_of(states, [](auto state) { return state == lower_bound; })) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_payload, "Invalid ANS terminal state or trailing bytes");
   }
   return output;
