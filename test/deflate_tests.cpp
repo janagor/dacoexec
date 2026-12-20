@@ -22,6 +22,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -410,4 +411,29 @@ TEST_CASE("DEFLATE ties prefer fixed then stored then dynamic", "[deflate]")
   CHECK(block_costs{ .fixed_ = 1, .stored_ = 2, .dynamic_ = 1 }.cheapest() == block_type::fixed);
   CHECK(block_costs{ .fixed_ = 2, .stored_ = 1, .dynamic_ = 1 }.cheapest() == block_type::stored);
   CHECK(block_costs{ .fixed_ = 2, .stored_ = 2, .dynamic_ = 1 }.cheapest() == block_type::dynamic);
+}
+
+TEST_CASE("Embedded DEFLATE preserves the next byte on a single pass", "[deflate]")
+{
+  constexpr unsigned prefix = 0x78;
+  constexpr unsigned trailer = 0xa5;
+  constexpr std::size_t window = 256;
+  std::string const plain = "abcabcabc";
+  auto wire = raw::compress(plain);
+  auto const size = wire.size();
+  wire.push_back(static_cast<std::byte>(trailer));
+  CHECK_THROWS_MATCHES(raw::decompress(wire), exception, error_is(errc::invalid_payload));
+  std::stringstream stream;
+  stream.put(static_cast<char>(prefix));
+  dacoexec::detail::io::ostream_sink(stream).write(wire);
+  auto source = std::ranges::subrange(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>{});
+  impl::bit_reader reader(source);
+  CHECK(reader.read(impl::octet) == prefix);
+  impl::inflater decoder(std::move(reader), plain.size(), window);
+  collecting_sink sink;
+  auto const stats = impl::drain(decoder, sink);
+  CHECK(stats.input_bytes_ == size);
+  CHECK(std::ranges::equal(sink.output_, std::as_bytes(std::span(plain))));
+  CHECK(decoder.reader().read(impl::octet) == trailer);
+  CHECK(decoder.reader().empty());
 }

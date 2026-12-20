@@ -95,7 +95,7 @@ public:
       if (bytes.size() > std::numeric_limits<std::uint64_t>::max() / octet) {
         throw exception(errc::numeric_overflow, "DEFLATE bit count overflow");
       }
-      codec::checked_add(position_, static_cast<std::uint64_t>(bytes.size()) * octet);
+      codec::checked_add(position_, bytes.size() * std::uint64_t{ octet });
       sink_.get().write(bytes);
     }
   }

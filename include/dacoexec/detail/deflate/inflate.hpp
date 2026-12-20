@@ -17,6 +17,7 @@
 #include <dacoexec/error.hpp>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace dacoexec::detail::deflate {
 struct inflate_statistics
@@ -86,7 +87,9 @@ template<class R> [[nodiscard]] auto read_trees(bit_reader<R> &input) -> decode_
 class inflate_block
 {
 public:
-  explicit inflate_block(std::uint64_t limit) : remaining_(limit) {}
+  explicit inflate_block(std::uint64_t limit, std::size_t window = lz77::window_size)
+    : remaining_(limit), window_(window)
+  {}
 
   template<class R> void start(bit_reader<R> &input, unsigned type)
   {
@@ -132,6 +135,7 @@ public:
     auto const &distance_tree = dynamic_ ? dynamic_->distances_ : fixed_distances;
     auto const length = lengths.decode(symbol, input);
     auto const distance = distances.decode(distance_tree.decode(input), input);
+    if (distance > window_) { throw exception(errc::invalid_payload, "DEFLATE distance exceeds advertised window"); }
     reserve(length);
     std::size_t index = 0;
     history_.copy(distance, length, length, [&](std::byte value) -> void { buffer_.at(index++) = value; });
@@ -156,6 +160,7 @@ private:
   }
 
   std::uint64_t remaining_;
+  std::size_t window_;
   lz77::history history_;
   std::array<std::byte, lz77::max_length> buffer_{};
   std::optional<decode_trees> dynamic_;
@@ -168,6 +173,14 @@ template<byte_input_range R> class inflater
 public:
   inflater(R &source, std::uint64_t limit) : input_(source), block_(limit), limit_(limit) {}
 
+  // Wrappers supply a byte-aligned reader after parsing their header.
+  // Keep the same cursor for the trailer, including on single-pass sources.
+  inflater(bit_reader<R> input, std::uint64_t limit, std::size_t window)
+    : input_(std::move(input)), block_(limit, window), limit_(limit), start_(input_.position()), wrapped_(true)
+  {}
+
+  [[nodiscard]] auto reader() noexcept -> bit_reader<R> & { return input_; }
+
   [[nodiscard]] auto next() -> std::span<std::byte const>
   {
     for (;;) {
@@ -175,7 +188,9 @@ public:
       if (!token.empty()) { return token; }
       if (final_) {
         input_.align();
-        if (!input_.empty()) { throw exception(errc::invalid_payload, "Trailing bytes after DEFLATE stream"); }
+        if (!wrapped_ && !input_.empty()) {
+          throw exception(errc::invalid_payload, "Trailing bytes after DEFLATE stream");
+        }
         return {};
       }
       final_ = input_.read(1) != 0;
@@ -185,20 +200,21 @@ public:
   }
 
   [[nodiscard]] auto statistics() const -> inflate_statistics
-  { return { input_.position() / octet, limit_ - block_.remaining(), blocks_ }; }
+  { return { (input_.position() - start_) / octet, limit_ - block_.remaining(), blocks_ }; }
 
 private:
   bit_reader<R> input_;
   inflate_block block_;
   std::uint64_t limit_;
   std::uint64_t blocks_ = 0;
+  std::uint64_t start_ = 0;
+  bool wrapped_ = false;
   bool final_ = false;
 };
 
 template<byte_input_range R, io::byte_output_sink S>
-[[nodiscard]] auto inflate(R &source, S &sink, std::uint64_t limit) -> inflate_statistics
+[[nodiscard]] auto drain(inflater<R> &stream, S &sink) -> inflate_statistics
 {
-  inflater stream(source, limit);
   constexpr std::size_t buffer_size = 4096;
   std::array<std::byte, buffer_size> buffer{};
   std::size_t pending = 0;
@@ -215,6 +231,13 @@ template<byte_input_range R, io::byte_output_sink S>
   }
   if (pending != 0) { sink.write(std::span(buffer).first(pending)); }
   return stream.statistics();
+}
+
+template<byte_input_range R, io::byte_output_sink S>
+[[nodiscard]] auto inflate(R &source, S &sink, std::uint64_t limit) -> inflate_statistics
+{
+  inflater stream(source, limit);
+  return drain(stream, sink);
 }
 }// namespace dacoexec::detail::deflate
 #endif// DACOEXEC_DEFLATE_INFLATE_HPP
