@@ -31,14 +31,16 @@ inline constexpr auto crc32_table = []() -> std::array<std::uint32_t, crc32_tabl
   return table;
 }();
 
-[[nodiscard]] inline auto crc32(std::span<std::byte const> bytes) -> std::uint32_t
+[[nodiscard]] inline auto extend_crc32(std::uint32_t previous, std::span<std::byte const> bytes) -> std::uint32_t
 {
-  auto value = crc32_mask;
+  auto value = previous ^ crc32_mask;
   for (auto byte : bytes) {
     auto const index = static_cast<std::uint8_t>(value ^ std::to_integer<std::uint8_t>(byte));
     value = (value >> bits_per_byte) ^ crc32_table.at(index);
   }
   return value ^ crc32_mask;
 }
+
+[[nodiscard]] inline auto crc32(std::span<std::byte const> bytes) -> std::uint32_t { return extend_crc32(0, bytes); }
 }// namespace dacoexec::detail::support
 #endif// DACOEXEC_DETAIL_CRC32_HPP

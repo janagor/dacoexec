@@ -59,6 +59,7 @@ add_executable(
   fse_tests.cpp
   deflate_primitives_tests.cpp
   deflate_tests.cpp
+  gzip_tests.cpp
   zlib_tests.cpp
   inflate_tests.cpp
   cross_codec_archive_tests.cpp
