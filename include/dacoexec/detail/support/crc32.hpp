@@ -19,17 +19,21 @@ namespace dacoexec::detail::support {
 inline constexpr auto crc32_polynomial = std::uint32_t{ 0xEDB88320U };
 inline constexpr auto crc32_mask = std::numeric_limits<std::uint32_t>::max();
 inline constexpr auto crc32_table_size = std::size_t{ 1 } << bits_per_byte;
-inline constexpr auto crc32_table = []() -> std::array<std::uint32_t, crc32_table_size> {
+
+constexpr auto make_crc32_table(std::uint32_t polynomial) -> std::array<std::uint32_t, crc32_table_size>
+{
   std::array<std::uint32_t, crc32_table_size> table{};
   for (std::size_t index = 0; index < table.size(); ++index) {
     auto value = static_cast<std::uint32_t>(index);
     for (unsigned bit = 0; bit < bits_per_byte; ++bit) {
-      value = (value >> 1U) ^ ((value & 1U) != 0 ? crc32_polynomial : 0U);
+      value = (value >> 1U) ^ ((value & 1U) != 0 ? polynomial : 0U);
     }
     table.at(index) = value;
   }
   return table;
-}();
+}
+
+inline constexpr auto crc32_table = make_crc32_table(crc32_polynomial);
 
 [[nodiscard]] inline auto extend_crc32(std::uint32_t previous, std::span<std::byte const> bytes) -> std::uint32_t
 {
