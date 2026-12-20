@@ -23,18 +23,20 @@ public:
     if (!cursor_) {
       cursor_.emplace(std::ranges::begin(source_));
     } else {
+      // Incrementing the source may allocate the next block.
+      current_.reset();
       ++*cursor_;
     }
     if (*cursor_ == std::ranges::end(source_)) { return {}; }
-    current_ = map_(**cursor_);
-    return { &current_, 1 };
+    current_.emplace(map_(**cursor_));
+    return { &*current_, 1 };
   }
 
 private:
   V source_;
   std::optional<std::ranges::iterator_t<V>> cursor_;
   Mapping map_;
-  result current_{};
+  std::optional<result> current_;
 };
 
 template<class Mapping> struct transform_closure

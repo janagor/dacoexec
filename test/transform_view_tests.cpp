@@ -31,6 +31,40 @@ template<std::ranges::input_range R> auto collect(R &&source) -> std::vector<std
   return result;
 }
 
+// The common reference is the proxy. Conversion back to the range's
+// declared byte type requires an explicit cast.
+struct character_proxy
+{
+  char value_;
+
+  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
+  character_proxy(char value) : value_(value) {}
+
+  explicit operator char() const { return value_; }
+};
+
+struct proxy_iterator
+{
+  using value_type = char;
+  using difference_type = std::ptrdiff_t;
+  using iterator_concept = std::input_iterator_tag;
+
+  char value_ = 1;
+
+  auto operator*() const -> character_proxy { return value_; }
+
+  auto operator++() -> proxy_iterator &
+  {
+    ++value_;
+    return *this;
+  }
+
+  auto operator++(int) -> void { ++*this; }
+
+  auto operator==([[maybe_unused]] std::default_sentinel_t sentinel) const -> bool { return value_ == 4; }
+};
+
+static_assert(std::input_iterator<proxy_iterator>);
 static_assert(!std::invocable<decltype(dv::bytes()), std::vector<int>>);
 static_assert(!std::invocable<decltype(dv::blocks(2)), std::vector<bool>>);
 static_assert((std::array{ 'a' } | dv::bytes()).front() == std::byte{ 'a' });
@@ -44,6 +78,15 @@ TEST_CASE("Byte normalization preserves high bits across compatible elements", "
   CHECK(collect(std::array{ high } | dv::bytes()) == expected);
   CHECK(collect(std::array<char8_t, 1>{ high } | dv::bytes()) == expected);
   CHECK(collect(expected | dv::bytes()) == expected);
+}
+
+TEST_CASE("Byte normalization and MTF accept explicitly convertible proxy references", "[transform-views]")
+{
+  auto source = std::ranges::subrange(proxy_iterator{}, std::default_sentinel);
+  bytes const expected{ std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 } };
+  CHECK(collect(source | dv::bytes()) == expected);
+  CHECK(collect(source | dv::encode::mtf()) == dacoexec::mtf::encode(expected));
+  CHECK(collect(source | dv::decode::mtf()) == dacoexec::mtf::decode(expected));
 }
 
 TEST_CASE("Byte blocks stage only the requested vectors and preserve the short tail", "[transform-views]")

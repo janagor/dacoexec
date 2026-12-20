@@ -326,6 +326,25 @@ auto exercise_view(std::uint64_t size, bool high_entropy, bool round_trip, Encod
   return allocation_statistics().peak_ - baseline;
 }
 
+auto check_block_lifetime() -> void
+{
+  auto source =
+    generated_bytes(2 * view_memory_block_size, []([[maybe_unused]] std::uint64_t offset) -> std::byte { return {}; });
+  auto blocks = source | dacoexec::views::blocks(view_memory_block_size);
+  auto cursor = blocks.begin();
+  peak_allocations const storage;
+  if (cursor == blocks.end()) { throw std::logic_error("Missing first block"); }
+  auto const first_peak = storage.bytes();
+  ++cursor;
+  if (cursor == blocks.end() || storage.bytes() > first_peak) {
+    throw std::logic_error("Two block buffers were staged together");
+  }
+  ++cursor;
+  if (cursor != blocks.end() || !storage.released()) {
+    throw std::logic_error("Block buffer retained after exhaustion");
+  }
+}
+
 auto check_view_memory() -> void
 {
   namespace dv = dacoexec::views;
@@ -373,6 +392,7 @@ auto main(int argc, char **argv) -> int
     } else {
       check_codec_memory(false);
       check_codec_memory(true);
+      check_block_lifetime();
       check_view_memory();
       constexpr auto smaller_size = memory_block_size * 2U;
       constexpr auto larger_size = memory_block_size * 16U;

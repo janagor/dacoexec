@@ -20,8 +20,9 @@ struct bytes_closure
   [[nodiscard]] constexpr auto operator()(R &&source) const
   {
     using value = std::ranges::range_value_t<R>;
-    return std::views::transform(
-      std::forward<R>(source), [](value element) -> std::byte { return support::to_byte(element); });
+    return std::views::transform(std::forward<R>(source), [](auto &&element) -> std::byte {
+      return support::to_byte(static_cast<value>(std::forward<decltype(element)>(element)));
+    });
   }
 
   template<std::ranges::viewable_range R>
