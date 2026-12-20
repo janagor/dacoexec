@@ -10,6 +10,7 @@
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
+#include <dacoexec/snappy.hpp>
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>
 
@@ -162,6 +163,7 @@ auto ceilings(std::string_view selector) -> peaks
   }
   if (selector == "tans") { return { .encoding_ = 96, .decoding_ = 96 }; }
   if (selector == "rle") { return { .encoding_ = 32, .decoding_ = 32 }; }
+  if (selector == "snappy") { return { .encoding_ = 52, .decoding_ = 16 }; }
   if (selector == "lz4-frame") { return { .encoding_ = 645, .decoding_ = 128 }; }
   if (selector == "lzss") { return { .encoding_ = 448, .decoding_ = 32 }; }
   if (selector == "lz77") { return { .encoding_ = 896, .decoding_ = 32 }; }
@@ -250,6 +252,11 @@ void check_codec_memory(bool high_entropy)
     dacoexec::lz4::compress_stream<plain &, file_sink &>,
     dacoexec::lz4::decompress_stream<wire &, sink &>,
     dacoexec::lz4::stream_options{});
+  check("snappy",
+    "",
+    dacoexec::snappy::compress_stream<plain &, file_sink &>,
+    dacoexec::snappy::decompress_stream<wire &, sink &>,
+    dacoexec::snappy::stream_options{});
   check("gzip",
     "",
     dacoexec::gzip::compress_stream<plain &, file_sink &>,
@@ -445,28 +452,45 @@ auto check_lzf_memory() -> void
   std::cout << "lzf encode=" << encoding << " decode=" << reader.bytes() << '\n';
 }
 
-auto check_lz4_memory() -> void
+template<class Encoder, class Decoder>
+auto check_block_memory(std::string_view name, Encoder encode, Decoder decode, std::size_t limit) -> void
 {
   constexpr std::size_t count = 8192;
   constexpr std::size_t overhead = 256;
-  constexpr std::size_t limit = (count * (1 + sizeof(std::size_t))) + overhead;
   std::array<std::byte, count> input{};
   for (std::size_t i = 0; i < count; ++i) { input.at(i) = source_byte(i, true); }
   peak_allocations const writer;
-  auto const encoded = dacoexec::lz4::compress_block(input);
+  auto const encoded = encode(input);
   std::atomic_signal_fence(std::memory_order_seq_cst);
   auto const encoding = writer.bytes();
   peak_allocations const reader;
   {
-    auto const decoded = dacoexec::lz4::decompress_block(encoded);
+    auto const decoded = decode(encoded);
     std::atomic_signal_fence(std::memory_order_seq_cst);
     if (!std::ranges::equal(decoded, input) || reader.bytes() > count + overhead || encoding > limit) {
-      throw std::logic_error("LZ4 block memory check failed");
+      throw std::logic_error("Raw block memory check failed");
     }
   }
   std::atomic_signal_fence(std::memory_order_seq_cst);
-  if (!reader.released()) { throw std::logic_error("LZ4 decoder retained storage"); }
-  std::cout << "lz4 encode=" << encoding << " decode=" << reader.bytes() << '\n';
+  if (!reader.released()) { throw std::logic_error("Raw block decoder retained storage"); }
+  std::cout << name << " encode=" << encoding << " decode=" << reader.bytes() << '\n';
+}
+
+auto check_raw_memory() -> void
+{
+  constexpr std::size_t count = 8192;
+  constexpr std::size_t overhead = 256;
+  constexpr std::size_t divisor = 6;
+  check_block_memory(
+    "lz4",
+    [](auto const &data) -> auto { return dacoexec::lz4::compress_block(data); },
+    [](auto const &data) -> auto { return dacoexec::lz4::decompress_block(data); },
+    (count * (1 + sizeof(std::size_t))) + overhead);
+  check_block_memory(
+    "snappy-raw",
+    [](auto const &data) -> auto { return dacoexec::snappy::compress_block(data); },
+    [](auto const &data) -> auto { return dacoexec::snappy::decompress_block(data); },
+    (count * (1 + sizeof(std::uint32_t))) + (count / divisor) + overhead);
 }
 
 auto check_numeric_memory() -> void
@@ -530,7 +554,7 @@ auto main(int argc, char **argv) -> int
       check_integer_memory();
       check_numeric_memory();
       check_lzf_memory();
-      check_lz4_memory();
+      check_raw_memory();
       check_codec_memory(false);
       check_codec_memory(true);
       check_block_lifetime();

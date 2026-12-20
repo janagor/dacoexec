@@ -528,6 +528,8 @@ function(check_wrapper selector expected)
   set(invalid_size 65536)
   if(selector STREQUAL "lz4")
     set(invalid_size 65535)
+  elseif(selector STREQUAL "snappy")
+    set(invalid_size 65537)
   endif()
   foreach(size IN ITEMS 0 ${invalid_size})
     run_failure(
@@ -577,9 +579,14 @@ function(check_wrapper selector expected)
     --force
     "${wrapped}"
     "${restored}")
+  if(selector STREQUAL "snappy")
+    set(suffix_code 11)
+  else()
+    set(suffix_code 6)
+  endif()
   file(APPEND "${wrapped}" "suffix")
   run_failure_with_code(
-    6
+    ${suffix_code}
     decompress
     --format
     ${selector}
@@ -596,6 +603,7 @@ function(check_wrapper selector expected)
 
 endfunction()
 check_wrapper(zlib "789c73040000420042")
+check_wrapper(snappy "ff060000734e6150705901050000b3ad603e41")
 check_wrapper(lz4 "04224d186440a70100008041000000004d9a6510")
 check_wrapper(gzip "1f8b08000000000000ff7304008b9ed9d301000000")
 
@@ -618,6 +626,7 @@ foreach(
   deflate
   zlib
   gzip
+  snappy
   lz4)
   run_failure_with_code(
     10

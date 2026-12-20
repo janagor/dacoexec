@@ -16,6 +16,7 @@
 #include <dacoexec/detail/lzw/archive_format.hpp>
 #include <dacoexec/detail/ppm/archive_format.hpp>
 #include <dacoexec/detail/rle/archive_format.hpp>
+#include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -28,6 +29,7 @@
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/snappy.hpp>
 #include <dacoexec/zlib.hpp>
 
 #include <algorithm>
@@ -159,6 +161,8 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz4") {
     static_cast<void>(dacoexec::lz4::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "snappy") {
+    static_cast<void>(dacoexec::snappy::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "gzip") {
     static_cast<void>(dacoexec::gzip::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "zlib") {
@@ -198,6 +202,9 @@ auto process(process_options const &options) -> void
     compress_file(options, source, output);
   } else if (options.format_ == "lz4") {
     static_cast<void>(dacoexec::lz4::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+  } else if (options.format_ == "snappy") {
+    static_cast<void>(
+      dacoexec::snappy::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else if (options.format_ == "gzip") {
     static_cast<void>(
       dacoexec::gzip::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -274,7 +281,8 @@ auto process(process_options const &options) -> void
 auto main(int argc, char **argv) -> int
 try {
   CLI::App app{
-    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, LZ4, gzip, zlib and raw "
+    "Sequential Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, LZ4, Snappy, gzip, zlib and "
+    "raw "
     "DEFLATE file compression"
   };
   app.require_subcommand(1);
@@ -287,7 +295,8 @@ try {
   auto block_size = dacoexec::huffman::stream_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
-    "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DFE1, LZ4, gzip, zlib or raw "
+    "Compress a file to DHF1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DFE1, LZ4, Snappy, gzip, zlib or "
+    "raw "
     "DEFLATE");
   compress->add_option("--algorithm", algorithm, "Compression selector (arithmetic uses static range coding)")
     ->required()
@@ -306,7 +315,8 @@ try {
       "deflate",
       "zlib",
       "gzip",
-      "lz4" }));
+      "lz4",
+      "snappy" }));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
   auto *block_size_option =
@@ -314,7 +324,7 @@ try {
       ->add_option("--block-size",
         block_size,
         "Source bytes per block (native 1-16777216, default 1048576, DEFLATE/zlib/gzip 1-65535, default 65535, LZ4 "
-        "65536 (default), 262144, 1048576 or 4194304)")
+        "65536 (default), 262144, 1048576 or 4194304, Snappy 1-65536, default 65536)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::decode_options{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
@@ -323,9 +333,9 @@ try {
   decompress
     ->add_option("--format",
       format,
-      "Detect native archives by default. Select deflate for raw RFC 1951, zlib for RFC 1950, gzip for RFC 1952 or lz4 "
-      "for LZ4 frames")
-    ->check(CLI::IsMember({ "deflate", "zlib", "gzip", "lz4" }));
+      "Detect native archives by default. Select deflate for raw RFC 1951, zlib for RFC 1950, gzip for RFC 1952, lz4 "
+      "for LZ4 frames or snappy for framed Snappy")
+    ->check(CLI::IsMember({ "deflate", "zlib", "gzip", "lz4", "snappy" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();
@@ -333,6 +343,10 @@ try {
   CLI11_PARSE(app, argc, argv);
   if (table_log_option->count() != 0 && algorithm != "tans") {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--table-log requires --algorithm tans");
+  }
+  if (algorithm == "snappy") {
+    if (block_size_option->count() == 0) { block_size = dacoexec::snappy::stream_options{}.block_size_; }
+    dacoexec::detail::snappy::validate_block_size(block_size);
   }
   if (algorithm == "lz4") {
     if (block_size_option->count() == 0) { block_size = dacoexec::lz4::stream_options{}.block_size_; }

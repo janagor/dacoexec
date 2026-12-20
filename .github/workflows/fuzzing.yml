@@ -22,9 +22,12 @@ jobs:
           - group: streams
             filter: -R
             pattern: '^fuzz[.](deflate|inflate|zlib|gzip|lz4_frame)'
+          - group: snappy
+            filter: -R
+            pattern: '^fuzz[.](snappy)'
           - group: entropy
             filter: -E
-            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|deflate|inflate|zlib|gzip)'
+            pattern: '^fuzz[.](lz|rle|mtf|bwt|cross_codec|numeric|integer|deflate|inflate|zlib|gzip|snappy)'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

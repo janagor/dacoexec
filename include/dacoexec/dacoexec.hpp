@@ -23,6 +23,7 @@
 #include <dacoexec/numeric.hpp>// IWYU pragma: export
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/snappy.hpp>
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>// IWYU pragma: export
 

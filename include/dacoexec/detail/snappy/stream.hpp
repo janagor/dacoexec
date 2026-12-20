@@ -102,7 +102,7 @@ template<byte_input_range R>
   auto const expected = input.word();
   buffer body(size);
   input.read(body);
-  if (type == compressed) { body = decode(body, remaining, chunk_limit); }
+  if (type == compressed) { body = decode<chunk_limit>(body, remaining); }
   if (masked_crc32c(body) != expected) { throw exception(errc::checksum_mismatch, "Incorrect Snappy checksum"); }
   return body;
 }
@@ -121,7 +121,7 @@ template<byte_input_range R, io::byte_output_sink S>
   io::frame_reader input(source);
   codec::stream_statistics stats;
   bool seen = false;
-  do {
+  while (!input.empty()) {
     auto const header = input.word();
     auto const type = static_cast<std::uint8_t>(header);
     auto const size = header >> support::bits_per_byte;
@@ -144,7 +144,8 @@ template<byte_input_range R, io::byte_output_sink S>
     } else {
       throw exception(errc::unsupported_coder, "Unknown mandatory Snappy chunk");
     }
-  } while (!input.empty());
+  }
+  if (!seen) { throw exception(errc::truncated_input, "Missing Snappy stream"); }
   stats.input_bytes_ = input.total();
   return stats;
 }

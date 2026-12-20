@@ -1,9 +1,11 @@
 #include "error_test_utils.hpp"
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/block.hpp>
 #include <dacoexec/error.hpp>
+#include <initializer_list>
 #include <random>
 #include <span>
 #include <vector>
@@ -44,6 +46,18 @@ TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
   exact(61, wire({ 61, 240, 60 }));
   exact(256, wire({ 128, 2, 240, 255 }));
   exact(257, wire({ 129, 2, 244, 0, 1 }));
+  // Accept extended literal widths even when a shorter width was sufficient.
+  CHECK(raw::decode(wire({ 1, 248, 0, 0, 0, 65 }), 1) == bytes(1, std::byte{ 65 }));
+  CHECK(raw::decode(wire({ 1, 252, 0, 0, 0, 0, 65 }), 1) == bytes(1, std::byte{ 65 }));
+  bytes distant(70000);
+  auto const marker = wire({ 10, 11, 12, 13, 14, 15, 16, 17 });
+  distant.insert(distant.begin(), marker.begin(), marker.end());
+  distant.insert(distant.end(), marker.begin(), marker.end());
+  auto const encoded = raw::encode(distant);
+  auto const wide = wire({ 31, 120, 17, 1, 0 });
+  REQUIRE(encoded.size() >= wide.size());
+  CHECK(std::ranges::equal(std::span(encoded).last(wide.size()), wide));
+  CHECK(raw::decode(encoded, distant.size()) == distant);
   auto far = wire({ 129, 128, 4, 244, 255, 255 });
   far.resize(far.size() + 65536);
   far.at(6) = std::byte{ 42 };
@@ -73,8 +87,8 @@ TEST_CASE("Snappy rejects malformed prefixes, literals and copies", "[snappy]")
   reject(wire({ 4, 0, 0, 1, 1 }));
   reject(wire({ 1, 240 }), errc::truncated_input);
   auto const data = wire({ 5, 0, 65, 15, 1, 0, 0, 0 });
-  for (std::size_t n = 0; n < data.size(); ++n) {
-    reject(bytes(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(n)), errc::truncated_input);
+  for (std::size_t cut = 0; cut < data.size(); ++cut) {
+    reject(bytes(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(cut)), errc::truncated_input);
   }
 }
 

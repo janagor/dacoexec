@@ -44,6 +44,27 @@ jobs:
           cmake --build out/interop --target dacoexec_lzf_interop
           ctest --test-dir out/interop -R '^interop[.]lzf$' --output-on-failure --no-tests=error
 
+  snappy-interop:
+    name: Snappy block and framed cross-decode
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: test/interop/snappy/go.sum
+      - uses: aminya/setup-cpp@v1
+        with:
+          cmake: true
+          ninja: true
+      - name: Cross-decode with Go Snappy
+        run: |
+          cmake -S . -B out/interop -G Ninja -Ddacoexec_BUILD_TESTS=ON -Ddacoexec_TEST_GO_SNAPPY=ON
+          cmake --build out/interop --target dacoexec_snappy_interop
+          ctest --test-dir out/interop -R '^interop[.]snappy$' --output-on-failure --no-tests=error
+
   lz4-interop:
     name: LZ4 block and frame cross-decode
     runs-on: ubuntu-24.04

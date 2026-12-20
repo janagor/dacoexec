@@ -1,14 +1,27 @@
 #include "error_test_utils.hpp"
+#include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/snappy.hpp>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <ios>
+#include <iterator>
+#include <ranges>
 #include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace {
+namespace codec = dacoexec::snappy;
 namespace impl = dacoexec::detail::snappy;
 using bytes = std::vector<std::byte>;
 using dacoexec::errc;
@@ -28,7 +41,7 @@ struct consuming_sink
 }// namespace
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Exact format vectors.
-TEST_CASE("Snappy checksum, identifier and member boundaries", "[snappy]")
+TEST_CASE("Snappy checksum, identifier and chunk boundaries", "[snappy]")
 {
   constexpr std::string_view reference = "123456789";
   CHECK(impl::masked_crc32c(std::as_bytes(std::span(reference))) == 0xc78ab0e5U);
@@ -84,6 +97,123 @@ TEST_CASE("Snappy validates identifiers, mandatory chunks, padding and size boun
   CHECK(stats.input_bytes_ == stream.size());
   CHECK(stats.frames_ == 0);
   CHECK(decoded.output_.empty());
+  // An empty compressed block and an empty stored chunk each count as data.
+  for (auto value : { 0, 5, 0, 0, 216, 234, 130, 162, 0, 1, 4, 0, 0, 216, 234, 130, 162 }) {
+    stream.push_back(static_cast<std::byte>(value));
+  }
+  CHECK(impl::decode_stream(stream, decoded, 0).frames_ == 2);
+  CHECK(decoded.output_.empty());
+}
+
+TEST_CASE("Snappy Go fixtures and their truncated prefixes", "[snappy]")
+{
+  auto const load = [](std::string_view name) -> bytes {
+    std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "snappy" / name, std::ios::binary);
+    REQUIRE(file.is_open());
+    std::string const data(std::istreambuf_iterator<char>{ file }, std::istreambuf_iterator<char>{});
+    auto const input = std::as_bytes(std::span(data));
+    return { input.begin(), input.end() };
+  };
+  auto const raw = load("encode.bin");
+  auto const frame = load("frame.bin");
+  bytes expected;
+  for (unsigned i = 0; i < 100; ++i) {
+    for (auto value : std::string_view("abc")) { expected.push_back(static_cast<std::byte>(value)); }
+  }
+  CHECK(codec::decompress_block(raw) == expected);
+  CHECK(codec::decompress(frame) == expected);
+  for (std::size_t cut = 0; cut < raw.size(); ++cut) {
+    CHECK_THROWS_MATCHES(
+      codec::decompress_block(std::span(raw).first(cut)), exception, error_is(errc::truncated_input));
+  }
+  for (std::size_t cut = 0; cut < frame.size(); ++cut) {
+    auto const prefix = std::span(frame).first(cut);
+    if (cut == 10) {
+      CHECK(codec::decompress(prefix).empty());
+    } else {
+      CHECK_THROWS_MATCHES(codec::decompress(prefix), exception, error_is(errc::truncated_input));
+    }
+  }
+  auto broken = frame;
+  broken.at(14) ^= std::byte{ 1 };
+  consuming_sink sink;
+  CHECK_THROWS_MATCHES(codec::decompress_stream(broken, sink), exception, error_is(errc::checksum_mismatch));
+  CHECK(sink.output_.empty());
+  broken.front() = std::byte{ 128 };
+  CHECK_THROWS_MATCHES(codec::decompress(broken), exception, error_is(errc::invalid_archive));
+  auto joined = frame;
+  joined.insert(joined.end(), frame.begin(), frame.end());
+  CHECK_THROWS_MATCHES(codec::decompress_stream(joined, sink, { .max_output_bytes_ = 599 }),
+    exception,
+    error_is(errc::output_limit_exceeded));
+  CHECK(sink.output_ == expected);
+  CHECK(codec::decompress(joined).size() == 600);
+}
+
+TEST_CASE("Snappy exact statistics and output limits across single-pass chunks", "[snappy]")
+{
+  for (auto count : { 0U, 1U, 65535U, 65536U, 65537U, 131072U }) {
+    std::string plain(count, 'A');
+    for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<char>(i % 256); }
+    std::istringstream input(plain);
+    auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
+    std::ostringstream stream;
+    auto const stats = codec::compress_stream(source, stream);
+    CHECK(stats.input_bytes_ == count);
+    CHECK(stats.output_bytes_ == stream.str().size());
+    CHECK(stats.chunks_ == (count + 65535U) / 65536U);
+    CHECK(std::ranges::equal(codec::compress(plain), std::as_bytes(std::span(stream.view()))));
+    for (auto limit : { count, count + 1 }) {
+      std::istringstream encoded(stream.str());
+      auto data = std::ranges::subrange(std::istreambuf_iterator<char>(encoded), std::istreambuf_iterator<char>{});
+      std::ostringstream output;
+      auto const read = codec::decompress_stream(data, output, { .max_output_bytes_ = limit });
+      CHECK(read.chunks_ == stats.chunks_);
+      CHECK(read.input_bytes_ == stats.output_bytes_);
+      CHECK(read.output_bytes_ == count);
+      CHECK(output.str() == plain);
+    }
+    if (count != 0) {
+      for (auto limit : { 0U, count - 1 }) {
+        CHECK_THROWS_MATCHES(codec::decompress(stream.str(), { .max_output_bytes_ = limit }),
+          exception,
+          error_is(errc::output_limit_exceeded));
+      }
+    }
+  }
+}
+
+TEST_CASE("Snappy validates options before touching clients and propagates failures", "[snappy]")
+{
+  struct failing_sink
+  {
+    static void write([[maybe_unused]] std::span<std::byte const> data) { throw std::logic_error("sink"); }
+  };
+
+  constexpr std::string_view text = "AAAAA";
+  auto broken = text | std::views::transform([](char) -> char { throw std::logic_error("source"); });
+  for (auto size : { 0U, 65537U }) {
+    CHECK_THROWS_MATCHES(codec::compress_stream(broken, failing_sink{}, { .block_size_ = size }),
+      exception,
+      error_is(errc::invalid_argument));
+  }
+  CHECK_THROWS_AS(codec::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(codec::decompress(broken), std::logic_error);
+  CHECK_THROWS_AS(codec::compress_stream(text, failing_sink{}), std::logic_error);
+  CHECK_THROWS_AS(codec::decompress_stream(codec::compress(text), failing_sink{}), std::logic_error);
+  auto const plain = std::as_bytes(std::span(text));
+  REQUIRE(codec::compress_block(plain).size() == plain.size());
+  CHECK(codec::compress(text).at(10) == std::byte{ 1 });
+  CHECK(codec::compress(text, { .block_size_ = 1 }).size() == 55);
+  CHECK_THROWS_MATCHES(codec::compress_block(plain, 4), exception, error_is(errc::capacity_exceeded));
+  CHECK_THROWS_MATCHES(codec::decompress_block(codec::compress_block(plain), { .max_input_bytes_ = 4 }),
+    exception,
+    error_is(errc::capacity_exceeded));
+  constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
+  constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
+  constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
+  CHECK(codec::compress(signed_bytes) == codec::compress(unsigned_bytes));
+  CHECK(codec::compress(utf8_bytes) == codec::compress(unsigned_bytes));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

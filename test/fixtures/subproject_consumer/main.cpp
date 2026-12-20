@@ -27,7 +27,9 @@ int main()
   if (dacoexec::lzss::decompress(dacoexec::lzss::compress(input)) != input) { return 1; }
   if (dacoexec::lzf::decompress(dacoexec::lzf::compress(input), input.size()) != input) { return 1; }
   if (dacoexec::lz4::decompress(dacoexec::lz4::compress(input)) != input) { return 1; }
+  if (dacoexec::snappy::decompress(dacoexec::snappy::compress(input)) != input) { return 1; }
   if (dacoexec::lz4::decompress_block(dacoexec::lz4::compress_block(input)) != input) { return 1; }
+  if (dacoexec::snappy::decompress_block(dacoexec::snappy::compress_block(input)) != input) { return 1; }
   // NOLINTEND(misc-include-cleaner)
   if (dacoexec::lz78::decompress(dacoexec::lz78::compress(input)) != input) { return 1; }
   if (dacoexec::lzw::decompress(dacoexec::lzw::compress(input)) != input) { return 1; }

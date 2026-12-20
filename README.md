@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -24,6 +24,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
 | `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
+| `<dacoexec/snappy.hpp>` | [Snappy framed streams and raw blocks](docs/snappy.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
 | `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
 | `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
@@ -457,6 +458,13 @@ Lvalue sources, sink/ostream objects, output storage, and scheduler contexts mus
 outlive completion. Output iterator adapters are owned by the sender. The generic
 ordered sender is private. The core target and umbrella never require stdexec.
 
+## Snappy
+
+Use [`<dacoexec/snappy.hpp>`](docs/snappy.md) for framed streams. Each
+data chunk carries a masked CRC32C that is checked before delivery. The
+C++ `compress_block` and `decompress_block` operations handle raw Snappy
+blocks, including their unsigned length prefix.
+
 ## LZ4 frames
 
 Use [`<dacoexec/lz4.hpp>`](docs/lz4.md) for framed `compress`, `decompress`,
@@ -561,6 +569,8 @@ dacoexec compress --algorithm ppm input.bin output.dpp
 dacoexec decompress output.dpp restored-ppm.bin
 dacoexec compress --algorithm fse input.bin output.dfe
 dacoexec decompress output.dfe restored-fse.bin
+dacoexec compress --algorithm snappy input.bin stream.sz
+dacoexec decompress --format snappy --max-output-size 1048576 stream.sz restored-snappy.bin
 dacoexec compress --algorithm lz4 --block-size 262144 input.bin stream.lz4
 dacoexec decompress --format lz4 --max-output-size 1048576 stream.lz4 restored-lz4.bin
 dacoexec compress --algorithm gzip input.bin stream.gz
@@ -577,6 +587,8 @@ no checksum. Native blocks default to 1 MiB and accept sizes from 1 byte
 through 16 MiB. DEFLATE, zlib and gzip default to 65535 bytes and accept 1 through 65535.
 LZ4 accepts 65536 (default), 262144, 1048576 or 4194304 bytes. Use
 `--format lz4` explicitly. The output cap applies across all frames.
+Snappy accepts 1 through 65536 plaintext bytes per chunk (default 65536).
+Use `--format snappy` explicitly. The output cap applies across all chunks.
 Enable `dacoexec_BUILD_CLI` to build the CLI. CLI11 is a private dependency.
 
 ## Install

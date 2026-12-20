@@ -111,6 +111,7 @@ add_executable(
   lz77_header.cpp
   lzss_header.cpp
   lz4_header.cpp
+  snappy_header.cpp
   lzf_header.cpp
   lz78_header.cpp
   lzw_header.cpp
@@ -259,3 +260,9 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gzip_hpp.cpp"
   CONTENT "#include <dacoexec/gzip.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gzip_hpp.cpp")
+
+file(
+  GENERATE
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/snappy_hpp.cpp"
+  CONTENT "#include <dacoexec/snappy.hpp>\n")
+target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/snappy_hpp.cpp")

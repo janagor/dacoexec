@@ -26,7 +26,9 @@ to encode and `--format deflate` to decode. [zlib](zlib.md) uses RFC 1950
 framing with Adler-32 and requires `--algorithm zlib` or `--format zlib`.
 [gzip](gzip.md) uses RFC 1952 members with CRC32 and requires
 `--algorithm gzip` or `--format gzip`. [LZ4 frames](lz4.md) use XXH32 checksums
-and require `--algorithm lz4` or `--format lz4`. These external streams omit the
+and require `--algorithm lz4` or `--format lz4`. [Snappy streams](snappy.md)
+use masked CRC32C per chunk and require `--algorithm snappy` or
+`--format snappy`. Raw Snappy blocks are C++ only. These external streams omit the
 native envelope below. [Raw LZF](lzf.md) uses externally sized blocks in C++ only. The standalone `mtf` and
 `bwt` transforms expose C++ block operations without an archive envelope.
 The [codec matrix](codec-matrix.md) reports measurements separately for
@@ -178,6 +180,7 @@ file buffers, allocator overhead and caller storage. The ceilings apply only to 
 | Raw DEFLATE / inflate | 4096 | 16 |
 | zlib | 4096 | 16 |
 | gzip | 4096 | 16 |
+| Snappy streams | 52 | 16 |
 | LZ4 frames (64 KiB blocks) | 645 | 128 |
 
 ## Reproducing the baseline

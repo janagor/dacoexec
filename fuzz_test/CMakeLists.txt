@@ -51,9 +51,13 @@ foreach(
         lz77_decoder
         lzss_decoder
         lz4_frame_decoder
+        snappy_frame_decoder
         lz4_frame_round_trip
+        snappy_frame_round_trip
         lz4_decoder
+        snappy_decoder
         lz4_round_trip
+        snappy_round_trip
         lzf_decoder
         lzf_round_trip
         lz78_decoder
@@ -84,7 +88,9 @@ foreach(
   if(harness STREQUAL "cross_codec_round_trip"
      OR harness STREQUAL "deflate_round_trip"
      OR harness STREQUAL "lz4_frame_round_trip"
+     OR harness STREQUAL "snappy_frame_round_trip"
      OR harness STREQUAL "lz4_round_trip"
+     OR harness STREQUAL "snappy_round_trip"
      OR harness STREQUAL "lzf_round_trip"
      OR harness STREQUAL "zlib_round_trip"
      OR harness STREQUAL "gzip_round_trip"
@@ -143,7 +149,9 @@ foreach(
         lz77
         lzss
         lz4_frame
+        snappy_frame
         lz4
+        snappy
         lzf
         lz78
         lzw
@@ -168,4 +176,6 @@ dacoexec_add_corpus_replay(integer integer_round_trip 4096)
 dacoexec_add_corpus_replay(integer_decoder integer_decoder 65536)
 dacoexec_add_corpus_replay(lzf_round_trip lzf_round_trip 4096)
 dacoexec_add_corpus_replay(lz4_round_trip lz4_round_trip 4096)
+dacoexec_add_corpus_replay(snappy_round_trip snappy_round_trip 4096)
 dacoexec_add_corpus_replay(lz4_frame_round_trip lz4_frame_round_trip 4096)
+dacoexec_add_corpus_replay(snappy_frame_round_trip snappy_frame_round_trip 4096)

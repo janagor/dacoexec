@@ -69,9 +69,18 @@ struct copy
   if (kind == 1) {
     constexpr auto mask = (1U << length_bits) - 1;
     auto const high = (code >> length_bits) << support::bits_per_byte;
-    return { min_match + (code & mask), high | field(input, 1) };
+    return { .length_ = min_match + (code & mask), .offset_ = high | field(input, 1) };
   }
-  return { code + 1, field(input, kind == 2 ? 2 : 4) };
+  return { .length_ = code + 1, .offset_ = field(input, kind == 2 ? 2 : 4) };
+}
+
+// Read forward so a copy may refer to bytes it has just generated.
+inline auto expand(std::span<std::byte> output, std::size_t produced, copy match) -> void
+{
+  if (output.empty()) { return; }
+  for (auto index = produced; index < produced + match.length_; ++index) {
+    output.subspan(index).front() = output.subspan(index - match.offset_).front();
+  }
 }
 
 // Verify the whole body before allocating, including for large but permitted prefixes.
@@ -90,24 +99,19 @@ inline auto parse(block input, std::size_t expected, std::span<std::byte> output
       input = input.subspan(size);
       produced += size;
     } else {
-      auto const [length, offset] = read_copy(input, tag);
-      if (offset == 0 || offset > produced || length > expected - produced) {
+      auto const match = read_copy(input, tag);
+      if (match.offset_ == 0 || match.offset_ > produced || match.length_ > expected - produced) {
         throw exception(errc::invalid_payload, "Invalid Snappy copy");
       }
-      if (!output.empty()) {
-        for (auto index = produced; index < produced + length; ++index) {
-          output.subspan(index).front() = output.subspan(index - offset).front();
-        }
-      }
-      produced += length;
+      expand(output, produced, match);
+      produced += match.length_;
     }
   }
   if (!input.empty()) { throw exception(errc::invalid_payload, "Trailing Snappy bytes"); }
 }
 
-[[nodiscard]] inline auto decode(block input,
-  std::uint64_t limit,
-  std::uint32_t format_limit = std::numeric_limits<std::uint32_t>::max()) -> buffer
+template<std::uint32_t format_limit = std::numeric_limits<std::uint32_t>::max()>
+[[nodiscard]] inline auto decode(block input, std::uint64_t limit) -> buffer
 {
   auto const expected = read_size(input);
   if (expected > format_limit) { throw exception(errc::invalid_payload, "Oversized Snappy chunk"); }
@@ -126,7 +130,8 @@ inline auto literal(buffer &output, block bytes) -> void
   if (last < short_literal) {
     output.push_back(static_cast<std::byte>(last << tag_bits));
   } else {
-    auto const width = (std::bit_width(last) + support::bits_per_byte - 1) / support::bits_per_byte;
+    auto const width =
+      (static_cast<unsigned>(std::bit_width(last)) + support::bits_per_byte - 1) / support::bits_per_byte;
     output.push_back(static_cast<std::byte>((short_literal + width - 1) << tag_bits));
     auto const encoded = support::write_u32_le(last);
     for (auto byte : block(encoded).first(width)) { output.push_back(byte); }
@@ -161,7 +166,7 @@ inline auto emit_copy(buffer &output, copy match) -> void
   // Allow for literal headers between matches and the prefix.
   constexpr auto margin = 32U;
   constexpr auto divisor = 6U;
-  auto const extra = input.size() / divisor + margin;
+  auto const extra = (input.size() / divisor) + margin;
   if (input.size() > output.max_size() - extra) { throw exception(errc::numeric_overflow, "Snappy block too large"); }
   output.reserve(input.size() + extra);
   bit_writer writer(std::back_inserter(output));
@@ -197,7 +202,7 @@ inline auto emit_copy(buffer &output, copy match) -> void
       continue;
     }
     literal(output, input.subspan(start, pos - start));
-    emit_copy(output, { length, distance });
+    emit_copy(output, { .length_ = length, .offset_ = distance });
     pos += length;
     start = pos;
   }

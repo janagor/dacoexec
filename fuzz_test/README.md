@@ -5,7 +5,7 @@ and run `ctest --test-dir out/build/unixlike-clang-fuzz -L fuzz -V` in the Nix
 Clang shell. Requires Clang 22 and compiler-rt. Instrumentation remains private
 to the private fuzz executables; neither stdexec nor a test framework is needed.
 
-Harnesses cap input at 64 KiB except the cross-codec, LZ4, LZF, MTF, BWT, integer, numeric, gzip, zlib and DEFLATE round-trip targets
+Harnesses cap input at 64 KiB except the cross-codec, Snappy, LZ4, LZF, MTF, BWT, integer, numeric, gzip, zlib and DEFLATE round-trip targets
 (4096 bytes) and arithmetic payload round-trip target (4097 bytes including
 the selector). CTest supplies matching libFuzzer `-max_len` values. Decoder output is limited to 64 KiB; framing
 limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
@@ -77,6 +77,13 @@ The cross-codec round trip checks both DSS1 archives and token bodies.
 with 64 KiB caps. `lzf_round_trip` encodes up to 4096 plaintext bytes.
 Regenerate the [DSS1](../test/fixtures/lzss/README.md) and
 [LZF](../test/fixtures/lzf/README.md) seeds with their fixture scripts.
+
+The Snappy CI group runs `snappy_decoder` and `snappy_frame_decoder` on
+raw blocks and framed streams, each with a 64 KiB input and output cap.
+The corresponding `snappy_round_trip` and `snappy_frame_round_trip`
+campaigns use up to 4096 plaintext bytes. The latter also concatenates
+streams. Regenerate [their seeds](../test/fixtures/snappy/README.md) with
+the offline fixtures.
 
 `lz4_decoder` decodes one independent block, then uses the first half of
 the input as a dictionary for the remaining block. Input and output are
