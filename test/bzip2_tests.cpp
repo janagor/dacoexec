@@ -339,6 +339,52 @@ TEST_CASE("bzip2 validates levels before I/O and propagates client exceptions", 
   CHECK(std::ranges::equal(plain, std::as_bytes(std::span(unsigned_bytes))));
 }
 
+TEST_CASE("bzip2 checks the CRC on the forward BWT walk before publishing", "[bzip2]")
+{
+  // Last column BAB, primary row zero. A two-row cycle over three
+  // steps emits ABA. The stored checksum covers BAB, the backward result.
+  constexpr std::array<unsigned char, 37> wire{ 0x42,
+    0x5a,
+    0x68,
+    0x31,
+    0x31,
+    0x41,
+    0x59,
+    0x26,
+    0x53,
+    0x59,
+    0x93,
+    0x5a,
+    0x1c,
+    0xb8,
+    0x00,
+    0x00,
+    0x00,
+    0x04,
+    0x00,
+    0x30,
+    0x00,
+    0x20,
+    0x00,
+    0x21,
+    0x00,
+    0x82,
+    0xac,
+    0x5d,
+    0xc9,
+    0x14,
+    0xe1,
+    0x42,
+    0x42,
+    0x4d,
+    0x68,
+    0x72,
+    0xe0 };
+  std::ostringstream sink;
+  CHECK_THROWS_MATCHES(bz::decompress_stream(std::span(wire), sink), exception, error_is(errc::checksum_mismatch));
+  CHECK(sink.str().empty());
+}
+
 TEST_CASE("bzip2 publishes only earlier blocks when a later block fails its CRC", "[bzip2]")
 {
   auto wire = fixture("multi");

@@ -92,6 +92,12 @@ explicitly. The default CLI detector only recognizes native archives.
 total plaintext across all blocks and members, defaulting to UINT64_MAX.
 Zero allows only empty output.
 
+Inverse BWT follows the stable first-to-last permutation forward
+from the primary row, advancing before each output byte. It takes
+exactly one step per last-column byte, including for periodic blocks
+with shorter cycles. This matches the bzip2 reference even when a
+malformed cycle does not divide the block length.
+
 A block reaches the sink only after its full size and CRC pass. The
 reader checks the remaining budget before processing each run, verifies
 the CRC and then expands the same records again in small chunks.
@@ -140,7 +146,7 @@ also retain their growing result. A streaming caller can avoid this.
 * Decoding reserves B bytes for the BWT last column. Selectors occupy
   at most floor(B/50) + 1 bytes, and up to six decode tables hold
   258 symbols and three 21-entry interval arrays each. Inverse BWT
-  adds 4n occurrence bytes and n output bytes. At most 6B plus
+  adds 4n forward permutation bytes and n output bytes. At most 6B plus
   64 KiB is live. A five-byte first-RLE record can decode to 259
   bytes, including count values beyond the encoder's maximum.
   No buffer grows with that expansion.

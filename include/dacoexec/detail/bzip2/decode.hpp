@@ -152,6 +152,27 @@ template<class R> [[nodiscard]] auto read_table(reader<R> &input, unsigned size)
   return decode_table(active);
 }
 
+// Follow bzip2's forward permutation. If malformed data has a cycle
+// whose length does not divide the block size, the backward BWT walk
+// can check the CRC against a different sequence of plaintext bytes.
+[[nodiscard]] inline auto inverse_block(std::vector<std::byte> const &last, std::uint32_t row) -> std::vector<std::byte>
+{
+  std::array<std::uint32_t, bwt::alphabet_size> starts{};
+  for (auto value : last) { ++starts.at(std::to_integer<unsigned>(value)); }
+  bwt::cumulative_starts(starts);
+  bwt::indices next(last.size());
+  for (std::uint32_t i = 0; i < last.size(); ++i) {
+    auto const value = std::to_integer<unsigned>(last.at(i));
+    next.at(starts.at(value)++) = i;
+  }
+  std::vector<std::byte> output(last.size());
+  for (auto &value : output) {
+    row = next.at(row);
+    value = last.at(row);
+  }
+  return output;
+}
+
 template<class R> [[nodiscard]] auto read_block(reader<R> &input, std::size_t limit) -> std::vector<std::byte>
 {
   if (input.bit()) { throw exception(errc::unsupported_coder, "Randomized bzip2 blocks are unsupported"); }
@@ -175,7 +196,7 @@ template<class R> [[nodiscard]] auto read_block(reader<R> &input, std::size_t li
   if (((consumed - 1) / group_size) + 1 != selectors.size() || row >= last.size()) {
     throw exception(errc::invalid_payload, "Unused bzip2 selector or invalid primary row");
   }
-  return bwt::inverse(last, row);
+  return inverse_block(last, row);
 }
 
 template<byte_input_range R, io::byte_output_sink S>
