@@ -53,7 +53,7 @@ jobs:
           --output-on-failure --no-tests=error -V
       - name: Save corpus, failures and execution statistics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-${{ matrix.group }}-${{ github.sha }}
           path: |
