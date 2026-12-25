@@ -39,6 +39,11 @@ namespace probe_error {
   inline constexpr int full_count = 18;
   inline constexpr int termination = 19;
   inline constexpr int cancellation = 20;
+  inline constexpr int crc_reset = 24;
+  inline constexpr int crc_expansion = 25;
+  inline constexpr int crc_slice = 26;
+  inline constexpr int crc_cancellation = 27;
+  inline constexpr int crc_retry = 28;
 }// namespace probe_error
 
 inline auto recovery_checks() noexcept -> int
@@ -99,6 +104,57 @@ inline auto recovery_checks() noexcept -> int
   return 0;
 }
 
+inline auto checksum_cancellation_checks() noexcept -> int
+{
+  // Hand-packed RAW frame of 4097 zero bytes. Python zlib.crc32(bytes(4097))
+  // gives 0xb875d37f. The last byte requires a second CRC slice.
+  constexpr std::size_t size = 4097;
+  constexpr std::size_t frame_header_size = 13;
+  constexpr unsigned char end_tag = 0xff;
+  constexpr std::array<unsigned char, 21> prefix{
+    'D', 'R', 'L', '1', 0, 0, 0, 0, 0, 1, 0x10, 0, 0, 1, 0x10, 0, 0, 0x7f, 0xd3, 0x75, 0xb8
+  };
+  constexpr auto end = prefix.size() + size;
+  std::array<unsigned char, end + frame_header_size> wire{};
+  std::ranges::copy(prefix, wire.begin());
+  std::get<end>(wire) = end_tag;
+  auto const input = std::as_bytes(std::span(wire));
+  std::array<std::byte, size> scratch{};
+  std::array<std::byte, size> output{};
+  constexpr auto marker = std::byte{ 1 };
+  output.fill(marker);
+  rle::decoder decoder;
+  constexpr rle::limits limits{ .max_frame_size_ = size, .max_output_bytes_ = size };
+  if (!decoder.reset(limits, scratch).has_value()) { return probe_error::crc_reset; }
+
+  // Archive header, frame header and two RAW copies.
+  auto const expanded = decoder.step(input, true, output, 4);
+  if (!expanded.has_value() || *expanded.value_if() != step_status::yielded || decoder.progress().consumed_ != end
+      || decoder.progress().decoded_bytes_ != size) {
+    return probe_error::crc_expansion;
+  }
+  auto const partial = decoder.step(input.subspan(end), true, output, 1);
+  auto const progress = decoder.progress();
+  if (!partial.has_value() || *partial.value_if() != step_status::yielded || progress.consumed_ != 0
+      || progress.written_ != 0 || progress.verified_bytes_ != 0 || progress.delivered_bytes_ != 0
+      || progress.frames_ != 0) {
+    return probe_error::crc_slice;
+  }
+  auto const stopped = decoder.cancel();
+  if (!stopped.has_value() || *stopped.value_if() != step_status::cancelled || decoder.progress() != progress
+      || !std::ranges::all_of(output, [](std::byte value) -> bool { return value == marker; })) {
+    return probe_error::crc_cancellation;
+  }
+  if (!decoder.reset(limits, scratch).has_value()) { return probe_error::crc_reset; }
+  auto const completed = decoder.step(input, true, output, 16);
+  if (!completed.has_value() || *completed.value_if() != step_status::done || decoder.progress().written_ != size
+      || decoder.progress().verified_bytes_ != size || decoder.progress().delivered_bytes_ != size
+      || !std::ranges::all_of(output, [](std::byte value) -> bool { return value == std::byte{}; })) {
+    return probe_error::crc_retry;
+  }
+  return 0;
+}
+
 // Cancel at every transition on the short example, including before CRC
 // verification and during drain. Rotate caller buffers and poison old bytes.
 inline auto fragmentation_checks() noexcept -> int
@@ -150,7 +206,7 @@ inline auto fragmentation_checks() noexcept -> int
       }
     }
   }
-  return 0;
+  return checksum_cancellation_checks();
 }
 }// namespace dacoexec::test
 #endif
