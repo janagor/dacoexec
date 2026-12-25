@@ -43,6 +43,13 @@ foreach(
   views.hpp
   bit.hpp
   error.hpp
+  errc.hpp
+  result.hpp
+  decoder.hpp
+  rle_decoder.hpp
+  deflate_decoder.hpp
+  zlib_decoder.hpp
+  gzip_decoder.hpp
   detail/adt/huffman_tree.hpp
   detail/huffman/tree.hpp
   detail/ans/format.hpp)
@@ -215,7 +222,7 @@ if(CMAKE_CTEST_COMMAND)
 else()
   set(ctest ctest)
 endif()
-set(test_command ${ctest} --test-dir "${consumer_build}" --output-on-failure)
+set(test_command ${ctest} --test-dir "${consumer_build}" --output-on-failure --no-tests=error)
 if(CONFIG)
   list(
     APPEND
@@ -233,6 +240,52 @@ if(NOT
    EQUAL
    0)
   message(FATAL_ERROR "Consumer tests failed (${test_result})\n${test_output}\n${test_error}")
+endif()
+
+if(NOT EXECUTION_CONSUMER)
+  # Keep the version and exported targets identical. Only the decoder
+  # revision in the original prefix is stale. Use a fresh consumer tree.
+  set(stale_header "${prefix_a}/include/dacoexec/zlib_decoder.hpp")
+  file(READ "${stale_header}" original_header)
+  string(
+    REPLACE "decoder_revision = 1;"
+            "decoder_revision = 0;"
+            stale_contents
+            "${original_header}")
+  if(stale_contents STREQUAL original_header)
+    message(FATAL_ERROR "Could not stage a stale decoder revision")
+  endif()
+  file(WRITE "${stale_header}" "${stale_contents}")
+  set(stale_build "${stage}/stale-build")
+  string(
+    REPLACE "${prefix_b}"
+            "${prefix_a}"
+            stale_configure
+            "${configure_command}")
+  string(
+    REPLACE "${consumer_build}"
+            "${stale_build}"
+            stale_configure
+            "${stale_configure}")
+  execute_process(COMMAND ${stale_configure} COMMAND_ERROR_IS_FATAL ANY)
+  string(
+    REPLACE "${consumer_build}"
+            "${stale_build}"
+            stale_command
+            "${build_command}")
+  execute_process(
+    COMMAND ${stale_command} --target decoder_consumer
+    RESULT_VARIABLE stale_result
+    OUTPUT_VARIABLE stale_output
+    ERROR_VARIABLE stale_error)
+  set(stale_log "${stale_output}\n${stale_error}")
+  if(stale_result EQUAL 0
+     OR NOT
+        stale_log
+        MATCHES
+        "Required zlib decoder revision")
+    message(FATAL_ERROR "Stale package did not fail the revision probe\n${stale_log}")
+  endif()
 endif()
 
 message(STATUS "Installed package consumed from ${prefix_b}")

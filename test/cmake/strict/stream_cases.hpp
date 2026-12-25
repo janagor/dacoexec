@@ -95,7 +95,7 @@ inline auto deflate_checks() noexcept -> int
 
 inline auto zlib_checks() noexcept -> int
 {
-  static_assert(zlib::decoder_revision == 1);
+  static_assert(zlib::decoder_revision == 1, "Required zlib decoder revision 1");
   zlib::decoder decoder;
   // Wikipedia with the final bit of Adler-32 flipped.
   std::array<unsigned char, 17> data{

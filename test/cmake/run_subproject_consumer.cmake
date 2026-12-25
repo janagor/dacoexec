@@ -139,7 +139,7 @@ if(CMAKE_CTEST_COMMAND)
 else()
   set(ctest ctest)
 endif()
-set(test_command ${ctest} --test-dir "${consumer_build}" --output-on-failure)
+set(test_command ${ctest} --test-dir "${consumer_build}" --output-on-failure --no-tests=error)
 if(CONFIG)
   list(
     APPEND

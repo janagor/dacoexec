@@ -106,6 +106,27 @@ requires a code and a field. If `has_offset_` is true, `bit_offset_`
 denotes the offending field start or the first missing bit measured
 from the beginning of the supplied stream. Zero is a valid location.
 
+## Strict headers and capability checks
+
+Include the selected header directly for a dependency-free C++20 decoder.
+The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
+`<dacoexec/decoder.hpp>`. All supported decoders expose `reset`, `step`,
+`progress` and `cancel`. The table uses namespaces within `dacoexec`.
+
+| Header | Capability | Output verification |
+| --- | --- | --- |
+| [`<dacoexec/rle_decoder.hpp>`](rle.md) | `rle::decoder_revision == 1` | Each frame before delivery |
+| [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
+| [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
+| [`<dacoexec/gzip_decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
+
+A package reporting version 0.0.2 can predate these declarations. Require
+the selected revision and compile real calls with the same options as the
+consumer. The [consumer probe](../test/cmake/strict/main.cpp) exercises
+each decoder against both installed and embedded targets. The installation
+test also stages an outdated revision under the same package version and
+requires the matching assertion to fail.
+
 ## DRL1 capability revision 1
 
 Use the [DRL1 step loop](rle.md) with caller-owned scratch. The shared
@@ -142,6 +163,7 @@ Run `CXX=clang++ python3 test/mutation/run.py` from the Clang shell. This
 host-only tool runs the exception-disabled probe against a clean copy of
 the headers and each [single-site mutation](../test/mutation/manifest.json)
 in a fresh temporary directory. The manifest names the exit code of the
-specific [assertion](../test/cmake/strict/rle_cases.hpp) that must catch
-each defect. A crash or unrelated failure never counts as a kill. Both
+specific [DRL1](../test/cmake/strict/rle_cases.hpp) or
+[DEFLATE family](../test/cmake/strict/stream_cases.hpp) assertion that must
+catch each defect. A crash or unrelated failure never counts as a kill. Both
 campaigns must agree and the source and fixture hashes must stay unchanged.

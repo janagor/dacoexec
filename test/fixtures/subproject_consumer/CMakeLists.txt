@@ -93,3 +93,6 @@ target_link_libraries(subproject_consumer PRIVATE dacoexec::dacoexec)
 
 enable_testing()
 add_test(NAME subproject.runs COMMAND subproject_consumer)
+
+# Exercise the C++20 standalone headers alongside the parent's C++23 facade.
+add_subdirectory("../../cmake/strict" strict)
