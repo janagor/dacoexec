@@ -23,6 +23,7 @@
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/zlib.hpp>
 #include <limits>
 #include <span>
 #include <stop_token>
@@ -352,4 +353,5 @@ TEST_CASE("Public native calls stop on short writes, cancellation and framing li
 {
   check_native_contract(dacoexec::rle::encode_options{});
   check_native_contract(dacoexec::deflate::encode_options{});
+  check_native_contract(dacoexec::zlib::encode_options{});
 }

@@ -4,35 +4,15 @@
 stream with a [DEFLATE](deflate.md) payload. The library has no dependency
 on a system zlib installation.
 
-```cpp
-#include <dacoexec/zlib.hpp>
-#include <dacoexec/zlib_decoder.hpp>
-#include <array>
-#include <string_view>
-
-int main()
-{
-  namespace codec = dacoexec::zlib;
-  constexpr std::string_view input = "Wikipedia";
-  auto wire = codec::compress(input, {.block_size_ = 3});
-  std::array<std::byte, input.size()> output{};
-  codec::decoder decoder;
-  if (!decoder.reset({.max_output_bytes_ = output.size()}).has_value()) { return 1; }
-  auto step = decoder.step(wire, true, output, 1024);
-  return step.has_value() && *step.value_if() == dacoexec::step_status::done
-         && decoder.progress().verified_bytes_ == input.size() ? 0 : 1;
-}
-```
-
 ## API and publication
 
-`compress` accepts a single-pass byte range and returns a byte vector.
-`compress_stream` takes an additional destination after the source. Use a
-byte output iterator, an ostream or a sink with
-`void write(std::span<std::byte const>)`. Both accept `stream_options`
-with `block_size_` from 1 through 65535 (default 65535). Other values raise
-`invalid_argument` before I/O. The returned `stream_statistics` count all
-six framing bytes on the compressed side and include empty blocks.
+Call `dacoexec::zlib::encode(source, sink, options, stop)` with the
+[native encoding callbacks](encoding.md). The example there also works
+with the zlib header and namespace. Check the returned status before
+publishing any output. Set `encode_options::block_size_` in the range
+1–65535 (default 65535). Invalid sizes fail before either callback.
+The output budget and statistics include both header bytes and all four
+Adler-32 bytes. Empty input still produces one block.
 
 Include `<dacoexec/zlib_decoder.hpp>` alone for exception-disabled decoding.
 Use the [step protocol](deflate.md) with `zlib::limits::max_output_bytes_`

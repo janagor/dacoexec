@@ -1,10 +1,9 @@
-#include "error_test_utils.hpp"
 #include "support/encode_cases.hpp"
+#include "support/field_checks.hpp"
 #include "support/stream_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/deflate.hpp>
@@ -12,8 +11,8 @@
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
-#include <dacoexec/detail/zlib/stream.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/detail/zlib/format.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/zlib.hpp>
 #include <filesystem>
 #include <fstream>
@@ -29,6 +28,7 @@
 #include <vector>
 
 namespace {
+namespace wrapped = dacoexec::zlib;
 namespace impl = dacoexec::detail::zlib;
 using decoder = dacoexec::zlib::decoder;
 using dacoexec::test::read_stream;
@@ -38,8 +38,6 @@ namespace raw = dacoexec::detail::deflate;
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::io::iterator_sink;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 
 auto unpack(std::span<std::byte const> encoded) -> bytes
 {
@@ -64,7 +62,7 @@ TEST_CASE("zlib writes the RFC 1950 header and big-endian Adler-32", "[zlib]")
   CHECK(sum.value() == expected);
   bytes encoded;
   iterator_sink sink(std::back_inserter(encoded));
-  auto const stats = impl::encode(text, sink, raw::max_block_size);
+  auto const stats = dacoexec::test::encode_checked(text, sink, wrapped::encode_options{});
   constexpr std::array prefix{ std::byte{ 0x78 }, std::byte{ 0x9c } };
   constexpr std::array suffix{ std::byte{ 0x11 }, std::byte{ 0xe6 }, std::byte{ 0x03 }, std::byte{ 0x98 } };
   CHECK(stats.input_bytes_ == text.size());
@@ -129,7 +127,6 @@ TEST_CASE("zlib bounds matches by the advertised window across blocks", "[zlib]"
 }
 
 namespace {
-namespace wrapped = dacoexec::zlib;
 
 // Template deduction requires an actual span, even for the fixed-size framing bytes.
 struct span_sink
@@ -152,8 +149,8 @@ TEST_CASE("zlib sends the entire stream to sinks that deduce the span extent", "
 {
   constexpr std::string_view plain = "Wikipedia";
   span_sink wire;
-  auto const encoded = wrapped::compress_stream(plain, wire);
-  CHECK(wire.output_ == wrapped::compress(plain));
+  auto const encoded = dacoexec::test::encode_checked(plain, wire, wrapped::encode_options{});
+  CHECK(wire.output_ == dacoexec::test::encode_bytes<wrapped::encode_options>(plain));
   CHECK(encoded.output_bytes_ == wire.output_.size());
   span_sink decoded;
   auto const stats = checked_stats(read_stream<decoder>(wire.output_, decoded));
@@ -172,7 +169,7 @@ TEST_CASE("zlib reads Python's RFC 1950 fixture and preserves raw wire bytes", "
   CHECK(stream.str() == expected);
   CHECK(stats.output_bytes_ == expected.size());
   CHECK(stats.blocks_ == 1);
-  auto const wire = wrapped::compress(expected);
+  auto const wire = dacoexec::test::encode_bytes<wrapped::encode_options>(expected);
   CHECK(stats.input_bytes_ == wire.size());
   file.clear();
   file.seekg(0);
@@ -194,12 +191,14 @@ TEST_CASE("zlib counts complete streams and limits plaintext across blocks", "[z
       std::istringstream input(plain);
       auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
       bytes wire;
-      auto const stats = wrapped::compress_stream(source, std::back_inserter(wire), { .block_size_ = block });
+      auto const stats = checked_stats(dacoexec::test::write_stream(
+        source, std::back_inserter(wire), wrapped::encode_options{ .block_size_ = block }));
       CHECK(stats.input_bytes_ == count);
       CHECK(stats.output_bytes_ == wire.size());
       CHECK(stats.blocks_ == std::max(std::size_t{ 1 }, (count + block - 1) / block));
       std::ostringstream stream;
-      auto const second = wrapped::compress_stream(plain, stream, { .block_size_ = block });
+      auto const second =
+        dacoexec::test::encode_checked(plain, stream, wrapped::encode_options{ .block_size_ = block });
       CHECK(second.output_bytes_ == wire.size());
       auto const encoded = stream.str();
       CHECK(std::ranges::equal(std::as_bytes(std::span(encoded)), wire));
@@ -227,14 +226,14 @@ TEST_CASE("zlib validates options before I/O, propagates client failures and pub
   constexpr std::string_view plain = "late checksum";
   auto broken = plain | std::views::transform([](char) -> char { throw std::logic_error("source"); });
   for (auto size : { std::size_t{ 0 }, raw::max_block_size + 1 }) {
-    CHECK_THROWS_MATCHES(wrapped::compress_stream(broken, throwing_sink{}, { .block_size_ = size }),
-      exception,
-      error_is(errc::invalid_argument));
+    CHECK(dacoexec::test::field_error(
+            dacoexec::test::write_stream(broken, throwing_sink{}, wrapped::encode_options{ .block_size_ = size }))
+          == errc::invalid_argument);
   }
-  CHECK_THROWS_AS(wrapped::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(dacoexec::test::encode_bytes<wrapped::encode_options>(broken), std::logic_error);
   CHECK_THROWS_AS(dacoexec::test::valid_stream<decoder>(broken), std::logic_error);
-  CHECK_THROWS_AS(wrapped::compress_stream(plain, throwing_sink{}), std::logic_error);
-  auto wire = wrapped::compress(plain);
+  CHECK_THROWS_AS(dacoexec::test::write_stream(plain, throwing_sink{}, wrapped::encode_options{}), std::logic_error);
+  auto wire = dacoexec::test::encode_bytes<wrapped::encode_options>(plain);
   CHECK_THROWS_AS(read_stream<decoder>(wire, throwing_sink{}), std::logic_error);
   wire.back() ^= std::byte{ 1 };
   std::ostringstream output;
@@ -245,6 +244,8 @@ TEST_CASE("zlib validates options before I/O, propagates client failures and pub
   constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
   constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
   constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
-  CHECK(wrapped::compress(signed_bytes) == wrapped::compress(unsigned_bytes));
-  CHECK(wrapped::compress(utf8_bytes) == wrapped::compress(unsigned_bytes));
+  CHECK(dacoexec::test::encode_bytes<wrapped::encode_options>(signed_bytes)
+        == dacoexec::test::encode_bytes<wrapped::encode_options>(unsigned_bytes));
+  CHECK(dacoexec::test::encode_bytes<wrapped::encode_options>(utf8_bytes)
+        == dacoexec::test::encode_bytes<wrapped::encode_options>(unsigned_bytes));
 }

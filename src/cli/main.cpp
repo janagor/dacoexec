@@ -218,7 +218,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else if (options.algorithm_ == "gzip") {
     static_cast<void>(dacoexec::gzip::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "zlib") {
-    static_cast<void>(dacoexec::zlib::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::zlib::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "deflate") {
     dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
