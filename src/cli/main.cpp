@@ -29,6 +29,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/gzip.hpp>
+#include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
@@ -279,8 +280,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     static_cast<void>(
       dacoexec::bzip2::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else if (options.format_ == "gzip") {
-    static_cast<void>(
-      dacoexec::gzip::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    auto const status = decode_stream<dacoexec::gzip::decoder>(source, output, options.output_limit_);
+    if (!status.has_value()) { return status; }
   } else if (options.format_ == "zlib") {
     auto const status = decode_stream<dacoexec::zlib::decoder>(source, output, options.output_limit_);
     if (!status.has_value()) { return status; }

@@ -74,8 +74,8 @@ TEST_CASE("Low-bit DEFLATE fields preserve logical starts across split input", "
 TEST_CASE("Checked extensions and overlapping DEFLATE window", "[stream-decoder]")
 {
   namespace lz = dacoexec::detail::lz77;
-  CHECK(*raw::length_ranges.expand(285, 0, field::match_length, 0).value_if() == 258);
-  CHECK_FALSE(raw::length_ranges.expand(284, 31, field::match_length, 0).has_value());
+  CHECK(*raw::length_ranges.expand({ 285, 0 }, field::match_length, 0).value_if() == 258);
+  CHECK_FALSE(raw::length_ranges.expand({ 284, 31 }, field::match_length, 0).has_value());
   CHECK_FALSE(raw::length_ranges.lookup(286, field::match_length, 0).has_value());
   CHECK_FALSE(raw::distance_ranges.lookup(30, field::match_distance, 0).has_value());
   lz::inflate_window window;

@@ -21,6 +21,12 @@ struct extra_field
   unsigned width_;
 };
 
+struct match_bits
+{
+  unsigned symbol_;
+  unsigned extra_;
+};
+
 template<std::size_t count> struct match_ranges
 {
   unsigned first_symbol_;
@@ -37,9 +43,9 @@ template<std::size_t count> struct match_ranges
     return result<extra_field>::success(std::span(fields_).subspan(symbol - first_symbol_).front());
   }
 
-  constexpr auto expand(unsigned symbol, unsigned extra, field operation, std::uint64_t start) const noexcept
-    -> result<unsigned>
+  constexpr auto expand(match_bits bits, field operation, std::uint64_t start) const noexcept -> result<unsigned>
   {
+    auto const [symbol, extra] = bits;
     auto const entry = lookup(symbol, operation, start);
     if (auto const *error = entry.error_if()) { return result<unsigned>::fail(*error); }
     auto const index = symbol - first_symbol_;

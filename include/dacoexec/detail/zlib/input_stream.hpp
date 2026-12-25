@@ -11,7 +11,7 @@ namespace dacoexec::detail::zlib {
 class input_stream
 {
   using outcome = codec::step_result;
-  enum class stage { method, flags, body, trailer, eof };
+  enum class stage : std::uint8_t { method, flags, body, trailer, eof };
   stage next_ = stage::method;
   adler32 checksum_{};
   std::uint32_t expected_ = 0;
@@ -38,8 +38,36 @@ class input_stream
     if ((flags & dictionary) != 0) {
       return outcome::fail({ errc::unsupported_coder, field::dictionary, dictionary_bit });
     }
-    body_.reset(limit_, 1U << (info + deflate::octet));
+    body_.reset(limit_, { .bytes_ = 1U << (info + deflate::octet) });
     next_ = stage::body;
+    return outcome::success(step_status::yielded);
+  }
+
+  auto framing_byte(codec::step_io &pages) noexcept -> outcome
+  {
+    if (pages.input_.empty()) {
+      if (next_ == stage::trailer) { return pages.missing(errc::truncated_input, field::checksum); }
+      return pages.missing(errc::truncated_input, next_ == stage::method ? field::method : field::flags);
+    }
+    auto const byte = std::to_integer<unsigned>(pages.input_.front());
+    auto const taken = pages.consume(1);
+    if (auto const *error = taken.error_if()) { return outcome::fail(*error); }
+    if (next_ == stage::method) {
+      cmf_ = byte;
+      next_ = stage::flags;
+    } else if (next_ == stage::flags) {
+      return start(byte);
+    } else {
+      expected_ = (expected_ << deflate::octet) | byte;
+      if (++trailer_bytes_ == trailer_size) {
+        if (expected_ != checksum_.value()) {
+          return outcome::fail({ errc::checksum_mismatch,
+            field::checksum,
+            pages.state_.progress_.bit_offset_ - (trailer_size * deflate::octet) });
+        }
+        next_ = stage::eof;
+      }
+    }
     return outcome::success(step_status::yielded);
   }
 
@@ -63,37 +91,16 @@ public:
         continue;
       }
       --work;
-      auto &progress = pages.state_.progress_;
       if (next_ == stage::eof) {
         auto const status = deflate::require_eof(pages);
         if (status.has_value() && *status.value_if() == step_status::done) {
+          auto &progress = pages.state_.progress_;
           progress.verified_bytes_ = progress.decoded_bytes_;
         }
         return status;
       }
-      if (pages.input_.empty()) {
-        if (next_ == stage::trailer) { return pages.missing(errc::truncated_input, field::checksum); }
-        return pages.missing(errc::truncated_input, next_ == stage::method ? field::method : field::flags);
-      }
-      auto const byte = std::to_integer<unsigned>(pages.input_.front());
-      auto const taken = pages.consume(1);
-      if (auto const *error = taken.error_if()) { return outcome::fail(*error); }
-      if (next_ == stage::method) {
-        cmf_ = byte;
-        next_ = stage::flags;
-      } else if (next_ == stage::flags) {
-        auto const status = start(byte);
-        if (!status.has_value()) { return status; }
-      } else {
-        expected_ = (expected_ << deflate::octet) | byte;
-        if (++trailer_bytes_ == trailer_size) {
-          if (expected_ != checksum_.value()) {
-            return outcome::fail(
-              { errc::checksum_mismatch, field::checksum, progress.bit_offset_ - trailer_size * deflate::octet });
-          }
-          next_ = stage::eof;
-        }
-      }
+      auto const status = framing_byte(pages);
+      if (!status.has_value() || *status.value_if() == step_status::need_input) { return status; }
     }
     return outcome::success(step_status::yielded);
   }

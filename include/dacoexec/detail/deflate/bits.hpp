@@ -5,14 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
-#include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
 #include <functional>
 #include <limits>
-#include <ranges>
 #include <span>
 
 namespace dacoexec::detail::deflate {
@@ -22,48 +19,6 @@ namespace dacoexec::detail::deflate {
   if (width > max_field_bits) { throw exception(errc::invalid_argument, "DEFLATE field too wide"); }
   return (std::uint32_t{ 1 } << width) - 1;
 }
-
-// Borrow the source and fetch only bytes needed for the current field.
-template<byte_input_range R> class bit_reader
-{
-public:
-  explicit bit_reader(R &source) : cursor_(std::ranges::begin(source)), end_(std::ranges::end(source)) {}
-
-  [[nodiscard]] auto read(unsigned width) -> unsigned
-  {
-    auto const mask = field_mask(width);
-    while (pending_ < width) {
-      if (cursor_ == end_) { throw exception(errc::truncated_input, "Short DEFLATE field"); }
-      auto const value = support::to_byte(static_cast<std::ranges::range_value_t<R>>(*cursor_));
-      ++cursor_;
-      buffer_ |= std::to_integer<std::uint32_t>(value) << pending_;
-      pending_ += octet;
-    }
-    auto const value = buffer_ & mask;
-    buffer_ >>= width;
-    pending_ -= width;
-    codec::checked_add(position_, width);
-    return value;
-  }
-
-  void align()
-  {
-    codec::checked_add(position_, pending_);
-    pending_ = 0;
-    buffer_ = 0;
-  }
-
-  [[nodiscard]] auto position() const noexcept -> std::uint64_t { return position_; }
-
-  [[nodiscard]] auto empty() const -> bool { return pending_ == 0 && cursor_ == end_; }
-
-private:
-  std::ranges::iterator_t<R> cursor_;
-  std::ranges::sentinel_t<R> end_;
-  std::uint64_t position_ = 0;
-  std::uint32_t buffer_ = 0;
-  unsigned pending_ = 0;
-};
 
 template<io::byte_output_sink S> class bit_writer
 {

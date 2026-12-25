@@ -52,17 +52,6 @@ template<class Decoder> auto read_stream(bytes &wire, bounded_sink &sink) -> boo
   return dacoexec::client::drive(decoder, pages, sink).has_value() && decoder.progress().complete_;
 }
 
-auto native(auto decode)
-{
-  return [decode](bytes &wire, bounded_sink &sink) {
-    try {
-      static_cast<void>(decode(wire, sink, {}));
-      return true;
-    } catch (dacoexec::exception const &) {
-      return false;
-    }
-  };
-}
 }// namespace
 
 int main()
@@ -79,5 +68,5 @@ int main()
   });
   measure("deflate", plain, deflate::compress(plain), read_stream<deflate::decoder>);
   measure("zlib", plain, zlib::compress(plain), read_stream<zlib::decoder>);
-  measure("gzip", plain, gzip::compress(plain), native(gzip::decompress_stream<bytes &, bounded_sink &>));
+  measure("gzip", plain, gzip::compress(plain), read_stream<gzip::decoder>);
 }

@@ -33,6 +33,23 @@ class decode_table
   unsigned max_width_ = 0;
   unsigned limit_ = 0;
 
+  constexpr void assign_symbols(std::span<unsigned const> widths, std::span<codeword> words) noexcept
+  {
+    auto const levels = std::span(intervals_);
+    // Within each width, increasing symbols receive consecutive codes.
+    std::array<unsigned, max_code_bits + 1> used{};
+    unsigned symbol = 0;
+    for (auto width : widths) {
+      if (width != 0) {
+        auto const &level = levels.subspan(width).front();
+        auto const index = std::span(used).subspan(width).front()++;
+        std::span(symbols_).subspan(level.offset_ + index).front() = symbol;
+        if (!words.empty()) { words.subspan(symbol).front() = { .bits_ = level.first_ + index, .width_ = width }; }
+      }
+      ++symbol;
+    }
+  }
+
 public:
   [[nodiscard]] constexpr auto accepts(unsigned symbol) const noexcept -> bool { return symbol < limit_; }
 
@@ -43,11 +60,14 @@ public:
   {
     auto const literal = kind == alphabet::literal_length;
     auto const distance = kind == alphabet::distance;
-    auto const capacity = literal ? literal_count : (distance ? distance_count : code_length_count);
-    limit_ = literal ? length_ranges.symbol_limit() : (distance ? distance_ranges.symbol_limit() : code_length_count);
+    auto const other_capacity = distance ? distance_count : code_length_count;
+    auto const other_limit = distance ? distance_ranges.symbol_limit() : code_length_count;
+    auto const capacity = literal ? literal_count : other_capacity;
+    limit_ = literal ? length_ranges.symbol_limit() : other_limit;
     constexpr unsigned max_header_width = 7;
     auto const max_bits = kind == alphabet::code_length ? max_header_width : max_code_bits;
-    auto const operation = literal ? field::literal_tree : (distance ? field::distance_tree : field::width_tree);
+    auto const other_field = distance ? field::distance_tree : field::width_tree;
+    auto const operation = literal ? field::literal_tree : other_field;
     auto const invalid = result<void>::fail({ errc::invalid_payload, operation });
     if (widths.size() > capacity || (!words.empty() && widths.size() > words.size())) { return invalid; }
     if (literal && (widths.size() <= end_of_block || widths.subspan(end_of_block).front() == 0)) { return invalid; }
@@ -72,18 +92,7 @@ public:
       if (next > (1U << width)) { return invalid; }
     }
     if (next != (1U << max_width_) && (max_width_ != 1 || kind == alphabet::code_length)) { return invalid; }
-    // Within each width, increasing symbols receive consecutive codes.
-    std::array<unsigned, max_code_bits + 1> used{};
-    unsigned symbol = 0;
-    for (auto width : widths) {
-      if (width != 0) {
-        auto const &level = levels.subspan(width).front();
-        auto const index = std::span(used).subspan(width).front()++;
-        std::span(symbols_).subspan(level.offset_ + index).front() = symbol;
-        if (!words.empty()) { words.subspan(symbol).front() = { .bits_ = level.first_ + index, .width_ = width }; }
-      }
-      ++symbol;
-    }
+    assign_symbols(widths, words);
     return result<void>::success();
   }
 
@@ -107,26 +116,30 @@ public:
   }
 };
 
-inline constexpr auto literal_widths = [] {
-  constexpr unsigned first_long = 144, last_group = 280, short_width = 7, middle_width = 8, long_width = 9;
+inline constexpr auto literal_widths = []() -> std::array<unsigned, literal_count> {
+  constexpr unsigned first_long = 144;
+  constexpr unsigned last_group = 280;
+  constexpr unsigned short_width = 7;
+  constexpr unsigned middle_width = 8;
+  constexpr unsigned long_width = 9;
   std::array<unsigned, literal_count> widths{};
   widths.fill(middle_width);
   std::ranges::fill(std::span(widths).subspan(first_long, end_of_block - first_long), long_width);
   std::ranges::fill(std::span(widths).subspan(end_of_block, last_group - end_of_block), short_width);
   return widths;
 }();
-inline constexpr auto distance_widths = [] {
+inline constexpr auto distance_widths = []() -> std::array<unsigned, distance_count> {
   constexpr unsigned width = 5;
   std::array<unsigned, distance_count> widths{};
   widths.fill(width);
   return widths;
 }();
-inline constexpr auto fixed_literal_table = [] {
+inline constexpr auto fixed_literal_table = []() -> decode_table {
   decode_table table;
   static_cast<void>(table.build(alphabet::literal_length, literal_widths));
   return table;
 }();
-inline constexpr auto fixed_distance_table = [] {
+inline constexpr auto fixed_distance_table = []() -> decode_table {
   decode_table table;
   static_cast<void>(table.build(alphabet::distance, distance_widths));
   return table;

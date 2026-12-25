@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/field_checks.hpp"
 #include "support/stream_cases.hpp"
 #include <algorithm>
 #include <array>
@@ -26,6 +27,7 @@
 #include <vector>
 
 namespace {
+using dacoexec::test::field_value;
 namespace impl = dacoexec::detail::deflate;
 namespace raw = dacoexec::deflate;
 namespace host = dacoexec::test;
@@ -100,12 +102,12 @@ TEST_CASE("DEFLATE fixed codes use 285 for length 258 and preserve field order",
   impl::write_fixed(output, tokens, true);
   output.align();
   CHECK(host::valid_stream<raw::decoder>(result) == bytes(match_length + 1, value));
-  impl::bit_reader input(result);
-  CHECK(input.read(3) == 3);
-  CHECK(impl::fixed_literals.decode(input) == std::to_integer<unsigned>(value));
-  CHECK(impl::fixed_literals.decode(input) == max_symbol);
-  CHECK(impl::fixed_distances.decode(input) == 0);
-  CHECK(impl::fixed_literals.decode(input) == impl::end_of_block);
+  dacoexec::test::deflate_fields input(result);
+  CHECK(field_value(input.read(3)) == 3);
+  CHECK(field_value(input.symbol(impl::fixed_literals.table())) == std::to_integer<unsigned>(value));
+  CHECK(field_value(input.symbol(impl::fixed_literals.table())) == max_symbol);
+  CHECK(field_value(input.symbol(impl::fixed_distances.table())) == 0);
+  CHECK(field_value(input.symbol(impl::fixed_literals.table())) == impl::end_of_block);
 }
 
 TEST_CASE("DEFLATE costs include stored alignment and final compressed padding", "[deflate]")
@@ -151,16 +153,18 @@ TEST_CASE("DEFLATE prefers fixed on ties and matches across stored blocks", "[de
   bytes twice = high;
   twice.insert(twice.end(), high.begin(), high.end());
   auto const encoded = automatic(twice, high.size());
-  impl::bit_reader input(encoded);
-  REQUIRE(input.read(3) == 0);
-  input.align();
-  REQUIRE(input.read(impl::max_field_bits) == high.size());
-  static_cast<void>(input.read(impl::max_field_bits));
-  for (auto value : high) { CHECK(input.read(8) == std::to_integer<unsigned>(value)); }
-  REQUIRE(input.read(3) == 3);
-  CHECK(impl::lengths.decode(impl::fixed_literals.decode(input), input) == high.size());
-  CHECK(impl::distances.decode(impl::fixed_distances.decode(input), input) == high.size());
-  CHECK(impl::fixed_literals.decode(input) == impl::end_of_block);
+  dacoexec::test::deflate_fields input(encoded);
+  REQUIRE(field_value(input.read(3)) == 0);
+  REQUIRE(input.align().has_value());
+  REQUIRE(field_value(input.read(impl::max_field_bits)) == high.size());
+  static_cast<void>(field_value(input.read(impl::max_field_bits)));
+  for (auto value : high) { CHECK(field_value(input.read(8)) == std::to_integer<unsigned>(value)); }
+  REQUIRE(field_value(input.read(3)) == 3);
+  CHECK(
+    field_value(input.match(impl::lengths, field_value(input.symbol(impl::fixed_literals.table())))) == high.size());
+  CHECK(
+    field_value(input.match(impl::distances, field_value(input.symbol(impl::fixed_distances.table())))) == high.size());
+  CHECK(field_value(input.symbol(impl::fixed_literals.table())) == impl::end_of_block);
 }
 
 namespace {
@@ -395,13 +399,13 @@ TEST_CASE("Dynamic DEFLATE emits minimal counts for literal-only and singleton d
     impl::bit_writer output(sink);
     impl::write_dynamic(output, tokens, codes, true);
     output.align();
-    impl::bit_reader input(result);
+    dacoexec::test::deflate_fields input(result);
     constexpr unsigned count_bits = 5;
     constexpr unsigned final_dynamic = 5;
-    CHECK(input.read(3) == final_dynamic);
-    CHECK(input.read(count_bits) == extra_literals);
-    CHECK(input.read(count_bits) == 0);
-    CHECK(input.read(4) + impl::min_header == codes.header_.header_size_);
+    CHECK(field_value(input.read(3)) == final_dynamic);
+    CHECK(field_value(input.read(count_bits)) == extra_literals);
+    CHECK(field_value(input.read(count_bits)) == 0);
+    CHECK(field_value(input.read(4)) + impl::min_header == codes.header_.header_size_);
     return host::valid_stream<raw::decoder>(result);
   };
   CHECK(force({}, 0).empty());
@@ -437,7 +441,7 @@ TEST_CASE("Embedded DEFLATE preserves the next byte", "[deflate]")
   wire.push_back(trailer);
   CHECK(host::stream_error<raw::decoder>(wire) == errc::invalid_payload);
   impl::payload payload;
-  payload.reset(plain.size(), 256);
+  payload.reset(plain.size(), { .bytes_ = 256 });
   impl::unchecked_stream checksum;
   dacoexec::detail::codec::session session;
   session.reset();

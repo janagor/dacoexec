@@ -45,7 +45,28 @@
     "name": "zlib premature verification",
     "header": "detail/zlib/input_stream.hpp",
     "pattern": "if \\(expected_ != checksum_\\.value\\(\\)\\)",
-    "replacement": "progress.verified_bytes_=progress.decoded_bytes_; \\g<0>",
+    "replacement": "pages.state_.progress_.verified_bytes_=pages.state_.progress_.decoded_bytes_; \\g<0>",
     "assertion": 41
+  },
+  {
+    "name": "gzip cumulative allowance",
+    "header": "detail/gzip/input_stream.hpp",
+    "pattern": "body_\\.reset\\(limit_\\);",
+    "replacement": "body_.reset(limit_ + pages.state_.progress_.reserved_bytes_);",
+    "assertion": 51
+  },
+  {
+    "name": "gzip publication on checksum failure",
+    "header": "detail/gzip/input_stream.hpp",
+    "pattern": "if \\(expected_ != checksum_\\.value_\\) \\{",
+    "replacement": "\\g<0> progress.verified_bytes_=progress.decoded_bytes_;",
+    "assertion": 52
+  },
+  {
+    "name": "gzip independent history",
+    "header": "detail/deflate/payload.hpp",
+    "pattern": "history_\\.reset\\(\\);",
+    "replacement": "",
+    "assertion": 53
   }
 ]

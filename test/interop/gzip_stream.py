@@ -63,6 +63,9 @@ def run(cli, directory):
     if gzip.decompress(b"".join(members)) != b"".join(inputs):
         raise AssertionError("Python failed to decode concatenated members")
 
+    # Magic in a stored block is payload, even when it starts a valid header.
+    false_magic = bytes.fromhex("1f8b08000000000000ff") * 3
+    decode(gzip.compress(false_magic, compresslevel=0, mtime=0), false_magic)
     # Optional fields are opaque, including paths and very long comments.
     header = bytes.fromhex("1f8b081e0000000000ff040041420000") + b"../name\0" + b"x" * 70000 + b"\0"
     header += (zlib.crc32(header) & 65535).to_bytes(2, "little")

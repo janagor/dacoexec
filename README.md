@@ -40,7 +40,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
-| `<dacoexec/gzip.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
+| `<dacoexec/gzip.hpp>`, `<dacoexec/gzip_decoder.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
 | `<dacoexec/zlib.hpp>`, `<dacoexec/zlib_decoder.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
@@ -480,11 +480,10 @@ decoder rejects legacy randomized blocks. Native BWT-RLE uses DBR1.
 ## gzip members
 
 Use [`<dacoexec/gzip.hpp>`](docs/gzip.md) to write a deterministic gzip
-member or read a sequence of members. `dacoexec::gzip` provides `compress`,
-`decompress`, `compress_stream` and `decompress_stream`. The output limit
-applies across the entire sequence. A sink may receive each member's
-plaintext before the decoder checks its CRC32 and size. The CLI publishes
-output only after validating the last member and reaching EOF.
+member. Include `<dacoexec/gzip_decoder.hpp>` for `gzip::decoder`.
+The output limit applies across all members. Each member stays provisional
+until both CRC32 and size pass. The CLI publishes output only after
+validating the last member and reaching EOF.
 
 ## zlib streams
 

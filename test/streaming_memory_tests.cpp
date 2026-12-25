@@ -289,7 +289,7 @@ void check_codec_memory(bool high_entropy)
         }
       }();
       auto const decoding = reader.bytes();
-      if ((name == "rle" || name == "deflate" || name == "zlib") && reader.attempts() != 0) {
+      if ((name == "rle" || name == "deflate" || name == "gzip" || name == "zlib") && reader.attempts() != 0) {
         throw std::logic_error("Strict decoder allocated memory");
       }
       if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
@@ -639,8 +639,8 @@ void check_rle_memory()
 {
   {
     peak_allocations const counter;
-    if (dacoexec::test::deflate_checks() || dacoexec::test::zlib_checks() || dacoexec::test::recovery_checks()
-        || dacoexec::test::fragmentation_checks() || counter.attempts() != 0) {
+    if (dacoexec::test::deflate_checks() || dacoexec::test::gzip_checks() || dacoexec::test::zlib_checks()
+        || dacoexec::test::recovery_checks() || dacoexec::test::fragmentation_checks() || counter.attempts() != 0) {
       throw std::logic_error("Strict decoder recovery allocated or failed");
     }
   }

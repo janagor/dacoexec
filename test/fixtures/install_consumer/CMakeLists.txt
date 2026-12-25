@@ -313,7 +313,8 @@ foreach(
         decoder
         rle_decoder
         deflate_decoder
-        zlib_decoder)
+        zlib_decoder
+        gzip_decoder)
   set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}_hpp.cpp")
   file(
     GENERATE

@@ -169,7 +169,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("gzip",
     "",
     gzip::compress_stream<Source &, WireSink &>,
-    gzip::decompress_stream<Archive &, PlainSink &>,
+    read_stream<gzip::decoder, Archive &, PlainSink &>,
     gzip::stream_options{});
   visit("lz4",
     "",

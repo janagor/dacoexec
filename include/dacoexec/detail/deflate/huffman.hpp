@@ -1,4 +1,4 @@
-//! Native encoder codewords and the temporary pull-reader adapter.
+//! Native encoder codewords built from the checked canonical tables.
 #ifndef DACOEXEC_DEFLATE_HUFFMAN_HPP
 #define DACOEXEC_DEFLATE_HUFFMAN_HPP
 #include <array>
@@ -30,16 +30,7 @@ public:
     return words_.at(symbol);
   }
 
-  template<class R> [[nodiscard]] auto decode(bit_reader<R> &input) const -> unsigned
-  {
-    codeword prefix;
-    if (table_.empty()) { throw exception(errc::invalid_payload, "Missing DEFLATE distance tree"); }
-    for (;;) {
-      auto const next = table_.extend(prefix, input.read(1));
-      if (!next.has_value()) { throw exception(errc::invalid_payload, "Invalid DEFLATE symbol"); }
-      if (next.value_if()->has_value()) { return **next.value_if(); }
-    }
-  }
+  [[nodiscard]] constexpr auto table() const noexcept -> decode_table const & { return table_; }
 };
 
 inline constexpr huffman_tree fixed_literals{ alphabet::literal_length, literal_widths };

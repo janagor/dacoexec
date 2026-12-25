@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/field_checks.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -12,6 +13,8 @@
 #include <vector>
 
 namespace {
+using dacoexec::test::field_value;
+using dacoexec::test::field_error;
 namespace raw = dacoexec::detail::deflate;
 using dacoexec::errc;
 using dacoexec::exception;
@@ -62,16 +65,16 @@ TEST_CASE("DEFLATE fields and Huffman words agree with a single-bit oracle at ev
       writer.align();
       CHECK(writer.position() == oracle.output_.size() * byte_bits);
       CHECK(actual == oracle.output_);
-      raw::bit_reader reader(oracle.output_);
-      CHECK(reader.read(offset) == prefix);
+      dacoexec::test::deflate_fields reader(oracle.output_);
+      CHECK(field_value(reader.read(offset)) == prefix);
       if (width != 0 && width < field_bits) {
         unsigned code = 0;
-        for (unsigned bit = 0; bit < width; ++bit) { code = (code << 1U) | reader.read(1); }
+        for (unsigned bit = 0; bit < width; ++bit) { code = (code << 1U) | field_value(reader.read(1)); }
         CHECK(code == value);
       }
-      CHECK(reader.read(width) == value);
+      CHECK(field_value(reader.read(width)) == value);
       CHECK(reader.position() == oracle.position_);
-      reader.align();
+      REQUIRE(reader.align().has_value());
       CHECK(reader.position() == writer.position());
       CHECK(reader.empty());
     }
@@ -83,18 +86,18 @@ TEST_CASE("DEFLATE alignment leaves the next byte untouched and fields are bound
   constexpr unsigned short_width = 16;
   constexpr unsigned ones = 0xff;
   bytes input{ std::byte{ ones }, std::byte{ 1 } };
-  raw::bit_reader reader(input);
-  CHECK(reader.read(1) == 1);
-  reader.align();
-  reader.align();
+  dacoexec::test::deflate_fields reader(input);
+  CHECK(field_value(reader.read(1)) == 1);
+  REQUIRE(reader.align().has_value());
+  REQUIRE(reader.align().has_value());
   CHECK_FALSE(reader.empty());
-  CHECK(reader.read(raw::octet) == 1);
-  CHECK(reader.read(0) == 0);
-  CHECK_THROWS_MATCHES(reader.read(1), exception, error_is(errc::truncated_input));
-  raw::bit_reader short_reader(input);
-  CHECK(short_reader.read(1) == 1);
-  CHECK_THROWS_MATCHES(short_reader.read(short_width + 1), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(short_reader.read(short_width), exception, error_is(errc::truncated_input));
+  CHECK(field_value(reader.read(raw::octet)) == 1);
+  CHECK(field_value(reader.read(0)) == 0);
+  CHECK(field_error(reader.read(1)) == errc::truncated_input);
+  dacoexec::test::deflate_fields short_reader(input);
+  CHECK(field_value(short_reader.read(1)) == 1);
+  CHECK(field_error(short_reader.read(short_width + 1)) == errc::invalid_argument);
+  CHECK(field_error(short_reader.read(short_width)) == errc::truncated_input);
   bytes output;
   dacoexec::detail::io::iterator_sink sink(std::back_inserter(output));
   raw::bit_writer writer(sink);
@@ -115,8 +118,8 @@ void verify_symbol(huffman_tree const &tree, unsigned symbol, raw::codeword expe
 {
   bit_oracle oracle;
   oracle.append(expected.bits_, true, expected.width_);
-  raw::bit_reader reader(oracle.output_);
-  CHECK(tree.decode(reader) == symbol);
+  dacoexec::test::deflate_fields reader(oracle.output_);
+  CHECK(field_value(reader.symbol(tree.table())) == symbol);
   CHECK(reader.position() == expected.width_);
   auto const actual = tree.code(symbol);
   CHECK(actual.width_ == expected.width_);
@@ -127,8 +130,8 @@ void check_reserved(huffman_tree const &tree, unsigned symbol, raw::codeword exp
 {
   bit_oracle oracle;
   oracle.append(expected.bits_, true, expected.width_);
-  raw::bit_reader reader(oracle.output_);
-  CHECK_THROWS_MATCHES(tree.decode(reader), exception, error_is(errc::invalid_payload));
+  dacoexec::test::deflate_fields reader(oracle.output_);
+  CHECK(field_error(reader.symbol(tree.table())) == errc::invalid_payload);
   CHECK_THROWS_MATCHES(tree.code(symbol), exception, error_is(errc::invalid_payload));
 }
 }// namespace
@@ -191,8 +194,8 @@ TEST_CASE("DEFLATE canonical codes follow length then symbol order", "[deflate]"
   verify_symbol(
     distances, raw::max_code_bits, { .bits_ = (1U << raw::max_code_bits) - 1, .width_ = raw::max_code_bits });
   bytes partial{ all_bits };
-  raw::bit_reader reader(partial);
-  CHECK_THROWS_MATCHES(distances.decode(reader), exception, error_is(errc::truncated_input));
+  dacoexec::test::deflate_fields reader(partial);
+  CHECK(field_error(reader.symbol(distances.table())) == errc::truncated_input);
 }
 
 TEST_CASE("DEFLATE only permits the defined incomplete alphabets", "[deflate]")
@@ -228,12 +231,12 @@ TEST_CASE("DEFLATE only permits the defined incomplete alphabets", "[deflate]")
   verify_symbol(end_only, raw::end_of_block, { .bits_ = 0, .width_ = 1 });
   verify_symbol(distance, 1, { .bits_ = 0, .width_ = 1 });
   bytes invalid{ std::byte{ 3 } };
-  raw::bit_reader reader(invalid);
+  dacoexec::test::deflate_fields reader(invalid);
   huffman_tree const none(alphabet::distance, empty);
-  CHECK_THROWS_MATCHES(none.decode(reader), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(reader.symbol(none.table())) == errc::invalid_payload);
   CHECK(reader.position() == 0);
-  CHECK_THROWS_MATCHES(distance.decode(reader), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(end_only.decode(reader), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(reader.symbol(distance.table())) == errc::invalid_payload);
+  CHECK(field_error(reader.symbol(end_only.table())) == errc::invalid_payload);
   CHECK_THROWS_MATCHES(end_only.code(0), exception, error_is(errc::invalid_payload));
 }
 
@@ -255,8 +258,8 @@ void check_group(auto const &table, unsigned symbol, unsigned &base, group bound
     CHECK(code.width_ == bounds.width_);
     bit_oracle oracle;
     oracle.append(extra, false, bounds.width_);
-    raw::bit_reader reader(oracle.output_);
-    CHECK(table.decode(symbol, reader) == value);
+    dacoexec::test::deflate_fields reader(oracle.output_);
+    CHECK(field_value(reader.match(table, symbol)) == value);
     CHECK(reader.position() == bounds.width_);
   }
   base += bounds.size_;
@@ -291,10 +294,10 @@ TEST_CASE("DEFLATE maps every match length and distance to the prescribed extra 
   CHECK_THROWS_MATCHES(raw::distances.encode(0), exception, error_is(errc::invalid_argument));
   CHECK_THROWS_MATCHES(raw::distances.encode(after_distances), exception, error_is(errc::invalid_argument));
   bytes extra{ all_bits };
-  raw::bit_reader reader(extra);
-  CHECK_THROWS_MATCHES(raw::lengths.decode(first_length - 1, reader), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(raw::lengths.decode(last_length + 1, reader), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(raw::distances.decode(distance_symbols, reader), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(raw::lengths.decode(last_length - 1, reader), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(raw::distances.decode(distance_symbols - 1, reader), exception, error_is(errc::truncated_input));
+  dacoexec::test::deflate_fields reader(extra);
+  CHECK(field_error(reader.match(raw::lengths, first_length - 1)) == errc::invalid_payload);
+  CHECK(field_error(reader.match(raw::lengths, last_length + 1)) == errc::invalid_payload);
+  CHECK(field_error(reader.match(raw::distances, distance_symbols)) == errc::invalid_payload);
+  CHECK(field_error(reader.match(raw::lengths, last_length - 1)) == errc::invalid_payload);
+  CHECK(field_error(reader.match(raw::distances, distance_symbols - 1)) == errc::truncated_input);
 }

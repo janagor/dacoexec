@@ -48,11 +48,11 @@ class input_stream
     // ISIZE must be complete before a checksum error can be diagnosed.
     auto &progress = pages.state_.progress_;
     if (expected_ != checksum_.value_) {
-      return outcome::fail({ errc::checksum_mismatch, field::checksum, progress.bit_offset_ - trailer_size * octet });
+      return outcome::fail({ errc::checksum_mismatch, field::checksum, progress.bit_offset_ - (trailer_size * octet) });
     }
     auto const member_bytes = progress.decoded_bytes_ - progress.verified_bytes_;
     if (size_ != isize(member_bytes)) {
-      return outcome::fail({ errc::invalid_payload, field::member_size, progress.bit_offset_ - word * octet });
+      return outcome::fail({ errc::invalid_payload, field::member_size, progress.bit_offset_ - (word * octet) });
     }
     auto const counted = codec::advance_count(progress.members_, 1, field::member_count);
     if (auto const *error = counted.error_if()) { return outcome::fail(*error); }

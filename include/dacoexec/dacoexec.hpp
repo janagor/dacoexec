@@ -15,6 +15,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/gzip.hpp>// IWYU pragma: export
+#include <dacoexec/gzip_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/integer.hpp>// IWYU pragma: export
 #include <dacoexec/lz4.hpp>

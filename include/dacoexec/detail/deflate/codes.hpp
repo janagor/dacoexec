@@ -33,16 +33,6 @@ template<std::size_t count> struct match_table : match_ranges<count>
     auto const index = static_cast<unsigned>(entry - fields_.begin());
     return { .symbol_ = first_symbol_ + index, .extra_ = value - entry->base_, .width_ = entry->width_ };
   }
-
-  template<class R> [[nodiscard]] auto decode(unsigned symbol, bit_reader<R> &input) const -> unsigned
-  {
-    auto const entry = this->lookup(symbol, field::input, input.position());
-    if (!entry.has_value()) { throw exception(errc::invalid_payload, "Invalid DEFLATE match symbol"); }
-    auto const extra = input.read(entry.value_if()->width_);
-    auto const value = this->expand(symbol, extra, field::input, input.position());
-    if (!value.has_value()) { throw exception(errc::invalid_payload, "Invalid DEFLATE length extension"); }
-    return *value.value_if();
-  }
 };
 
 inline constexpr match_table<29> lengths{ length_ranges };

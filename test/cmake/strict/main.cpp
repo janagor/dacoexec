@@ -6,8 +6,11 @@
 #include <concepts>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/zlib_decoder.hpp>
 #include <fstream>
 #include <ios>
 #include <span>
@@ -36,6 +39,15 @@ static_assert([]() -> bool {
   auto const stored = dacoexec::result<mutable_copy>::success(value);
   return mutable_copy{ value }.value_ == -1 && stored.has_value() && stored.value_if()->value_ == value.value_;
 }());
+
+auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexcept -> bool
+{
+  namespace test = dacoexec::test;
+  if (codec == "inflate") { return test::check_stream<dacoexec::deflate::decoder>(bytes); }
+  if (codec == "zlib") { return test::check_stream<dacoexec::zlib::decoder>(bytes); }
+  if (codec == "gzip") { return test::check_stream<dacoexec::gzip::decoder>(bytes); }
+  return codec == "rle" && test::check_rle_input(bytes);
+}
 }// namespace
 
 auto main(int argc, char **argv) -> int
@@ -58,13 +70,7 @@ auto main(int argc, char **argv) -> int
     file.read(wire.data(), static_cast<std::streamsize>(wire.size()));
     if (!file.eof() || file.bad()) { return invalid_file; }
     auto const bytes = std::as_bytes(std::span(wire).first(static_cast<std::size_t>(file.gcount())));
-    if (codec == "inflate") {
-      if (!test::check_stream<dacoexec::deflate::decoder>(bytes)) { return schedule_failed; }
-    } else if (codec == "zlib") {
-      if (!test::check_stream<dacoexec::zlib::decoder>(bytes)) { return schedule_failed; }
-    } else if (codec != "rle" || !test::check_rle_input(bytes)) {
-      return schedule_failed;
-    }
+    if (!check_seed(codec, bytes)) { return schedule_failed; }
   }
   auto const ready = result<step_status>::success(step_status::need_input);
   if (!ready.has_value() || *ready.value_if() != step_status::need_input) { return 1; }
@@ -76,5 +82,6 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::recovery_checks()) { return code; }
   if (auto const code = test::deflate_checks()) { return code; }
   if (auto const code = test::zlib_checks()) { return code; }
+  if (auto const code = test::gzip_checks()) { return code; }
   return test::fragmentation_checks();
 }

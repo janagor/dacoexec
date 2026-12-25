@@ -85,9 +85,9 @@ Encoding stages B input bytes and up to W history bytes, one byte of
 lookahead, at most B tokens, W links and W map nodes. Dynamic coding adds
 up to 316 width runs, three Huffman tables and up to
 `32 × 286 × sizeof(package_item)` bytes of package scratch. Candidate
-streams are counted without staging their bytes. The decoder uses a
-32768-byte history even for smaller advertised windows, 258 bytes for a token, two dynamic trees, 337 unsigned
-widths and bounded header scratch. Framing adds only fixed stack state,
+streams are counted without staging their bytes. The decoder owns a
+32768-byte history, a 258-byte pending token, three bounded dynamic
+tables and fixed width arrays. Framing adds fixed state,
 including two 32-bit sums and a four-byte trailer. These bounds exclude
 allocator overhead, caller buffers and vector results.
 

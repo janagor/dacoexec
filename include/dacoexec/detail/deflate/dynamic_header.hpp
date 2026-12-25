@@ -44,6 +44,33 @@ class dynamic_reader
     return more();
   }
 
+  auto read_repeat(auto &reader, codec::step_io &pages) noexcept -> outcome
+  {
+    constexpr unsigned long_bits = 7;
+    auto const zeros_width = repeat_ == short_zeros ? 3U : long_bits;
+    auto const width = repeat_ == previous ? 2U : zeros_width;
+    return reader.read(pages, width, field::width_repeat, [&](unsigned value, std::uint64_t) noexcept -> outcome {
+      constexpr unsigned long_base = 11;
+      auto const base = repeat_ > short_zeros ? long_base : 3U;
+      auto const repeated = repeat_ == previous ? std::span(widths_).first(index_).back() : 0U;
+      return append(repeated, base + value);
+    });
+  }
+
+  auto build() noexcept -> outcome
+  {
+    auto const widths = std::span(widths_);
+    if (!literals_.build(alphabet::literal_length, widths.first(literal_size_)).has_value()) {
+      return invalid(field::literal_tree, start_);
+    }
+    // A repeated width can straddle the two alphabets. The position
+    // identifies the start of the combined encoded sequence.
+    if (!distances_.build(alphabet::distance, widths.subspan(literal_size_, distance_size_)).has_value()) {
+      return invalid(field::distance_tree, start_);
+    }
+    return outcome::success(step_status::done);
+  }
+
 public:
   decode_table literals_{};
   decode_table distances_{};
@@ -100,28 +127,10 @@ public:
           next_ = stage::repeat;
           return more();
         });
-    case stage::repeat: {
-      constexpr unsigned long_bits = 7;
-      auto const width = repeat_ == previous ? 2U : (repeat_ == short_zeros ? 3U : long_bits);
-      return reader.read(pages, width, field::width_repeat, [&](unsigned value, std::uint64_t) noexcept -> outcome {
-        constexpr unsigned long_base = 11;
-        auto const base = repeat_ > short_zeros ? long_base : 3U;
-        auto const repeated = repeat_ == previous ? std::span(widths_).first(index_).back() : 0U;
-        return append(repeated, base + value);
-      });
-    }
-    case stage::build: {
-      auto const widths = std::span(widths_);
-      if (!literals_.build(alphabet::literal_length, widths.first(literal_size_)).has_value()) {
-        return invalid(field::literal_tree, start_);
-      }
-      // A repeated width can straddle the two alphabets. The position
-      // identifies the start of the combined encoded sequence.
-      if (!distances_.build(alphabet::distance, widths.subspan(literal_size_, distance_size_)).has_value()) {
-        return invalid(field::distance_tree, start_);
-      }
-      return outcome::success(step_status::done);
-    }
+    case stage::repeat:
+      return read_repeat(reader, pages);
+    case stage::build:
+      return build();
     }
     return outcome::fail({ errc::invalid_state, field::session });
   }

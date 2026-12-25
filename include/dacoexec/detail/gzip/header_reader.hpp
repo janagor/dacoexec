@@ -12,7 +12,7 @@ namespace dacoexec::detail::gzip {
 class header_reader
 {
   using outcome = codec::step_result;
-  enum class stage {
+  enum class stage : std::uint8_t {
     id1,
     id2,
     method,
@@ -82,6 +82,18 @@ class header_reader
     return field::session;
   }
 
+  auto signature(std::byte byte, decode_progress const &progress) noexcept -> outcome
+  {
+    bool const first = next_ == stage::id1;
+    if (byte != (first ? header.front() : std::get<1>(header))) {
+      auto const code = progress.members_ == 0 ? errc::invalid_archive : errc::invalid_payload;
+      std::uint64_t const length = first ? 1U : 2U;
+      return outcome::fail({ code, field::signature, progress.bit_offset_ - (length * support::bits_per_byte) });
+    }
+    next_ = first ? stage::id2 : stage::method;
+    return outcome::success(step_status::yielded);
+  }
+
 public:
   auto advance(codec::step_io &pages) noexcept -> outcome
   {
@@ -100,15 +112,8 @@ public:
     constexpr auto octet = support::bits_per_byte;
     switch (next_) {
     case stage::id1:
-    case stage::id2: {
-      bool const first = next_ == stage::id1;
-      if (byte != (first ? header.front() : std::get<1>(header))) {
-        auto const code = progress.members_ == 0 ? errc::invalid_archive : errc::invalid_payload;
-        return outcome::fail({ code, field::signature, first ? start : start - octet });
-      }
-      next_ = first ? stage::id2 : stage::method;
-      break;
-    }
+    case stage::id2:
+      return signature(byte, progress);
     case stage::method:
       if (byte != std::get<2>(header)) { return outcome::fail({ errc::unsupported_coder, field::method, start }); }
       next_ = stage::flags;

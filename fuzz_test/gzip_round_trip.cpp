@@ -1,3 +1,4 @@
+#include "../test/support/stream_cases.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +19,8 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       auto second = dacoexec::gzip::compress(input.subspan(cut), { .block_size_ = block_size });
       encoded.insert(encoded.end(), second.begin(), second.end());
     }
-    auto const decoded = dacoexec::gzip::decompress(encoded, { .max_output_bytes_ = input.size() });
+    auto const decoded =
+      dacoexec::test::valid_stream<dacoexec::gzip::decoder>(encoded, { .max_output_bytes_ = input.size() });
     if (!std::ranges::equal(input, decoded)) { std::abort(); }
   }
   return 0;

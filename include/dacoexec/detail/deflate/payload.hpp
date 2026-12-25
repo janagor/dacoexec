@@ -20,7 +20,12 @@
 namespace dacoexec::detail::deflate {
 struct unchecked_stream
 {
-  static void update(std::span<std::byte const>) noexcept {}
+  static void update([[maybe_unused]] std::span<std::byte const> bytes) noexcept {}
+};
+
+struct advertised_window
+{
+  std::size_t bytes_ = lz77::window_size;
 };
 
 class payload
@@ -201,7 +206,7 @@ class payload
     if (auto const *error = entry.error_if()) { return outcome::fail(*error); }
     return read(
       pages, entry.value_if()->width_, operation, [&](unsigned value, std::uint64_t start) noexcept -> outcome {
-        auto const expanded = ranges.expand(symbol_, value, operation, start);
+        auto const expanded = ranges.expand({ symbol_, value }, operation, start);
         if (auto const *error = expanded.error_if()) { return outcome::fail(*error); }
         return consume(*expanded.value_if());
       });
@@ -234,13 +239,13 @@ class payload
   }
 
 public:
-  void reset(std::uint64_t limit, std::size_t window = lz77::window_size) noexcept
+  void reset(std::uint64_t limit, advertised_window window = {}) noexcept
   {
     next_ = stage::header;
     bits_ = {};
     prefix_ = {};
     history_.reset();
-    window_ = window;
+    window_ = window.bytes_;
     limit_ = limit;
   }
 
