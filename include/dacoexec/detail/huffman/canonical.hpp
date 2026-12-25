@@ -77,7 +77,9 @@ private:
 {
   auto const counts = ::dacoexec::detail::huffman::count_canonical_lengths(lengths);
   if (!counts) { return std::nullopt; }
-  ::dacoexec::detail::huffman::validate_canonical_lengths(*counts);
+  if (counts->present_ != 0 && !valid_lengths(*counts)) {
+    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid Huffman code lengths");
+  }
 
   canonical_codebook result;
   result.lengths_ = lengths;

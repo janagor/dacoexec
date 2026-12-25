@@ -5,6 +5,7 @@
 #define DACOEXEC_MODEL_FREQUENCY_HPP
 
 #include <dacoexec/detail/concepts.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
 
@@ -17,16 +18,6 @@
 #include <utility>
 
 namespace dacoexec::detail::model {
-
-/**
- * Number of distinct byte values. Index 0 is the byte 0x00 and index 255 is 0xFF.
- */
-inline constexpr std::size_t alphabet_size = 256;
-
-/**
- * Occurrence count of every byte value. A zero entry means that symbol is absent.
- */
-using frequency_table = std::array<std::uint64_t, alphabet_size>;
 
 /**
  * Add one count for each byte in `input`.

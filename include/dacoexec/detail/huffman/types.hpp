@@ -3,8 +3,9 @@
 #define DACOEXEC_HUFFMAN_TYPES_HPP
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/model/frequency.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
 #include <limits>
 
 namespace dacoexec::detail::huffman {

@@ -3,6 +3,7 @@
 #define DACOEXEC_HUFFMAN_DETAIL_ENCODE_COST_HPP
 
 #include <dacoexec/detail/huffman/types.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
 #include <optional>
 #include <ranges>
 
