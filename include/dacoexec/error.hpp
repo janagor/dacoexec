@@ -3,29 +3,12 @@
 #ifndef DACOEXEC_ERROR_HPP
 #define DACOEXEC_ERROR_HPP
 
+#include <dacoexec/errc.hpp>
 #include <string>
 #include <system_error>
 #include <type_traits>
 
 namespace dacoexec {
-
-// Public values are stable; append new codes rather than renumbering them.
-enum class errc {
-  invalid_argument = 1,
-  invalid_state = 2,
-  invalid_archive = 3,
-  truncated_archive = 4,
-  invalid_frame = 5,
-  invalid_payload = 6,
-  checksum_mismatch = 7,
-  output_limit_exceeded = 8,
-  numeric_overflow = 9,
-  io_error = 10,
-  unsupported_coder = 11,
-  capacity_exceeded = 12,
-  truncated_input = 13,
-  codeword_limit_exceeded = 14,
-};
 
 [[nodiscard]] inline auto category() noexcept -> std::error_category const &
 {

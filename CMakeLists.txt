@@ -107,6 +107,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/views.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bit.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/errc.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/error.hpp")
 set(DACOEXEC_EXECUTION_HEADERS "${PROJECT_SOURCE_DIR}/include/dacoexec/execution.hpp")
 file(

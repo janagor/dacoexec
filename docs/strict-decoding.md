@@ -81,3 +81,14 @@ out/decode-baseline
 
 The host was also compiling tests. Rerun both binaries on an idle host
 before attributing any difference to implementation changes.
+
+## Failure categories
+
+Include `<dacoexec/errc.hpp>` for numeric codes. Invalid archive, frame
+or payload describes malformed input. Truncation distinguishes a missing
+required archive field from a missing field in an external stream.
+Checksum mismatch reports failed integrity. Invalid argument or state
+reports caller misuse. Insufficient workspace is `capacity_exceeded`,
+a configured output policy is `output_limit_exceeded` and an
+unrepresentable count is `numeric_overflow`. Host reporting remains in
+`<dacoexec/error.hpp>`.
