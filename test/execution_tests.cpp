@@ -9,7 +9,9 @@
 #include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
 #include <dacoexec/detail/huffman/format.hpp>
+#include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/parallel_decoder.hpp>
+#include <dacoexec/detail/huffman/parallel_encoder.hpp>
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
 #include <dacoexec/detail/huffman/stream.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
@@ -1478,7 +1480,8 @@ TEST_CASE("Parallel decompression stopped before start reads and writes nothing"
   stdexec::inplace_stop_source stop;
   stop.request_stop();
   std::size_t reads = 0;
-  auto source = std::views::iota(0, 100) | std::views::transform([&](int) -> std::byte {
+  constexpr int source_size = 100;
+  auto source = std::views::iota(0, source_size) | std::views::transform([&](int) -> std::byte {
     ++reads;
     return std::byte{};
   });
@@ -1540,4 +1543,36 @@ TEST_CASE("DHF1 ordered acquisition and verification send typed diagnostics befo
   constexpr std::size_t checksum_offset = 136;
   wire.at(checksum_offset / std::numeric_limits<unsigned char>::digits) ^= 1U;
   CHECK(probe(wire, 2, 4) == failure{ errc::checksum_mismatch, field::checksum, checksum_offset });
+}
+
+TEST_CASE("DHF1 ordered encoding stops before publishing a failed worker result", "[execution][dhf1]")
+{
+  using dacoexec::failure;
+  using dacoexec::errc;
+  using dacoexec::field;
+  namespace detail = dacoexec::detail;
+  namespace dhf = detail::huffman;
+  bytes plain(block_size * 2, std::byte{ 'x' });
+  auto input = std::views::all(plain);
+  vector_sink output;
+  using source = dhf::checked_source<decltype(input), vector_sink, dhf::parallel_options>;
+  auto worker = [](detail::byte_block block) -> auto {
+    if (block.sequence_ == 1) { block.bytes_.clear(); }
+    return dhf::prepare_worker{}(std::move(block));
+  };
+  auto sender = detail::execution::ordered_parallel_on(
+    stdexec::inline_scheduler{}, source{ input, &output, { .block_size_ = block_size } }, worker, 2);
+  std::optional<failure> seen;
+  auto handle = [&seen](auto const &reason) -> detail::codec::stream_statistics {
+    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, failure>) {
+      seen = reason;
+    } else {
+      std::rethrow_exception(reason);
+    }
+    return {};
+  };
+  auto const completed = stdexec::sync_wait(stdexec::upon_error(sender, handle));
+  REQUIRE(completed.has_value());
+  CHECK(seen == failure{ errc::invalid_argument, field::plain_size });
+  CHECK(std::ranges::equal(output.bytes_, dhf::signature));
 }
