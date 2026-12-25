@@ -2,8 +2,11 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <span>
+#include <string>
+#include <type_traits>
 
 TEST_CASE("A host read error and a partially accepted write stop delivery", "[decoder]")
 {
@@ -22,3 +25,30 @@ TEST_CASE("A host read error and a partially accepted write stop delivery", "[de
     if (size != 0) { CHECK(page.front() == std::byte{ 'D' }); }
   }
 }
+
+namespace {
+using namespace dacoexec;
+
+constexpr auto result_contract() -> bool
+{
+  auto value = result<int>::success(3);
+  if (!value.has_value() || *value.value_if() != 3 || value.error_if()) { return false; }
+  value = result<int>::fail({ errc::invalid_archive, field::signature, 0 });
+  if (value.has_value() || value.value_if() || !value.error_if()->has_offset_ || value.error_if()->bit_offset_ != 0) {
+    return false;
+  }
+  value = result<int>::success(4);
+  auto empty = result<void>::success();
+  if (!empty.has_value() || empty.error_if()) { return false; }
+  empty = result<void>::fail({ errc::invalid_state, field::session });
+  return !empty.has_value() && !empty.error_if()->has_offset_ && *value.value_if() == 4;
+}
+
+static_assert(result_contract());
+static_assert(!result_value<int &> && !result_value<std::string> && !result_value<failure>);
+static_assert(!result_value<std::array<std::byte, 1024>>);
+static_assert(!std::is_default_constructible_v<failure>);
+static_assert(std::is_trivially_copyable_v<result<int>> && std::is_trivially_copyable_v<result<void>>);
+static_assert(std::is_nothrow_copy_assignable_v<result<int>> && std::is_nothrow_move_constructible_v<result<int>>);
+static_assert(noexcept(result<int>::success(1).value_if()) && noexcept(result<void>::success().error_if()));
+}// namespace

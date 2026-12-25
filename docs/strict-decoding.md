@@ -92,3 +92,16 @@ reports caller misuse. Insufficient workspace is `capacity_exceeded`,
 a configured output policy is `output_limit_exceeded` and an
 unrepresentable count is `numeric_overflow`. Host reporting remains in
 `<dacoexec/error.hpp>`.
+
+### Results
+
+`<dacoexec/result.hpp>` provides `result<T>::success(value)` and
+`result<T>::fail(failure)`. Use `has_value()` to distinguish success.
+`value_if()` and `error_if()` point into the result and return null for
+the inactive alternative. Do not retain them across replacement or
+destruction. `result<void>::success()` carries no value and has no
+`value_if()`. The `result_value` constraint admits small trivial values
+up to 64 bytes with nonthrowing copy, move and destruction. A failure
+requires a code and a field. If `has_offset_` is true, `bit_offset_`
+denotes the offending field start or the first missing bit measured
+from the beginning of the supplied stream. Zero is a valid location.
