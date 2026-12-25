@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
@@ -91,4 +92,24 @@ TEST_CASE("Checked extensions and overlapping DEFLATE window", "[stream-decoder]
   CHECK(buffer.at(2) == std::byte{ 2 });
   window.reset();
   CHECK_FALSE(window.valid(1, 3, 3));
+}
+
+TEST_CASE("Strict DEFLATE tables reject incomplete and reserved branches", "[stream-decoder]")
+{
+  using raw::alphabet;
+  raw::decode_table table;
+  constexpr std::array over{ 1U, 1U, 1U };
+  constexpr std::array incomplete{ 2U, 2U };
+  constexpr std::array singleton{ 1U };
+  CHECK_FALSE(table.build(alphabet::distance, over).has_value());
+  CHECK_FALSE(table.build(alphabet::distance, incomplete).has_value());
+  CHECK_FALSE(table.build(alphabet::literal_length, singleton).has_value());
+  CHECK_FALSE(table.build(alphabet::code_length, singleton).has_value());
+  REQUIRE(table.build(alphabet::distance, {}).has_value());
+  raw::codeword prefix;
+  CHECK_FALSE(table.extend(prefix, 0).has_value());
+  REQUIRE(table.build(alphabet::distance, singleton).has_value());
+  CHECK(**table.extend(prefix, 0).value_if() == 0);
+  CHECK_FALSE(table.extend(prefix, 1).has_value());
+  static_assert(!raw::fixed_literal_table.empty() && !raw::fixed_distance_table.empty());
 }
