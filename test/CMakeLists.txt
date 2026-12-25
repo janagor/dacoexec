@@ -1,4 +1,5 @@
 include(CTest)
+add_subdirectory(cmake/strict)
 
 # Workaround clang>=22 flagging __COUNTER__ as a C2y extension inside Catch2.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 22)
