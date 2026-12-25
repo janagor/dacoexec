@@ -29,7 +29,8 @@ class canonical_codebook;
  *
  * @code
  * auto frequencies = model::count_frequencies(bytes);
- * auto lengths = huffman::build_code_lengths(frequencies);
+ * huffman::code_length_table lengths{};
+ * auto status = huffman::build_code_lengths(frequencies, lengths);
  * auto book = huffman::make_canonical_codebook(lengths);
  * @endcode
  *

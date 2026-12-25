@@ -310,8 +310,8 @@ auto check_frequency_order(dacoexec::detail::model::frequency_table const &frequ
 auto check_code_lengths(dacoexec::detail::model::frequency_table const &frequencies) -> void
 {
   auto const original = frequencies;
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
-  auto const repeated = dacoexec::detail::huffman::build_code_lengths(frequencies);
+  auto const lengths = test_detail::valid_lengths(frequencies);
+  auto const repeated = test_detail::valid_lengths(frequencies);
   REQUIRE(frequencies == original);
   REQUIRE(lengths == repeated);
 
@@ -638,7 +638,7 @@ TEST_CASE("the documented sample has the canonical fixture lengths", "[huffman]"
   manual.at(symbol('D')) = 1;
   REQUIRE(counted == manual);
 
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(manual);
+  auto const lengths = test_detail::valid_lengths(manual);
   REQUIRE(lengths.at(symbol('A')) == 1);
   REQUIRE(lengths.at(symbol('B')) == 2);
   REQUIRE(lengths.at(symbol('C')) == 3);
@@ -652,7 +652,7 @@ TEST_CASE("the documented sample has the canonical fixture lengths", "[huffman]"
   binary.at(0x01) = 2;
   binary.at(high_bit_value) = 1;
   binary.at(all_bits_value) = 1;
-  auto const binary_lengths = dacoexec::detail::huffman::build_code_lengths(binary);
+  auto const binary_lengths = test_detail::valid_lengths(binary);
   REQUIRE(binary_lengths.at(0x00) == 1);
   REQUIRE(binary_lengths.at(0x01) == 2);
   REQUIRE(binary_lengths.at(0x80) == 3);
@@ -667,18 +667,18 @@ TEST_CASE("empty, single-symbol, and two-symbol tables have reserved lengths", "
 
   dacoexec::detail::model::frequency_table one{};
   one.at(symbol('A')) = singleton_frequency;
-  auto const one_lengths = dacoexec::detail::huffman::build_code_lengths(one);
+  auto const one_lengths = test_detail::valid_lengths(one);
   REQUIRE(one_lengths.at(symbol('A')) == 1);
   REQUIRE(one_lengths.at(symbol('B')) == 0);
   check_code_lengths(one);
 
   one.at(symbol('A')) = std::numeric_limits<std::uint64_t>::max();
-  REQUIRE(dacoexec::detail::huffman::build_code_lengths(one).at(symbol('A')) == 1);
+  REQUIRE(test_detail::valid_lengths(one).at(symbol('A')) == 1);
 
   dacoexec::detail::model::frequency_table two{};
   two.at(symbol('A')) = 1;
   two.at(symbol('Z')) = heavy_frequency;
-  auto const two_lengths = dacoexec::detail::huffman::build_code_lengths(two);
+  auto const two_lengths = test_detail::valid_lengths(two);
   REQUIRE(two_lengths.at(symbol('A')) == 1);
   REQUIRE(two_lengths.at(symbol('Z')) == 1);
   check_code_lengths(two);
@@ -690,7 +690,7 @@ TEST_CASE("equal frequencies use the lowest symbol as the tie break", "[huffman]
   three.at(symbol('A')) = 1;
   three.at(symbol('B')) = 1;
   three.at(symbol('C')) = 1;
-  auto const three_lengths = dacoexec::detail::huffman::build_code_lengths(three);
+  auto const three_lengths = test_detail::valid_lengths(three);
   REQUIRE(three_lengths.at(symbol('A')) == 2);
   REQUIRE(three_lengths.at(symbol('B')) == 2);
   REQUIRE(three_lengths.at(symbol('C')) == 1);
@@ -701,7 +701,7 @@ TEST_CASE("equal frequencies use the lowest symbol as the tie break", "[huffman]
   four.at(symbol('B')) = 1;
   four.at(symbol('C')) = 1;
   four.at(symbol('D')) = 1;
-  auto const four_lengths = dacoexec::detail::huffman::build_code_lengths(four);
+  auto const four_lengths = test_detail::valid_lengths(four);
   REQUIRE(four_lengths.at(symbol('A')) == 2);
   REQUIRE(four_lengths.at(symbol('B')) == 2);
   REQUIRE(four_lengths.at(symbol('C')) == 2);
@@ -713,13 +713,13 @@ TEST_CASE("a uniform alphabet receives length 8", "[huffman]")
 {
   dacoexec::detail::model::frequency_table frequencies{};
   frequencies.fill(1);
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
+  auto const lengths = test_detail::valid_lengths(frequencies);
   for (std::uint8_t length : lengths) { REQUIRE(length == 8); }
   check_code_lengths(frequencies);
 
   dacoexec::detail::model::frequency_table scaled{};
   scaled.fill(frequency_scale);
-  REQUIRE(dacoexec::detail::huffman::build_code_lengths(scaled) == lengths);
+  REQUIRE(test_detail::valid_lengths(scaled) == lengths);
 }
 
 TEST_CASE("a strictly heavier symbol receives a shorter or equal code", "[huffman]")
@@ -728,7 +728,7 @@ TEST_CASE("a strictly heavier symbol receives a shorter or equal code", "[huffma
   frequencies.at(0) = 1;
   frequencies.at(1) = 1;
   frequencies.at(last_symbol) = heavy_frequency;
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
+  auto const lengths = test_detail::valid_lengths(frequencies);
   REQUIRE(lengths.at(255) <= lengths.at(0));
   REQUIRE(lengths.at(255) <= lengths.at(1));
   REQUIRE(lengths.at(255) == 1);
@@ -738,7 +738,7 @@ TEST_CASE("a strictly heavier symbol receives a shorter or equal code", "[huffma
 TEST_CASE("a skewed chain keeps lengths above 32 bits", "[huffman]")
 {
   auto const small = chain_frequencies(5);
-  auto const small_lengths = dacoexec::detail::huffman::build_code_lengths(small);
+  auto const small_lengths = test_detail::valid_lengths(small);
   REQUIRE(small_lengths.at(0) == 4);
   REQUIRE(small_lengths.at(1) == 4);
   REQUIRE(small_lengths.at(2) == 3);
@@ -749,7 +749,7 @@ TEST_CASE("a skewed chain keeps lengths above 32 bits", "[huffman]")
 
   constexpr std::size_t chain_symbols = 40;
   auto const frequencies = chain_frequencies(chain_symbols);
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
+  auto const lengths = test_detail::valid_lengths(frequencies);
   REQUIRE(lengths.at(0) == 39);
   REQUIRE(lengths.at(1) == 39);
   REQUIRE(lengths.at(2) == 38);
@@ -764,7 +764,7 @@ TEST_CASE("large uint64 frequencies stay unsigned", "[huffman]")
   dacoexec::detail::model::frequency_table frequencies{};
   frequencies.at(0) = std::uint64_t{ 1 } << high_frequency_shift;
   frequencies.at(1) = (std::uint64_t{ 1 } << high_frequency_shift) - 1U;
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
+  auto const lengths = test_detail::valid_lengths(frequencies);
   REQUIRE(lengths.at(0) == 1);
   REQUIRE(lengths.at(1) == 1);
   check_code_lengths(frequencies);
@@ -773,7 +773,7 @@ TEST_CASE("large uint64 frequencies stay unsigned", "[huffman]")
   triple.at(0) = std::uint64_t{ 1 } << quarter_frequency_shift;
   triple.at(1) = std::uint64_t{ 1 } << quarter_frequency_shift;
   triple.at(2) = std::uint64_t{ 1 } << quarter_frequency_shift;
-  auto const triple_lengths = dacoexec::detail::huffman::build_code_lengths(triple);
+  auto const triple_lengths = test_detail::valid_lengths(triple);
   REQUIRE(triple_lengths.at(0) == 2);
   REQUIRE(triple_lengths.at(1) == 2);
   REQUIRE(triple_lengths.at(2) == 1);
@@ -784,13 +784,12 @@ TEST_CASE("large uint64 frequencies stay unsigned", "[huffman]")
 TEST_CASE("a parent frequency that overflows uint64 is rejected", "[huffman]")
 {
   auto require_overflow = [](dacoexec::detail::model::frequency_table const &frequencies) -> void {
-    try {
-      auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
-      static_cast<void>(lengths);
-      FAIL("expected tree frequency overflow");
-    } catch (dacoexec::exception const &error) {
-      REQUIRE(error.code() == dacoexec::errc::numeric_overflow);
-    }
+    dacoexec::detail::huffman::code_length_table lengths{};
+    lengths.front() = 1;
+    auto const status = dacoexec::detail::huffman::build_code_lengths(frequencies, lengths);
+    REQUIRE(status.error_if());
+    REQUIRE(status.error_if()->code_ == dacoexec::errc::numeric_overflow);
+    CHECK(lengths.front() == 1);
   };
 
   dacoexec::detail::model::frequency_table direct{};
@@ -807,7 +806,7 @@ TEST_CASE("a parent frequency that overflows uint64 is rejected", "[huffman]")
   dacoexec::detail::model::frequency_table boundary{};
   boundary.at(0) = std::numeric_limits<std::uint64_t>::max() - 1U;
   boundary.at(1) = 1;
-  auto const lengths = dacoexec::detail::huffman::build_code_lengths(boundary);
+  auto const lengths = test_detail::valid_lengths(boundary);
   REQUIRE(lengths.at(0) == 1);
   REQUIRE(lengths.at(1) == 1);
 }
@@ -826,9 +825,9 @@ TEST_CASE("tree construction ignores table fill order", "[huffman]")
   }
   REQUIRE(forward == reverse);
 
-  auto const first = dacoexec::detail::huffman::build_code_lengths(forward);
-  auto const second = dacoexec::detail::huffman::build_code_lengths(forward);
-  auto const third = dacoexec::detail::huffman::build_code_lengths(reverse);
+  auto const first = test_detail::valid_lengths(forward);
+  auto const second = test_detail::valid_lengths(forward);
+  auto const third = test_detail::valid_lengths(reverse);
   REQUIRE(first == second);
   REQUIRE(first == third);
   check_code_lengths(forward);
@@ -876,8 +875,7 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
     std::string_view{ "AAAAABBCD" },
     std::string_view{ "ABCD" } };
   for (auto const input : samples) {
-    auto const lengths =
-      dacoexec::detail::huffman::build_code_lengths(dacoexec::detail::model::count_frequencies(input));
+    auto const lengths = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(input));
     auto const book = dacoexec::detail::huffman::make_canonical_codebook(lengths);
     auto const saved = book.lengths();
     auto const rebuilt = dacoexec::detail::huffman::make_canonical_codebook(saved);
@@ -889,17 +887,17 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
     }
   }
   auto const singleton = dacoexec::detail::huffman::make_canonical_codebook(
-    dacoexec::detail::huffman::build_code_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" })));
+    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" })));
   REQUIRE(test_detail::canonical_word(singleton, symbol('A'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0U, .length_ = 1 });
-  auto const pair = dacoexec::detail::huffman::make_canonical_codebook(dacoexec::detail::huffman::build_code_lengths(
-    dacoexec::detail::model::count_frequencies(std::string_view{ "BA" })));
+  auto const pair = dacoexec::detail::huffman::make_canonical_codebook(
+    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "BA" })));
   REQUIRE(
     test_detail::canonical_word(pair, symbol('A')) == dacoexec::detail::huffman::codeword{ .bits_ = 0U, .length_ = 1 });
   REQUIRE(
     test_detail::canonical_word(pair, symbol('B')) == dacoexec::detail::huffman::codeword{ .bits_ = 1U, .length_ = 1 });
-  auto const book = dacoexec::detail::huffman::make_canonical_codebook(dacoexec::detail::huffman::build_code_lengths(
-    dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" })));
+  auto const book = dacoexec::detail::huffman::make_canonical_codebook(
+    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" })));
   REQUIRE(test_detail::canonical_word(book, symbol('A'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b0U, .length_ = 1 });
   REQUIRE(test_detail::canonical_word(book, symbol('B'))
@@ -908,8 +906,8 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b110U, .length_ = 3 });
   REQUIRE(test_detail::canonical_word(book, symbol('D'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b111U, .length_ = 3 });
-  auto const equal = dacoexec::detail::huffman::make_canonical_codebook(dacoexec::detail::huffman::build_code_lengths(
-    dacoexec::detail::model::count_frequencies(std::string_view{ "DCBA" })));
+  auto const equal = dacoexec::detail::huffman::make_canonical_codebook(
+    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "DCBA" })));
   constexpr unsigned equal_length = 2;
   constexpr std::uint8_t equal_symbols = 4;
   for (std::uint8_t index = 0; index < equal_symbols; ++index) {
@@ -933,7 +931,7 @@ TEST_CASE("canonical validation rejects invalid trees and reports unsupported wi
   REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(lengths), dacoexec::exception);
   REQUIRE_THROWS_AS(dacoexec::detail::huffman::try_make_canonical_codebook(lengths), dacoexec::exception);
   constexpr std::size_t unsupported_chain_symbols = 40;
-  auto const deep = dacoexec::detail::huffman::build_code_lengths(chain_frequencies(unsupported_chain_symbols));
+  auto const deep = test_detail::valid_lengths(chain_frequencies(unsupported_chain_symbols));
   REQUIRE(*std::ranges::max_element(deep) == unsupported_chain_symbols - 1U);
   REQUIRE_FALSE(dacoexec::detail::huffman::try_make_canonical_codebook(deep).has_value());
   REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(deep), dacoexec::exception);
@@ -952,7 +950,7 @@ TEST_CASE("canonical codes preserve all unsigned byte indexes", "[huffman][canon
   }
   constexpr std::array<unsigned char, 3> extremes{ 0x00, 0x80, 0xFF };
   auto const sparse = dacoexec::detail::huffman::make_canonical_codebook(
-    dacoexec::detail::huffman::build_code_lengths(dacoexec::detail::model::count_frequencies(extremes)));
+    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(extremes)));
   REQUIRE(
     test_detail::canonical_word(sparse, 0x00) == dacoexec::detail::huffman::codeword{ .bits_ = 0b10U, .length_ = 2 });
   REQUIRE(
@@ -1006,7 +1004,7 @@ TEST_CASE("seeded canonical codes are ordered prefix-free and reconstructible", 
     auto const frequencies = random_histogram(rng,
       { .active_symbols_ = rng.next() % (dacoexec::detail::model::alphabet_size + 1U),
         .max_frequency_ = frequency_limit });
-    auto const lengths = dacoexec::detail::huffman::build_code_lengths(frequencies);
+    auto const lengths = test_detail::valid_lengths(frequencies);
     auto const candidate = dacoexec::detail::huffman::try_make_canonical_codebook(lengths);
     if (!candidate.has_value()) {
       FAIL("Seeded Huffman lengths must fit the supported codeword width");
@@ -1087,9 +1085,9 @@ TEST_CASE("typed tree storage preserves deterministic lengths", "[huffman][alloc
     auto const frequencies = dacoexec::detail::model::count_frequencies(sample);
     dacoexec::detail::adt::static_huffman_tree_arena arena;
     dacoexec::detail::adt::dynamic_huffman_tree_allocator<> dynamic;
-    auto const expected = dacoexec::detail::huffman::build_code_lengths(frequencies);
-    REQUIRE(dacoexec::detail::huffman::build_code_lengths(frequencies, arena) == expected);
-    REQUIRE(dacoexec::detail::huffman::build_code_lengths(frequencies, dynamic) == expected);
+    auto const expected = test_detail::valid_lengths(frequencies);
+    REQUIRE(test_detail::valid_lengths(frequencies, arena) == expected);
+    REQUIRE(test_detail::valid_lengths(frequencies, dynamic) == expected);
     REQUIRE(arena.size() == dynamic.size());
   }
 
@@ -1097,8 +1095,7 @@ TEST_CASE("typed tree storage preserves deterministic lengths", "[huffman][alloc
   uniform.fill(1);
   dacoexec::detail::adt::static_huffman_tree_arena arena;
   dacoexec::detail::adt::dynamic_huffman_tree_allocator<> dynamic;
-  REQUIRE(dacoexec::detail::huffman::build_code_lengths(uniform, dynamic)
-          == dacoexec::detail::huffman::build_code_lengths(uniform, arena));
+  REQUIRE(test_detail::valid_lengths(uniform, dynamic) == test_detail::valid_lengths(uniform, arena));
   constexpr auto full_tree_nodes = (dacoexec::detail::model::alphabet_size * 2U) - 1U;
   REQUIRE(arena.size() == full_tree_nodes);
   REQUIRE(dynamic.size() == full_tree_nodes);
@@ -1110,24 +1107,23 @@ TEST_CASE("typed node arenas reject exhaustion without invalidating nodes", "[hu
   constexpr std::size_t leaf_capacity = 2;
   dacoexec::detail::memory::static_node_arena<node, leaf_capacity> arena;
   auto const frequencies = dacoexec::detail::model::count_frequencies(std::string_view{ "AB" });
-  REQUIRE_THROWS_MATCHES(dacoexec::detail::huffman::build_code_lengths(frequencies, arena),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::capacity_exceeded));
+  dacoexec::detail::huffman::code_length_table lengths{};
+  auto const exhausted = dacoexec::detail::huffman::build_code_lengths(frequencies, lengths, arena);
+  REQUIRE(exhausted.error_if());
+  REQUIRE(exhausted.error_if()->code_ == dacoexec::errc::capacity_exceeded);
   REQUIRE(arena.size() == leaf_capacity);
 
   dacoexec::detail::memory::static_node_arena<node, leaf_capacity> linked;
   auto const *leaf = linked.create(node{});
   auto const *parent = linked.create(node{ .left_ = leaf, .right_ = leaf });
-  REQUIRE_THROWS_MATCHES(
-    linked.create(node{}), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::capacity_exceeded));
+  REQUIRE(linked.create(node{}) == nullptr);
   REQUIRE(parent->left_ == leaf);
   REQUIRE(parent->right_ == leaf);
   REQUIRE(leaf->is_leaf());
 
   dacoexec::detail::memory::static_node_arena<node, 0> empty;
-  REQUIRE(dacoexec::detail::huffman::build_code_lengths({}, empty) == dacoexec::detail::huffman::code_length_table{});
-  REQUIRE_THROWS_MATCHES(
-    empty.create(node{}), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::capacity_exceeded));
+  REQUIRE(test_detail::valid_lengths({}, empty) == dacoexec::detail::huffman::code_length_table{});
+  REQUIRE(empty.create(node{}) == nullptr);
 }
 
 TEST_CASE("dynamic tree storage releases PMR nodes after success and overflow", "[huffman][allocation]")
@@ -1138,8 +1134,7 @@ TEST_CASE("dynamic tree storage releases PMR nodes after success and overflow", 
   {
     dacoexec::detail::adt::dynamic_huffman_tree_allocator<allocator> storage{ allocator{ &resource } };
     auto const frequencies = dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" });
-    REQUIRE(dacoexec::detail::huffman::build_code_lengths(frequencies, storage)
-            == dacoexec::detail::huffman::build_code_lengths(frequencies));
+    REQUIRE(test_detail::valid_lengths(frequencies, storage) == test_detail::valid_lengths(frequencies));
     REQUIRE(resource.outstanding() == storage.size());
   }
   REQUIRE(resource.outstanding() == 0);
@@ -1148,7 +1143,10 @@ TEST_CASE("dynamic tree storage releases PMR nodes after success and overflow", 
     dacoexec::detail::model::frequency_table frequencies{};
     frequencies.at(0) = std::numeric_limits<std::uint64_t>::max();
     frequencies.at(1) = 1;
-    REQUIRE_THROWS_AS(dacoexec::detail::huffman::build_code_lengths(frequencies, storage), dacoexec::exception);
+    dacoexec::detail::huffman::code_length_table lengths{};
+    auto const status = dacoexec::detail::huffman::build_code_lengths(frequencies, lengths, storage);
+    REQUIRE(status.error_if());
+    REQUIRE(status.error_if()->code_ == dacoexec::errc::numeric_overflow);
     REQUIRE(resource.outstanding() == storage.size());
   }
   REQUIRE(resource.outstanding() == 0);

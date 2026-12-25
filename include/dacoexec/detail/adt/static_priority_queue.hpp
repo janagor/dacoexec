@@ -6,16 +6,15 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <dacoexec/error.hpp>
 #include <functional>
 #include <iterator>
-#include <stdexcept>
+#include <optional>
 #include <utility>
 
 namespace dacoexec::detail::adt {
 // Compare follows std::priority_queue: std::less<T> puts the maximum first.
 // T must be default constructible, assignable, and swappable.
-template<class T, std::size_t Capacity, class Compare = std::less<T>> class static_priority_queue
+template<class T, std::size_t capacity, class Compare = std::less<T>> class static_priority_queue
 {
 public:
   constexpr static_priority_queue() = default;
@@ -26,29 +25,28 @@ public:
 
   [[nodiscard]] constexpr auto empty() const noexcept -> bool { return size_ == 0; }
 
-  constexpr auto push(T value) -> void
+  [[nodiscard]] constexpr auto push(T value) -> bool
   {
-    if (size_ == Capacity) {
-      throw ::dacoexec::exception(::dacoexec::errc::capacity_exceeded, "Priority queue capacity exceeded");
-    }
+    if (size_ == capacity) { return false; }
     entries_.at(size_) = std::move(value);
     ++size_;
     std::push_heap(entries_.begin(), end(), compare_);
+    return true;
   }
 
-  [[nodiscard]] constexpr auto pop() -> T
+  [[nodiscard]] constexpr auto pop() -> std::optional<T>
   {
-    if (empty()) { throw ::dacoexec::exception(::dacoexec::errc::invalid_state, "Priority queue is empty"); }
+    if (empty()) { return std::nullopt; }
     std::pop_heap(entries_.begin(), end(), compare_);
     --size_;
     return std::move(entries_.at(size_));
   }
 
 private:
-  [[nodiscard]] constexpr auto end() -> typename std::array<T, Capacity>::iterator
+  [[nodiscard]] constexpr auto end() -> std::array<T, capacity>::iterator
   { return std::next(entries_.begin(), static_cast<std::ptrdiff_t>(size_)); }
 
-  std::array<T, Capacity> entries_{};
+  std::array<T, capacity> entries_{};
   std::size_t size_ = 0;
   [[no_unique_address]] Compare compare_{};
 };

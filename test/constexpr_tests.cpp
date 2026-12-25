@@ -193,7 +193,7 @@ static_assert(huffman_frequencies.at(static_cast<unsigned char>('C')) == 1);
 static_assert(huffman_frequencies.at(static_cast<unsigned char>('D')) == 1);
 static_assert(huffman_frequencies.at(0) == 0);
 
-constexpr auto huffman_lengths = dacoexec::detail::huffman::build_code_lengths(huffman_frequencies);
+constexpr auto huffman_lengths = test_detail::valid_lengths(huffman_frequencies);
 static_assert(huffman_lengths.at(static_cast<unsigned char>('A')) == 1);
 static_assert(huffman_lengths.at(static_cast<unsigned char>('B')) == 2);
 static_assert(huffman_lengths.at(static_cast<unsigned char>('C')) == 3);
@@ -202,10 +202,10 @@ static_assert(huffman_lengths.at(0) == 0);
 
 static_assert(
   dacoexec::detail::model::count_frequencies(std::string_view{}) == dacoexec::detail::model::frequency_table{});
-static_assert(dacoexec::detail::huffman::build_code_lengths({}) == dacoexec::detail::huffman::code_length_table{});
+static_assert(test_detail::valid_lengths({}) == dacoexec::detail::huffman::code_length_table{});
 
 constexpr auto only_a_lengths =
-  dacoexec::detail::huffman::build_code_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" }));
+  test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" }));
 
 constexpr auto single_symbol_length(dacoexec::detail::huffman::code_length_table const &lengths, unsigned char symbol)
   -> bool
@@ -221,8 +221,7 @@ constexpr auto single_symbol_length(dacoexec::detail::huffman::code_length_table
 static_assert(single_symbol_length(only_a_lengths, static_cast<unsigned char>('A')));
 
 constexpr std::array<char, 2> huffman_pair{ { 'X', 'Y' } };
-constexpr auto pair_lengths =
-  dacoexec::detail::huffman::build_code_lengths(dacoexec::detail::model::count_frequencies(huffman_pair));
+constexpr auto pair_lengths = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(huffman_pair));
 static_assert(pair_lengths.at(static_cast<unsigned char>('X')) == 1);
 static_assert(pair_lengths.at(static_cast<unsigned char>('Y')) == 1);
 static_assert(pair_lengths.at(static_cast<unsigned char>('Z')) == 0);
@@ -307,10 +306,9 @@ constexpr auto typed_tree_storage_matches() -> bool
 {
   dacoexec::detail::adt::static_huffman_tree_arena arena;
   dacoexec::detail::adt::dynamic_huffman_tree_allocator<> dynamic;
-  auto const expected = dacoexec::detail::huffman::build_code_lengths(huffman_frequencies);
-  return dacoexec::detail::huffman::build_code_lengths(huffman_frequencies, arena) == expected
-         && dacoexec::detail::huffman::build_code_lengths(huffman_frequencies, dynamic) == expected
-         && arena.size() == dynamic.size();
+  auto const expected = test_detail::valid_lengths(huffman_frequencies);
+  return test_detail::valid_lengths(huffman_frequencies, arena) == expected
+         && test_detail::valid_lengths(huffman_frequencies, dynamic) == expected && arena.size() == dynamic.size();
 }
 
 static_assert(typed_tree_storage_matches());

@@ -7,7 +7,9 @@
 #include <dacoexec/detail/adt/huffman_tree.hpp>
 #include <dacoexec/detail/adt/static_priority_queue.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <limits>
 
 namespace dacoexec::detail::huffman {
@@ -43,18 +45,21 @@ template<class NodeStorage> class length_builder
 public:
   constexpr explicit length_builder(NodeStorage &nodes) noexcept : nodes_(&nodes) {}
 
-  [[nodiscard]] constexpr auto build(model::frequency_table const &frequencies) -> code_length_table
+  [[nodiscard]] constexpr auto build(model::frequency_table const &frequencies, code_length_table &output)
+    -> result<void>
   {
     for (std::size_t symbol = 0; symbol < model::alphabet_size; ++symbol) {
       std::uint64_t const frequency = frequencies.at(symbol);
       if (frequency == 0) { continue; }
-      add_leaf(static_cast<std::uint16_t>(symbol), frequency);
+      if (!add_leaf(static_cast<std::uint16_t>(symbol), frequency)) {
+        return result<void>::fail({ errc::capacity_exceeded, field::workspace });
+      }
     }
-    return finish();
+    return finish(output);
   }
 
 private:
-  constexpr auto add_leaf(std::uint16_t symbol, std::uint64_t frequency) -> void
+  constexpr auto add_leaf(std::uint16_t symbol, std::uint64_t frequency) -> bool
   {
     auto const index = node_count_;
     auto const *node = nodes_->create(adt::huffman_tree_node{
@@ -64,32 +69,40 @@ private:
       .right_ = nullptr,
       .symbol_ = symbol,
     });
+    if (node == nullptr) { return false; }
     ++node_count_;
-    queue_.push(heap_entry{ .frequency_ = frequency, .min_symbol_ = symbol, .node_index_ = index, .node_ = node });
+    return queue_.push(
+      heap_entry{ .frequency_ = frequency, .min_symbol_ = symbol, .node_index_ = index, .node_ = node });
   }
 
-  constexpr auto merge_pair() -> void
+  constexpr auto merge_pair() -> result<void>
   {
-    heap_entry const first = queue_.pop();
-    heap_entry const second = queue_.pop();
-    std::uint64_t const left_frequency = first.node_->frequency_;
-    std::uint64_t const right_frequency = second.node_->frequency_;
+    auto const first = queue_.pop();
+    auto const second = queue_.pop();
+    if (!first || !second) { return result<void>::fail({ errc::invalid_state, field::literal_tree }); }
+    std::uint64_t const left_frequency = first->node_->frequency_;
+    std::uint64_t const right_frequency = second->node_->frequency_;
     if (left_frequency > std::numeric_limits<std::uint64_t>::max() - right_frequency) {
-      throw ::dacoexec::exception(::dacoexec::errc::numeric_overflow, "Huffman tree frequency overflow");
+      return result<void>::fail({ errc::numeric_overflow, field::literal_tree });
     }
     std::uint64_t const frequency = left_frequency + right_frequency;
-    std::uint16_t const min_symbol = std::min(first.node_->min_symbol_, second.node_->min_symbol_);
+    std::uint16_t const min_symbol = std::min(first->node_->min_symbol_, second->node_->min_symbol_);
     auto const index = node_count_;
     // The first popped node is the left child and the second is the right child.
     auto const *node = nodes_->create(adt::huffman_tree_node{
       .frequency_ = frequency,
       .min_symbol_ = min_symbol,
-      .left_ = first.node_,
-      .right_ = second.node_,
+      .left_ = first->node_,
+      .right_ = second->node_,
       .symbol_ = adt::invalid_huffman_symbol,
     });
+    if (node == nullptr
+        || !queue_.push(
+          heap_entry{ .frequency_ = frequency, .min_symbol_ = min_symbol, .node_index_ = index, .node_ = node })) {
+      return result<void>::fail({ errc::capacity_exceeded, field::workspace });
+    }
     ++node_count_;
-    queue_.push(heap_entry{ .frequency_ = frequency, .min_symbol_ = min_symbol, .node_index_ = index, .node_ = node });
+    return result<void>::success();
   }
 
   [[nodiscard]] static constexpr auto depths_from(adt::huffman_tree_node const *root) -> code_length_table
@@ -121,20 +134,29 @@ private:
     return lengths;
   }
 
-  [[nodiscard]] constexpr auto finish() -> code_length_table
+  [[nodiscard]] constexpr auto finish(code_length_table &output) -> result<void>
   {
-    if (node_count_ == 0) { return {}; }
-    if (node_count_ == 1) {
-      code_length_table lengths{};
-      lengths.at(queue_.pop().node_->symbol_) = std::uint8_t{ 1 };
-      return lengths;
+    if (node_count_ == 0) {
+      output = {};
+      return result<void>::success();
     }
-    while (queue_.size() > 1) { merge_pair(); }
-    return depths_from(queue_.pop().node_);
+    while (queue_.size() > 1) {
+      auto const status = merge_pair();
+      if (!status.has_value()) { return status; }
+    }
+    auto const root = queue_.pop();
+    if (!root) { return result<void>::fail({ errc::invalid_state, field::literal_tree }); }
+    if (node_count_ == 1) {
+      output = {};
+      output.at(root->node_->symbol_) = 1;
+    } else {
+      output = depths_from(root->node_);
+    }
+    return result<void>::success();
   }
 
   NodeStorage *nodes_;
-  tree_priority_queue queue_{};
+  tree_priority_queue queue_;
   std::uint16_t node_count_ = 0;
 };
 

@@ -28,9 +28,7 @@ struct order
 constexpr auto constexpr_heap_ordering() -> bool
 {
   dacoexec::detail::adt::static_priority_queue<int, 3, order> queue{ order{ true } };
-  queue.push(3);
-  queue.push(1);
-  queue.push(2);
+  if (!queue.push(3) || !queue.push(1) || !queue.push(2)) { return false; }
   return queue.pop() == 1 && queue.pop() == 2 && queue.pop() == 3 && queue.empty();
 }
 
@@ -80,21 +78,19 @@ template<class Format> auto check_parser_sequence_boundary(bool extra_data) -> v
 TEST_CASE("static priority queues retain ordering and contents at capacity", "[adt][codec]")
 {
   dacoexec::detail::adt::static_priority_queue<int, 2, order> queue{ order{ false } };
-  queue.push(1);
-  queue.push(2);
-  REQUIRE_THROWS_MATCHES(
-    queue.push(3), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::capacity_exceeded));
+  REQUIRE(queue.push(1));
+  REQUIRE(queue.push(2));
+  REQUIRE_FALSE(queue.push(3));
   REQUIRE(queue.size() == 2);
   REQUIRE(queue.pop() == 2);
-  queue.push(3);
+  REQUIRE(queue.push(3));
   REQUIRE(queue.pop() == 3);
   REQUIRE(queue.pop() == 1);
-  REQUIRE_THROWS_MATCHES(queue.pop(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_state));
+  REQUIRE_FALSE(queue.pop());
 
   dacoexec::detail::adt::static_priority_queue<int, 0> empty;
-  REQUIRE_THROWS_MATCHES(
-    empty.push(1), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::capacity_exceeded));
-  REQUIRE_THROWS_MATCHES(empty.pop(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_state));
+  REQUIRE_FALSE(empty.push(1));
+  REQUIRE_FALSE(empty.pop());
   REQUIRE(empty.empty());
 }
 

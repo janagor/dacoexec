@@ -4,7 +4,7 @@
 #define DACOEXEC_ADT_HUFFMAN_TREE_HPP
 
 #include <dacoexec/detail/memory/node_storage.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
 
 #include <cstddef>
 #include <cstdint>

@@ -1,3 +1,5 @@
+#include <dacoexec/detail/model/frequency.hpp>
+#include <dacoexec/error.hpp>
 //! \file
 //! Huffman encoder with early RAW rejection.
 #ifndef DACOEXEC_HUFFMAN_ENCODER_HPP
@@ -25,7 +27,11 @@ public:
   [[nodiscard]] static auto try_encode(std::span<std::byte const> input) -> std::optional<encoded_block>
   {
     auto const frequencies = model::count_frequencies(input);
-    auto const lengths = build_code_lengths(frequencies);
+    code_length_table lengths{};
+    auto const status = build_code_lengths(frequencies, lengths);
+    if (auto const *error = status.error_if()) {
+      throw dacoexec::exception(error->code_, "Huffman tree construction failed");
+    }
     auto const bits = ::dacoexec::detail::huffman::encoded_bit_count(frequencies, lengths);
     if (bits && *bits != 0) {
       constexpr auto byte_bits = dacoexec::detail::support::bits_per_byte;
