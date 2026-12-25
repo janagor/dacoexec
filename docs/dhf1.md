@@ -186,3 +186,23 @@ disabled consumers also replayed the generated corpus on both compilers.
 | `huffman_decoder` | 6,432,792 | 237 |
 | `frame_parser` | 1,628,976 | 218 |
 | `rle_decoder` (shared framing) | 6,071,322 | 229 |
+
+## Encoder inventory at f8a56ad
+
+The range encoder, archive encode view and compression sender share a block
+encoder that counts frequencies, builds an ordered tree, assigns canonical
+words, packs bits and chooses RAW when the candidate cannot save space.
+Node exhaustion, weight overflow, invalid widths and missing codewords
+reach the old codec exception path. The range and sender drivers also
+validate block size, update counters and serialize frame metadata.
+
+The release comparison above measured 16.17, 17.38 and 73.82 MiB/s under
+load for the three source patterns, with 12, 12 and 10 allocations per
+archive. Encoded sizes were 1,046,246, 131,362 and 1,048,610 bytes.
+Compression requires no preceding frame. Bound the new path to a source
+block of B bytes, one reusable candidate of fewer than B bytes, 256
+frequency counters, 511 tree nodes, a 256-entry heap, a bounded traversal
+stack, one width table and 256 canonical words. B ranges from 1 to 16 MiB.
+Use the same native source, sink, stop and completion contract as DRL1.
+The ordered sender can reuse the candidate builder and serializer with
+one owned input or result per slot and transient tree storage per worker.
