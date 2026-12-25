@@ -25,9 +25,9 @@ template<byte_input_range R, io::byte_output_sink S>
     sink,
     block_size,
     [&checksum, encode_block = deflate::block_encoder{}](
-      auto &output, std::span<std::byte const> block, bool final) mutable -> void {
+      auto &output, std::span<std::byte const> block, bool final) mutable -> result<void> {
       checksum.update(block);
-      encode_block(output, block, final);
+      return encode_block(output, block, final);
     });
   codec::checked_add(stats.output_bytes_, overhead);
   std::array<std::byte, trailer_size> trailer{};

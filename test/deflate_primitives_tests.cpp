@@ -54,15 +54,15 @@ TEST_CASE("DEFLATE fields and Huffman words agree with a single-bit oracle at ev
       bytes actual;
       dacoexec::detail::io::iterator_sink sink(std::back_inserter(actual));
       raw::bit_writer writer(sink);
-      writer.write(prefix, offset);
+      REQUIRE(writer.write(prefix, offset).has_value());
       if (width != 0 && width < field_bits) {
-        writer.write_code(value, width);
+        REQUIRE(writer.write_code(value, width).has_value());
         oracle.append(value, true, width);
       }
-      writer.write(value, width);
+      REQUIRE(writer.write(value, width).has_value());
       oracle.append(value, false, width);
       CHECK(writer.position() == oracle.position_);
-      writer.align();
+      REQUIRE(writer.align().has_value());
       CHECK(writer.position() == oracle.output_.size() * byte_bits);
       CHECK(actual == oracle.output_);
       dacoexec::test::deflate_fields reader(oracle.output_);
@@ -101,11 +101,11 @@ TEST_CASE("DEFLATE alignment leaves the next byte untouched and fields are bound
   bytes output;
   dacoexec::detail::io::iterator_sink sink(std::back_inserter(output));
   raw::bit_writer writer(sink);
-  CHECK_THROWS_MATCHES(writer.write(0, short_width + 1), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(writer.write(2, 1), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(writer.write_code(0, 0), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(writer.write_code(0, short_width), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(writer.write_code(2, 1), exception, error_is(errc::invalid_argument));
+  CHECK(dacoexec::test::field_error(writer.write(0, short_width + 1)) == errc::invalid_argument);
+  CHECK(dacoexec::test::field_error(writer.write(2, 1)) == errc::invalid_argument);
+  CHECK(dacoexec::test::field_error(writer.write_code(0, 0)) == errc::invalid_argument);
+  CHECK(dacoexec::test::field_error(writer.write_code(0, short_width)) == errc::invalid_argument);
+  CHECK(dacoexec::test::field_error(writer.write_code(2, 1)) == errc::invalid_argument);
   CHECK(writer.position() == 0);
   CHECK(output.empty());
 }

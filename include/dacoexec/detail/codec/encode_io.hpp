@@ -92,7 +92,7 @@ auto encode_stream(Source &source,
   if (size == 0 || size > policy.maximum_) { return encode_result::fail({ errc::invalid_argument, field::limits }); }
   encode_statistics stats{};
   if (stop.stop_requested()) { return encode_result::success(stats); }
-  encode_output<Sink> output{ sink, options.max_output_bytes_, stats.output_bytes_ };
+  encode_output<Sink> const output{ sink, options.max_output_bytes_, stats.output_bytes_ };
   auto encoder = make_encoder(output);
   auto const header = encoder.start();
   if (auto const *error = header.error_if()) { return encode_result::fail(*error); }

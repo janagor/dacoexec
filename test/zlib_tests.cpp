@@ -111,10 +111,10 @@ TEST_CASE("zlib bounds matches by the advertised window across blocks", "[zlib]"
     bytes encoded(small.begin(), small.end());
     iterator_sink sink(std::back_inserter(encoded));
     raw::bit_writer output(sink);
-    raw::write_stored(output, prefix, false);
+    REQUIRE(raw::write_stored(output, prefix, false).has_value());
     std::array const tokens{ dacoexec::detail::lz77::token{ .length_ = length, .distance_ = distance } };
-    raw::write_fixed(output, tokens, true);
-    output.align();
+    REQUIRE(raw::write_fixed(output, tokens, true).has_value());
+    REQUIRE(output.align().has_value());
     encoded.insert(encoded.end(), { std::byte{ 1 }, std::byte{ 4 }, std::byte{}, std::byte{ 1 } });
     bytes const expected(prefix.size() + length);
     if (distance == window) {

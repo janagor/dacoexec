@@ -10,6 +10,8 @@
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/deflate/bits.hpp>
+#include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
@@ -137,8 +139,9 @@ TEST_CASE("DRL1 encoding reserves the wire budget and checks every frame with th
   for (auto const &data :
     std::vector<bytes>{ {}, bytes(3, value), bytes(longest, value), { value, value, value, std::byte{ 'B' } } }) {
     CAPTURE(data.size());
-    auto const body = data.empty() ? 0U : (data.size() == 4 ? 4U : 2U);
-    auto const expected = codec::native_archive_size + (data.empty() ? 1U : 2U) * codec::frame_header_size + body;
+    auto const nonempty = data.size() == 4 ? 4U : 2U;
+    auto const body = data.empty() ? 0U : nonempty;
+    auto const expected = codec::native_archive_size + ((data.empty() ? 1U : 2U) * codec::frame_header_size) + body;
     auto encode = [&](options limits) -> codec::encode_result {
       page_source source{ .remaining_ = data };
       bounded_sink sink{ .storage_ = wire };
@@ -146,7 +149,7 @@ TEST_CASE("DRL1 encoding reserves the wire budget and checks every frame with th
       CHECK(sink.accepted_ <= limits.max_output_bytes_);
       return status;
     };
-    options limits{ longest, data.size(), expected };
+    options limits{ .block_size_ = longest, .max_input_bytes_ = data.size(), .max_output_bytes_ = expected };
     auto const encoded = encode(limits);
     REQUIRE(encoded.value_if());
     CHECK(encoded.value_if()->status_ == encode_status::complete);
@@ -180,5 +183,33 @@ TEST_CASE("DRL1 invalid block sizes leave source and destination untouched", "[e
     CHECK(*rejected.error_if() == failure{ errc::invalid_argument, field::limits });
     CHECK(source.calls_ == 0);
     CHECK(sink.calls_ == 0);
+  }
+}
+
+TEST_CASE("Checked DEFLATE bits stop on the last byte and reject overflowing costs", "[encoder]")
+{
+  namespace raw = dacoexec::detail::deflate;
+  constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
+  raw::bit_count count{ .bits_ = maximum };
+  CHECK(count.write(1, 1).error_if()->code_ == errc::numeric_overflow);
+  CHECK(count.cost(0, true).error_if()->code_ == errc::numeric_overflow);
+  CHECK(raw::stored_cost({ .offset_ = 0, .bytes_ = maximum }).error_if()->code_ == errc::numeric_overflow);
+
+  std::array<std::byte, 1> wire{};
+  for (auto limit : { std::uint64_t{ 1 }, maximum }) {
+    dacoexec::test::bounded_sink sink{ .storage_ = wire };
+    std::uint64_t written = 0;
+    codec::encode_output destination{ sink, limit, written };
+    raw::bit_writer writer(destination);
+    REQUIRE(writer.write(3, 2).has_value());
+    CHECK(writer.write_aligned(wire).error_if()->code_ == errc::invalid_argument);
+    REQUIRE(writer.write_code(0, raw::octet).has_value());
+    auto const status = writer.align();
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == (limit == maximum ? errc::io_error : errc::output_limit_exceeded));
+    CHECK(written == 1);
+    CHECK(sink.accepted_ == 1);
+    CHECK(sink.calls_ == (limit == maximum ? 2U : 1U));
+    CHECK(wire.front() == std::byte{ 3 });
   }
 }

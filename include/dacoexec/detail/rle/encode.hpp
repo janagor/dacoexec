@@ -22,7 +22,7 @@ inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'R', 'L',
 template<class Output> struct frame_encoder
 {
   Output output_;
-  std::vector<std::byte> candidate_{};
+  std::vector<std::byte> candidate_;
 
   auto start() -> result<void> { return output_.write(signature); }
 
@@ -51,7 +51,7 @@ auto encode(encode_source auto &source, encode_sink auto &sink, auto options, st
 {
   return codec::encode_stream(
     source, sink, options, stop, { .maximum_ = codec::native_max_frame }, [](auto output) -> auto {
-      return frame_encoder{ .output_ = output };
+      return frame_encoder{ .output_ = output, .candidate_ = {} };
     });
 }
 }// namespace dacoexec::detail::rle

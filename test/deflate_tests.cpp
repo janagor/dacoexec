@@ -70,10 +70,10 @@ TEST_CASE("DEFLATE stored writer splits at LEN and marks only the last block", "
   bytes result;
   iterator_sink sink(std::back_inserter(result));
   impl::bit_writer output(sink);
-  output.write(1, 1);
-  impl::write_stored(output, {}, true);
+  REQUIRE(output.write(1, 1).has_value());
+  REQUIRE(impl::write_stored(output, {}, true).has_value());
   CHECK(result.front() == std::byte{ 3 });
-  CHECK_THROWS_MATCHES(impl::write_stored(output, bytes(limit + 1), true), exception, error_is(errc::invalid_argument));
+  CHECK(dacoexec::test::field_error(impl::write_stored(output, bytes(limit + 1), true)) == errc::invalid_argument);
 }
 
 namespace {
@@ -99,8 +99,8 @@ TEST_CASE("DEFLATE fixed codes use 285 for length 258 and preserve field order",
   bytes result;
   iterator_sink sink(std::back_inserter(result));
   impl::bit_writer output(sink);
-  impl::write_fixed(output, tokens, true);
-  output.align();
+  REQUIRE(impl::write_fixed(output, tokens, true).has_value());
+  REQUIRE(output.align().has_value());
   CHECK(host::valid_stream<raw::decoder>(result) == bytes(match_length + 1, value));
   dacoexec::test::deflate_fields input(result);
   CHECK(field_value(input.read(3)) == 3);
@@ -120,20 +120,20 @@ TEST_CASE("DEFLATE costs include stored alignment and final compressed padding",
       bytes result;
       iterator_sink sink(std::back_inserter(result));
       impl::bit_writer fixed(sink);
-      fixed.write(0, offset);
-      impl::write_fixed(fixed, tokens, final);
-      if (final) { fixed.align(); }
-      CHECK(impl::fixed_cost(offset, tokens, final) == fixed.position() - offset);
+      REQUIRE(fixed.write(0, offset).has_value());
+      REQUIRE(impl::write_fixed(fixed, tokens, final).has_value());
+      if (final) { REQUIRE(fixed.align().has_value()); }
+      CHECK(field_value(impl::fixed_cost(offset, tokens, final)) == fixed.position() - offset);
       impl::dynamic_codes const codes(impl::token_widths(tokens));
       impl::bit_writer dynamic(sink);
-      dynamic.write(0, offset);
-      impl::write_dynamic(dynamic, tokens, codes, final);
-      if (final) { dynamic.align(); }
-      CHECK(impl::dynamic_cost(offset, tokens, codes, final) == dynamic.position() - offset);
+      REQUIRE(dynamic.write(0, offset).has_value());
+      REQUIRE(impl::write_dynamic(dynamic, tokens, codes, final).has_value());
+      if (final) { REQUIRE(dynamic.align().has_value()); }
+      CHECK(field_value(impl::dynamic_cost(offset, tokens, codes, final)) == dynamic.position() - offset);
       impl::bit_writer plain(sink);
-      plain.write(0, offset);
-      impl::write_stored(plain, bytes(plain_size), final);
-      CHECK(impl::stored_cost(offset, plain_size) == plain.position() - offset);
+      REQUIRE(plain.write(0, offset).has_value());
+      REQUIRE(impl::write_stored(plain, bytes(plain_size), final).has_value());
+      CHECK(field_value(impl::stored_cost({ .offset_ = offset, .bytes_ = plain_size })) == plain.position() - offset);
     }
   }
 }
@@ -397,8 +397,8 @@ TEST_CASE("Dynamic DEFLATE emits minimal counts for literal-only and singleton d
     bytes result;
     iterator_sink sink(std::back_inserter(result));
     impl::bit_writer output(sink);
-    impl::write_dynamic(output, tokens, codes, true);
-    output.align();
+    REQUIRE(impl::write_dynamic(output, tokens, codes, true).has_value());
+    REQUIRE(output.align().has_value());
     dacoexec::test::deflate_fields input(result);
     constexpr unsigned count_bits = 5;
     constexpr unsigned final_dynamic = 5;
