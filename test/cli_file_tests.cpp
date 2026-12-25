@@ -145,7 +145,7 @@ TEST_CASE("CLI writes retain the exclusive handle after temporary-path replaceme
 }
 #endif
 
-TEST_CASE("A failed native encoder write cannot publish a CLI temporary file", "[cli][files][encoder]")
+TEST_CASE("A closed CLI sink rejects native encoding before the first read", "[cli][files][encoder]")
 {
   temporary_directory const directory;
   auto const destination = directory.path() / "output.drl";

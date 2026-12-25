@@ -229,6 +229,9 @@ if(dacoexec_BUILD_CLI)
                                         $<TARGET_FILE:dacoexec_cli> "${dacoexec_BZIP2_EXECUTABLE}")
     add_test(NAME cli.examples COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/cli_matrix.py"
                                        $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME cli.short_write COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/cli_short_write.py"
+                                          $<TARGET_FILE:dacoexec_cli>)
+    set_tests_properties(cli.short_write PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME interop.release COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/release.py"
                                           $<TARGET_FILE:dacoexec_cli>)
     option(dacoexec_TEST_FSE "Cross-decode with out/fse-tool from test/interop/fse/build.sh" OFF)
