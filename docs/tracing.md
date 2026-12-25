@@ -64,3 +64,14 @@ Literal and match tokens follow successful reservation and expansion. Their
 symbol and extra-bit spans remain separate, including zero-length extra
 fields. A failed operation emits no successful expansion token. The terminal
 diagnostic remains available from `observation()` even after suppression.
+
+## Wrappers
+
+Zlib reports CMF's method and window separately, then FLG, the aligned DEFLATE
+payload and Adler-32. A passing Adler comparison still needs final EOF before
+the verified prefix advances. Each gzip member starts a new history. Its
+payload scope excludes the header and trailer and includes final DEFLATE
+padding. Gzip metadata, extra data, name and comment records carry byte
+counts and bit ranges, including string terminators. No metadata is buffered.
+FHCRC compares the header before its checksum field and covers no plaintext.
+CRC32 and ISIZE checks cover only their member. A member end confirms both.

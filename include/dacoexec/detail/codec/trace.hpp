@@ -68,6 +68,40 @@ struct trace_io : step_io
     emit(member, block, bits, bytes, data);
   }
 
+  void framing(trace::part part, std::uint64_t start, std::uint64_t value) const noexcept
+  {
+    auto const &progress = state_.progress_;
+    record(0,
+      { .begin_ = start, .end_ = progress.bit_offset_ },
+      { .begin_ = progress.decoded_bytes_, .end_ = progress.decoded_bytes_ },
+      trace::field_value{ .part_ = part, .value_ = value });
+  }
+
+  void check(trace::part part,
+    trace::interval bits,
+    trace::interval bytes,
+    std::uint32_t expected,
+    std::uint32_t actual) const noexcept
+  { record(0, bits, bytes, trace::integrity{ .part_ = part, .expected_ = expected, .computed_ = actual }); }
+
+  void open(trace::layer layer) const noexcept
+  {
+    auto const &progress = state_.progress_;
+    record(0,
+      { .begin_ = progress.bit_offset_, .end_ = progress.bit_offset_ },
+      { .begin_ = progress.decoded_bytes_, .end_ = progress.decoded_bytes_ },
+      trace::scope{ .layer_ = layer, .boundary_ = trace::boundary::begin });
+  }
+
+  void end_payload(std::uint64_t start) const noexcept
+  {
+    auto const &progress = state_.progress_;
+    record(0,
+      { .begin_ = start, .end_ = progress.bit_offset_ },
+      { .begin_ = progress.verified_bytes_, .end_ = progress.decoded_bytes_ },
+      trace::scope{ .layer_ = trace::layer::payload, .boundary_ = trace::boundary::end });
+  }
+
   void block(trace::interval bits, trace::interval bytes, auto data) const noexcept
   { record(state_.progress_.blocks_, bits, bytes, data); }
 

@@ -8,8 +8,10 @@
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/codec/trace.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/trace.hpp>
+#include <dacoexec/zlib_decoder.hpp>
 #include <iterator>
 #include <limits>
 #include <span>
@@ -502,6 +504,121 @@ TEST_CASE("Rejected matches retain the terminal diagnostic after suppression", "
   CHECK(error == *status.error_if());
   CHECK(decoder.observation().error_ == error);
   CHECK(decoder.observation().omitted_ == log.events_.size() - 1);
+}
+
+namespace {
+auto integrity_checks(capture const &log) -> std::vector<tr::event>
+{
+  std::vector<tr::event> result;
+  std::ranges::copy_if(log.events_, std::back_inserter(result), [](auto const &event) -> bool {
+    return std::holds_alternative<tr::integrity>(event.data_);
+  });
+  return result;
+}
+}// namespace
+
+TEST_CASE("Zlib payload and Adler coordinates use wrapper-relative bits", "[trace]")
+{
+  using decoder = dacoexec::zlib::decoder;
+  std::array<unsigned char, 9> wire{ 0x78, 0x9c, 0x73, 4, 0, 0, 66, 0, 66 };
+  auto const log = observe<decoder>(wire);
+  REQUIRE(log.progress_.complete_);
+  CHECK(log.progress_.verified_bytes_ == 1);
+  auto const parts = fields(log);
+  REQUIRE(parts.size() >= 4);
+  check_field(parts.at(0), tr::part::method, { .begin_ = 0, .end_ = 4 }, 8);
+  check_field(parts.at(1), tr::part::window, { .begin_ = 4, .end_ = 8 }, 7);
+  check_field(parts.at(2), tr::part::flags, { .begin_ = 8, .end_ = 16 }, 0x9c);
+  check_field(parts.back(), tr::part::adler32, { .begin_ = 40, .end_ = 72 }, 0x420042);
+  auto const plain = tokens(log);
+  REQUIRE(plain.size() == 1);
+  CHECK(plain.front().bits_ == tr::interval{ 19, 27 });
+  auto const checks = integrity_checks(log);
+  REQUIRE(checks.size() == 1);
+  CHECK(std::get<tr::integrity>(checks.front().data_).passed());
+  CHECK(checks.front().bytes_ == tr::interval{ 0, 1 });
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    CHECK(observe<decoder>(wire, { .split_ = split, .page_ = 1, .work_ = 1 }).events_ == log.events_);
+  }
+  wire.back() ^= 1U;
+  auto const damaged = observe<decoder>(wire);
+  CHECK(!damaged.progress_.complete_);
+  CHECK(damaged.progress_.verified_bytes_ == 0);
+  CHECK(!std::get<tr::integrity>(integrity_checks(damaged).at(0).data_).passed());
+}
+
+TEST_CASE("Optional gzip fields and per-member integrity preserve absolute positions", "[trace]")
+{
+  using decoder = dacoexec::gzip::decoder;
+  // FEXTRA, FNAME, FCOMMENT, FHCRC followed by a fixed A. Checked with Python gzip.
+  constexpr std::array<unsigned char, 31> member{
+    31, 139, 8, 30, 0, 0, 0, 0, 0, 255, 2, 0, 1, 2, 65, 0, 66, 0, 150, 105, 115, 4, 0, 139, 158, 217, 211, 1, 0, 0, 0
+  };
+  std::vector<unsigned char> wire(member.begin(), member.end());
+  wire.insert(wire.end(), member.begin(), member.end());
+  auto const log = observe<decoder>(wire);
+  REQUIRE(log.progress_.complete_);
+  CHECK(log.progress_.members_ == 2);
+  auto const parts = fields(log);
+  REQUIRE(parts.size() >= 9);
+  check_field(parts.at(0), tr::part::signature, { .begin_ = 0, .end_ = 16 }, 0x8b1f);
+  check_field(parts.at(1), tr::part::method, { .begin_ = 16, .end_ = 24 }, 8);
+  check_field(parts.at(2), tr::part::flags, { .begin_ = 24, .end_ = 32 }, 30);
+  check_field(parts.at(3), tr::part::metadata, { .begin_ = 32, .end_ = 80 }, 6);
+  check_field(parts.at(4), tr::part::extra_length, { .begin_ = 80, .end_ = 96 }, 2);
+  check_field(parts.at(5), tr::part::extra, { .begin_ = 96, .end_ = 112 }, 2);
+  check_field(parts.at(6), tr::part::name, { .begin_ = 112, .end_ = 128 }, 2);
+  check_field(parts.at(7), tr::part::comment, { .begin_ = 128, .end_ = 144 }, 2);
+  check_field(parts.at(8), tr::part::header_crc, { .begin_ = 144, .end_ = 160 }, 0x6996);
+  auto const plain = tokens(log);
+  REQUIRE(plain.size() == 2);
+  CHECK(plain.front().member_ == 1);
+  CHECK(plain.front().block_ == 1);
+  CHECK(plain.front().bits_ == tr::interval{ 163, 171 });
+  CHECK(plain.back().member_ == 2);
+  CHECK(plain.back().block_ == 2);
+  CHECK(plain.back().bits_ == tr::interval{ 411, 419 });
+  CHECK(plain.back().bytes_ == tr::interval{ 1, 2 });
+  auto const checks = integrity_checks(log);
+  REQUIRE(checks.size() == 6);
+  for (auto const &event : checks) { CHECK(std::get<tr::integrity>(event.data_).passed()); }
+  CHECK(checks.at(4).bits_ == tr::interval{ 432, 464 });
+  CHECK(checks.at(4).bytes_ == tr::interval{ 1, 2 });
+  unsigned payloads = 0;
+  unsigned members = 0;
+  for (auto const &event : log.events_) {
+    auto const *scope = std::get_if<tr::scope>(&event.data_);
+    if (scope == nullptr || scope->boundary_ != tr::boundary::end) { continue; }
+    auto const base = (event.member_ - 1) * 248;
+    if (scope->layer_ == tr::layer::payload) {
+      ++payloads;
+      CHECK(event.bits_ == tr::interval{ base + 160, base + 184 });
+    }
+    if (scope->layer_ == tr::layer::member) {
+      ++members;
+      CHECK(event.bits_ == tr::interval{ base, base + 248 });
+    }
+  }
+  CHECK(payloads == 2);
+  CHECK(members == 2);
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    CHECK(observe<decoder>(wire, { .split_ = split, .page_ = 1, .work_ = 1 }).events_ == log.events_);
+  }
+
+  wire.at(54) ^= 1U;
+  auto const damaged = observe<decoder>(wire);
+  CHECK(!damaged.progress_.complete_);
+  CHECK(damaged.progress_.members_ == 1);
+  CHECK(damaged.progress_.verified_bytes_ == 1);
+  auto const failed = integrity_checks(damaged);
+  REQUIRE(failed.size() == checks.size());
+  for (std::size_t index = 0; index < checks.size(); ++index) {
+    CHECK(std::get<tr::integrity>(failed.at(index).data_).passed() == (index != 4));
+  }
+  wire.at(18) ^= 1U;
+  auto const bad_header = observe<decoder>(wire);
+  CHECK(tokens(bad_header).empty());
+  CHECK(!std::get<tr::integrity>(integrity_checks(bad_header).at(0).data_).passed());
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

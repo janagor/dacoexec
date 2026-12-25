@@ -4,8 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/codec/trace.hpp>
 #include <dacoexec/detail/gzip/format.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
+#include <dacoexec/trace.hpp>
 #include <span>
 
 namespace dacoexec::detail::gzip {
@@ -32,6 +34,7 @@ class header_reader
   unsigned remaining_ = 0;
   std::uint32_t checksum_ = 0;
   unsigned low_ = 0;
+  std::uint64_t section_ = 0;
 
   void optional() noexcept
   {
@@ -95,7 +98,9 @@ class header_reader
   }
 
 public:
-  auto advance(codec::step_io &pages) noexcept -> outcome
+  [[nodiscard]] auto initial() const noexcept -> bool { return next_ == stage::id1; }
+
+  auto advance(auto &pages) noexcept -> outcome
   {
     if (pages.input_.empty()) { return pages.missing(errc::truncated_input, operation()); }
     auto const &progress = pages.state_.progress_;
@@ -113,12 +118,23 @@ public:
     switch (next_) {
     case stage::id1:
     case stage::id2:
+      if constexpr (codec::observed<decltype(pages)>) {
+        if (next_ == stage::id2) {
+          pages.framing(
+            trace::part::signature, start - octet, std::to_integer<unsigned>(header.front()) | (value << octet));
+        }
+      }
       return signature(byte, progress);
     case stage::method:
+      if constexpr (codec::observed<decltype(pages)>) { pages.framing(trace::part::method, start, value); }
       if (byte != std::get<2>(header)) { return outcome::fail({ errc::unsupported_coder, field::method, start }); }
       next_ = stage::flags;
       break;
     case stage::flags:
+      if constexpr (codec::observed<decltype(pages)>) {
+        pages.framing(trace::part::flags, start, value);
+        section_ = progress.bit_offset_;
+      }
       if ((value & reserved) != 0) { return outcome::fail({ errc::invalid_archive, field::flags, start }); }
       flags_ = value;
       remaining_ = metadata;
@@ -126,7 +142,15 @@ public:
       break;
     case stage::metadata:
     case stage::extra:
-      if (--remaining_ == 0) { optional(); }
+      if (--remaining_ == 0) {
+        if constexpr (codec::observed<decltype(pages)>) {
+          pages.framing(next_ == stage::metadata ? trace::part::metadata : trace::part::extra,
+            section_,
+            (progress.bit_offset_ - section_) / octet);
+          section_ = progress.bit_offset_;
+        }
+        optional();
+      }
       break;
     case stage::xlen_low:
       low_ = value;
@@ -134,6 +158,11 @@ public:
       break;
     case stage::xlen_high:
       remaining_ = low_ | (value << octet);
+      if constexpr (codec::observed<decltype(pages)>) {
+        pages.framing(trace::part::extra_length, start - octet, remaining_);
+        section_ = progress.bit_offset_;
+        if (remaining_ == 0) { pages.framing(trace::part::extra, section_, 0); }
+      }
       if (remaining_ == 0) {
         optional();
       } else {
@@ -142,13 +171,30 @@ public:
       break;
     case stage::name:
     case stage::comment:
-      if (value == 0) { optional(); }
+      if (value == 0) {
+        if constexpr (codec::observed<decltype(pages)>) {
+          pages.framing(next_ == stage::name ? trace::part::name : trace::part::comment,
+            section_,
+            (progress.bit_offset_ - section_) / octet);
+          section_ = progress.bit_offset_;
+        }
+        optional();
+      }
       break;
     case stage::crc_low:
       low_ = value;
       next_ = stage::crc_high;
       break;
     case stage::crc_high:
+      if constexpr (codec::observed<decltype(pages)>) {
+        auto const expected = low_ | (value << octet);
+        pages.framing(trace::part::header_crc, start - octet, expected);
+        pages.check(trace::part::header_crc,
+          { start - octet, progress.bit_offset_ },
+          { progress.decoded_bytes_, progress.decoded_bytes_ },
+          expected,
+          static_cast<std::uint16_t>(checksum_));
+      }
       if ((low_ | (value << octet)) != static_cast<std::uint16_t>(checksum_)) {
         return outcome::fail({ errc::checksum_mismatch, field::header_checksum, start - octet });
       }

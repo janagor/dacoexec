@@ -4,13 +4,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/codec/trace.hpp>
 #include <dacoexec/detail/deflate/stream_decoder.hpp>
 #include <dacoexec/detail/zlib/format.hpp>
+#include <dacoexec/trace.hpp>
 
 namespace dacoexec::detail::zlib {
 class input_stream
 {
   using outcome = codec::step_result;
+  static constexpr unsigned method_mask = 0x0f;
   enum class stage : std::uint8_t { method, flags, body, trailer, eof };
   stage next_ = stage::method;
   adler32 checksum_{};
@@ -22,7 +25,6 @@ class input_stream
 
   auto start(unsigned flags) noexcept -> outcome
   {
-    constexpr unsigned method_mask = 0x0f;
     constexpr unsigned method = 8;
     constexpr unsigned max_info = 7;
     constexpr unsigned divisor = 31;
@@ -43,7 +45,7 @@ class input_stream
     return outcome::success(step_status::yielded);
   }
 
-  auto framing_byte(codec::step_io &pages) noexcept -> outcome
+  auto framing_byte(auto &pages) noexcept -> outcome
   {
     if (pages.input_.empty()) {
       if (next_ == stage::trailer) { return pages.missing(errc::truncated_input, field::checksum); }
@@ -53,13 +55,31 @@ class input_stream
     auto const taken = pages.consume(1);
     if (auto const *error = taken.error_if()) { return outcome::fail(*error); }
     if (next_ == stage::method) {
+      if constexpr (codec::observed<decltype(pages)>) {
+        constexpr unsigned width = 4;
+        pages.record(0, { 0, width }, {}, trace::field_value{ trace::part::method, byte & method_mask });
+        pages.framing(trace::part::window, width, byte >> width);
+      }
       cmf_ = byte;
       next_ = stage::flags;
     } else if (next_ == stage::flags) {
-      return start(byte);
+      if constexpr (codec::observed<decltype(pages)>) { pages.framing(trace::part::flags, deflate::octet, byte); }
+      auto const status = start(byte);
+      if constexpr (codec::observed<decltype(pages)>) {
+        if (status.has_value()) { pages.open(trace::layer::payload); }
+      }
+      return status;
     } else {
       expected_ = (expected_ << deflate::octet) | byte;
       if (++trailer_bytes_ == trailer_size) {
+        if constexpr (codec::observed<decltype(pages)>) {
+          auto const &progress = pages.state_.progress_;
+          auto const end = progress.bit_offset_;
+          auto const offset = end - (trailer_size * deflate::octet);
+          pages.framing(trace::part::adler32, offset, expected_);
+          pages.check(
+            trace::part::adler32, { offset, end }, { 0, progress.decoded_bytes_ }, expected_, checksum_.value());
+        }
         if (expected_ != checksum_.value()) {
           return outcome::fail({ errc::checksum_mismatch,
             field::checksum,
@@ -81,12 +101,16 @@ public:
     limit_ = limit;
   }
 
-  auto run(codec::step_io &pages, work_quota work) noexcept -> outcome
+  auto run(auto &pages, work_quota work) noexcept -> outcome
   {
     while (work != 0) {
+      if constexpr (codec::observed<decltype(pages)>) {
+        if (pages.stopped()) { return outcome::success(step_status::cancelled); }
+      }
       if (next_ == stage::body) {
         auto const status = body_.run(pages, work, checksum_);
         if (!status.has_value() || *status.value_if() != step_status::done) { return status; }
+        if constexpr (codec::observed<decltype(pages)>) { pages.end_payload(2U * deflate::octet); }
         next_ = stage::trailer;
         continue;
       }
