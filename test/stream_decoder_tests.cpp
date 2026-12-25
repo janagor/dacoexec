@@ -11,6 +11,7 @@
 #include <dacoexec/detail/deflate/payload.hpp>
 #include <dacoexec/detail/deflate/stream_decoder.hpp>
 #include <dacoexec/detail/gzip/header_reader.hpp>
+#include <dacoexec/detail/gzip/input_stream.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/detail/zlib/input_stream.hpp>
 #include <dacoexec/result.hpp>
@@ -436,4 +437,48 @@ TEST_CASE("RFC 1952 header transitions discard bounded metadata even across one-
   reject(scan(2, { 0x91, 0xc9 }), { errc::checksum_mismatch, field::header_checksum, 80 });
   reject(scan(8, { 'x' }), { errc::truncated_input, field::name, 88 });
   reject(scan(16, { 'x' }), { errc::truncated_input, field::comment, 88 });
+}
+
+TEST_CASE("Gzip verifies complete members and preserves their prefix on later damage", "[stream-decoder]")
+{
+  using decoder = raw::stream_decoder<dacoexec::detail::gzip::input_stream>;
+  using dacoexec::step_status;
+  std::vector<unsigned char> const member{
+    0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 0x73, 4, 0, 0x8b, 0x9e, 0xd9, 0xd3, 1, 0, 0, 0
+  };
+  std::vector<unsigned char> const empty{ 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+  auto pair = member;
+  pair.insert(pair.end(), member.begin(), member.end());
+  exercise_splits<decoder>(empty, 0);
+  exercise_splits<decoder>(pair, 2);
+  decoder stream;
+  auto const wire = std::as_bytes(std::span(pair));
+  std::array<std::byte, 2> output{};
+  constexpr dacoexec::work_quota enough = 512;
+  REQUIRE(stream.reset().has_value());
+  auto const prefix = stream.step(wire.first(member.size()), false, output, enough);
+  REQUIRE(prefix.has_value());
+  CHECK(*prefix.value_if() == step_status::need_input);
+  CHECK(stream.progress().members_ == 1);
+  CHECK(stream.progress().verified_bytes_ == 1);
+  CHECK_FALSE(stream.progress().complete_);
+  auto const trailing = stream.step(wire.first(1), true, {}, enough);
+  REQUIRE_FALSE(trailing.has_value());
+  CHECK(*trailing.error_if() == failure{ errc::truncated_input, field::signature, (member.size() + 1) * raw::octet });
+  auto const reject = [&](auto input, failure expected) {
+    REQUIRE(stream.reset().has_value());
+    auto const status = stream.step(input, true, output, enough);
+    REQUIRE_FALSE(status.has_value());
+    CHECK(*status.error_if() == expected);
+    CHECK(stream.progress().members_ == 1);
+    CHECK(stream.progress().verified_bytes_ == 1);
+    CHECK_FALSE(stream.progress().complete_);
+  };
+  pair.back() ^= 1;
+  reject(wire, { errc::invalid_payload, field::member_size, (wire.size() - 4) * raw::octet });
+  pair.at(pair.size() - 8) ^= 1;
+  reject(wire, { errc::checksum_mismatch, field::checksum, (wire.size() - 8) * raw::octet });
+  reject(wire.first(wire.size() - 1), { errc::truncated_input, field::member_size, (wire.size() - 1) * raw::octet });
+  pair.at(member.size()) = 0;
+  reject(wire, { errc::invalid_payload, field::signature, member.size() * raw::octet });
 }
