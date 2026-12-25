@@ -39,6 +39,7 @@ endif()
 foreach(
   header
   huffman.hpp
+  huffman_decoder.hpp
   ans.hpp
   views.hpp
   bit.hpp

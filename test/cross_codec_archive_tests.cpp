@@ -16,6 +16,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzss.hpp>
@@ -108,7 +109,7 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     return dacoexec::fse::decompress(archive);
   });
   check(dacoexec::huffman::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::huffman::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive);
   });
 }
 
@@ -156,23 +157,23 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
   SECTION("DHF1")
   {
     constexpr std::size_t repeated = 294;
-    check_legacy({ .empty_ = read_fixture(root / "dhf1-empty.dhf"),
-                   .raw_ = read_fixture(root / "dhf1-one-byte.dhf"),
-                   .compressed_ = read_fixture(root / "dhf1-repeated.dhf"),
-                   .plain_ = bytes(repeated, std::byte{ 'A' }) },
-      repeated - 1,
-      contract::facade{ .options_ = huffman::stream_options{},
-        .limits_ = huffman::decode_options{},
-        .compress_ = [](auto &source, auto options) -> auto { return huffman::compress(source, options); },
-        .decompress_ = [](auto &source, auto options) -> auto { return huffman::decompress(source, options); },
-        .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-          return huffman::compress_stream(source, sink, options);
-        },
-        .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-          return huffman::decompress_stream(source, sink, options);
-        },
-        .encode_ = views::encode::huffman,
-        .decode_ = views::decode::huffman });
+    auto const plain = bytes(repeated, std::byte{ 'A' });
+    auto const compressed = read_fixture(root / "dhf1-repeated.dhf");
+    auto const raw = read_fixture(root / "dhf1-one-byte.dhf");
+    auto const empty = read_fixture(root / "dhf1-empty.dhf");
+    CHECK(huffman::compress(bytes{}) == empty);
+    CHECK(huffman::compress(bytes{ std::byte{ 'x' } }) == raw);
+    CHECK(huffman::compress(plain) == compressed);
+    CHECK(huffman::compress(bytes(repeated - 1)).at(contract::archive_header) == std::byte{ 0 });
+    CHECK(huffman::compress(bytes(repeated)).at(contract::archive_header) == std::byte{ 1 });
+    CHECK(dacoexec::test::valid_archive<huffman::decoder>(empty, { 1, 0 }).empty());
+    CHECK(dacoexec::test::valid_archive<huffman::decoder>(raw, { 1, 1 }) == bytes{ std::byte{ 'x' } });
+    CHECK(dacoexec::test::valid_archive<huffman::decoder>(compressed, { repeated, repeated }) == plain);
+    CHECK(dacoexec::test::archive_error<huffman::decoder>(compressed, { repeated, repeated - 1 })
+          == dacoexec::errc::output_limit_exceeded);
+    auto damaged = compressed;
+    damaged.at(damaged.size() - contract::frame_header - 1) ^= std::byte{ 1 };
+    CHECK(dacoexec::test::archive_error<huffman::decoder>(damaged) == dacoexec::errc::invalid_payload);
   }
   SECTION("DAN1")
   {

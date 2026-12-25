@@ -1,3 +1,4 @@
+#include <dacoexec/huffman.hpp>
 // Optional developer utility: regenerate valid seeds through the public encoder.
 #include "../benchmarks/fixtures.hpp"
 
@@ -38,16 +39,7 @@ auto main(int argc, char **argv) -> int
   for (auto kind : fixtures::datasets) {
     auto const name = std::string(fixtures::names.at(static_cast<std::size_t>(kind)));
     auto input = fixtures::make(seed_size, kind);
-    auto block = huffman::compress_block({ 0, input });
-    std::vector<std::byte> envelope{ static_cast<std::byte>(block.encoding_),
-      static_cast<std::byte>(block.padding_bits_) };
-    for (std::size_t index = 0; index < sizeof(block.uncompressed_size_); ++index) {
-      auto const shift = index * dacoexec::detail::support::bits_per_byte;
-      envelope.push_back(static_cast<std::byte>(block.uncompressed_size_ >> shift));
-    }
-    for (auto length : block.lengths_) { envelope.push_back(static_cast<std::byte>(length)); }
-    envelope.insert(envelope.end(), block.payload_.begin(), block.payload_.end());
-    save(root / "huffman_decoder" / name, envelope);
+    save(root / "huffman_decoder" / name, dacoexec::huffman::compress(input));
     save(root / "round_trip" / name, input);
     for (unsigned table_log = 8; table_log <= 12; ++table_log) {
       auto archive =

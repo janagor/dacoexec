@@ -40,7 +40,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("huffman",
     "DHF1",
     huffman::compress_stream<Source &, WireSink &>,
-    huffman::decompress_stream<Archive &, PlainSink &>,
+    read_archive<huffman::decoder, Archive, PlainSink>,
     huffman::stream_options{});
   visit("rans",
     "DAN1",

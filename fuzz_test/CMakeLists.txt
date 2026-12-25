@@ -161,6 +161,7 @@ foreach(
   ITEMS arithmetic
         ans
         rle
+        huffman
         lz77
         lzss
         adaptive_huffman
@@ -183,6 +184,8 @@ foreach(
         fse)
   dacoexec_add_corpus_replay(${codec} ${codec}_decoder 65536)
 endforeach()
+dacoexec_add_corpus_replay(frame_parser frame_parser 65536)
+dacoexec_add_corpus_replay(huffman_round_trip round_trip 65536)
 dacoexec_add_corpus_replay(cross_codec cross_codec_round_trip 4096)
 dacoexec_add_corpus_replay(models models_round_trip 4096)
 dacoexec_add_corpus_replay(mtf mtf_round_trip 4096)

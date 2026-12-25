@@ -6,7 +6,6 @@
 #include <dacoexec/detail/codec/concepts.hpp>
 #include <dacoexec/detail/codec/decoder_base.hpp>
 #include <dacoexec/detail/codec/encoder_base.hpp>
-#include <dacoexec/detail/huffman/decoder.hpp>
 #include <dacoexec/detail/huffman/encoder.hpp>
 #include <dacoexec/error.hpp>
 
@@ -139,7 +138,4 @@ TEST_CASE("Shared decoder rejects incomplete codec output", "[codec]")
 }
 
 TEST_CASE("Codec classes preserve ownership, sequences, and bounds", "[codec]")
-{
-  check_codec<dacoexec::detail::huffman::encoder, dacoexec::detail::huffman::decoder, dacoexec::exception>();
-  check_codec<dacoexec::detail::ans::encoder, dacoexec::detail::ans::decoder, dacoexec::exception>();
-}
+{ check_codec<dacoexec::detail::ans::encoder, dacoexec::detail::ans::decoder, dacoexec::exception>(); }

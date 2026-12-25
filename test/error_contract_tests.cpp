@@ -1,4 +1,5 @@
 #include "../fuzz_test/error_policy.hpp"
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
@@ -9,6 +10,7 @@
 #include <dacoexec/detail/integer_coding/golomb.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/views.hpp>
 
 #include <array>
@@ -110,44 +112,47 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
   for (bool ans : { false, true }) {
     auto archive = ans ? dacoexec::ans::compress(input, { .block_size_ = 1 })
                        : dacoexec::huffman::compress(input, { .block_size_ = 1 });
-    auto decode = [&](bytes const &data, bytes &output, std::uint64_t limit = 100) {
+    auto expect = [&](errc expected, bytes const &data, bytes &output, std::uint64_t limit = 100) -> void {
+      auto sink = std::back_inserter(output);
       if (ans) {
-        static_cast<void>(
-          dacoexec::ans::decompress_stream(data, std::back_inserter(output), { .max_output_bytes_ = limit }));
+        check_error(expected, [&]() -> void {
+          static_cast<void>(dacoexec::ans::decompress_stream(data, sink, { .max_output_bytes_ = limit }));
+        });
       } else {
-        static_cast<void>(
-          dacoexec::huffman::decompress_stream(data, std::back_inserter(output), { .max_output_bytes_ = limit }));
+        auto const status = dacoexec::test::read_archive<dacoexec::huffman::decoder>(data, sink, { 1, limit });
+        REQUIRE(status.error_if());
+        CHECK(status.error_if()->code_ == expected);
       }
     };
     bytes output;
     auto damaged = archive;
     damaged[0] = std::byte{ 0 };
-    check_error(errc::invalid_archive, [&] { decode(damaged, output); });
+    expect(errc::invalid_archive, damaged, output);
     CHECK(output.empty());
     damaged = archive;
     damaged.resize(1);
-    check_error(errc::truncated_archive, [&] { decode(damaged, output); });
+    expect(errc::truncated_archive, damaged, output);
     CHECK(output.empty());
     auto const archive_header =
       ans ? dacoexec::detail::ans::archive_header_size : dacoexec::detail::huffman::archive_header_size;
     constexpr auto frame_header = dacoexec::detail::codec::frame_header_size;
     damaged = archive;
     damaged[archive_header] = std::byte{ 255 };
-    check_error(errc::invalid_frame, [&] { decode(damaged, output); });
+    expect(errc::invalid_frame, damaged, output);
     CHECK(output.empty());
     damaged = archive;
     // block_size_ = 1 makes each fixture frame RAW, with a one-byte payload.
     auto const second_frame = archive_header + frame_header + sizeof(input.front());
     damaged.at(second_frame + dacoexec::detail::codec::crc_field_offset) ^= std::byte{ 1 };
-    check_error(errc::checksum_mismatch, [&] { decode(damaged, output); });
+    expect(errc::checksum_mismatch, damaged, output);
     CHECK(output == bytes{ input[0] });
     output.clear();
-    check_error(errc::output_limit_exceeded, [&] { decode(archive, output, 1); });
+    expect(errc::output_limit_exceeded, archive, output, 1);
     CHECK(output == bytes{ input[0] });
     output.clear();
     damaged = archive;
     damaged.push_back(std::byte{ 0 });
-    check_error(errc::invalid_archive, [&] { decode(damaged, output); });
+    expect(errc::invalid_archive, damaged, output);
     CHECK(output == input);
   }
 }
@@ -174,10 +179,6 @@ TEST_CASE("Invalid options fail before publishing archive headers", "[error]")
 
 TEST_CASE("Malformed codec blocks have payload errors", "[error]")
 {
-  dacoexec::detail::huffman::encoded_block huffman;
-  huffman.uncompressed_size_ = 1;
-  check_error(errc::invalid_payload,
-    [&] { static_cast<void>(dacoexec::detail::huffman::decompress_block(std::move(huffman), 1)); });
   dacoexec::detail::ans::encoded_block ans;
   ans.uncompressed_size_ = 1;
   check_error(
@@ -232,17 +233,13 @@ TEST_CASE("Archive metadata validators translate internal argument errors", "[er
     dacoexec::detail::huffman::archive_header_size + dacoexec::detail::huffman::frame_header_size;
   // A singleton Huffman code must have length one.
   huffman.at(metadata + symbol_index) = std::byte{ 2 };
-  check_error(errc::invalid_frame, [&] { static_cast<void>(dacoexec::huffman::decompress(huffman)); });
+  CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(huffman) == errc::invalid_frame);
   for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
     auto ans = dacoexec::ans::compress(input, { .coder_ = coder });
     constexpr auto ans_metadata = dacoexec::detail::ans::archive_header_size + dacoexec::detail::ans::frame_header_size;
     ans.at(ans_metadata) = std::byte{ 0 };// Invalid model precision.
     check_error(errc::invalid_frame, [&] { static_cast<void>(dacoexec::ans::decompress(ans)); });
   }
-  auto block = dacoexec::detail::huffman::compress_block({ 0, input });
-  block.lengths_.at(symbol_index) = 2;
-  check_error(errc::invalid_payload,
-    [&] { static_cast<void>(dacoexec::detail::huffman::decompress_block(std::move(block), input.size())); });
 }
 
 TEST_CASE("Integer primitives and public views expose structured errors", "[error]")
@@ -278,12 +275,10 @@ TEST_CASE("Fuzz rejection policies admit only expected input failures", "[error]
     bool const framing = code == errc::invalid_archive || code == errc::truncated_archive || code == errc::invalid_frame
                          || code == errc::checksum_mismatch;
     CHECK(expected_archive_error(code) == (framing || payload || limit));
-    CHECK(expected_huffman_block_error(code) == (payload || limit));
     CHECK(expected_ans_block_error(code) == payload);
   }
   std::error_code const foreign(6, std::generic_category());
   CHECK_FALSE(expected_archive_error(foreign));
-  CHECK_FALSE(expected_huffman_block_error(foreign));
   CHECK_FALSE(expected_ans_block_error(foreign));
 }
 

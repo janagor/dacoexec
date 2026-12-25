@@ -20,6 +20,7 @@
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzss.hpp>
@@ -94,27 +95,28 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
                                                                      : 4U);
   }
   check_ans(input, block_size);
+  auto strict = []<class Decoder>(auto const &archive) {
+    constexpr std::size_t limit = 4096;
+    std::vector<std::byte> scratch(limit);
+    std::vector<std::byte> output(limit);
+    Decoder decoder;
+    if (!decoder.reset({ limit, limit }, scratch).has_value()) { std::abort(); }
+    auto const status = decoder.step(archive, true, output, 4 * limit);
+    if (!status.has_value() || !decoder.progress().complete_) { std::abort(); }
+    output.resize(decoder.progress().written_);
+    return output;
+  };
   check(
     input,
     [=](auto source) { return dacoexec::huffman::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) { return dacoexec::huffman::decompress(archive); },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::huffman::decoder>(archive); },
     1U);
   check(
     input,
     [=](auto source) {
       return dacoexec::test::encode_schedules(source, dacoexec::rle::encode_options{ .block_size_ = block_size });
     },
-    [](auto const &archive) {
-      constexpr std::size_t limit = 4096;
-      std::vector<std::byte> scratch(limit);
-      std::vector<std::byte> output(limit);
-      dacoexec::rle::decoder decoder;
-      if (!decoder.reset({ limit, limit }, scratch).has_value()) { std::abort(); }
-      auto const status = decoder.step(archive, true, output, 4 * limit);
-      if (!status.has_value() || !decoder.progress().complete_) { std::abort(); }
-      output.resize(decoder.progress().written_);
-      return output;
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::rle::decoder>(archive); },
     1U);
   check(
     input,

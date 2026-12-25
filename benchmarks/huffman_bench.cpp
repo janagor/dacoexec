@@ -1,5 +1,10 @@
+#include "../test/support/archive_cases.hpp"
 #include "fixtures.hpp"
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/ans/metadata.hpp>
+#include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
+#include <limits>
 
 #include <benchmark/benchmark.h>
 #include <dacoexec/detail/ans/block.hpp>
@@ -61,8 +66,8 @@ auto bm_huffman_compress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
   auto const reference = huffman::compress_block({ 0, input });
-  auto validation = huffman::compress_block({ 0, input });
-  if (huffman::decompress_block(std::move(validation), input.size()).bytes_ != input) {
+  auto validation = dacoexec::huffman::compress(input, { .block_size_ = input.size() });
+  if (dacoexec::test::valid_archive<dacoexec::huffman::decoder>(validation, { input.size() }) != input) {
     state.SkipWithError("Block round trip differs");
     return;
   }
@@ -84,25 +89,22 @@ auto bm_huffman_compress_block(benchmark::State &state) -> void
 auto bm_huffman_decompress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const encoded = huffman::compress_block({ 0, input });
+  auto const encoded = dacoexec::huffman::compress(input, { .block_size_ = input.size() });
+  bytes scratch(input.size());
+  bytes output(input.size());
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    state.PauseTiming();
-    huffman::encoded_block copy;
-    copy.encoding_ = encoded.encoding_;
-    copy.uncompressed_size_ = encoded.uncompressed_size_;
-    copy.payload_ = encoded.payload_;
-    copy.lengths_ = encoded.lengths_;
-    copy.padding_bits_ = encoded.padding_bits_;
-    state.ResumeTiming();
-    auto decoded = huffman::decompress_block(std::move(copy), input.size());
-    benchmark::DoNotOptimize(decoded.bytes_.data());
+    dacoexec::huffman::decoder decoder;
+    if (!decoder.reset({ input.size(), input.size() }, scratch).has_value()
+        || !decoder.step(encoded, true, output, std::numeric_limits<dacoexec::work_quota>::max()).has_value()
+        || !decoder.progress().complete_) {
+      state.SkipWithError("DHF1 decoding failed");
+      return;
+    }
+    benchmark::DoNotOptimize(output.data());
+    benchmark::ClobberMemory();
   }
-  metrics(state,
-    input.size(),
-    encoded.payload_.size()
-      + (encoded.encoding_ == huffman::block_encoding::canonical_huffman ? dacoexec::detail::model::alphabet_size
-                                                                         : 0U));
+  metrics(state, input.size(), encoded.size());
 }
 
 auto bm_huffman_compress_stream(benchmark::State &state) -> void
@@ -127,10 +129,13 @@ auto bm_huffman_decompress_stream(benchmark::State &state) -> void
   dacoexec::detail::io::iterator_sink destination{ std::back_inserter(archive) };
   static_cast<void>(
     huffman::compress_stream(input, destination, { static_cast<std::size_t>(state.range(block_parameter)) }));
+  bytes scratch(static_cast<std::size_t>(state.range(block_parameter)));
   for (auto iteration : state) {
     static_cast<void>(iteration);
     counting_sink sink;
-    auto statistics = huffman::decompress_stream(archive, sink);
+    auto statistics =
+      dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<dacoexec::huffman::decoder>(
+        archive, sink, { scratch.size() }, scratch));
     benchmark::DoNotOptimize(statistics.output_bytes_);
   }
   metrics(state, input.size(), archive.size());
@@ -242,9 +247,7 @@ auto bm_huffman_compress_parallel(benchmark::State &state) -> void
       state.SkipWithError("Parallel archive differs from sequential archive");
       return;
     }
-    bytes decoded;
-    dacoexec::detail::io::iterator_sink plain{ std::back_inserter(decoded) };
-    static_cast<void>(huffman::decompress_stream(parallel, plain));
+    auto const decoded = dacoexec::test::valid_archive<dacoexec::huffman::decoder>(parallel, { block_size });
     if (decoded != input) {
       state.SkipWithError("Parallel archive round trip differs");
       return;

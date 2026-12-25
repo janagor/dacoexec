@@ -104,7 +104,6 @@ add_executable(
   huffman_tests.cpp
   huffman_checked_tests.cpp
   huffman_codec_tests.cpp
-  huffman_decode_view_tests.cpp
   streaming_tests.cpp
   cli_file_tests.cpp)
 target_compile_definitions(dacoexec_tests PRIVATE DACOEXEC_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -227,6 +226,8 @@ if(dacoexec_BUILD_CLI)
     set(dacoexec_BZIP2_EXECUTABLE
         ""
         CACHE FILEPATH "Pinned bzip2 1.0.8 executable for live comparisons")
+    add_test(NAME interop.dhf1 COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/dhf1.py"
+                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.bzip2 COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/bzip2_stream.py"
                                         $<TARGET_FILE:dacoexec_cli> "${dacoexec_BZIP2_EXECUTABLE}")
     add_test(NAME cli.examples COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/cli_matrix.py"

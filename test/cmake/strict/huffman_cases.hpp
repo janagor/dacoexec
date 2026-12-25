@@ -4,8 +4,8 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
@@ -24,7 +24,8 @@ inline constexpr auto dhf_wire = []() -> auto {
 
 inline auto huffman_checks() noexcept -> int
 {
-  using decoder_type = detail::huffman::input_decoder;
+  static_assert(huffman::decoder_revision == 1);
+  using decoder_type = huffman::decoder;
   decoder_type decoder;
   std::array<std::byte, 4> scratch{};
   std::array<std::byte, 4> output{};
@@ -41,6 +42,14 @@ inline auto huffman_checks() noexcept -> int
       || decoder.progress().consumed_ != 21 || decoder.progress().decoded_bytes_ != 0
       || decoder.progress().written_ != 0) {
     return 72;
+  }
+  auto incomplete = dhf_wire;
+  incomplete.at(21 + 65) = 2;
+  if (!reset(4)) { return 83; }
+  auto const malformed = decoder.step(std::as_bytes(std::span(incomplete)), true, output, 32);
+  if (!malformed.error_if() || *malformed.error_if() != failure{ errc::invalid_frame, field::literal_tree, 168 }
+      || decoder.progress().decoded_bytes_ != 0 || decoder.progress().written_ != 0) {
+    return 84;
   }
   for (auto index : { 17U, 277U }) {
     auto bad = dhf_wire;

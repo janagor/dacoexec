@@ -174,16 +174,6 @@ namespace decode {
   //! Zero throws errc::invalid_argument on dereference.
   [[nodiscard]] constexpr auto positive() { return ::dacoexec::detail::views::decode::positive(); }
 
-  //! Verifies each whole frame before yielding bytes. Full archive validation,
-  //! including END and trailing-input checks, requires exhausting the view.
-  //! Earlier verified bytes remain available to the consumer after later errors.
-  [[nodiscard]] inline auto huffman(::dacoexec::huffman::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::huffman::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   //! Decodes either rANS or tANS DAN1 frames with the same verification contract.
   [[nodiscard]] inline auto ans(::dacoexec::ans::decode_options options = {})
   {

@@ -1,12 +1,14 @@
+#include "../test/support/archive_cases.hpp"
+#include "../test/support/huffman_frames.hpp"
 #include <benchmark/benchmark.h>
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/ans/format.hpp>
-#include <dacoexec/detail/huffman/format.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/views/ans_frames.hpp>
-#include <dacoexec/detail/views/frames.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <fstream>
 #include <iterator>
 #include <random>
@@ -33,8 +35,8 @@ void report_frames(benchmark::State &state, std::span<std::byte const> archive, 
   std::size_t tans = 0;
   std::size_t canonical = 0;
   if (huffman) {
-    for (auto const &frame : archive | dacoexec::detail::views::frames()) {
-      if (frame.header_.kind_ == dacoexec::detail::huffman::frame_kind::raw) {
+    for (auto const &frame : dacoexec::test::dhf_headers(archive)) {
+      if (frame.kind_ == dacoexec::detail::codec::native_kind::raw) {
         ++raw;
       } else {
         ++canonical;
@@ -120,7 +122,9 @@ void archive_decode(benchmark::State &state)
     coder == 2 ? dacoexec::huffman::compress(input) : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto decoded = coder == 2 ? dacoexec::huffman::decompress(encoded) : dacoexec::ans::decompress(encoded);
+    auto decoded = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
+                                  encoded, { dacoexec::huffman::stream_options{}.block_size_ })
+                              : dacoexec::ans::decompress(encoded);
     benchmark::DoNotOptimize(decoded.data());
   }
   report_frames(state, encoded, coder == 2);
@@ -208,7 +212,9 @@ void file_archive(benchmark::State &state, bool decoding)
     static_cast<void>(iteration);
     std::vector<std::byte> output;
     if (decoding) {
-      output = coder == 2 ? dacoexec::huffman::decompress(encoded) : dacoexec::ans::decompress(encoded);
+      output = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
+                              encoded, { dacoexec::huffman::stream_options{}.block_size_ })
+                          : dacoexec::ans::decompress(encoded);
     } else {
       output = encode();
     }

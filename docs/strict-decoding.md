@@ -119,6 +119,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | Header | Capability | Output verification |
 | --- | --- | --- |
 | [`<dacoexec/rle_decoder.hpp>`](rle.md) | `rle::decoder_revision == 1` | Each frame before delivery |
+| [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
 | [`<dacoexec/gzip_decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
@@ -166,7 +167,8 @@ Run `CXX=clang++ python3 test/mutation/run.py` from the Clang shell. This
 host-only tool runs the exception-disabled probe against a clean copy of
 the headers and each [single-site mutation](../test/mutation/manifest.json)
 in a fresh temporary directory. The manifest names the exit code of the
-specific [DRL1](../test/cmake/strict/rle_cases.hpp) or
+specific [DRL1](../test/cmake/strict/rle_cases.hpp),
+[DHF1](../test/cmake/strict/huffman_cases.hpp) or
 [DEFLATE family](../test/cmake/strict/stream_cases.hpp) assertion that must
 catch each defect. A crash or unrelated failure never counts as a kill. Both
 campaigns must agree and the source and fixture hashes must stay unchanged.
@@ -184,7 +186,7 @@ header-only core. The Clang build also enabled execution and benchmarks.
 | Configuration | Coverage |
 | --- | --- |
 | GCC 16.2.0 and Clang 22.1.5 | Native decoder tests, CLI interop, independent headers, relocated installation and embedded consumer |
-| Both compilers with `-fno-exceptions` | Strict headers, calls for all four capabilities and decoder seed replay |
+| Both compilers with `-fno-exceptions` | Strict headers, calls for the original four capabilities and decoder seed replay |
 | Clang with ASan, UBSan and libFuzzer | Whole and fragmented schedules, damaged streams, cancellation, round trips and primitive checks |
 | Other platforms and compilers | No qualification recorded |
 

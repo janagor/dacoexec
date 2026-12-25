@@ -13,6 +13,7 @@ foreach(
         decoder
         trace
         rle_decoder
+        huffman_decoder
         deflate_decoder
         zlib_decoder
         gzip_decoder)
@@ -38,14 +39,20 @@ function(add_decoder_consumer name)
   foreach(
     codec IN
     ITEMS rle
+          huffman
+          frame_parser
           inflate
           zlib
           gzip)
+    set(directory "${codec}_decoder")
+    if(codec STREQUAL "frame_parser")
+      set(directory frame_parser)
+    endif()
     file(
       GLOB
       corpus
       CONFIGURE_DEPENDS
-      "${CMAKE_CURRENT_SOURCE_DIR}/../../../fuzz_test/corpus/${codec}_decoder/*")
+      "${CMAKE_CURRENT_SOURCE_DIR}/../../../fuzz_test/corpus/${directory}/*")
     if(corpus AND NOT CMAKE_CROSSCOMPILING)
       add_test(NAME ${name}.${codec}_corpus COMMAND ${name} ${codec} ${corpus})
     endif()

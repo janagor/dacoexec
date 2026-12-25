@@ -44,33 +44,49 @@ produce identical output. Total archive and output sizes may exceed 4 GiB.
 
 # Library usage
 
-Include `dacoexec/dacoexec.hpp`. Pass a byte input range and an object providing
-`write(std::span<const std::byte>) -> void` to `huffman::compress_stream` or
-`huffman::decompress_stream`. `io::ostream_sink` and `io::iterator_sink` adapt
-streams and iterators. Source ranges may be single-pass, non-sized and
-move-only. A source adapter must report read errors rather than treating them
-as EOF. Exceptions propagate unchanged.
+Use `<dacoexec/huffman_decoder.hpp>` and the
+[shared incremental protocol](strict-decoding.md). The decoder borrows a
+writable plaintext frame until reset or destruction. Set a frame limit in
+1..16 MiB and supply at least that many bytes of scratch, separate from the
+input and output spans. The default frame limit is 16 MiB. The cumulative
+output limit may be zero for an empty archive.
 
-`views::frames(limit)` is lazy until begin, consumes and validates the archive
-header, and stages only one owning `encoded_frame`. Increment releases that
-frame before parsing another. Dereference transfers ownership; repeated
-dereference observes a moved-from value. Iterators share the pass and remain
-valid when the view is moved. Any parse failure ends the pass permanently.
-The parser validates canonical lengths but leaves payload decoding to the codec.
-Parsed DATA frames receive consecutive `block_.sequence_` values starting at
-zero, independent of their RAW or HUFFMAN encoding. END has no sequence number.
-After sequence 2^64-1, another DATA frame throws `dacoexec::exception` with `errc::numeric_overflow`; END is
-still accepted. Moving the view preserves this counter along with the cursor.
+```cpp
+#include <dacoexec/huffman_decoder.hpp>
+#include <array>
+#include <span>
 
-`encode_frame` and `write_frame` expose computation and serialization separately
-for future scheduling. Processing is sequential and retains O(B) working
-memory, independent of input length. Statistics count successful archive bytes,
-uncompressed bytes and DATA frames using checked 64-bit arithmetic; END does
-not count as a DATA frame. Statistics are returned only on complete success.
-Decompression checks output limits and validates decoding and CRC before
-writing any bytes of the current frame. Earlier frames may already have been
-written when a later frame fails. Sink failures may leave a partial write;
-the library does not retry or roll back.
+bool unpack(std::span<const std::byte> wire, std::span<std::byte> output) {
+    std::array<std::byte, 4096> scratch{};
+    dacoexec::huffman::decoder decoder;
+    if (!decoder.reset({scratch.size(), output.size()}, scratch).has_value()) {
+        return false;
+    }
+    auto status = decoder.step(wire, true, output, 1024);
+    while (status.has_value() && *status.value_if() == dacoexec::step_status::yielded) {
+        wire = wire.subspan(decoder.progress().consumed_);
+        output = output.subspan(decoder.progress().written_);
+        status = decoder.step(wire, true, output, 1024);
+    }
+    return status.has_value() && *status.value_if() == dacoexec::step_status::done;
+}
+```
+
+A quota unit can check the fixed header, read up to 256 widths and construct
+the codebook, traverse one packed byte (at most eight symbols), check up to
+4096 plaintext bytes of CRC, or copy a bounded RAW or output slice. Follow
+the [step loop](rle.md) for separate pages and cancellation. A bad codebook
+reports `invalid_frame` at the table. Invalid data bits and nonzero low
+padding bits report `invalid_payload`. The CRC must match before the decoder
+delivers any byte of that frame. Earlier verified frames can remain visible.
+
+The parallel sender validates the same headers, limits and payloads, then
+publishes a batch only after all of its frames verify. Codec failures use
+`set_error(dacoexec::failure)` with absolute bit offsets when known. Host
+failures use `std::exception_ptr` and cancellation uses stopped completion.
+
+For encoding include `<dacoexec/huffman.hpp>` and use `huffman::compress`
+or `huffman::compress_stream`. The encoder writes one block at a time.
 
 # CLI
 
@@ -150,3 +166,23 @@ clang++ -std=c++20 -O3 -DNDEBUG -Iinclude benchmarks/huffman_baseline.cpp \
   test/support/peak_allocations.cpp -o out/dhf-baseline
 out/dhf-baseline
 ```
+
+## Decoder qualification
+
+Clang 22.1.5 on Linux x86-64 measured 1,520 bytes for the decoder
+object. A caller supplies the input and output pages plus one plaintext
+frame. The allocation probe observed no allocator calls inside the decoder
+for either successful or interrupted sessions. GCC 16.2.0 and Clang both
+compiled the standalone header and consumer with exceptions disabled.
+The [independent Python writer](../test/interop/dhf1.py) checks exact
+archive bytes, RAW ties, mixed frames, legal long codes and padding.
+
+The Clang ASan and UBSan campaigns used `dacoexec_FUZZ_SECONDS=900`
+and a 64 KiB input bound. Each passed after 901 seconds. The exception-
+disabled consumers also replayed the generated corpus on both compilers.
+
+| Harness | Executions | Generated files replayed |
+| --- | ---: | ---: |
+| `huffman_decoder` | 6,432,792 | 237 |
+| `frame_parser` | 1,628,976 | 218 |
+| `rle_decoder` (shared framing) | 6,071,322 | 229 |

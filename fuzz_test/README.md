@@ -12,19 +12,18 @@ limits each frame to 64 KiB and total output to 256 KiB. Documented decode and
 format errors are expected rejections. Unexpected exceptions, assertion failures,
 resource failures and sanitizer diagnostics fail the run. The decoder and parser
 harnesses execute only their decoding paths. A separate
-`dacoexec_fuzz_round_trip` target checks deterministic block encoding, exact block
-round trips, and DHF1 round trips using 1,024-byte frames. It does not catch
+`dacoexec_fuzz_round_trip` target checks deterministic archive encoding and exact
+DHF1 round trips using 1,024-byte frames. It does not catch
 expected decode errors: a valid encoded input must always decode. The separate
 corpus, process and coverage feedback keep encoder work out of malformed-input
 exploration.
 
 The existing Catch2 codec tests cover maximal canonical width and larger blocks.
 
-Decoder seeds use a *harness envelope*, not DHF1: one encoding byte (RAW=0,
-canonical=1), one padding byte, eight little-endian output-size bytes, 256 length
-bytes, then payload. Missing fields are zero-filled. Frame seeds are DHF1
-archives; round-trip seeds are plain input bytes. The parser requires END and
-rejects trailing bytes and bad CRC32.
+Both DHF1 decoder harnesses use real DHF1 archives and compare a single call
+against fragmented input, output and quota schedules, including interruption
+and reset. The parser allows four frames of cumulative output. Round-trip seeds
+are plaintext. Both decoders require END and reject trailing bytes and bad CRC32.
 
 The committed bootstrap corpus includes the independent DHF1 golden fixtures,
 RAW alphabet, repeated and alternating symbols, skewed data, maximum-width

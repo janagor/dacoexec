@@ -1,8 +1,10 @@
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/views.hpp>
 
 #include <algorithm>
@@ -28,9 +30,7 @@ constexpr std::uint64_t unary_limit = 128;
 template<class R>
 concept facade_byte_range = requires(R &&source, std::vector<std::byte> &output) {
   dacoexec::huffman::compress(std::forward<R>(source));
-  dacoexec::huffman::decompress(std::forward<R>(source));
   dacoexec::huffman::compress_stream(std::forward<R>(source), std::back_inserter(output));
-  dacoexec::huffman::decompress_stream(std::forward<R>(source), std::back_inserter(output));
   dacoexec::ans::compress(std::forward<R>(source));
   dacoexec::ans::decompress(std::forward<R>(source));
   dacoexec::ans::compress_stream(std::forward<R>(source), std::back_inserter(output));
@@ -39,11 +39,8 @@ concept facade_byte_range = requires(R &&source, std::vector<std::byte> &output)
 template<class R>
 concept facade_rejects_range =
   (!requires(R &&source, std::vector<std::byte> &output) { dacoexec::huffman::compress(std::forward<R>(source)); })
-  && (!requires(R &&source, std::vector<std::byte> &output) { dacoexec::huffman::decompress(std::forward<R>(source)); })
   && (!requires(R &&source, std::vector<std::byte> &output) {
        dacoexec::huffman::compress_stream(std::forward<R>(source), std::back_inserter(output));
-     }) && (!requires(R &&source, std::vector<std::byte> &output) {
-       dacoexec::huffman::decompress_stream(std::forward<R>(source), std::back_inserter(output));
      }) && (!requires(R &&source, std::vector<std::byte> &output) { dacoexec::ans::compress(std::forward<R>(source)); })
   && (!requires(R &&source, std::vector<std::byte> &output) { dacoexec::ans::decompress(std::forward<R>(source)); })
   && (!requires(R &&source, std::vector<std::byte> &output) {
@@ -68,17 +65,19 @@ TEST_CASE("Public codecs round trip complete archives with bounded streaming out
   SECTION("Huffman")
   {
     auto archive = dacoexec::huffman::compress(input, { .block_size_ = partial_block_size });
-    auto decoded = dacoexec::huffman::decompress(archive);
+    auto decoded = dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive);
     CHECK(decoded == std::vector<std::byte>(text.size(), std::byte{ 'a' }));
     std::ostringstream stream;
-    auto statistics = dacoexec::huffman::decompress_stream(archive, stream);
+    auto statistics =
+      dacoexec::test::checked_stats(dacoexec::test::read_archive<dacoexec::huffman::decoder>(archive, stream, {}));
     CHECK(stream.str() == text);
     CHECK(statistics.frames_ == 9);
     CHECK(statistics.input_bytes_ == archive.size());
     CHECK(statistics.output_bytes_ == text.size());
-    CHECK_THROWS_AS(dacoexec::huffman::decompress(archive, { .max_output_bytes_ = 100 }), dacoexec::exception);
+    CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(archive, { .max_output_bytes_ = 100 })
+          == dacoexec::errc::output_limit_exceeded);
     archive.pop_back();
-    CHECK_THROWS_AS(dacoexec::huffman::decompress(archive), dacoexec::exception);
+    CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(archive) == dacoexec::errc::truncated_archive);
   }
   SECTION("ANS")
   {
@@ -99,14 +98,14 @@ TEST_CASE("Public codecs round trip complete archives with bounded streaming out
 TEST_CASE("Public codecs handle empty input and validate options before sink writes", "[facade]")
 {
   std::vector<std::byte> empty;
-  CHECK(dacoexec::huffman::decompress(dacoexec::huffman::compress(empty)).empty());
+  CHECK(dacoexec::test::valid_archive<dacoexec::huffman::decoder>(dacoexec::huffman::compress(empty)).empty());
   CHECK(dacoexec::ans::decompress(dacoexec::ans::compress(empty)).empty());
   std::ostringstream sink;
   CHECK_THROWS_AS(dacoexec::huffman::compress_stream(empty, sink, { .block_size_ = 0 }), dacoexec::exception);
   CHECK(sink.str().empty());
   CHECK_THROWS_AS(dacoexec::ans::compress_stream(empty, sink, { .block_size_ = 0 }), dacoexec::exception);
   CHECK(sink.str().empty());
-  CHECK_THROWS_AS(dacoexec::huffman::decompress(empty), dacoexec::exception);
+  CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(empty) == dacoexec::errc::truncated_archive);
   CHECK_THROWS_AS(dacoexec::ans::decompress(empty), dacoexec::exception);
 }
 

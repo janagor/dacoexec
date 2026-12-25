@@ -1,5 +1,6 @@
 #include "../../support/archive_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
+#include "huffman_cases.hpp"
 #include "rle_cases.hpp"
 #include "stream_cases.hpp"
 #include "trace_cases.hpp"
@@ -10,6 +11,7 @@
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/gzip_decoder.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/zlib_decoder.hpp>
@@ -48,6 +50,10 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexce
   if (codec == "inflate") { return test::check_stream<dacoexec::deflate::decoder>(bytes); }
   if (codec == "zlib") { return test::check_stream<dacoexec::zlib::decoder>(bytes); }
   if (codec == "gzip") { return test::check_stream<dacoexec::gzip::decoder>(bytes); }
+  if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
+  if (codec == "frame_parser") {
+    return test::check_archive_input<dacoexec::huffman::decoder, 4 * test::schedule_limit>(bytes);
+  }
   return codec == "rle" && test::check_archive_input<dacoexec::rle::decoder>(bytes);
 }
 }// namespace
@@ -82,6 +88,7 @@ auto main(int argc, char **argv) -> int
     return 2;
   }
   if (auto const code = test::recovery_checks()) { return code; }
+  if (auto const code = test::huffman_checks()) { return code; }
   if (auto const code = test::deflate_checks()) { return code; }
   if (auto const code = test::zlib_checks()) { return code; }
   if (auto const code = test::gzip_checks()) { return code; }

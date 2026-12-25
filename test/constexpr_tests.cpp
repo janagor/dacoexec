@@ -4,7 +4,6 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/huffman/block.hpp>
 #include <dacoexec/detail/huffman/canonical.hpp>
-#include <dacoexec/detail/huffman/decode_view.hpp>
 #include <dacoexec/detail/huffman/encoded_block.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/detail/support/byte.hpp>
@@ -298,14 +297,6 @@ static_assert([]() -> bool {
          && dacoexec::detail::huffman::try_make_canonical_codebook(lengths).has_value();
 }());
 
-using decode_range = dacoexec::detail::huffman::decode_view<std::ranges::empty_view<std::byte>>;
-static_assert(std::ranges::input_range<decode_range>);
-static_assert(std::ranges::view<decode_range>);
-static_assert(!std::ranges::forward_range<decode_range>);
-static_assert(!std::ranges::borrowed_range<decode_range>);
-static_assert(!std::copyable<decode_range>);
-static_assert(std::movable<decode_range>);
-static_assert(std::same_as<std::ranges::range_value_t<decode_range>, std::byte>);
 static_assert(!std::copyable<dacoexec::detail::huffman::encoded_block>);
 static_assert(std::is_nothrow_move_constructible_v<dacoexec::detail::huffman::encoded_block>);
 static_assert(

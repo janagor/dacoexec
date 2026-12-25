@@ -17,7 +17,8 @@ Only declarations documented in these facade headers are supported:
 | Header | Interface |
 | --- | --- |
 | `<dacoexec/dacoexec.hpp>` | All dependency-free facades below |
-| `<dacoexec/huffman.hpp>` | Huffman archive compression and decompression |
+| `<dacoexec/huffman.hpp>` | Huffman archive compression |
+| `<dacoexec/huffman_decoder.hpp>` | [Verified DHF1 decoding](docs/dhf1.md) |
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
@@ -65,12 +66,12 @@ and low-level namespaces have been removed; there are no compatibility wrappers.
 ## Codecs
 
 ```cpp
-#include <dacoexec/huffman.hpp>
+#include <dacoexec/ans.hpp>
 #include <string>
 
 std::string input = "hello hello hello";
-auto compressed = dacoexec::huffman::compress(input);
-auto restored = dacoexec::huffman::decompress(compressed); // vector<byte>
+auto compressed = dacoexec::ans::compress(input);
+auto restored = dacoexec::ans::decompress(compressed); // vector<byte>
 ```
 
 `ans::compress` / `ans::decompress` and `arithmetic::compress` /
@@ -79,6 +80,8 @@ write complete archives, including empty archives, and estimate models
 automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
+
+For DHF1 use `huffman::compress` and the [verified decoder](docs/dhf1.md#library-usage).
 
 For repeated bytes use `dacoexec::rle::encode` and `dacoexec::rle::decoder`.
 [DRL1](docs/rle.md) stores independent frames with a tag, original and stored
@@ -283,7 +286,7 @@ std::array<std::uint64_t, 3> values{1, 2, 13};
 auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
-The `views::encode` and `views::decode` namespaces both offer `huffman(options)`,
+The `views::encode` and `views::decode` namespaces both offer
 `ans(options)`, `arithmetic(options)`, `lz77(options)`, `lz78(options)`,
 `lzw(options)`, `bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
@@ -299,11 +302,11 @@ and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
 namespace dv = dacoexec::views;
 std::string input = "hello hello hello";
-auto archive = input | dv::encode::huffman({ .block_size_ = 64 * 1024 });
+auto archive = input | dv::encode::ans({ .block_size_ = 64 * 1024 });
 std::vector<std::byte> stored;
 std::ranges::copy(archive, std::back_inserter(stored));
 
-auto decoded = stored | dv::decode::huffman({ .max_output_bytes_ = 1024 * 1024 });
+auto decoded = stored | dv::decode::ans({ .max_output_bytes_ = 1024 * 1024 });
 std::vector<std::byte> restored;
 std::ranges::copy(decoded, std::back_inserter(restored));
 
@@ -453,6 +456,10 @@ of frames per batch. Frames are parsed sequentially and decoded and checksum
 verified concurrently. Output limits are reserved before decoding. Each batch
 is written only after all its frames verify; parsing or worker errors discard
 that batch. END and exact EOF are required. A sink error may leave partial output.
+
+The DHF1 decoder reports codec diagnostics via `set_error(dacoexec::failure)`.
+Host exceptions arrive as `std::exception_ptr`, and cancellation completes
+stopped. Use `stdexec::upon_error` to inspect a failure before `sync_wait`.
 
 The ANS namespace offers the same operations, including rANS and tANS decoding.
 Each lazy, single-use sender completes with the codec's public

@@ -15,6 +15,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
@@ -285,18 +286,23 @@ void check_codec_memory(bool high_entropy)
       checking_sink<decltype(generate)> restored{ .expected_ = generate };
       peak_allocations const reader;
       auto const decoded = [&] {
-        if constexpr (std::is_same_v<decltype(options), dacoexec::rle::encode_options>) {
+        if constexpr (std::is_same_v<decltype(options), dacoexec::rle::encode_options>
+                      || std::is_same_v<decltype(options), dacoexec::huffman::stream_options>) {
+          using decoder = std::conditional_t<std::is_same_v<decltype(options), dacoexec::rle::encode_options>,
+            dacoexec::rle::decoder,
+            dacoexec::huffman::decoder>;
           // The generic fixture host allocates its caller-owned frame scratch.
           // Keep this measurement confined to the decoder and preallocated pages.
           std::array<std::byte, release_block_size> scratch{};
-          return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<dacoexec::rle::decoder>(
+          return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<decoder>(
             archive, restored, { options.block_size_, size }, scratch));
         } else {
           return dacoexec::test::checked_stats(decode(archive, restored, {}));
         }
       }();
       auto const decoding = reader.bytes();
-      if ((name == "rle" || name == "deflate" || name == "gzip" || name == "zlib") && reader.attempts() != 0) {
+      if ((name == "rle" || name == "huffman" || name == "deflate" || name == "gzip" || name == "zlib")
+          && reader.attempts() != 0) {
         throw std::logic_error("Strict decoder allocated memory");
       }
       if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
@@ -367,7 +373,8 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
     if constexpr (use_ans) {
       return dacoexec::ans::decompress_stream(archive, decoded);
     } else {
-      return huffman::decompress_stream(archive, decoded);
+      return dacoexec::test::checked_stats(
+        dacoexec::test::read_archive<dacoexec::huffman::decoder>(archive, decoded, { memory_block_size, size }));
     }
   }();
   if (statistics.input_bytes_ != compressed.count_ || statistics.output_bytes_ != size || decoded.count_ != size
@@ -442,7 +449,6 @@ auto check_view_memory() -> void
       }
     }
   };
-  check(dv::encode::huffman({ .block_size_ = view_memory_block_size }), dv::decode::huffman());
   for (auto coder :
     { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::rans4, dacoexec::ans::entropy_coder::tans }) {
     check(dv::encode::ans({ .block_size_ = view_memory_block_size, .coder_ = coder }), dv::decode::ans());

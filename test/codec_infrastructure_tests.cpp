@@ -1,10 +1,8 @@
 #include "error_test_utils.hpp"
 #include <dacoexec/detail/adt/static_priority_queue.hpp>
 #include <dacoexec/detail/ans/format.hpp>
-#include <dacoexec/detail/huffman/format.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/views/ans_frame_parser.hpp>
-#include <dacoexec/detail/views/huffman_frame_parser.hpp>
 #include <dacoexec/error.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -52,11 +50,7 @@ template<class Format> auto check_parser_sequence_boundary(bool extra_data) -> v
     sink.write(std::vector<std::byte>{ std::byte{ 'A' } });
   };
   // Header bytes come from the codec, while the lifecycle uses its format policy.
-  if constexpr (std::is_same_v<Format, dacoexec::detail::support::huffman_frame_format>) {
-    dacoexec::detail::huffman::write_archive_header(sink);
-  } else {
-    dacoexec::detail::ans::write_archive_header(sink);
-  }
+  dacoexec::detail::ans::write_archive_header(sink);
   append_raw();
   if (extra_data) { append_raw(); }
   sink.write(dacoexec::detail::codec::encode_frame_header(header_type{}));
@@ -107,7 +101,6 @@ TEST_CASE("static priority queues retain ordering and contents at capacity", "[a
 TEST_CASE("frame parsers accept END at sequence exhaustion and reject further data", "[codec][ranges]")
 {
   for (auto const extra_data : { false, true }) {
-    check_parser_sequence_boundary<dacoexec::detail::support::huffman_frame_format>(extra_data);
     check_parser_sequence_boundary<dacoexec::detail::support::ans_frame_format>(extra_data);
   }
 }

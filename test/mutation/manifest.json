@@ -115,5 +115,19 @@
     "pattern": "decision\\.bit_offset_ = position;",
     "replacement": "decision.bit_offset_ = position+1;",
     "assertion": 65
+  },
+  {
+    "name": "DHF1 incomplete canonical tree",
+    "header": "detail/huffman/canonical_impl.hpp",
+    "pattern": "return slots == 0;",
+    "replacement": "return true;",
+    "assertion": 84
+  },
+  {
+    "name": "DHF1 nonzero padding",
+    "header": "detail/huffman/input_table.hpp",
+    "pattern": "\\(bits & mask\\) != 0",
+    "replacement": "false",
+    "assertion": 74
   }
 ]

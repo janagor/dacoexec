@@ -1,3 +1,4 @@
+#include "../test/support/archive_cases.hpp"
 #include "fixtures.hpp"
 #include <benchmark/benchmark.h>
 #include <dacoexec/ans.hpp>
@@ -5,6 +6,7 @@
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/detail/arithmetic/range/static/codec.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 
 #include <algorithm>
 #include <array>
@@ -59,7 +61,7 @@ auto decompress(bytes const &archive, codec coder) -> bytes
   case codec::context_binary:
     return dacoexec::arithmetic::decompress(archive);
   case codec::huffman:
-    return dacoexec::huffman::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive);
   case codec::rans:
   case codec::tans:
     return dacoexec::ans::decompress(archive);

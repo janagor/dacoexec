@@ -1,4 +1,4 @@
-//! Incremental archive compression and decompression.
+//! Incremental archive compression.
 #ifndef DACOEXEC_HUFFMAN_STREAM_HPP
 #define DACOEXEC_HUFFMAN_STREAM_HPP
 #include <dacoexec/detail/codec/stream.hpp>
@@ -29,7 +29,6 @@ namespace dacoexec::detail::huffman {
  * auto stats = huffman::compress_stream(bytes, sink);
  * @endcode
  *
- * @see decompress_stream
  * @see stream_statistics
  */
 template<std::ranges::viewable_range R, io::byte_output_sink S>
@@ -37,33 +36,5 @@ template<std::ranges::viewable_range R, io::byte_output_sink S>
 [[nodiscard]] auto compress_stream(R &&source, S &sink, stream_options options = {}) -> stream_statistics
 { return codec::compress_stream<stream_format>(std::forward<R>(source), sink, options); }
 
-/**
- * Earlier frames remain written if a later frame fails. Current frame content
- * and output limits are validated before its first write; sinks cannot roll back.
- *
- * Consumes a viewable byte input range once, parsing one complete owned frame
- * at a time. Decodes Huffman with inferred zero padding and verifies IEEE CRC32
- * over decoded bytes before calling sink.write() for that frame. RAW frames
- * also receive checksum validation. An empty archive writes no bytes.
- * END must be present with no trailing input. A later malformed frame or END
- * leaves earlier output intact; a sink failure can leave a prefix of the
- * current verified frame. Source, allocation, and sink exceptions propagate.
- *
- * @param source Complete DHF1 archive, including header and END.
- * @param sink Destination for decoded bytes.
- * @param options Per-frame size and cumulative decoded-output limits.
- * @return Completed statistics; input includes framing and output is plain bytes.
- * @throws dacoexec::exception (errc::invalid_argument) If max_frame_size_ is zero or exceeds the format limit.
- * @throws dacoexec::exception For malformed framing or code-length tables, checksum
- *     mismatch, or configured output limits; code() identifies the failure.
- * @throws dacoexec::exception (errc::invalid_payload) For malformed block content or padding.
- * @throws dacoexec::exception (errc::numeric_overflow) If statistics or frame sequence numbers overflow.
- * @see compress_stream
- * @see decode_options
- */
-template<std::ranges::viewable_range R, io::byte_output_sink S>
-  requires byte_input_range<std::views::all_t<R>>
-[[nodiscard]] auto decompress_stream(R &&source, S &sink, decode_options options = {}) -> stream_statistics
-{ return codec::decompress_stream<stream_format>(std::forward<R>(source), sink, options); }
 }// namespace dacoexec::detail::huffman
 #endif// DACOEXEC_HUFFMAN_STREAM_HPP

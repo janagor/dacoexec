@@ -37,11 +37,6 @@ template<std::ranges::input_range R> auto collect(R &&range) -> std::vector<std:
 
 template<class Function> auto with_codecs(Function function, std::size_t selected_block_size = block_size) -> void
 {
-  function(
-    dv::encode::huffman({ .block_size_ = selected_block_size }),
-    [](std::uint64_t limit = unlimited) -> auto { return dv::decode::huffman({ .max_output_bytes_ = limit }); },
-    [selected_block_size](
-      auto &source) -> auto { return dacoexec::huffman::compress(source, { .block_size_ = selected_block_size }); });
   for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
     function(
       dv::encode::ans({ .block_size_ = selected_block_size, .coder_ = coder }),
@@ -55,7 +50,6 @@ template<class Function> auto with_codecs(Function function, std::size_t selecte
 template<class R>
 concept archive_source = requires(R &&source) {
   dv::encode::huffman()(std::forward<R>(source));
-  dv::decode::huffman()(std::forward<R>(source));
   dv::encode::ans()(std::forward<R>(source));
   dv::decode::ans()(std::forward<R>(source));
 };
@@ -314,7 +308,6 @@ TEST_CASE("Archive adaptor factories validate options eagerly", "[archive_views]
   CHECK_THROWS_AS(dv::encode::ans({ .coder_ = static_cast<dacoexec::ans::entropy_coder>(99) }), dacoexec::exception);
   CHECK_THROWS_AS(
     dv::encode::ans({ .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 0 }), dacoexec::exception);
-  CHECK_THROWS_AS(dv::decode::huffman({ .max_frame_size_ = 0 }), dacoexec::exception);
   CHECK_THROWS_AS(dv::decode::ans({ .max_frame_size_ = 0 }), dacoexec::exception);
 }
 
@@ -414,14 +407,11 @@ TEST_CASE("Archive views terminate on source cursor failures", "[archive_views]"
 TEST_CASE("Archive view decode limits reject oversized frames", "[archive_views]")
 {
   std::string input(sample_size, 'x');
-  auto huffman = dacoexec::huffman::compress(input);
   auto ans = dacoexec::ans::compress(input);
-  CHECK_THROWS_AS(collect(huffman | dv::decode::huffman({ .max_frame_size_ = 10 })), dacoexec::exception);
   CHECK_THROWS_AS(collect(ans | dv::decode::ans({ .max_frame_size_ = 10 })), dacoexec::exception);
   constexpr std::size_t too_large = (16 * 1024 * 1024) + 1;
   CHECK_THROWS_AS(dv::encode::huffman({ .block_size_ = too_large }), dacoexec::exception);
   CHECK_THROWS_AS(dv::encode::ans({ .block_size_ = too_large }), dacoexec::exception);
-  CHECK_THROWS_AS(dv::decode::huffman({ .max_frame_size_ = too_large }), dacoexec::exception);
   CHECK_THROWS_AS(dv::decode::ans({ .max_frame_size_ = too_large }), dacoexec::exception);
 }
 
@@ -545,12 +535,9 @@ TEST_CASE("Archive pipelines preserve bytes across mismatched codec frame sizes"
     return static_cast<std::byte>(static_cast<unsigned char>(value));
   }));
   for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
-    auto pipeline = input | dv::encode::huffman({ .block_size_ = block_size }) | dv::decode::huffman()
+    auto pipeline = input | dv::encode::ans({ .block_size_ = block_size, .coder_ = coder }) | dv::decode::ans()
                     | dv::encode::ans({ .block_size_ = compressed_block_size, .coder_ = coder }) | dv::decode::ans();
     CHECK(collect(pipeline) == plain);
-    auto reverse = input | dv::encode::ans({ .block_size_ = compressed_block_size, .coder_ = coder })
-                   | dv::decode::ans() | dv::encode::huffman({ .block_size_ = block_size }) | dv::decode::huffman();
-    CHECK(collect(reverse) == plain);
   }
 }
 

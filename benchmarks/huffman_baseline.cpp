@@ -1,3 +1,5 @@
+#include <dacoexec/decoder.hpp>
+#include <limits>
 // Standalone DHF1 release comparison. See docs/dhf1.md.
 #include "../test/support/host_io.hpp"
 #include "../test/support/peak_allocations.hpp"
@@ -7,8 +9,8 @@
 #include <cstddef>
 #include <cstdlib>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <iostream>
 #include <vector>
 
@@ -52,17 +54,19 @@ void compare(bytes &plain)
   wire.resize(size);
   std::cout << "bytes " << size << '\n';
   bytes output(plain.size());
+  bytes scratch(plain.size());
   for (bool damaged : { false, true }) {
     if (damaged) { wire.pop_back(); }
     measure(damaged ? "truncated" : "decode", [&]() -> void {
-      bounded_sink sink{ .storage_ = output };
-      try {
-        static_cast<void>(dhf::decompress_stream(wire, sink));
-        if (damaged) { std::abort(); }
-      } catch (dacoexec::exception const &error) {
-        if (!damaged || error.code() != dacoexec::errc::truncated_archive) { std::abort(); }
+      dhf::decoder decoder;
+      if (!decoder.reset({ plain.size(), plain.size() }, scratch).has_value()) { std::abort(); }
+      auto const status = decoder.step(wire, true, output, std::numeric_limits<dacoexec::work_quota>::max());
+      if (damaged) {
+        if (!status.error_if() || status.error_if()->code_ != dacoexec::errc::truncated_archive) { std::abort(); }
+      } else if (!status.has_value() || !decoder.progress().complete_) {
+        std::abort();
       }
-      if (sink.accepted_ != plain.size()) { std::abort(); }
+      if (decoder.progress().written_ != plain.size()) { std::abort(); }
     });
     if (output != plain) { std::abort(); }
   }

@@ -314,6 +314,7 @@ foreach(
         trace
         encoder
         rle_decoder
+        huffman_decoder
         deflate_decoder
         zlib_decoder
         gzip_decoder)

@@ -63,7 +63,7 @@ using codec::payload_field_offset;
  */
 using codec::crc_field_offset;
 /**
- * Exact archive magic and zero reserved bytes accepted by read_archive_header().
+ * Exact archive magic and zero reserved bytes for DHF1.
  */
 inline constexpr std::array<std::byte, archive_header_size> archive_header_bytes{ std::byte{ 'D' },
   std::byte{ 'H' },
@@ -141,33 +141,6 @@ inline auto validate_frame_header(frame_header const &header, std::size_t limit 
   if (header.kind_ == frame_kind::raw && header.payload_size_ != header.uncompressed_size_) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_frame, "Inconsistent RAW sizes");
   }
-}
-
-/**
- * Checks the complete archive magic and reserved bytes.
- *
- * @throws dacoexec::exception (errc::invalid_archive) If any byte differs from archive_header_bytes.
- */
-inline auto read_archive_header(std::span<std::byte const, archive_header_size> bytes) -> void
-{
-  if (!std::ranges::equal(bytes, archive_header_bytes)) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_archive, "Invalid DHF1 header");
-  }
-}
-
-/**
- * Reads little-endian fields from exactly one frame header and validates them.
- *
- * @param limit Additional payload and uncompressed-size bound.
- * @return Validated host-representation header, including END.
- * @throws dacoexec::exception (errc::invalid_frame) If the decoded header violates validate_frame_header().
- */
-[[nodiscard]] inline auto read_frame_header(std::span<std::byte const, frame_header_size> bytes,
-  std::size_t limit = max_frame_size) -> frame_header
-{
-  auto header = codec::decode_frame_header<frame_header>(bytes);
-  validate_frame_header(header, limit);
-  return header;
 }
 
 /**

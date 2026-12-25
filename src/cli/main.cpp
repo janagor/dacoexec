@@ -32,6 +32,7 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
@@ -307,6 +308,20 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_rle = matches(dacoexec::detail::rle::signature);
     auto const is_lz77 = matches(dacoexec::detail::lz77::stream_format::archive_header_bytes);
     auto const is_lzss = matches(dacoexec::detail::lzss::stream_format::archive_header_bytes);
+    auto const read_archive = [&]<class Decoder>() -> dacoexec::result<void> {
+      typename Decoder::limits_type const limits{ .max_output_bytes_ = options.output_limit_ };
+      std::vector<std::byte> scratch(limits.max_frame_size_);
+      Decoder decoder;
+      auto const reset = decoder.reset(limits, scratch);
+      if (!reset.has_value()) { return reset; }
+      dacoexec::client::range_reader pages(source);
+      auto const decoded = dacoexec::client::drive(decoder, pages, output);
+      if (auto const *error = decoded.error_if()) { return dacoexec::result<void>::fail(*error); }
+      if (*decoded.value_if() != dacoexec::step_status::done) {
+        return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
+      }
+      return dacoexec::result<void>::success();
+    };
     auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::stream_format::archive_header_bytes);
     auto const is_lz78 = matches(dacoexec::detail::lz78::stream_format::archive_header_bytes);
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
@@ -346,17 +361,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       static_cast<void>(
         dacoexec::fse::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_rle) {
-      dacoexec::rle::limits const limits{ .max_output_bytes_ = options.output_limit_ };
-      std::vector<std::byte> scratch(limits.max_frame_size_);
-      dacoexec::rle::decoder decoder;
-      auto const reset = decoder.reset(limits, scratch);
-      if (!reset.has_value()) { return reset; }
-      dacoexec::client::range_reader pages(source);
-      auto const decoded = dacoexec::client::drive(decoder, pages, output);
-      if (auto const *error = decoded.error_if()) { return dacoexec::result<void>::fail(*error); }
-      if (*decoded.value_if() != dacoexec::step_status::done) {
-        return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
-      }
+      auto const status = read_archive.template operator()<dacoexec::rle::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_arithmetic) {
       static_cast<void>(
         dacoexec::arithmetic::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -364,8 +370,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       static_cast<void>(
         dacoexec::ans::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else {
-      static_cast<void>(
-        dacoexec::huffman::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::huffman::decoder>();
+      if (!status.has_value()) { return status; }
     }
   }
   if (input.bad()) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Input read failed"); }
@@ -437,7 +443,7 @@ try {
         block_size,
         "Source bytes per block (native 1-16777216, default 1048576, DEFLATE/zlib/gzip 1-65535, default 65535, LZ4 "
         "65536 (default), 262144, 1048576 or 4194304, Snappy 1-65536, default 65536)")
-      ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::decode_options{}.max_frame_size_));
+      ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::limits{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
   compress->add_flag("--force", force);

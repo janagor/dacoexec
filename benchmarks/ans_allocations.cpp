@@ -1,12 +1,14 @@
+#include <dacoexec/decoder.hpp>
+#include <limits>
 //! Allocation probe for ordinary allocations used by single-threaded codecs.
 #include "fixtures.hpp"
 #include <cstddef>
 #include <cstdlib>
 #include <dacoexec/detail/ans/block.hpp>
 #include <dacoexec/detail/ans/encoded_block.hpp>
-#include <dacoexec/detail/huffman/block.hpp>
-#include <dacoexec/detail/huffman/encoded_block.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
+#include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <exception>
 #include <iostream>
 #include <new>
@@ -84,7 +86,7 @@ try {
                   << statistics.bytes_ << '\n';
       };
       dacoexec::detail::ans::encoded_block ans_encoded;
-      dacoexec::detail::huffman::encoded_block huffman_encoded;
+      std::vector<std::byte> huffman_encoded;
       allocation_statistics statistics;
       {
         dacoexec::detail::byte_block block{ 0, input };
@@ -101,16 +103,22 @@ try {
       report("rans", "decode", statistics);
       statistics = {};
       {
-        dacoexec::detail::byte_block block{ 0, input };
         measurement const guard{ statistics };
-        huffman_encoded = dacoexec::detail::huffman::compress_block(std::move(block));
+        huffman_encoded = dacoexec::huffman::compress(input, { .block_size_ = size });
       }
       report("huffman", "encode", statistics);
       statistics = {};
       {
+        std::vector<std::byte> scratch(size);
+        std::vector<std::byte> output(size);
         measurement const guard{ statistics };
-        auto decoded = dacoexec::detail::huffman::decompress_block(std::move(huffman_encoded), size);
-        if (decoded.bytes_ != input) { return 1; }
+        dacoexec::huffman::decoder decoder;
+        if (!decoder.reset({ size, size }, scratch).has_value()
+            || !decoder.step(huffman_encoded, true, output, std::numeric_limits<dacoexec::work_quota>::max())
+              .has_value()
+            || !decoder.progress().complete_ || output != input) {
+          return 1;
+        }
       }
       report("huffman", "decode", statistics);
     }

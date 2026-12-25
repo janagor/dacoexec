@@ -2,8 +2,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/execution.hpp>
+#include <dacoexec/result.hpp>
+#include <exception>
 #include <exec/static_thread_pool.hpp>
+#include <optional>
 #include <stdexec/execution.hpp>
+#include <type_traits>
 
 #include <algorithm>
 #include <array>
@@ -125,10 +129,24 @@ template<codec_family family> auto check_failures() -> void
                         std::uint64_t output_limit = std::numeric_limits<std::uint64_t>::max(),
                         std::size_t limit = frame_size) -> void {
     output.bytes_.clear();
-    REQUIRE_THROWS_MATCHES(stdexec::sync_wait(codec<family>::decode(
-                             pool.get_scheduler(), std::move(source), output, capacity, output_limit, limit)),
-      dacoexec::exception,
-      dacoexec::test::error_is(error));
+    auto sender = codec<family>::decode(pool.get_scheduler(), std::move(source), output, capacity, output_limit, limit);
+    if constexpr (family == codec_family::huffman) {
+      std::optional<dacoexec::failure> seen;
+      auto handle = [&seen](auto const &reason) -> dacoexec::huffman::stream_statistics {
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+          seen = reason;
+        } else {
+          std::rethrow_exception(reason);
+        }
+        return {};
+      };
+      REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
+      REQUIRE(seen);
+      CHECK(seen->code_ == error);
+    } else {
+      REQUIRE_THROWS_MATCHES(
+        stdexec::sync_wait(std::move(sender)), dacoexec::exception, dacoexec::test::error_is(error));
+    }
   };
   expect_error(archive, dacoexec::errc::invalid_argument, 0);
   CHECK(output.bytes_.empty());

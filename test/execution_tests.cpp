@@ -1,5 +1,6 @@
 #include "cmake/strict/huffman_cases.hpp"
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/ans.hpp>
@@ -19,6 +20,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/execution.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
@@ -46,6 +48,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -125,6 +128,8 @@ struct destructive_receiver
   auto set_error([[maybe_unused]] std::exception_ptr const &error) const noexcept -> void
   { complete(error_completion); }
 
+  auto set_error(dacoexec::failure) const noexcept -> void { complete(error_completion); }
+
   auto set_stopped() const noexcept -> void { complete(stopped_completion); }
 };
 
@@ -160,6 +165,8 @@ struct completion_receiver
   template<class T> auto set_value([[maybe_unused]] T &&value) noexcept -> void { promise_->set_value(0); }
 
   auto set_error(std::exception_ptr error) const noexcept -> void { promise_->set_exception(std::move(error)); }
+
+  auto set_error(dacoexec::failure) const noexcept -> void { promise_->set_value(error_completion); }
 
   auto set_stopped() const noexcept -> void { promise_->set_value(1); }
 };
@@ -313,7 +320,8 @@ TEST_CASE("Parallel DHF1 matches sequential output and round trips", "[execution
           REQUIRE(actual.output_bytes_ == expected.output_bytes_);
           REQUIRE(actual.frames_ == expected.frames_);
           vector_sink decoded;
-          auto const statistics = huffman::decompress_stream(parallel.bytes_, decoded);
+          auto const statistics = dacoexec::test::checked_stats(
+            dacoexec::test::read_archive<dacoexec::huffman::decoder>(parallel.bytes_, decoded, {}));
           REQUIRE(statistics.output_bytes_ == input.size());
           REQUIRE(decoded.bytes_ == input);
         }
@@ -647,7 +655,8 @@ TEST_CASE("Parallel compression consumes an actual single-pass stream range", "[
   auto const completed = stdexec::sync_wait(std::move(sender));
   REQUIRE(completed.has_value());
   vector_sink decoded;
-  auto const statistics = huffman::decompress_stream(output.bytes_, decoded);
+  auto const statistics =
+    dacoexec::test::checked_stats(dacoexec::test::read_archive<dacoexec::huffman::decoder>(output.bytes_, decoded, {}));
   REQUIRE(statistics.output_bytes_ == text.size());
   REQUIRE(std::ranges::all_of(decoded.bytes_, [](std::byte byte) -> bool { return byte == std::byte{ 'z' }; }));
 }
@@ -1427,13 +1436,17 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
     bytes const input(block_size * (capacity + 1), std::byte{ 'A' });
     static_cast<void>(dacoexec::detail::codec::compress_stream<Format>(input, archive, { .block_size_ = block_size }));
     auto source = std::views::all(archive.bytes_);
-    using source_type = dacoexec::detail::codec::parallel_decode_source<decltype(source), vector_sink, Format>;
+    constexpr bool checked = std::is_same_v<Format, dacoexec::detail::huffman::stream_format>;
+    using source_type = std::conditional_t<checked,
+      dacoexec::detail::huffman::batch_source<decltype(source), vector_sink>,
+      dacoexec::detail::codec::parallel_decode_source<decltype(source), vector_sink, Format>>;
     vector_sink output;
     timed_gate entered(capacity);
     timed_gate release(1);
     std::atomic<std::size_t> finished{ 0 };
-    dacoexec::detail::codec::frame_worker<Format> decode{ {} };
-    auto worker = [&](typename Format::frame_type frame) -> dacoexec::detail::byte_block {
+    std::conditional_t<checked, dacoexec::detail::huffman::batch_worker, dacoexec::detail::codec::frame_worker<Format>>
+      decode{};
+    auto worker = [&](typename source_type::input_type frame) -> typename source_type::result_type {
       entered.arrive();
       if (!release.wait()) { throw std::runtime_error("Decode gate timed out"); }
       auto result = decode(std::move(frame));

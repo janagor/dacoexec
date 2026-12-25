@@ -79,6 +79,7 @@ target_compile_features(dacoexec INTERFACE cxx_std_20)
 set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/dacoexec.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ans.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/rle.hpp"
