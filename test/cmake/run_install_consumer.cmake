@@ -46,6 +46,7 @@ foreach(
   errc.hpp
   result.hpp
   decoder.hpp
+  trace.hpp
   rle_decoder.hpp
   deflate_decoder.hpp
   zlib_decoder.hpp

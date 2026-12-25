@@ -2,6 +2,7 @@
 #include "../../support/stream_schedules.hpp"
 #include "rle_cases.hpp"
 #include "stream_cases.hpp"
+#include "trace_cases.hpp"
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -83,5 +84,6 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::deflate_checks()) { return code; }
   if (auto const code = test::zlib_checks()) { return code; }
   if (auto const code = test::gzip_checks()) { return code; }
+  if (auto const code = test::trace_checks()) { return code; }
   return test::fragmentation_checks();
 }

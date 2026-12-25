@@ -75,3 +75,11 @@ padding. Gzip metadata, extra data, name and comment records carry byte
 counts and bit ranges, including string terminators. No metadata is buffered.
 FHCRC compares the header before its checksum field and covers no plaintext.
 CRC32 and ISIZE checks cover only their member. A member end confirms both.
+
+## Installed consumer
+
+The [strict consumer](../test/cmake/strict/trace_cases.hpp) probes support per
+codec, compares continuing and suppressed steps to ordinary calls under identical
+page schedules, and cancels at every record of short streams. It runs in both
+exception modes with the [installed package](strict-decoding.md). DRL1 does
+not implement this DEFLATE event schema.
