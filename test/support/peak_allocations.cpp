@@ -20,6 +20,7 @@ using dacoexec::test::allocation_statistics;
 // NOLINTBEGIN(cppcoreguidelines-owning-memory,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-pro-bounds-pointer-arithmetic)
 auto allocate(std::size_t size, std::size_t alignment) -> void *
 {
+  ++allocation_statistics().attempts_;
   alignment = std::max(alignment, alignof(allocation_header));
   auto const capacity = std::max(size, std::size_t{ 1 });
   auto const overhead = sizeof(allocation_header) + alignment - 1U;

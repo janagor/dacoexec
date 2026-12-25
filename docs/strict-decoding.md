@@ -56,3 +56,28 @@ truncated input and a configured output limit. A second invalid gzip
 member cannot revoke verification of the first. A DRL1 header that
 declares four bytes with a cap of three fails at byte 21 before any body
 read, even if the body is missing. No part of a failing frame is delivered.
+
+## Throughput baseline
+
+Use the Clang shell without sanitizers. The standalone benchmark prepares
+one MiB of 32-byte runs, cycling through values 0–250. It checks full
+plaintext on success and requires failure after deleting the last wire
+byte. Report the median of five batches of 32 decodes in plaintext MiB/s,
+including attempted plaintext for rejected input. Count C++ allocation
+attempts only inside the decode loop, excluding the host buffers.
+
+```sh
+clang++ -std=c++20 -O3 -DNDEBUG -Iinclude benchmarks/decode_baseline.cpp \
+  test/support/peak_allocations.cpp -o out/decode-baseline
+out/decode-baseline
+```
+
+| Codec | Valid MiB/s | Attempts | Truncated MiB/s | Attempts |
+| --- | ---: | ---: | ---: | ---: |
+| DRL1 | 324 | 3 | 320 | 8 |
+| Raw DEFLATE | 457 | 0 | 470 | 4 |
+| zlib | 168 | 0 | 183 | 4 |
+| gzip | 125 | 0 | 181 | 4 |
+
+The host was also compiling tests. Rerun both binaries on an idle host
+before attributing any difference to implementation changes.

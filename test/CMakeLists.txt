@@ -41,6 +41,7 @@ add_executable(
   dacoexec_tests
   tests.cpp
   error_contract_tests.cpp
+  decoder_tests.cpp
   error_category_identity.cpp
   facade_tests.cpp
   archive_view_tests.cpp

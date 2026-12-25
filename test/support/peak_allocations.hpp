@@ -7,6 +7,7 @@ namespace dacoexec::test {
 struct allocation_counters
 {
   std::size_t retained_ = 0;
+  std::size_t attempts_ = 0;
   std::size_t peak_ = 0;
 };
 
@@ -19,9 +20,14 @@ inline auto allocation_statistics() -> allocation_counters &
 class peak_allocations
 {
   std::size_t baseline_ = allocation_statistics().retained_;
+  std::size_t initial_attempts_ = allocation_statistics().attempts_;
+
 
 public:
   peak_allocations() { allocation_statistics().peak_ = baseline_; }
+
+  [[nodiscard]] auto attempts() const noexcept -> std::size_t
+  { return allocation_statistics().attempts_ - initial_attempts_; }
 
   [[nodiscard]] auto bytes() const noexcept -> std::size_t { return allocation_statistics().peak_ - baseline_; }
 
