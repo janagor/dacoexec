@@ -1,0 +1,181 @@
+//! DRL1 state machine. Only scratch persists between calls.
+#ifndef DACOEXEC_DETAIL_RLE_DECODER_HPP
+#define DACOEXEC_DETAIL_RLE_DECODER_HPP
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <dacoexec/decoder.hpp>
+#include <dacoexec/detail/codec/count.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/rle/frame.hpp>
+#include <dacoexec/result.hpp>
+#include <limits>
+#include <span>
+
+namespace dacoexec::detail::rle {
+struct limits
+{
+  std::size_t max_frame_size_ = codec::native_max_frame;
+  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
+};
+
+class decoder
+{
+  enum class stage { signature, header, body, verify, drain, eof };
+  using outcome = codec::step_result;
+  codec::session state_{};
+  stage next_ = stage::signature;
+  std::span<std::byte> scratch_{};
+  std::uint64_t limit_ = 0;
+  std::array<std::byte, codec::frame_header_size> header_{};
+  std::size_t filled_ = 0;
+  frame frame_{};
+  std::size_t drained_ = 0;
+
+  [[nodiscard]] auto missing_field() const noexcept -> field
+  {
+    if (next_ == stage::signature) { return filled_ < 4 ? field::signature : field::reserved; }
+    if (next_ == stage::body) { return field::body; }
+    if (filled_ == 0) { return field::frame_tag; }
+    if (filled_ < codec::payload_field_offset) { return field::plain_size; }
+    if (filled_ < codec::crc_field_offset) { return field::payload_size; }
+    return field::checksum;
+  }
+
+  auto accept_header(codec::step_io &io) noexcept -> result<void>
+  {
+    auto const size = next_ == stage::signature ? codec::native_archive_size : codec::frame_header_size;
+    auto const count = std::min(io.input_.size(), size - filled_);
+    auto const part = io.input_.first(count);
+    auto const moved = io.consume(count);
+    if (!moved.has_value()) { return moved; }
+    std::ranges::copy(part, std::span(header_).subspan(filled_).begin());
+    filled_ += count;
+    if (filled_ != size) { return result<void>::success(); }
+    filled_ = 0;
+    if (next_ == stage::signature) {
+      next_ = stage::header;
+      constexpr auto signature = codec::native_magic<std::array{ 'D', 'R', 'L', '1' }>;
+      return codec::check_signature(std::span(header_).first<codec::native_archive_size>(), signature);
+    }
+
+    auto &progress = state_.progress_;
+    auto const parsed = codec::checked_native_header<false>(
+      header_, { scratch_.size(), limit_ - progress.reserved_bytes_ }, progress.bit_offset_);
+    if (auto const *error = parsed.error_if()) { return result<void>::fail(*error); }
+    auto const &header = *parsed.value_if();
+    if (header.kind_ == codec::native_kind::end) {
+      next_ = stage::eof;
+    } else {
+      progress.reserved_bytes_ += header.uncompressed_size_;// checked against remaining budget
+      frame_ = frame{ header, progress.bit_offset_ };
+      next_ = stage::body;
+    }
+    return result<void>::success();
+  }
+
+  auto verify() noexcept -> result<void>
+  {
+    auto const verified = frame_.verify(scratch_);
+    if (auto const *error = verified.error_if()) { return result<void>::fail(*error); }
+    if (*verified.value_if()) {
+      auto &progress = state_.progress_;
+      auto const counted = codec::advance_count(progress.frames_, 1, field::frame_count);
+      if (!counted.has_value()) { return counted; }
+      progress.verified_bytes_ = progress.decoded_bytes_;
+      drained_ = 0;
+      next_ = stage::drain;
+    }
+    return result<void>::success();
+  }
+
+  auto run(codec::step_io io, work_quota work) noexcept -> outcome
+  {
+    while (work != 0) {
+      --work;
+      switch (next_) {
+      case stage::signature:
+      case stage::header:
+      case stage::body: {
+        if (io.input_.empty()) { return io.missing(errc::truncated_archive, missing_field()); }
+        auto const status = next_ == stage::body ? frame_.expand(io, scratch_) : accept_header(io);
+        if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+        if (next_ == stage::body && frame_.left_ == 0) { next_ = stage::verify; }
+        break;
+      }
+      case stage::verify: {
+        auto const status = verify();
+        if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+        break;
+      }
+      case stage::drain: {
+        if (io.output_.empty()) { return outcome::success(step_status::need_output); }
+        auto const written = io.drain(scratch_.first(frame_.produced_).subspan(drained_));
+        if (auto const *error = written.error_if()) { return outcome::fail(*error); }
+        drained_ += *written.value_if();
+        if (drained_ == frame_.produced_) { next_ = stage::header; }
+        break;
+      }
+      case stage::eof:
+        if (!io.input_.empty()) {
+          return outcome::fail({ errc::invalid_archive, field::end_of_stream, state_.progress_.bit_offset_ });
+        }
+        return outcome::success(state_.final_ ? step_status::done : step_status::need_input);
+      }
+    }
+    return outcome::success(step_status::yielded);
+  }
+
+public:
+  decoder() = default;
+  decoder(decoder const &) = delete;
+  auto operator=(decoder const &) -> decoder & = delete;
+  decoder(decoder &&) = delete;
+  auto operator=(decoder &&) -> decoder & = delete;
+  ~decoder() = default;
+
+  auto reset(limits options, std::span<std::byte> workspace) noexcept -> result<void>
+  {
+    state_ = {};
+    scratch_ = {};
+    if (!options.max_frame_size_ || options.max_frame_size_ > codec::native_max_frame) {
+      return result<void>::fail({ errc::invalid_argument, field::limits });
+    }
+    if (workspace.size() < options.max_frame_size_) {
+      return result<void>::fail({ errc::capacity_exceeded, field::workspace });
+    }
+    scratch_ = workspace.first(options.max_frame_size_);
+    limit_ = options.max_output_bytes_;
+    next_ = stage::signature;
+    filled_ = 0;
+    state_.reset();
+    return result<void>::success();
+  }
+
+  auto step(std::span<std::byte const> input, bool final, std::span<std::byte> output, work_quota work) noexcept
+    -> outcome
+  {
+    auto const started = state_.begin(input.size(), final, work);
+    if (auto const *error = started.error_if()) {
+      scratch_ = {};
+      return outcome::fail(*error);
+    }
+    auto const status = state_.finish(run({ state_, input, output }, work));
+    if (!state_.active_) { scratch_ = {}; }
+    return status;
+  }
+
+  [[nodiscard]] auto progress() const noexcept -> decode_progress { return state_.progress_; }
+
+  auto cancel() noexcept -> outcome
+  {
+    scratch_ = {};
+    return state_.cancel();
+  }
+};
+}// namespace dacoexec::detail::rle
+#endif

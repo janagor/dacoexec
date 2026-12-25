@@ -5,9 +5,9 @@
 #include <concepts>
 #include <cstdint>
 #include <dacoexec/errc.hpp>
+#include <memory>
 #include <optional>
 #include <type_traits>
-#include <variant>
 
 namespace dacoexec {
 enum class field : std::uint16_t {
@@ -43,7 +43,7 @@ struct failure
   constexpr auto operator==(failure const &) const noexcept -> bool = default;
 };
 
-// Only trivial small values may cross the codec boundary. Variant assignment
+// Only trivial small values may cross the codec boundary. Trivial assignment
 // cannot throw or leave an empty alternative for these types.
 template<class T>
 concept result_value =
@@ -55,22 +55,30 @@ concept result_value =
 
 template<result_value T> class [[nodiscard]] result
 {
-  std::variant<T, failure> data_;
+  // Only the private constructors select an alternative. Trivial copies
+  // preserve the active member and tag together.
+  union {
+    T value_;
+    failure error_;
+  };
 
-  explicit constexpr result(T value) noexcept : data_(std::in_place_index<0>, value) {}
+  bool valid_;
 
-  explicit constexpr result(failure error) noexcept : data_(std::in_place_index<1>, error) {}
+  explicit constexpr result(T value) noexcept : value_(value), valid_(true) {}
+
+  explicit constexpr result(failure error) noexcept : error_(error), valid_(false) {}
 
 public:
   static constexpr auto success(T value) noexcept -> result { return result(value); }
 
   static constexpr auto fail(failure error) noexcept -> result { return result(error); }
 
-  [[nodiscard]] constexpr auto has_value() const noexcept -> bool { return data_.index() == 0; }
+  [[nodiscard]] constexpr auto has_value() const noexcept -> bool { return valid_; }
 
-  [[nodiscard]] constexpr auto value_if() const noexcept -> T const * { return std::get_if<0>(&data_); }
+  [[nodiscard]] constexpr auto value_if() const noexcept -> T const *
+  { return valid_ ? std::addressof(value_) : nullptr; }
 
-  [[nodiscard]] constexpr auto error_if() const noexcept -> failure const * { return std::get_if<1>(&data_); }
+  [[nodiscard]] constexpr auto error_if() const noexcept -> failure const * { return valid_ ? nullptr : &error_; }
 };
 
 template<> class [[nodiscard]] result<void>

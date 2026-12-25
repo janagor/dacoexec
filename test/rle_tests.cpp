@@ -1,11 +1,14 @@
+#include "../src/decoder_driver.hpp"
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/host_io.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/stream.hpp>
 #include <dacoexec/detail/rle/archive_format.hpp>
+#include <dacoexec/detail/rle/decoder.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/rle.hpp>
@@ -256,4 +259,113 @@ TEST_CASE("DRL1 checks exact EOF on demand and a failed view stays empty", "[rle
   std::ranges::advance(position, dacoexec::test::archive::archive_header);
   CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
   CHECK(encoded.begin() == encoded.end());
+}
+
+TEST_CASE("DRL1 steps resume every split with bounded input and output", "[rle][decoder]")
+{
+  using namespace dacoexec;
+  detail::rle::decoder decoder;
+  std::array<std::byte, 4> scratch{};
+  auto const archive = fixture("repeat.drl");
+  for (std::size_t split = 0; split <= archive.size(); ++split) {
+    REQUIRE(decoder.reset({ 4, 4 }, scratch).has_value());
+    bool final = false;
+    std::array<std::byte, 4> delivered{};
+    auto input = std::span(archive).first(split);
+    for (unsigned calls = 0; calls != 30; ++calls) {
+      std::array<std::byte, 1> output{};
+      auto const status = decoder.step(input, final, output, 1);
+      REQUIRE(status.has_value());
+      auto const progress = decoder.progress();
+      REQUIRE(progress.consumed_ <= input.size());
+      input = input.subspan(progress.consumed_);
+      if (progress.written_) {
+        CHECK(progress.verified_bytes_ == 4);
+        delivered.at(progress.delivered_bytes_ - 1) = output.front();
+      }
+      if (*status.value_if() == step_status::done) { break; }
+      if (*status.value_if() == step_status::need_input) {
+        REQUIRE_FALSE(final);
+        REQUIRE(input.empty());
+        input = std::span(archive).subspan(split);
+        final = true;
+      } else {
+        CHECK(*status.value_if() == step_status::yielded);
+      }
+    }
+    REQUIRE(decoder.progress().complete_);
+    CHECK(decoder.progress().input_bytes_ == 36);
+    CHECK(decoder.progress().bit_offset_ == 288);
+    CHECK(decoder.progress().frames_ == 1);
+    CHECK(std::ranges::count(delivered, byte_a) == 4);
+  }
+}
+
+TEST_CASE("DRL1 requires END and EOF, keeps verified frames and checks limits before body reads", "[rle][decoder]")
+{
+  using namespace dacoexec;
+  detail::rle::decoder decoder;
+  std::array<std::byte, 4> scratch{};
+  std::array<std::byte, 8> output{};
+  auto const repeat = fixture("repeat.drl");
+  auto const raw = fixture("raw.drl");
+  auto const run = [&](std::span<std::byte const> wire, unsigned limit = 8) {
+    REQUIRE(decoder.reset({ 4, limit }, scratch).has_value());
+    return decoder.step(wire, true, output, 100);
+  };
+  auto const over = run(std::span(repeat).first(21), 3);
+  REQUIRE(over.error_if());
+  CHECK(*over.error_if() == failure{ errc::output_limit_exceeded, field::plain_size, 72 });
+  CHECK(decoder.progress().input_bytes_ == 21);
+  CHECK(decoder.progress().written_ == 0);
+  for (std::size_t size = 0; size < repeat.size(); ++size) {
+    auto const status = run(std::span(repeat).first(size));
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == errc::truncated_archive);
+    CHECK(status.error_if()->bit_offset_ == size * 8);
+    CHECK(decoder.progress().written_ == (size < 23 ? 0 : 4));
+  }
+  auto trailing = repeat;
+  trailing.push_back(byte_a);
+  CHECK(run(trailing).error_if()->code_ == errc::invalid_archive);
+  CHECK(decoder.progress().written_ == 4);
+  auto mixed = raw;
+  mixed.resize(mixed.size() - 13);
+  auto const start = mixed.size();
+  mixed.insert(mixed.end(), repeat.begin() + 8, repeat.end());
+  CHECK(*run(mixed).value_if() == step_status::done);
+  CHECK(decoder.progress().frames_ == 2);
+  CHECK(output.front() == byte_b);
+  CHECK(output.at(4) == byte_a);
+  CHECK(run(mixed, 4).error_if()->code_ == errc::output_limit_exceeded);
+  mixed.at(start + 9) ^= std::byte{ 1 };
+  CHECK(run(mixed).error_if()->code_ == errc::checksum_mismatch);
+  CHECK(decoder.progress().written_ == 1);
+  CHECK(decoder.progress().verified_bytes_ == 1);
+  CHECK(decoder.progress().frames_ == 1);
+  CHECK(decoder.step({}, true, {}, 1).error_if()->code_ == errc::invalid_state);
+  CHECK(decoder.progress().written_ == 0);
+  CHECK(*run(repeat).value_if() == step_status::done);
+}
+
+TEST_CASE("Native driver distinguishes source and destination errors from decoder failures", "[rle][decoder]")
+{
+  using namespace dacoexec;
+  detail::rle::decoder decoder;
+  std::array<std::byte, 4> scratch{};
+  std::array<std::byte, 4> output{};
+  auto const wire = fixture("repeat.drl");
+  test::page_source source{ wire };
+  test::bounded_sink sink{ std::span(output).first(2) };
+  REQUIRE(decoder.reset({ 4, 4 }, scratch).has_value());
+  CHECK_THROWS_AS(client::drive(decoder, source, sink), test::bounded_sink::short_write);
+  CHECK(sink.accepted_ == 2);
+  CHECK(sink.calls_ == 1);
+  CHECK(decoder.step({}, true, {}, 1).error_if()->code_ == errc::invalid_state);
+  source = { wire, true };
+  sink = { output };
+  REQUIRE(decoder.reset({ 4, 4 }, scratch).has_value());
+  CHECK_THROWS_AS(client::drive(decoder, source, sink), test::page_source::read_failure);
+  CHECK(sink.accepted_ == 4);
+  CHECK_FALSE(decoder.progress().complete_);
 }
