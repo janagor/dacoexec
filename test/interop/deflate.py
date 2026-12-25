@@ -112,6 +112,12 @@ def run(cli, directory):
     check_failure(cli, directory, raw + b"\0", *explicit)
     check_failure(cli, directory, raw + raw, *explicit)
     check_failure(cli, directory, raw, *explicit, "--max-output-size", "32767")
+    # zlib accepts symbol 284 with extra 31. The strict profile requires
+    # canonical symbol 285 for a 258-byte match.
+    noncanonical = bytes.fromhex("731cf90000")
+    if zlib.decompress(noncanonical, -15) != b"A" * 259:
+        raise AssertionError("invalid alternate-length fixture")
+    check_failure(cli, directory, noncanonical, *explicit)
     print(f"zlib {zlib.ZLIB_RUNTIME_VERSION}, stored, fixed and dynamic streams passed")
 
 

@@ -19,5 +19,26 @@
     "pattern": "(?s)state_ = \\{\\};.*?state_\\.reset\\(\\);",
     "replacement": "auto const previous = state_.progress_.delivered_bytes_; \\g<0> state_.progress_.delivered_bytes_ = previous;",
     "assertion": 14
+  },
+  {
+    "name": "DEFLATE empty block quota",
+    "header": "detail/deflate/payload.hpp",
+    "pattern": "\\-\\-work;",
+    "replacement": "if(next_!=stage::header){--work;}",
+    "assertion": 31
+  },
+  {
+    "name": "DEFLATE length extra bit order",
+    "header": "detail/deflate/input_bits.hpp",
+    "pattern": "auto const value = buffer_ \\& \\(\\(1U << width\\) \\- 1U\\);",
+    "replacement": "auto value=buffer_ & ((1U<<width)-1U); if(operation==field::match_length && width==2){value=((value&1U)<<1U)|(value>>1U);}",
+    "assertion": 32
+  },
+  {
+    "name": "DEFLATE distance beyond history",
+    "header": "detail/lz77/window.hpp",
+    "pattern": "distance <= available_",
+    "replacement": "distance <= window",
+    "assertion": 33
   }
 ]

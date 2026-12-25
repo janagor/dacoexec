@@ -1,3 +1,4 @@
+#include "support/stream_schedules.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -268,4 +269,38 @@ TEST_CASE("Only raw DEFLATE requires EOF after payload alignment", "[stream-deco
   CHECK(*decoder.step({}, true, {}, 1).value_if() == dacoexec::step_status::done);
   CHECK(decoder.progress().complete_);
   CHECK(decoder.progress().verified_bytes_ == 0);
+}
+
+namespace {
+template<class Decoder> void exercise_splits(std::vector<unsigned char> input, std::size_t count)
+{
+  constexpr std::uint32_t seed = 1951;
+  auto const wire = std::as_bytes(std::span(input));
+  auto const check = [&](auto bytes, std::size_t cap) {
+    for (std::size_t split = 0; split <= bytes.size(); ++split) {
+      CAPTURE(split, cap, bytes.size());
+      REQUIRE(dacoexec::test::compare_stream<Decoder>(bytes, seed, split, cap));
+    }
+  };
+  check(wire, 0);
+  if (count != 0) { check(wire, count - 1); }
+  for (std::size_t size = 0; size <= wire.size(); ++size) { check(wire.first(size), count); }
+  for (auto &byte : input) {
+    for (unsigned bit = 0; bit < raw::octet; ++bit) {
+      auto const mask = static_cast<unsigned char>(1U << bit);
+      byte ^= mask;
+      check(wire, count);
+      byte ^= mask;
+    }
+  }
+}
+}// namespace
+
+TEST_CASE("Raw DEFLATE damage and limits are independent of page boundaries", "[stream-decoder]")
+{
+  using decoder = dacoexec::deflate::decoder;
+  exercise_splits<decoder>({ 3, 0xfc }, 0);
+  exercise_splits<decoder>({ 1, 1, 0, 0xfe, 0xff, 'A' }, 1);
+  exercise_splits<decoder>({ 0x73, 0x1c, 5, 0 }, 259);
+  exercise_splits<decoder>({ 5, 0xc0, 0xb5, 9, 0, 0, 0, 0, 0xa0, 0xdb, 0xfc, 0xff, 0x29, 0x11 }, 1);
 }

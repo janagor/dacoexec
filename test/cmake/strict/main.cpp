@@ -1,5 +1,7 @@
 #include "../../support/rle_schedules.hpp"
+#include "../../support/stream_schedules.hpp"
 #include "rle_cases.hpp"
+#include "stream_cases.hpp"
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -9,6 +11,7 @@
 #include <fstream>
 #include <ios>
 #include <span>
+#include <string_view>
 
 #if defined(DACOEXEC_TEST_NO_EXCEPTIONS) && defined(__cpp_exceptions)
 #error "Expected exception-disabled compilation"
@@ -46,13 +49,18 @@ auto main(int argc, char **argv) -> int
   constexpr int invalid_file = 22;
   constexpr int schedule_failed = 23;
   auto const arguments = std::span(argv, static_cast<std::size_t>(argc));
-  for (auto const *path : arguments.subspan(1)) {
+  if (argc == 2) { return invalid_file; }
+  auto const codec = argc > 1 ? std::string_view(arguments.subspan(1).front()) : std::string_view{};
+  for (auto const *path : arguments.subspan(argc > 1 ? 2 : 1)) {
     std::ifstream file(path, std::ios::binary);
     if (!file) { return open_failed; }
     std::array<char, test::schedule_limit + 1> wire{};
     file.read(wire.data(), static_cast<std::streamsize>(wire.size()));
     if (!file.eof() || file.bad()) { return invalid_file; }
-    if (!test::check_rle_input(std::as_bytes(std::span(wire).first(static_cast<std::size_t>(file.gcount()))))) {
+    auto const bytes = std::as_bytes(std::span(wire).first(static_cast<std::size_t>(file.gcount())));
+    if (codec == "inflate") {
+      if (!test::check_stream<dacoexec::deflate::decoder>(bytes)) { return schedule_failed; }
+    } else if (codec != "rle" || !test::check_rle_input(bytes)) {
       return schedule_failed;
     }
   }
@@ -64,5 +72,6 @@ auto main(int argc, char **argv) -> int
     return 2;
   }
   if (auto const code = test::recovery_checks()) { return code; }
+  if (auto const code = test::deflate_checks()) { return code; }
   return test::fragmentation_checks();
 }

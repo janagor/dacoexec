@@ -1,4 +1,5 @@
 #include "cmake/strict/rle_cases.hpp"
+#include "cmake/strict/stream_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/peak_allocations.hpp"
 #include <dacoexec/ans.hpp>
@@ -278,12 +279,19 @@ void check_codec_memory(bool high_entropy)
       peak_allocations const reader;
       auto const decoded = [&] {
         if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
-          return dacoexec::test::checked_stats(decode(archive, restored, { options.block_size_, size }));
+          // The generic fixture host allocates its caller-owned frame scratch.
+          // Keep this measurement confined to the decoder and preallocated pages.
+          std::array<std::byte, release_block_size> scratch{};
+          return dacoexec::test::checked_stats(
+            dacoexec::test::read_rle_with_scratch(archive, restored, { options.block_size_, size }, scratch));
         } else {
           return dacoexec::test::checked_stats(decode(archive, restored, {}));
         }
       }();
       auto const decoding = reader.bytes();
+      if ((name == "rle" || name == "deflate") && reader.attempts() != 0) {
+        throw std::logic_error("Strict decoder allocated memory");
+      }
       if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
           || restored.count_ != size) {
         throw std::logic_error("Decoder retained memory or reported incorrect counts");
@@ -631,8 +639,9 @@ void check_rle_memory()
 {
   {
     peak_allocations const counter;
-    if (dacoexec::test::recovery_checks() || dacoexec::test::fragmentation_checks() || counter.attempts() != 0) {
-      throw std::logic_error("Strict DRL1 recovery allocated or failed");
+    if (dacoexec::test::deflate_checks() || dacoexec::test::recovery_checks() || dacoexec::test::fragmentation_checks()
+        || counter.attempts() != 0) {
+      throw std::logic_error("Strict decoder recovery allocated or failed");
     }
   }
   constexpr std::size_t capacity = 8192;

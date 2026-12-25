@@ -21,11 +21,6 @@ foreach(
   list(APPEND strict_sources "${probe}")
 endforeach()
 
-file(
-  GLOB
-  rle_corpus
-  CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/../../../fuzz_test/corpus/rle_decoder/*")
 function(add_decoder_consumer name)
   add_executable(${name} ${strict_sources})
   target_link_libraries(${name} PRIVATE dacoexec::dacoexec)
@@ -37,9 +32,16 @@ function(add_decoder_consumer name)
                UNITY_BUILD OFF
                DISABLE_PRECOMPILE_HEADERS ON)
   add_test(NAME ${name} COMMAND ${name})
-  if(rle_corpus AND NOT CMAKE_CROSSCOMPILING)
-    add_test(NAME ${name}.rle_corpus COMMAND ${name} ${rle_corpus})
-  endif()
+  foreach(codec IN ITEMS rle inflate)
+    file(
+      GLOB
+      corpus
+      CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/../../../fuzz_test/corpus/${codec}_decoder/*")
+    if(corpus AND NOT CMAKE_CROSSCOMPILING)
+      add_test(NAME ${name}.${codec}_corpus COMMAND ${name} ${codec} ${corpus})
+    endif()
+  endforeach()
 endfunction()
 
 add_decoder_consumer(decoder_consumer)
