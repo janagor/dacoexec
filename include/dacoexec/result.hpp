@@ -49,7 +49,8 @@ enum class field : std::uint8_t {
   header_checksum,
   member_size,
   member_count,
-  block_count
+  block_count,
+  trace_sequence
 };
 
 struct failure

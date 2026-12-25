@@ -30,3 +30,15 @@ can serve each step. Do not retain references, reenter the decoder or modify
 its buffers during the call. Select the ordinary or observed overload at the
 first step and keep using that form until reset. Mixing forms is an invalid
 argument. Ordinary steps instantiate no observation calls.
+
+Return `control::proceed` to keep observing, `control::suppress` to stop callbacks
+after this record while finishing validation, or `control::cancel` to stop after
+the current bounded transition. No further callbacks occur after cancellation.
+A failed transition keeps its diagnostic even if the callback requested cancellation.
+Cancelling a successful end event returns `cancelled`, leaving whole-stream
+completion false. External cancellation between steps invokes no observer.
+
+`decoder.observation()` reports checked total and omitted event counts, the
+first omitted sequence (zero when none), cancellation and the terminal diagnostic.
+`decoder.progress()` always reports actual consumption, production, verified prefix
+and completion, even when detail was suppressed. Reset clears both snapshots.

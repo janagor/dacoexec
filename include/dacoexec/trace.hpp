@@ -130,7 +130,17 @@ struct event
   std::variant<scope, field_value, table, token, integrity, end> data_;
   constexpr auto operator==(event const &) const noexcept -> bool = default;
 };
-enum class control : std::uint8_t { proceed };
+enum class control : std::uint8_t { proceed, suppress, cancel };
+
+struct summary
+{
+  std::uint64_t records_ = 0;
+  std::uint64_t omitted_ = 0;
+  std::uint64_t first_omitted_ = 0;
+  bool suppressed_ = false;
+  bool cancelled_ = false;
+  std::optional<failure> error_;
+};
 
 template<class Observer>
 concept observer = requires(Observer &callback, event const &record) {

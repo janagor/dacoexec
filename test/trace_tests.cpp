@@ -1,11 +1,15 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/codec/trace.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/trace.hpp>
+#include <limits>
 #include <span>
 #include <variant>
 
@@ -103,4 +107,68 @@ TEST_CASE("Observed steps borrow a nonthrowing callback for only the current cal
   REQUIRE(mixed.error_if());
   CHECK(mixed.error_if()->code_ == errc::invalid_argument);
   CHECK(ends == 1);
+}
+
+TEST_CASE("Suppression counts omitted events across yields while cancellation stops the session", "[trace]")
+{
+  using dacoexec::step_status;
+  constexpr std::array wire{ std::byte{ 3 }, std::byte{ 0 } };
+  dacoexec::deflate::decoder decoder;
+  std::array<tr::event, 1> records{};
+  unsigned calls = 0;
+  auto suppress = [&](tr::event const &event) noexcept -> tr::control {
+    ++calls;
+    records.front() = event;
+    return tr::control::suppress;
+  };
+  REQUIRE(decoder.reset().has_value());
+  auto input = std::span(wire).subspan(0);
+  constexpr auto maximum_steps = 100U;
+  for (unsigned call = 0; call < maximum_steps; ++call) {
+    auto const status = decoder.step(input, true, {}, 1, suppress);
+    REQUIRE(status.has_value());
+    input = input.subspan(decoder.progress().consumed_);
+    if (*status.value_if() == step_status::done) { break; }
+  }
+  CHECK(decoder.progress().complete_);
+  CHECK(calls == 1);
+  CHECK(records.front().sequence_ == 1);
+  auto const report = decoder.observation();
+  CHECK(report.first_omitted_ == 2);
+  CHECK(report.omitted_ == report.records_ - 1);
+  CHECK_FALSE(report.error_);
+  REQUIRE(decoder.reset().has_value());
+  auto cancel = [&](tr::event const &) noexcept -> tr::control {
+    ++calls;
+    return tr::control::cancel;
+  };
+  auto const stopped = decoder.step(wire, true, {}, 100, cancel);
+  REQUIRE(stopped.has_value());
+  CHECK(*stopped.value_if() == step_status::cancelled);
+  CHECK(decoder.observation().cancelled_);
+  CHECK(decoder.progress().input_bytes_ == 0);
+  CHECK_FALSE(decoder.step(wire, true, {}, 100, cancel).has_value());
+  CHECK(calls == 2);
+  REQUIRE(decoder.reset().has_value());
+  CHECK_FALSE(decoder.observation().cancelled_);
+  CHECK(decoder.observation().records_ == 0);
+}
+
+TEST_CASE("A trace sequence cannot wrap", "[trace]")
+{
+  namespace codec = dacoexec::detail::codec;
+  codec::session state;
+  tr::summary report{};
+  report.records_ = std::numeric_limits<std::uint64_t>::max();
+  bool called = false;
+  auto observer = [&](tr::event const &) noexcept -> tr::control {
+    called = true;
+    return tr::control::proceed;
+  };
+  codec::trace_io const pages({ .state_ = state, .input_ = {}, .output_ = {} }, report, observer);
+  pages.emit(0, 0, {}, {}, tr::end{});
+  auto const status = pages.finish(codec::step_result::success(dacoexec::step_status::done));
+  REQUIRE(status.error_if());
+  CHECK(status.error_if()->code_ == dacoexec::errc::numeric_overflow);
+  CHECK_FALSE(called);
 }
