@@ -80,6 +80,13 @@ reports `invalid_frame` at the table. Invalid data bits and nonzero low
 padding bits report `invalid_payload`. The CRC must match before the decoder
 delivers any byte of that frame. Earlier verified frames can remain visible.
 
+On failure, `decoded_bytes_` includes every symbol reconstructed into scratch,
+even when a later bit of the same byte is invalid. The byte counts include
+the entire fetched byte. The logical cursor advances through the invalid
+branch bit, while the diagnostic identifies that bit's starting position.
+Padding is checked as one field through the end of the byte. Neither
+verified nor delivered progress includes the rejected frame.
+
 The parallel sender validates the same headers, limits and payloads, then
 publishes a batch only after all of its frames verify. Codec failures use
 `set_error(dacoexec::failure)` with absolute bit offsets when known. Host

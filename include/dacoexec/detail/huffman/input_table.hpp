@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/huffman/canonical_impl.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
@@ -48,24 +49,28 @@ public:
     return result<void>::success();
   }
 
-  // The byte was consumed with checked arithmetic before this call.
+  // The byte was fetched, but an invalid branch can leave bits uninterpreted.
   // Empty output here means that all declared plaintext was reconstructed.
-  auto expand(std::byte value, std::uint64_t start, std::span<std::byte> &plain) noexcept -> result<void>
+  auto expand(std::byte value, std::uint64_t &position, std::span<std::byte> &plain) noexcept -> result<void>
   {
+    auto end = position;
+    auto const advanced = codec::advance_bytes_as_bits(end, 1);
+    if (!advanced.has_value()) { return advanced; }
     auto const bits = std::to_integer<unsigned>(value);
     for (unsigned left = support::bits_per_byte; left != 0; --left) {
       if (plain.empty()) {
+        auto const start = position;
+        position = end;
         auto const mask = (1U << left) - 1U;
         if (left == support::bits_per_byte || (bits & mask) != 0) {
-          return result<void>::fail({ errc::invalid_payload, field::padding, start + (support::bits_per_byte - left) });
+          return result<void>::fail({ errc::invalid_payload, field::padding, start });
         }
         break;
       }
       auto const bit = (bits >> (left - 1U)) & 1U;
+      auto const start = position++;
       cursor_ = nodes_.at(cursor_).at(bit);
-      if (cursor_ == 0) {
-        return result<void>::fail({ errc::invalid_payload, field::body, start + (support::bits_per_byte - left) });
-      }
+      if (cursor_ == 0) { return result<void>::fail({ errc::invalid_payload, field::body, start }); }
       if (cursor_ >= model::alphabet_size) {
         plain.front() = static_cast<std::byte>(cursor_ - model::alphabet_size);
         plain = plain.subspan(1);

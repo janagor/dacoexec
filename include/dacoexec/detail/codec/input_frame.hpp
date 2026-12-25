@@ -35,6 +35,7 @@ template<class Payload> struct input_frame
   auto expand(step_io &pages, std::span<std::byte> scratch) noexcept -> result<void>
   {
     auto const previous = produced_;
+    auto status = result<void>::success();
     if (header_.kind_ == native_kind::raw) {
       auto const count = std::min({ left_, pages.input_.size(), step_slice });
       auto const bytes = pages.input_.first(count);
@@ -44,11 +45,12 @@ template<class Payload> struct input_frame
       left_ -= count;
       produced_ += count;
     } else {
-      auto const status = payload_.expand(*this, pages, scratch.first(header_.uncompressed_size_));
-      if (!status.has_value()) { return status; }
+      status = payload_.expand(*this, pages, scratch.first(header_.uncompressed_size_));
     }
     // The full size was reserved before reading metadata or payload.
+    // Count symbols completed before an error in the same transition.
     pages.state_.progress_.decoded_bytes_ += produced_ - previous;
+    if (!status.has_value()) { return status; }
     if (left_ == 0 && produced_ != header_.uncompressed_size_) {
       constexpr auto distance = (frame_header_size - size_field_offset) * support::bits_per_byte;
       return result<void>::fail({ errc::invalid_payload, field::plain_size, body_start_ - distance });

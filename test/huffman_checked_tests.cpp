@@ -75,16 +75,17 @@ TEST_CASE("DHF1 prefix traversal resumes across the full width and checks unused
   std::array<std::byte, 2> output{};
   std::span<std::byte> remaining(output);
   // 0 is symbol zero. The following 32 one bits form symbol 255.
-  REQUIRE(tree.expand(std::byte{ 127 }, 0, remaining).has_value());
+  std::uint64_t position = 0;
+  REQUIRE(tree.expand(std::byte{ 127 }, position, remaining).has_value());
   for (std::uint64_t index = 1; index < 4; ++index) {
-    REQUIRE(tree.expand(std::byte{ 255 }, index * 8U, remaining).has_value());
+    REQUIRE(tree.expand(std::byte{ 255 }, position, remaining).has_value());
     CHECK(remaining.size() == 1);
   }
-  REQUIRE(tree.expand(std::byte{ 128 }, 32, remaining).has_value());
+  REQUIRE(tree.expand(std::byte{ 128 }, position, remaining).has_value());
   CHECK(remaining.empty());
   CHECK(output.front() == std::byte{ 0 });
   CHECK(output.back() == std::byte{ 255 });
-  auto const extra = tree.expand(std::byte{ 0 }, 40, remaining);
+  auto const extra = tree.expand(std::byte{ 0 }, position, remaining);
   REQUIRE(extra.error_if());
   CHECK(*extra.error_if() == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::padding, 40 });
 
@@ -93,7 +94,8 @@ TEST_CASE("DHF1 prefix traversal resumes across the full width and checks unused
   for (unsigned value = 0; value < 256; ++value) {
     REQUIRE(tree.build(widths, 168).has_value());
     remaining = output;
-    auto const status = tree.expand(static_cast<std::byte>(value), 2216, remaining);
+    position = 2216;
+    auto const status = tree.expand(static_cast<std::byte>(value), position, remaining);
     if (value == 0) {
       REQUIRE(status.has_value());
       CHECK(output.front() == std::byte{ 'A' });
@@ -103,6 +105,7 @@ TEST_CASE("DHF1 prefix traversal resumes across the full width and checks unused
       auto first = (value & 64U) != 0 ? 1U : 2U;
       if ((value & 128U) != 0) { first = 0; }
       CHECK(status.error_if()->bit_offset_ == 2216 + first);
+      CHECK(position == (first == 2 ? 2224 : 2217 + first));
       CHECK(status.error_if()->field_ == (first == 2 ? dacoexec::field::padding : dacoexec::field::body));
     }
   }
@@ -110,7 +113,8 @@ TEST_CASE("DHF1 prefix traversal resumes across the full width and checks unused
   REQUIRE(tree.build(widths, 168).has_value());
   for (unsigned value = 0; value < 256; ++value) {
     remaining = output;
-    REQUIRE(tree.expand(static_cast<std::byte>(value), 2216, remaining).has_value());
+    position = 2216;
+    REQUIRE(tree.expand(static_cast<std::byte>(value), position, remaining).has_value());
     CHECK(output.front() == static_cast<std::byte>(value));
     CHECK(remaining.size() == 1);
   }

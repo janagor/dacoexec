@@ -38,16 +38,14 @@ struct packed_body
       return tree_.build(widths_, current.body_start_);
     }
 
-    auto const position = pages.state_.progress_.bit_offset_;
     auto const value = pages.input_.front();
-    auto const moved = pages.consume(1);
+    auto const moved = pages.consume(1, false);
     if (!moved.has_value()) { return moved; }
     --current.left_;
     auto plain = scratch.subspan(current.produced_);
-    auto const expanded = tree_.expand(value, position, plain);
-    if (!expanded.has_value()) { return expanded; }
+    auto const expanded = tree_.expand(value, pages.state_.progress_.bit_offset_, plain);
     current.produced_ = scratch.size() - plain.size();
-    return result<void>::success();
+    return expanded;
   }
 };
 
