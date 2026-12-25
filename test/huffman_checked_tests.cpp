@@ -7,6 +7,7 @@
 #include <dacoexec/detail/huffman/canonical_impl.hpp>
 #include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/input_table.hpp>
+#include <dacoexec/detail/huffman/pack.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
@@ -142,6 +143,41 @@ TEST_CASE("DHF1 verified frame schedules survive every short split, truncation a
     sample.at(bit / 8) ^= static_cast<unsigned char>(1U << (bit % 8));
     REQUIRE(checks::check_archive_input<decoder>(std::as_bytes(std::span(sample))));
   }
+}
+
+TEST_CASE("DHF1 MSB packing matches golden bytes and never crosses its output span", "[dhf1]")
+{
+  using dacoexec::errc;
+  dhf::canonical_words words{};
+  dhf::code_length_table widths{};
+  widths.at('A') = 1;
+  widths.at('B') = 2;
+  widths.at('C') = 3;
+  widths.at('D') = 3;
+  REQUIRE(dhf::checked_words(widths, words, 0).has_value());
+  auto const sample = std::as_bytes(std::span("AAAAABBCD").first(9));
+  std::array<std::byte, 3> bytes{};
+  bytes.fill(std::byte{ 0xff });
+  auto const small = dhf::pack_words(sample, words, std::span(bytes).first(1));
+  REQUIRE(small.error_if());
+  CHECK(small.error_if()->code_ == errc::capacity_exceeded);
+  CHECK(bytes.at(1) == std::byte{ 0xff });
+  REQUIRE(dhf::pack_words(sample, words, std::span(bytes).first(2)).has_value());
+  CHECK(bytes == std::array{ std::byte{ 5 }, std::byte{ 0x6e }, std::byte{ 0xff } });
+  CHECK_FALSE(dhf::pack_words(sample, words, bytes).has_value());
+  for (auto bad :
+    { dhf::codeword{}, dhf::codeword{ .bits_ = 2, .length_ = 1 }, dhf::codeword{ .bits_ = 1, .length_ = 33 } }) {
+    words.at('A') = bad;
+    auto const status = dhf::pack_words(sample, words, std::span(bytes).first(2));
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == errc::invalid_argument);
+  }
+  words.at('A') = { .bits_ = 1, .length_ = 1 };
+  words.at('B') = { .bits_ = 0xffffffffU, .length_ = 32 };
+  std::array<std::byte, 5> wide{};
+  wide.fill(std::byte{ 0xff });
+  REQUIRE(dhf::pack_words(std::as_bytes(std::span("AB").first(2)), words, wide).has_value());
+  CHECK(wide == std::array{ std::byte{ 255 }, std::byte{ 255 }, std::byte{ 255 }, std::byte{ 255 }, std::byte{ 128 } });
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
