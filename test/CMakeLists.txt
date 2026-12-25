@@ -43,6 +43,7 @@ add_executable(
   tests.cpp
   error_contract_tests.cpp
   decoder_tests.cpp
+  encoder_tests.cpp
   stream_decoder_tests.cpp
   error_category_identity.cpp
   facade_tests.cpp

@@ -21,6 +21,7 @@ enum class errc {
   capacity_exceeded = 12,
   truncated_input = 13,
   codeword_limit_exceeded = 14,
+  input_limit_exceeded = 15,
 };
 
 }// namespace dacoexec

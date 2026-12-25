@@ -63,7 +63,8 @@ TEST_CASE("Structured error values and messages are stable", "[error]")
     errc::unsupported_coder,
     errc::capacity_exceeded,
     errc::truncated_input,
-    errc::codeword_limit_exceeded };
+    errc::codeword_limit_exceeded,
+    errc::input_limit_exceeded };
   constexpr std::array messages{ "Invalid argument",
     "Invalid state",
     "Invalid archive",
@@ -77,7 +78,8 @@ TEST_CASE("Structured error values and messages are stable", "[error]")
     "Unsupported coder",
     "Capacity exceeded",
     "Truncated input",
-    "Codeword limit exceeded" };
+    "Codeword limit exceeded",
+    "Input limit exceeded" };
   CHECK(std::string(dacoexec::category().name()) == "dacoexec");
   CHECK(&dacoexec::category() == &error_category_from_other_translation_unit());
   for (std::size_t index = 0; index < codes.size(); ++index) {

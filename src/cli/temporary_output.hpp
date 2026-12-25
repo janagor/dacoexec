@@ -1,6 +1,7 @@
 #ifndef DACOEXEC_CLI_TEMPORARY_OUTPUT_HPP
 #define DACOEXEC_CLI_TEMPORARY_OUTPUT_HPP
 
+#include <dacoexec/encoder.hpp>
 #include <dacoexec/error.hpp>
 
 #include <cstddef>
@@ -65,14 +66,20 @@ public:
     std::filesystem::remove(path_, error);
   }
 
+  auto operator()(std::span<std::byte const> bytes) -> write_result
+  {
+    if (file_ == nullptr) { return { .failed_ = true }; }
+    if (bytes.empty()) { return {}; }
+    auto const accepted = std::fwrite(bytes.data(), sizeof(std::byte), bytes.size(), file_.get());
+    return { .accepted_ = accepted, .failed_ = accepted != bytes.size() || std::ferror(file_.get()) != 0 };
+  }
+
   auto write(std::span<std::byte const> bytes) -> void
   {
     if (file_ == nullptr) {
       throw ::dacoexec::exception(::dacoexec::errc::invalid_state, "Temporary output is closed");
     }
-    if (!bytes.empty() && std::fwrite(bytes.data(), sizeof(std::byte), bytes.size(), file_.get()) != bytes.size()) {
-      throw ::dacoexec::exception(::dacoexec::errc::io_error, "Output file write failed");
-    }
+    if ((*this)(bytes).failed_) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Output file write failed"); }
   }
 
   auto close() -> void

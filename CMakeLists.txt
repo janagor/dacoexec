@@ -114,6 +114,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/errc.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/result.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/encoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/error.hpp")
 set(DACOEXEC_EXECUTION_HEADERS "${PROJECT_SOURCE_DIR}/include/dacoexec/execution.hpp")
 file(

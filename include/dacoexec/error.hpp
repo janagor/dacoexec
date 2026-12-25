@@ -49,6 +49,8 @@ namespace dacoexec {
         return "Truncated input";
       case errc::codeword_limit_exceeded:
         return "Codeword limit exceeded";
+      case errc::input_limit_exceeded:
+        return "Input limit exceeded";
       }
       return "Unknown dacoexec error";
     }

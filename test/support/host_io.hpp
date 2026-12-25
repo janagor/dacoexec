@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <dacoexec/encoder.hpp>
 #include <exception>
 #include <span>
 
@@ -24,6 +25,15 @@ struct page_source
     return count;
   }
 
+  auto operator()(std::span<std::byte> destination) -> read_result
+  {
+    if (remaining_.empty() && fail_) {
+      ++calls_;
+      return { .failed_ = true };
+    }
+    return { .count_ = read(destination), .final_ = remaining_.empty() && !fail_ };
+  }
+
   struct read_failure : std::exception
   {
   };
@@ -39,14 +49,19 @@ struct bounded_sink
   {
   };
 
-  void write(std::span<std::byte const> input)
+  auto operator()(std::span<std::byte const> input) -> write_result
   {
     ++calls_;
     auto space = storage_.subspan(accepted_);
     auto const count = std::min(input.size(), space.size());
     std::ranges::copy(input.first(count), space.begin());
     accepted_ += count;
-    if (count != input.size()) { throw short_write{}; }
+    return { .accepted_ = count };
+  }
+
+  void write(std::span<std::byte const> input)
+  {
+    if ((*this)(input).accepted_ != input.size()) { throw short_write{}; }
   }
 };
 }// namespace dacoexec::test

@@ -12,6 +12,7 @@
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/gzip.hpp>// IWYU pragma: export
