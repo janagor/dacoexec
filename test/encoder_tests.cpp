@@ -93,6 +93,46 @@ TEST_CASE("Native encoding stops on the first host failure or invalid read", "[e
   }
 }
 
+TEST_CASE("Native callbacks cannot change the offered count by rebinding spans", "[encoder]")
+{
+  namespace rle = dacoexec::rle;
+  constexpr rle::encode_options limits{ .block_size_ = 1 };
+  dacoexec::test::page_source empty{};
+  auto short_write = [](std::span<std::byte const> &page) -> write_result {
+    page = {};
+    return {};
+  };
+  auto const rejected = rle::encode(empty, short_write, limits);
+  REQUIRE(rejected.error_if());
+  CHECK(*rejected.error_if() == failure{ errc::io_error, field::output });
+  CHECK(empty.calls_ == 0);
+
+  std::array<std::byte, 2> extra{};
+  auto overread = [&](std::span<std::byte> &page) -> read_result {
+    page = extra;
+    return { .count_ = page.size(), .final_ = true };
+  };
+  auto consume = [](std::span<std::byte const> &page) -> write_result {
+    auto const size = page.size();
+    page = {};
+    return { .accepted_ = size };
+  };
+  auto const invalid = rle::encode(overread, consume, limits);
+  REQUIRE(invalid.error_if());
+  CHECK(*invalid.error_if() == failure{ errc::invalid_argument, field::input });
+
+  auto supply = [](std::span<std::byte> &page) -> read_result {
+    page.front() = std::byte{ 'A' };
+    page = {};
+    return { .count_ = 1, .final_ = true };
+  };
+  auto const complete = rle::encode(supply, consume, limits);
+  REQUIRE(complete.value_if());
+  CHECK(complete.value_if()->status_ == encode_status::complete);
+  CHECK(complete.value_if()->input_bytes_ == 1);
+  CHECK(complete.value_if()->output_bytes_ == codec::native_archive_size + (2 * codec::frame_header_size) + 1);
+}
+
 TEST_CASE("A native stop request cancels between blocks without claiming completion", "[encoder]")
 {
   std::stop_source stop;

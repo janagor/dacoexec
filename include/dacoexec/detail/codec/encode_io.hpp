@@ -29,14 +29,17 @@ template<encode_sink Sink> struct encode_output
   [[nodiscard]] auto write(std::span<std::byte const> bytes) -> result<void>
   {
     if (bytes.empty()) { return result<void>::success(); }
+    // A callback taking a span by reference can rebind its argument.
+    // Validate its report against the original offer in both directions.
+    auto const offered = bytes.size();
     auto next = written_.get();
-    auto const counted = advance_count(next, bytes.size(), field::output);
+    auto const counted = advance_count(next, offered, field::output);
     if (!counted.has_value()) { return counted; }
     if (next > limit_) { return result<void>::fail({ errc::output_limit_exceeded, field::output }); }
     auto const written = sink_(bytes);
-    if (written.accepted_ > bytes.size()) { return result<void>::fail({ errc::invalid_argument, field::output }); }
+    if (written.accepted_ > offered) { return result<void>::fail({ errc::invalid_argument, field::output }); }
     written_.get() += written.accepted_;
-    if (written.failed_ || written.accepted_ != bytes.size()) {
+    if (written.failed_ || written.accepted_ != offered) {
       return result<void>::fail({ errc::io_error, field::output });
     }
     return result<void>::success();
@@ -60,9 +63,10 @@ struct input_block
       auto space = page.subspan(size_);
       auto const remaining = limit_ - total;
       if (remaining < space.size()) { space = space.first(static_cast<std::size_t>(remaining) + 1); }
+      auto const offered = space.size();
       auto const read = source(space);
       if (read.failed_) { return result<void>::fail({ errc::io_error, field::input }); }
-      if (read.count_ > space.size() || (read.count_ == 0 && !read.final_)) {
+      if (read.count_ > offered || (read.count_ == 0 && !read.final_)) {
         return result<void>::fail({ errc::invalid_argument, field::input });
       }
       if (read.count_ > remaining) { return result<void>::fail({ errc::input_limit_exceeded, field::input }); }
@@ -101,6 +105,7 @@ auto encode_stream(Source &source,
   // extra byte so even a separate EOF report never forces an extra block.
   std::vector<std::byte> storage(size + static_cast<std::size_t>(policy.deflate_));
   input_block block{ .limit_ = options.max_input_bytes_ };
+  auto &completed = policy.deflate_ ? stats.blocks_ : stats.frames_;
   for (;;) {
     auto const read = block.fill(source, storage, stats.input_bytes_, stop);
     if (auto const *error = read.error_if()) { return encode_result::fail(*error); }
@@ -111,11 +116,7 @@ auto encode_stream(Source &source,
       if (auto const *error = body.error_if()) { return encode_result::fail(*error); }
       // A frame consumes at least one byte. Only an empty DEFLATE
       // stream can emit a block without input.
-      if (policy.deflate_) {
-        ++stats.blocks_;
-      } else {
-        ++stats.frames_;
-      }
+      ++completed;
     }
     if (stop.stop_requested()) { return encode_result::success(stats); }
     if (final) { break; }

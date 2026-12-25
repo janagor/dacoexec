@@ -46,6 +46,8 @@ int main()
 A source fills a nonempty page and returns its byte count. It may signal
 EOF with the last bytes or on a separate read. A zero-byte read without
 EOF or failure is invalid. The sink reports the exact accepted prefix.
+Both counts refer to the original span, even if a callback takes its
+span by reference and reassigns it.
 Either callback can set `failed_` and retain details for its caller. A
 short write or reported failure stops immediately with `io_error`. No
 accepted prefix is replayed. A count larger than the offered span gives
