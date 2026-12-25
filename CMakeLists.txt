@@ -82,6 +82,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ans.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/rle.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/rle_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzss.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman.hpp"

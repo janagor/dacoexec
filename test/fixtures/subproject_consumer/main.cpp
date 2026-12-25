@@ -21,7 +21,12 @@ int main()
   static_assert(std::ranges::input_range<std::span<std::byte const>>);
 
   std::vector<std::byte> const input(18, std::byte{ 'A' });
-  if (dacoexec::rle::decompress(dacoexec::rle::compress(input)) != input) { return 1; }
+  std::vector<std::byte> scratch(input.size());
+  std::vector<std::byte> restored(input.size());
+  dacoexec::rle::decoder decoder;
+  if (!decoder.reset({ input.size(), input.size() }, scratch).has_value()) { return 1; }
+  auto const decoded = decoder.step(dacoexec::rle::compress(input), true, restored, 64);
+  if (!decoded.has_value() || *decoded.value_if() != dacoexec::step_status::done || restored != input) { return 1; }
   if (dacoexec::lz77::decompress(dacoexec::lz77::compress(input)) != input) { return 1; }
   // Verify these APIs through the umbrella header.
   // NOLINTBEGIN(misc-include-cleaner)

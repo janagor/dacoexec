@@ -305,3 +305,9 @@ file(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/snappy_hpp.cpp"
   CONTENT "#include <dacoexec/snappy.hpp>\n")
 target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/snappy_hpp.cpp")
+
+foreach(header IN ITEMS errc result decoder rle_decoder)
+  set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}_hpp.cpp")
+  file(GENERATE OUTPUT "${probe}" CONTENT "#include <dacoexec/${header}.hpp>\n")
+  target_sources(installed_public_headers PRIVATE "${probe}")
+endforeach()

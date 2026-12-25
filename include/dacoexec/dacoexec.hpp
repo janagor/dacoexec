@@ -28,6 +28,7 @@
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/rle_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/timeseries.hpp>// IWYU pragma: export
 #include <dacoexec/views.hpp>

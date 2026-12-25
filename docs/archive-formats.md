@@ -98,7 +98,9 @@ configured limits.
   count input and output bytes, including all archive overhead on the wire
   side, and data frames only. Counters use checked 64-bit arithmetic.
 
-The library reports [structured errors](../include/dacoexec/error.hpp)
+The [DRL1 decoder](rle.md) reports failures and progress through the step API.
+It checks both sizes and the total output budget before reading body bytes.
+Other native readers report [structured errors](../include/dacoexec/error.hpp)
 through `dacoexec::exception`. Source, sink and allocation exceptions
 propagate unchanged.
 
@@ -116,7 +118,9 @@ propagate unchanged.
 
 ## Sequential working memory
 
-For a single frame, budget **B + C + T + W** bytes to encode and
+DRL1 decoding needs one caller-owned plaintext buffer of the configured frame
+limit plus fixed state. The body is consumed in fragments. For the other
+readers and all encoders, budget **B + C + T + W** bytes to encode and
 **P + N + W** to decode, plus fixed framing storage. B is the staged input
 block limit, C the candidate payload buffer before RAW selection, T any
 temporary payload buffer and W the workspace below. Include metadata in W

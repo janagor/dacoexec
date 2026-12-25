@@ -1,6 +1,8 @@
 // Shared test and benchmark inventory, including C++-only DAC1 modes. Empty magic denotes an external stream.
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
+#include "../../src/decoder_driver.hpp"
+#include <cstddef>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
@@ -18,13 +20,44 @@
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/zlib.hpp>
+#include <stdexcept>
+#include <vector>
 
 #include <utility>
 
 namespace dacoexec::test {
+// Fixture hosts own the workspace and the sink. Bad input remains a result
+// so negative tests can inspect the precise diagnostic.
+template<class Archive, class Sink>
+auto read_rle(Archive &wire, Sink &sink, rle::limits limits) -> result<rle::stream_statistics>
+{
+  using outcome = result<rle::stream_statistics>;
+  std::vector<std::byte> scratch(limits.max_frame_size_);
+  rle::decoder decoder;
+  auto const reset = decoder.reset(limits, scratch);
+  if (auto const *error = reset.error_if()) { return outcome::fail(*error); }
+  client::range_reader pages(wire);
+  auto const status = client::drive(decoder, pages, sink);
+  if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+  auto const progress = decoder.progress();
+  if (!progress.complete_) { throw std::logic_error("Unexpected cancellation"); }
+  return outcome::success({ progress.input_bytes_, progress.delivered_bytes_, progress.frames_ });
+}
+
+// Round-trip tests and benchmarks always expect success.
+template<class Stats> auto checked_stats(Stats const &stats) -> Stats { return stats; }
+
+template<class Stats> auto checked_stats(result<Stats> const &decoded) -> Stats
+{
+  if (auto const *stats = decoded.value_if()) { return *stats; }
+  throw std::logic_error("Expected a valid fixture");
+}
+
 template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
 {
   visit("huffman",
@@ -62,11 +95,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
       arithmetic::decompress_stream<Archive &, PlainSink &>,
       arithmetic::stream_options{ .coder_ = mode });
   }
-  visit("rle",
-    "DRL1",
-    rle::compress_stream<Source &, WireSink &>,
-    rle::decompress_stream<Archive &, PlainSink &>,
-    rle::stream_options{});
+  visit("rle", "DRL1", rle::compress_stream<Source &, WireSink &>, read_rle<Archive, PlainSink>, rle::stream_options{});
   visit("lz77",
     "D771",
     lz77::compress_stream<Source &, WireSink &>,

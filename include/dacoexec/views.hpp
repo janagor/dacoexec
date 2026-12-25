@@ -229,14 +229,6 @@ namespace decode {
     };
   }
 
-  //! Verifies DRL1 frames before yielding their contents. Exhaust to check END and EOF.
-  [[nodiscard]] inline auto rle(::dacoexec::rle::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::rle::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   //! Verifies D771 frames before yielding their contents. Exhaust to check END and EOF.
   [[nodiscard]] inline auto lz77(::dacoexec::lz77::decode_options options = {})
   {

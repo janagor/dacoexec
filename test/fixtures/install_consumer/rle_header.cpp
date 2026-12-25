@@ -1,16 +1,25 @@
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <iterator>
-#include <sstream>
+#include <span>
 #include <string>
 #include <vector>
 
 [[nodiscard]] auto installed_rle_round_trip() -> bool
 {
+  static_assert(dacoexec::rle::decoder_revision == 1);
   std::string const input = "AAAAB";
   std::vector<std::byte> archive;
   auto const encoded = dacoexec::rle::compress_stream(input, std::back_inserter(archive), { .block_size_ = 4 });
-  std::ostringstream output;
-  auto const decoded = dacoexec::rle::decompress_stream(archive, output);
-  return output.str() == input && encoded.frames_ == 2 && decoded.output_bytes_ == input.size();
+  std::array<std::byte, 4> scratch{};
+  std::array<std::byte, 5> output{};
+  dacoexec::rle::decoder decoder;
+  if (!decoder.reset({ scratch.size(), output.size() }, scratch).has_value()) { return false; }
+  auto const decoded = decoder.step(archive, true, output, 64);
+  return decoded.has_value() && *decoded.value_if() == dacoexec::step_status::done && encoded.frames_ == 2
+         && decoder.progress().delivered_bytes_ == input.size()
+         && std::ranges::equal(output, std::as_bytes(std::span(input)));
 }

@@ -21,7 +21,10 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
-| `<dacoexec/rle.hpp>` | Run-length archive compression and decompression |
+| `<dacoexec/rle.hpp>` | Run-length archive compression and decoder |
+| `<dacoexec/rle_decoder.hpp>` | Incremental DRL1 decoder with caller storage |
+| `<dacoexec/decoder.hpp>` | Step statuses and decoder progress |
+| `<dacoexec/result.hpp>`, `<dacoexec/errc.hpp>` | [Results and diagnostics](docs/strict-decoding.md) |
 | `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
 | `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
@@ -74,12 +77,14 @@ automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
 
-For repeated bytes use `dacoexec::rle::compress` and `dacoexec::rle::decompress`.
+For repeated bytes use `dacoexec::rle::compress` and `dacoexec::rle::decoder`.
 [DRL1](docs/rle.md) stores independent frames with a tag, original and stored
 lengths, and CRC32. For example, four ASCII A bytes encode to the packet
 `81 41` in hex. Frames use RAW whenever packets would tie or expand the input.
 The default block is 1 MiB and the maximum is 16 MiB. DRL1 requires a
-DRL1-aware reader. Its facade and views are sequential.
+DRL1-aware reader. The decoder uses [span I/O](docs/rle.md) and returns
+failures directly. Only the narrow decoder and protocol headers support
+exception-disabled compilation. The DRL1 encode view is still available.
 
 For repeated sequences use `dacoexec::lz77::compress` and
 `dacoexec::lz77::decompress`. [D771](docs/lz77.md) resets its 32 KiB window
@@ -142,7 +147,7 @@ auto decoded = dacoexec::ans::decompress_stream(archive, std::back_inserter(outp
     { .max_frame_size_ = 16 * 1024 * 1024, .max_output_bytes_ = 1024 * 1024 });
 ```
 
-Each codec has its own public `stream_options`, `decode_options`, and
+The throwing stream APIs have their own public `stream_options`, `decode_options`, and
 `stream_statistics` value types. Options use the fields shown above. Block size
 defaults to 1 MiB; block and frame limits must be between 1 and 16 MiB. Total
 decoded output defaults to unrestricted; zero permits an empty archive only.
@@ -152,7 +157,7 @@ Streaming stages data per frame. Decoding verifies each frame before publishing
 it. Source and destination exceptions propagate, and earlier accepted writes
 remain after a later failure.
 
-Library-detected failures throw `dacoexec::exception`, derived from
+With those APIs, library-detected failures throw `dacoexec::exception`, derived from
 `std::system_error`. Compare `code()` with the stable `dacoexec::errc` values:
 
 ```cpp
@@ -266,7 +271,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer `huffman(options)`,
-`ans(options)`, `arithmetic(options)`, `rle(options)`, `lz77(options)`, `lz78(options)`,
+`ans(options)`, `arithmetic(options)`, `lz77(options)`, `lz78(options)`,
 `lzw(options)`, `bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.

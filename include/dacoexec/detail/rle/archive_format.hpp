@@ -6,6 +6,6 @@
 #include <dacoexec/detail/rle/packets.hpp>
 
 namespace dacoexec::detail::rle {
-using stream_format = codec::native_archive<std::array{ 'D', 'R', 'L', '1' }, encode_packets, decode_packets>;
+using stream_format = codec::native_archive<std::array{ 'D', 'R', 'L', '1' }, encode_packets, nullptr>;
 }// namespace dacoexec::detail::rle
 #endif// DACOEXEC_RLE_ARCHIVE_FORMAT_HPP

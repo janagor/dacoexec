@@ -189,10 +189,13 @@ struct native_archive
   static auto read_metadata([[maybe_unused]] auto &reader, native_frame &frame) noexcept -> void
   { frame.block_.kind_ = frame.header_.kind_; }
 
-  template<std::ranges::viewable_range R> [[nodiscard]] static auto frames(R &&source, std::size_t limit)
+  template<std::ranges::viewable_range R>
+  [[nodiscard]] static auto frames(R &&source, std::size_t limit)
+    requires(!std::is_null_pointer_v<decltype(decode_payload)>)
   { return std::forward<R>(source) | frames_closure<native_archive>{ limit }; }
 
   [[nodiscard]] static auto decode_block(native_block block, std::size_t limit) -> byte_block
+    requires(!std::is_null_pointer_v<decltype(decode_payload)>)
   { return decoder{}.decode(std::move(block), limit); }
 };
 }// namespace dacoexec::detail::codec

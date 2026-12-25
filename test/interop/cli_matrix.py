@@ -17,6 +17,16 @@ def selectors(cli, command, option):
 
 
 def check(cli, work):
+    damaged = bytearray((ROOT / "test/fixtures/rle/repeat.drl").read_bytes())
+    damaged[17] ^= 1
+    (work / "damaged.drl").write_bytes(damaged)
+    (work / "keep.bin").write_bytes(b"previous")
+    before = set(work.iterdir())
+    failure = subprocess.run([cli, "decompress", "--force", "damaged.drl", "keep.bin"],
+                             cwd=work, capture_output=True, text=True)
+    if (not failure.returncode or "bit 136" not in failure.stderr
+            or (work / "keep.bin").read_bytes() != b"previous" or set(work.iterdir()) != before):
+        raise AssertionError(failure)
     algorithms = selectors(cli, "compress", "algorithm")
     formats = selectors(cli, "decompress", "format")
     data = bytes(range(256)) + b"ab" * 2048

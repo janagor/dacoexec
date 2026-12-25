@@ -273,7 +273,13 @@ void check_codec_memory(bool high_entropy)
       wire archive(compressed.count_, read);
       checking_sink<decltype(generate)> restored{ .expected_ = generate };
       peak_allocations const reader;
-      auto const decoded = decode(archive, restored, {});
+      auto const decoded = [&] {
+        if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
+          return dacoexec::test::checked_stats(decode(archive, restored, { options.block_size_, size }));
+        } else {
+          return decode(archive, restored, {});
+        }
+      }();
       auto const decoding = reader.bytes();
       if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
           || restored.count_ != size) {

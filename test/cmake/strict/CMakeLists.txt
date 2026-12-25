@@ -6,7 +6,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 endif()
 
 set(strict_sources main.cpp)
-foreach(header IN ITEMS errc result decoder)
+foreach(header IN ITEMS errc result decoder rle_decoder)
   set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}.cpp")
   file(GENERATE OUTPUT "${probe}" CONTENT "#include <dacoexec/${header}.hpp>\n")
   list(APPEND strict_sources "${probe}")

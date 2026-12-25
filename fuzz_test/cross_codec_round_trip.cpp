@@ -25,8 +25,10 @@
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace {
 template<class Encode, class Decode>
@@ -100,7 +102,15 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     input,
     [=](auto source) { return dacoexec::rle::compress(source, { .block_size_ = block_size }); },
     [](auto const &archive) {
-      return dacoexec::rle::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
+      constexpr std::size_t limit = 4096;
+      std::vector<std::byte> scratch(limit);
+      std::vector<std::byte> output(limit);
+      dacoexec::rle::decoder decoder;
+      if (!decoder.reset({ limit, limit }, scratch).has_value()) { std::abort(); }
+      auto const status = decoder.step(archive, true, output, 4 * limit);
+      if (!status.has_value() || !decoder.progress().complete_) { std::abort(); }
+      output.resize(decoder.progress().written_);
+      return output;
     },
     1U);
   check(

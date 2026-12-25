@@ -525,7 +525,7 @@ TEST_CASE("DAC1 bounded randomized mutations preserve error categories", "[arith
   auto const valid = compress(source);
   for (unsigned trial = 0; trial < 256; ++trial) {
     auto corrupt = valid;
-    auto const position = static_cast<std::size_t>(generator()) % corrupt.size();
+    auto const position = generator() % corrupt.size();
     corrupt.at(position) ^= static_cast<std::byte>(1U << (generator() % 8));
     recording_sink sink;
     try {

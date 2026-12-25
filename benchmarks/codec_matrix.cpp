@@ -163,7 +163,13 @@ void codec(benchmark::State &state,
   auto const backward = [&]() -> void {
     restored.data_.clear();
     view const wire(compressed.data_);
-    auto stats = decode(wire, restored, {});
+    auto stats = [&] {
+      if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
+        return dacoexec::test::checked_stats(decode(wire, restored, { options.block_size_, plain.size() }));
+      } else {
+        return decode(wire, restored, {});
+      }
+    }();
     benchmark::DoNotOptimize(stats.output_bytes_);
   };
   matrix::run(state, inverse, plain.size(), forward, backward);

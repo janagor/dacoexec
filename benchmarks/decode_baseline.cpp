@@ -1,4 +1,5 @@
 // Standalone release measurement. See docs/strict-decoding.md.
+#include "../src/decoder_driver.hpp"
 #include "../test/support/host_io.hpp"
 #include "../test/support/peak_allocations.hpp"
 #include <algorithm>
@@ -61,7 +62,13 @@ int main()
   using namespace dacoexec;
   bytes plain(1U << 20U);
   for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>((i / 32U) % 251U); }
-  measure("rle", plain, rle::compress(plain), native(rle::decompress_stream<bytes &, bounded_sink &>));
+  bytes scratch(plain.size());
+  measure("rle", plain, rle::compress(plain), [&](bytes &wire, bounded_sink &sink) {
+    rle::decoder decoder;
+    if (!decoder.reset({ scratch.size(), plain.size() }, scratch).has_value()) { std::abort(); }
+    client::range_reader pages(wire);
+    return client::drive(decoder, pages, sink).has_value() && decoder.progress().complete_;
+  });
   measure("deflate", plain, deflate::compress(plain), native(deflate::decompress_stream<bytes &, bounded_sink &>));
   measure("zlib", plain, zlib::compress(plain), native(zlib::decompress_stream<bytes &, bounded_sink &>));
   measure("gzip", plain, gzip::compress(plain), native(gzip::decompress_stream<bytes &, bounded_sink &>));

@@ -73,8 +73,10 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
       tag,
       [](auto const &archive) -> auto { return dacoexec::ans::decompress(archive); });
   }
-  check(dacoexec::rle::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::rle::decompress(archive);
+  check(dacoexec::rle::compress(input, { .block_size_ = block_size }), 0x01U, [&](auto const &archive) -> auto {
+    dacoexec::test::archive::span_sink sink;
+    REQUIRE(dacoexec::test::read_rle(archive, sink, { block_size, input.size() }).has_value());
+    return sink.data_;
   });
   check(dacoexec::lz77::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::lz77::decompress(archive);
@@ -281,7 +283,7 @@ TEST_CASE("Native readers reject every foreign magic before publishing bytes", "
         CAPTURE(writer, reader);
         sink output;
         if (magic == format) {
-          static_cast<void>(decode(wire, output, {}));
+          static_cast<void>(dacoexec::test::checked_stats(decode(wire, output, {})));
           CHECK(output.data_ == plain);
           // Keep the first header and the last END when splicing compatible profiles.
           if (mixed.empty()) {
@@ -292,14 +294,20 @@ TEST_CASE("Native readers reject every foreign magic before publishing bytes", "
           }
           expected.insert(expected.end(), plain.begin(), plain.end());
         } else {
-          CHECK_THROWS_MATCHES(static_cast<void>(decode(wire, output, {})),
-            dacoexec::exception,
-            error_is(dacoexec::errc::invalid_archive));
+          if constexpr (requires { decode(wire, output, {}).error_if(); }) {
+            auto const status = decode(wire, output, {});
+            REQUIRE(status.error_if());
+            CHECK(status.error_if()->code_ == dacoexec::errc::invalid_archive);
+          } else {
+            CHECK_THROWS_MATCHES(static_cast<void>(decode(wire, output, {})),
+              dacoexec::exception,
+              error_is(dacoexec::errc::invalid_archive));
+          }
           CHECK(output.data_.empty());
         }
       }
       sink restored;
-      auto const stats = decode(mixed, restored, {});
+      auto const stats = dacoexec::test::checked_stats(decode(mixed, restored, {}));
       CHECK(restored.data_ == expected);
       CHECK(stats.output_bytes_ == expected.size());
       CHECK(stats.input_bytes_ == mixed.size());

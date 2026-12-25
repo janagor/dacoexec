@@ -1,3 +1,4 @@
+#include "../decoder_driver.hpp"
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
 #include <dacoexec/adaptive_huffman.hpp>
@@ -36,8 +37,11 @@
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/zlib.hpp>
+#include <span>
+#include <vector>
 
 #include <algorithm>
 #include <array>
@@ -88,6 +92,13 @@ public:
   private:
     file_bytes *source_;
   };
+
+  // Detection peeks into the first buffered page. All readers start at byte zero.
+  auto prefix() -> std::span<std::byte const>
+  {
+    static_cast<void>(begin());
+    return std::as_bytes(std::span(buffer_).first(size_));
+  }
 
   auto begin() -> iterator
   {
@@ -221,22 +232,14 @@ auto validate_destination(fs::path const &input_path, fs::path const &output_pat
   }
 }
 
-auto read_magic(std::ifstream &input) -> auto
+auto read_magic(file_bytes &source) -> auto
 {
-  std::array<char, dacoexec::detail::ans::archive_header_size> prefix{};
-  input.read(prefix.data(), static_cast<std::streamsize>(prefix.size()));
-  auto const complete = input.gcount() == static_cast<std::streamsize>(prefix.size());
-  input.clear();
-  input.seekg(0);
-  if (!input) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot rewind input file"); }
-  return [prefix, complete](auto const &header) -> bool {
-    return complete && std::ranges::equal(prefix, header, [](char left, std::byte right) -> bool {
-      return dacoexec::detail::support::to_byte(left) == right;
-    });
+  return [prefix = source.prefix()](auto const &header) -> bool {
+    return prefix.size() >= header.size() && std::ranges::equal(prefix.first(header.size()), header);
   };
 }
 
-auto process(process_options const &options) -> void
+auto process(process_options const &options) -> dacoexec::result<void>
 {
   auto const input_path = fs::absolute(options.input_name_);
   auto const output_path = fs::absolute(options.output_name_);
@@ -267,7 +270,7 @@ auto process(process_options const &options) -> void
     static_cast<void>(
       dacoexec::deflate::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else {
-    auto const matches = read_magic(input);
+    auto const matches = read_magic(source);
     auto const is_ans = matches(dacoexec::detail::ans::archive_header_bytes);
     auto const is_arithmetic = matches(dacoexec::detail::arithmetic::archive_header_bytes);
     auto const is_rle = matches(dacoexec::detail::rle::stream_format::archive_header_bytes);
@@ -312,8 +315,17 @@ auto process(process_options const &options) -> void
       static_cast<void>(
         dacoexec::fse::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_rle) {
-      static_cast<void>(
-        dacoexec::rle::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      dacoexec::rle::limits const limits{ .max_output_bytes_ = options.output_limit_ };
+      std::vector<std::byte> scratch(limits.max_frame_size_);
+      dacoexec::rle::decoder decoder;
+      auto const reset = decoder.reset(limits, scratch);
+      if (!reset.has_value()) { return reset; }
+      dacoexec::client::range_reader pages(source);
+      auto const decoded = dacoexec::client::drive(decoder, pages, output);
+      if (auto const *error = decoded.error_if()) { return dacoexec::result<void>::fail(*error); }
+      if (*decoded.value_if() != dacoexec::step_status::done) {
+        return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
+      }
     } else if (is_arithmetic) {
       static_cast<void>(
         dacoexec::arithmetic::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
@@ -329,6 +341,7 @@ auto process(process_options const &options) -> void
   output.close();
   input.close();
   output.publish(output_path, options.force_);
+  return dacoexec::result<void>::success();
 }
 }// namespace
 
@@ -430,7 +443,7 @@ try {
     if (block_size_option->count() == 0) { block_size = dacoexec::deflate::stream_options{}.block_size_; }
     dacoexec::detail::deflate::validate_block_size(block_size);
   }
-  process({ .input_name_ = input,
+  auto const status = process({ .input_name_ = input,
     .output_name_ = output,
     .force_ = force,
     .compress_ = compress->parsed(),
@@ -440,6 +453,13 @@ try {
     .level_ = level,
     .output_limit_ = output_limit,
     .table_log_ = table_log });
+  if (auto const *error = status.error_if()) {
+    auto const code = dacoexec::make_error_code(*error);
+    std::cerr << "dacoexec [" << code.category().name() << ':' << code.value() << "]: " << code.message();
+    if (error->has_offset_) { std::cerr << " at bit " << error->bit_offset_; }
+    std::cerr << '\n';
+    return 1;
+  }
   return 0;
 } catch (dacoexec::exception const &error) {
   std::cerr << "dacoexec [" << error.code().category().name() << ':' << error.code().value() << "]: " << error.what()

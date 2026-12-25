@@ -9,27 +9,70 @@ dacoexec compress --algorithm rle --block-size 65536 input.bin output.drl
 dacoexec decompress --max-output-size 1048576 output.drl restored.bin
 ```
 
-The following C++20 example uses the vector and lazy interfaces.
+## Incremental decoding
+
+Use `<dacoexec/rle_decoder.hpp>` alone in exception-disabled C++20
+consumers. Check `dacoexec::rle::decoder_revision` for the supported API.
+The example supplies a whole archive but uses a small output page.
 
 ```cpp
-#include <dacoexec/rle.hpp>
-#include <dacoexec/views.hpp>
-#include <string>
+#include <dacoexec/rle_decoder.hpp>
+#include <array>
+#include <span>
 
-std::string input = "AAAAB";
-auto archive = dacoexec::rle::compress(input, { .block_size_ = 4 });
-auto restored = dacoexec::rle::decompress(archive, { .max_output_bytes_ = 5 });
-auto lazy = input | dacoexec::views::encode::rle()
-                  | dacoexec::views::decode::rle();
+auto decode(std::span<const std::byte> input, auto &sink)
+    -> dacoexec::result<dacoexec::step_status>
+{
+    static_assert(dacoexec::rle::decoder_revision == 1);
+    std::array<std::byte, 4096> scratch{};
+    std::array<std::byte, 64> output{};
+    dacoexec::rle::decoder decoder;
+    auto ready = decoder.reset({scratch.size(), 1048576}, scratch);
+    if (auto error = ready.error_if()) {
+        return dacoexec::result<dacoexec::step_status>::fail(*error);
+    }
+    for (;;) {
+        auto status = decoder.step(input, true, output, 128);
+        auto progress = decoder.progress();
+        input = input.subspan(progress.consumed_);
+        sink.write(std::span(output).first(progress.written_));
+        if (!status.has_value() || *status.value_if() == dacoexec::step_status::done) {
+            return status;
+        }
+    }
+}
 ```
 
-For incremental output, `rle::compress_stream` and `rle::decompress_stream`
-take a byte range, destination and optional limits or block size. They
-return input bytes, output bytes and data frame count. Destinations may
-be byte output iterators, output streams or sinks with
-`void write(std::span<std::byte const>)`. Decode verifies each complete
-frame before writing. Earlier verified output can survive a later error.
-Exhaust a decode view to check END and exact EOF.
+This example accepts frames up to 4096 bytes and at most 1 MiB in total.
+The sink handles host errors and must stop on a short write. Never replay
+a partially accepted write. Source errors are distinct from EOF.
+
+- One owner controls a decoder. Keep the workspace exclusively available
+  until reset, destruction, cancellation or another terminal outcome.
+  Input and output spans last one call. All three spans and the decoder
+  object must be disjoint.
+- After every call, including failure, advance by `consumed_` and accept
+  exactly `written_` bytes once. For paged input, set final only when the
+  last page is known. Keep final true and resubmit the exact remaining
+  suffix, including an empty suffix during drains.
+- `need_input` requests another page. `need_output` requests space for
+  verified bytes. `yielded` exhausts the positive work quota. One unit
+  processes a header fragment, a packet fragment, a RAW copy, a CRC slice,
+  an output drain or the EOF check. Copies, checks and drains take at most
+  4096 bytes per unit.
+- `progress()` reports cumulative wire bytes and interpreted bits, reserved
+  output, decoded plaintext, verified plaintext, delivered bytes and verified
+  frame count. Only `done` certifies END and EOF. A later error preserves
+  earlier verified data. `cancel()` ends active work between steps with
+  `cancelled`. Reset after any terminal outcome. Failed reset leaves the
+  object inactive. Repeated steps report `invalid_state` with zero new counts.
+- [Result errors](strict-decoding.md) include a field and an optional bit
+  position. The decoder uses no internal allocation or host I/O. Invalid
+  host pointers, process-wide exhaustion and runtime initialization failure
+  are outside this guarantee.
+
+Compression remains available through `rle::compress`, `rle::compress_stream`
+and `views::encode::rle()` in ordinary native builds.
 
 ## Wire layout
 
@@ -74,10 +117,10 @@ ff 00 00 00 00 00 00 00 00 00 00 00 00
 ## Bounds and memory
 
 `stream_options::block_size_` defaults to 1 MiB and
-`decode_options::max_frame_size_` to 16 MiB. Each option accepts 1 byte
+`limits::max_frame_size_` to 16 MiB. Each option accepts 1 byte
 through 16 MiB. The decoder checks both N and P against that frame limit
-before staging the body. It checks N against the remaining
-`max_output_bytes_` before decoding and each packet against remaining
+before reading any body bytes. It checks N against the remaining
+`max_output_bytes_` at the same point and each packet against remaining
 frame capacity before expanding. The default total is `UINT64_MAX`.
 Zero permits only the empty 21-byte archive.
 
@@ -86,9 +129,7 @@ For input block limit B and N ≤ B, the streaming encoder budgets
 are live together. Each repeat saves at least one byte, enough for a
 preceding partial literal control. Full literal packets add one control
 per 128 bytes. The candidate needs no extra temporary buffer.
-The streaming decoder uses **P + N + O(1)** bytes, moving the payload
-directly into the output for RAW. Packet workspace is constant. These
-figures exclude caller storage, allocator overhead and spare capacity.
-Account for overlapping allocations during vector growth. Views may also
-retain a serialized frame or the previous decoded block while loading the
-next one. Vector APIs additionally retain the complete result.
+The decoder needs **max_frame_size_ + O(1)** bytes including caller
+scratch. It never stages the body. A shorter workspace fails at reset
+with `capacity_exceeded`. A valid declaration above either configured
+limit gives `output_limit_exceeded` at the completed frame header.

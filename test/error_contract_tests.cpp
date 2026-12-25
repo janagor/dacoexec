@@ -3,6 +3,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/ans/block.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/huffman/block.hpp>
 #include <dacoexec/detail/integer_coding/golomb.hpp>
@@ -127,8 +128,7 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
     CHECK(output.empty());
     auto const archive_header =
       ans ? dacoexec::detail::ans::archive_header_size : dacoexec::detail::huffman::archive_header_size;
-    auto const frame_header =
-      ans ? dacoexec::detail::ans::frame_header_size : dacoexec::detail::huffman::frame_header_size;
+    constexpr auto frame_header = dacoexec::detail::codec::frame_header_size;
     damaged = archive;
     damaged[archive_header] = std::byte{ 255 };
     check_error(errc::invalid_frame, [&] { decode(damaged, output); });
