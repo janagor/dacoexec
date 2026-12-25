@@ -11,7 +11,8 @@ foreach(
   ITEMS errc
         result
         decoder
-        rle_decoder)
+        rle_decoder
+        deflate_decoder)
   set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}.cpp")
   file(
     GENERATE

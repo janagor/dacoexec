@@ -280,7 +280,7 @@ void check_codec_memory(bool high_entropy)
         if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
           return dacoexec::test::checked_stats(decode(archive, restored, { options.block_size_, size }));
         } else {
-          return decode(archive, restored, {});
+          return dacoexec::test::checked_stats(decode(archive, restored, {}));
         }
       }();
       auto const decoding = reader.bytes();

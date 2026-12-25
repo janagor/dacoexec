@@ -167,7 +167,7 @@ void codec(benchmark::State &state,
       if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
         return dacoexec::test::checked_stats(decode(wire, restored, { options.block_size_, plain.size() }));
       } else {
-        return decode(wire, restored, {});
+        return dacoexec::test::checked_stats(decode(wire, restored, {}));
       }
     }();
     benchmark::DoNotOptimize(stats.output_bytes_);

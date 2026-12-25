@@ -8,6 +8,7 @@
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
+#include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
@@ -239,6 +240,22 @@ auto read_magic(file_bytes &source) -> auto
   };
 }
 
+template<class Decoder>
+auto decode_stream(file_bytes &source, dacoexec::cli::temporary_output &output, std::uint64_t limit)
+  -> dacoexec::result<void>
+{
+  Decoder decoder;
+  auto const reset = decoder.reset({ .max_output_bytes_ = limit });
+  if (!reset.has_value()) { return reset; }
+  dacoexec::client::range_reader pages(source);
+  auto const status = dacoexec::client::drive(decoder, pages, output);
+  if (auto const *error = status.error_if()) { return dacoexec::result<void>::fail(*error); }
+  if (*status.value_if() != dacoexec::step_status::done) {
+    return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
+  }
+  return dacoexec::result<void>::success();
+}
+
 auto process(process_options const &options) -> dacoexec::result<void>
 {
   auto const input_path = fs::absolute(options.input_name_);
@@ -267,8 +284,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     static_cast<void>(
       dacoexec::zlib::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else if (options.format_ == "deflate") {
-    static_cast<void>(
-      dacoexec::deflate::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    auto const status = decode_stream<dacoexec::deflate::decoder>(source, output, options.output_limit_);
+    if (!status.has_value()) { return status; }
   } else {
     auto const matches = read_magic(source);
     auto const is_ans = matches(dacoexec::detail::ans::archive_header_bytes);

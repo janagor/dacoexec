@@ -1,6 +1,6 @@
 # Raw DEFLATE
 
-`<dacoexec/deflate.hpp>` reads and writes a single [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
+`<dacoexec/deflate.hpp>` writes a single [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
 stream. There is no file signature, wrapper or checksum. Preset dictionaries
 and concatenated streams are unsupported. For integrity checks, verify the
 decoded data separately.
@@ -55,17 +55,22 @@ One or two leftover widths are emitted literally.
 
 ## Decoding and statistics
 
-`decompress` and `decompress_stream` accept all three block types.
-Use `decode_options{.max_output_bytes_ = limit}` to cap total plaintext
-before each stored block, literal or match. The default is `UINT64_MAX`.
-The decoder rejects excess output with `output_limit_exceeded`, short input
-with `truncated_input`, and malformed data or trailing bytes with
-`invalid_payload`. Unused bits in the last byte are ignored.
+Include `<dacoexec/deflate_decoder.hpp>` for `dacoexec::deflate::decoder`
+and `decoder_revision == 1`. Call `reset({.max_output_bytes_ = limit})`,
+then use the [step loop](rle.md) with disjoint input and output spans.
+The decoder owns the fixed workspace. Work units cover fields, Huffman
+bits, alphabet construction, a token of up to 258 bytes or a bounded copy.
+Resubmit the exact remaining suffix after a yield or output stall. Keep
+the final signal set until done. Only a terminal `done` proves EOF.
 
-Both streaming functions return `stream_statistics` with `input_bytes_`,
-`output_bytes_` and `blocks_`. Counts include empty blocks and the final
-partially used byte. A failing stream can leave a prefix in the destination.
-The vector functions return the complete result on success.
+The default limit is `UINT64_MAX`. Each stored block, literal or match
+is reserved before expansion. Results distinguish `output_limit_exceeded`,
+`truncated_input` and `invalid_payload`. Unused bits in the last byte
+are ignored. Extra bytes and extension 31 on length symbol 284 are rejected.
+A failed step can still carry output. Accept the prefix once and use
+`progress()` to inspect input, logical bits, reserved, decoded and delivered
+bytes and the number of blocks, including empty ones. Raw DEFLATE lacks
+integrity checks, so `verified_bytes_` remains zero.
 
 ## Memory
 
@@ -86,16 +91,11 @@ arrays, the bit accumulator and shared fixed tables have constant bounds.
 Tiny block sizes can increase work because the matcher indexes history
 afresh for each block.
 
-The streaming decoder uses a 32 KiB window, 4 KiB of staged output, up to
-258 bytes for a single token, two dynamic trees, 337 unsigned widths and
-constant-size state. Caller
-storage, stream buffers and vector results are additional in both directions.
-
-The [range adaptors](../README.md#raw-deflate-views) use the same codec state.
-The encoder view also retains the complete output bytes from one block.
-The stored-block cost bounds this chunk by B + 6 bytes, including any
-partial byte carried from the previous block. The decoder view publishes
-one token at a time and omits the 4 KiB stream buffer.
+The decoder contains a 32 KiB history window, a 258-byte pending token,
+three bounded dynamic tables and fixed width arrays. It never allocates.
+The fixed trees are shared. Source and destination buffers belong to the
+caller. The encoder view additionally retains one encoded block, bounded
+by B + 6 bytes including the partial byte from the previous block.
 
 ## CLI and interoperability
 

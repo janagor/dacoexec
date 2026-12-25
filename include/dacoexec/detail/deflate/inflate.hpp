@@ -174,12 +174,10 @@ private:
 template<byte_input_range R> class inflater
 {
 public:
-  inflater(R &source, std::uint64_t limit) : input_(source), block_(limit), limit_(limit) {}
-
   // Wrappers supply a byte-aligned reader after parsing their header.
   // Keep the same cursor for the trailer, including on single-pass sources.
   inflater(bit_reader<R> input, std::uint64_t limit, history_limit window)
-    : input_(std::move(input)), block_(limit, window), limit_(limit), start_(input_.position()), wrapped_(true)
+    : input_(std::move(input)), block_(limit, window), limit_(limit), start_(input_.position())
   {}
 
   [[nodiscard]] auto reader() noexcept -> bit_reader<R> & { return input_; }
@@ -191,9 +189,6 @@ public:
       if (!token.empty()) { return token; }
       if (final_) {
         input_.align();
-        if (!wrapped_ && !input_.empty()) {
-          throw exception(errc::invalid_payload, "Trailing bytes after DEFLATE stream");
-        }
         return {};
       }
       final_ = input_.read(1) != 0;
@@ -211,7 +206,6 @@ private:
   std::uint64_t limit_;
   std::uint64_t blocks_ = 0;
   std::uint64_t start_ = 0;
-  bool wrapped_ = false;
   bool final_ = false;
 };
 
@@ -236,11 +230,5 @@ template<byte_input_range R, io::byte_output_sink S>
   return stream.statistics();
 }
 
-template<byte_input_range R, io::byte_output_sink S>
-[[nodiscard]] auto inflate(R &source, S &sink, std::uint64_t limit) -> inflate_statistics
-{
-  inflater stream(source, limit);
-  return drain(stream, sink);
-}
 }// namespace dacoexec::detail::deflate
 #endif// DACOEXEC_DEFLATE_INFLATE_HPP

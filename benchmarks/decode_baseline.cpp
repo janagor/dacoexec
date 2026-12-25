@@ -44,6 +44,14 @@ void measure(char const *name, bytes const &plain, bytes wire, auto decode)
   }
 }
 
+template<class Decoder> auto read_stream(bytes &wire, bounded_sink &sink) -> bool
+{
+  Decoder decoder;
+  if (!decoder.reset({ .max_output_bytes_ = sink.storage_.size() }).has_value()) { std::abort(); }
+  dacoexec::client::range_reader pages(wire);
+  return dacoexec::client::drive(decoder, pages, sink).has_value() && decoder.progress().complete_;
+}
+
 auto native(auto decode)
 {
   return [decode](bytes &wire, bounded_sink &sink) {
@@ -69,7 +77,7 @@ int main()
     client::range_reader pages(wire);
     return client::drive(decoder, pages, sink).has_value() && decoder.progress().complete_;
   });
-  measure("deflate", plain, deflate::compress(plain), native(deflate::decompress_stream<bytes &, bounded_sink &>));
+  measure("deflate", plain, deflate::compress(plain), read_stream<deflate::decoder>);
   measure("zlib", plain, zlib::compress(plain), native(zlib::decompress_stream<bytes &, bounded_sink &>));
   measure("gzip", plain, gzip::compress(plain), native(gzip::decompress_stream<bytes &, bounded_sink &>));
 }

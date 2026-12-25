@@ -180,14 +180,6 @@ namespace encode {
 }// namespace encode
 
 namespace decode {
-  //! Decode one raw RFC 1951 stream incrementally. Exhaust to check the final block and exact EOF.
-  [[nodiscard]] inline auto deflate(::dacoexec::deflate::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::deflate_closure<::dacoexec::detail::views::deflate_decoder, std::uint64_t>{
-      options.max_output_bytes_
-    };
-  }
-
   //! Restore symbols with one move-to-front list per pass.
   [[nodiscard]] constexpr auto mtf()
   { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::decode>{}; }

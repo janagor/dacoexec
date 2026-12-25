@@ -11,7 +11,7 @@
 #include <span>
 
 namespace dacoexec::detail::deflate {
-class dynamic_header
+class dynamic_reader
 {
   using outcome = codec::step_result;
   enum class stage : std::uint8_t { literals, hdist, header, ordered, width, repeat, build };

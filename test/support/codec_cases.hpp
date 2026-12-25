@@ -2,6 +2,7 @@
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
 #include "../../src/decoder_driver.hpp"
+#include "stream_cases.hpp"
 #include <cstddef>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
@@ -47,15 +48,6 @@ auto read_rle(Archive &wire, Sink &sink, rle::limits limits) -> result<rle::stre
   auto const progress = decoder.progress();
   if (!progress.complete_) { throw std::logic_error("Unexpected cancellation"); }
   return outcome::success({ progress.input_bytes_, progress.delivered_bytes_, progress.frames_ });
-}
-
-// Round-trip tests and benchmarks always expect success.
-template<class Stats> auto checked_stats(Stats const &stats) -> Stats { return stats; }
-
-template<class Stats> auto checked_stats(result<Stats> const &decoded) -> Stats
-{
-  if (auto const *stats = decoded.value_if()) { return *stats; }
-  throw std::logic_error("Expected a valid fixture");
 }
 
 template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
@@ -159,7 +151,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("deflate",
     "",
     deflate::compress_stream<Source &, WireSink &>,
-    deflate::decompress_stream<Archive &, PlainSink &>,
+    read_stream<deflate::decoder, Archive &, PlainSink &>,
     deflate::stream_options{});
   visit("zlib",
     "",

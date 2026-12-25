@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/views.hpp>
 #include <iterator>
 #include <ranges>
@@ -23,8 +24,16 @@
   std::ranges::copy(huffman, std::back_inserter(first));
   std::ranges::copy(ans, std::back_inserter(second));
   namespace dv = dacoexec::views;
-  auto round_trip = text | dv::bytes() | dv::blocks(3) | dv::encode::bwt() | dv::decode::bwt() | std::views::join
-                    | dv::encode::mtf() | dv::encode::deflate() | dv::decode::deflate() | dv::decode::mtf();
+  auto encoded = text | dv::bytes() | dv::blocks(3) | dv::encode::bwt() | dv::decode::bwt() | std::views::join
+                 | dv::encode::mtf() | dv::encode::deflate();
+  std::vector<std::byte> wire;
+  std::ranges::copy(encoded, std::back_inserter(wire));
+  std::array<std::byte, 5> plain{};
+  dacoexec::deflate::decoder decoder;
+  if (!decoder.reset({ .max_output_bytes_ = plain.size() }).has_value()) { return false; }
+  auto const status = decoder.step(wire, true, plain, 256);
+  if (!status.has_value() || *status.value_if() != dacoexec::step_status::done) { return false; }
+  auto round_trip = plain | dv::decode::mtf();
   return std::ranges::equal(values, input) && first == second && first.size() == text.size()
          && std::ranges::equal(round_trip, first);
 }

@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/stream_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -175,7 +176,7 @@ TEST_CASE("zlib reads Python's RFC 1950 fixture and preserves raw wire bytes", "
   REQUIRE(wire.size() > impl::overhead);
   auto const payload = std::span(wire).subspan(impl::header.size());
   CHECK(std::ranges::equal(payload.first(payload.size() - impl::trailer_size), dacoexec::deflate::compress(expected)));
-  CHECK_THROWS_MATCHES(dacoexec::deflate::decompress(payload), exception, error_is(errc::invalid_payload));
+  CHECK(dacoexec::test::stream_error<dacoexec::deflate::decoder>(payload) == errc::invalid_payload);
 }
 
 TEST_CASE("zlib counts complete streams and limits plaintext across blocks", "[zlib]")

@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
-#include <dacoexec/detail/deflate/inflate.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/views/chunk_view.hpp>
 #include <iterator>
@@ -43,23 +42,6 @@ private:
   std::vector<std::byte> bytes_;
   std::optional<sink> sink_;
   std::optional<stream> stream_;
-};
-
-template<byte_input_range V> class deflate_decoder
-{
-public:
-  deflate_decoder(V source, std::uint64_t limit) : source_(std::move(source)), limit_(limit) {}
-
-  [[nodiscard]] auto next() -> std::span<std::byte const>
-  {
-    if (!stream_) { stream_.emplace(source_, limit_); }
-    return stream_->next();
-  }
-
-private:
-  V source_;
-  std::uint64_t limit_;
-  std::optional<deflate::inflater<V>> stream_;
 };
 
 template<template<class> class Producer, class Option> struct deflate_closure

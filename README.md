@@ -37,7 +37,8 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/ppm3.hpp>` | [Order-three PPM-C and PPM-D archives](docs/ppm3.md) |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
-| `<dacoexec/deflate.hpp>` | Raw DEFLATE compression and decompression |
+| `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
+| `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
 | `<dacoexec/gzip.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
 | `<dacoexec/zlib.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
@@ -369,23 +370,8 @@ bool same = std::ranges::equal(restored, input | dv::bytes());
 
 ### Raw DEFLATE views
 
-`views::encode::deflate(options)` and `views::decode::deflate(options)`
-use the [raw DEFLATE](docs/deflate.md) format and the same option types
-as the streaming functions. They share the single-pass cursor behavior
-of archive views. Encoding stages one block at a time. Decoding yields
-bytes from a literal, stored byte or match as soon as it is available.
-A later error can follow valid output. Exhaust the decoder to validate
-the final block and reject trailing bytes. Raw DEFLATE has no checksum.
-
-```cpp
-#include <dacoexec/views.hpp>
-#include <string>
-
-namespace dv = dacoexec::views;
-std::string input = "hello hello hello";
-auto restored = input | dv::encode::deflate({ .block_size_ = 8 })
-    | dv::decode::deflate({ .max_output_bytes_ = input.size() });
-```
+`views::encode::deflate(options)` stages one block at a time. Feed
+the encoded bytes to the [raw DEFLATE step API](docs/deflate.md).
 
 ### Integer and bit views
 
@@ -520,41 +506,25 @@ interoperability.
 ```cpp
 #include <array>
 #include <dacoexec/deflate.hpp>
-#include <sstream>
+#include <dacoexec/deflate_decoder.hpp>
 
 int main()
 {
   auto encoded = dacoexec::deflate::compress(std::array{'A'});
-  auto decoded = dacoexec::deflate::decompress(encoded);
-  std::ostringstream sink;
-  auto stats = dacoexec::deflate::decompress_stream(encoded, sink, {.max_output_bytes_ = 1});
-  return decoded.size() == 1 && sink.str() == "A" && stats.blocks_ == 1 ? 0 : 1;
+  dacoexec::deflate::decoder decoder;
+  std::array<std::byte, 1> output{};
+  if (!decoder.reset({.max_output_bytes_ = output.size()}).has_value()) { return 1; }
+  auto status = decoder.step(encoded, true, output, 128);
+  return status.has_value() && *status.value_if() == dacoexec::step_status::done
+         && output.front() == std::byte{'A'} ? 0 : 1;
 }
 ```
 
-All four functions accept single-pass byte ranges. `compress` returns a byte
-vector and `compress_stream` writes to a sink. Both accept `stream_options`
-with `block_size_` in 1–65535, default 65535. An empty source emits one final
-fixed block. `decompress` and `decompress_stream` accept `decode_options`.
-The default `max_output_bytes_` is `UINT64_MAX`. Set a smaller bound on
-untrusted data. The decoder checks it before each stored block, literal and
-match and throws `output_limit_exceeded` on overflow of the configured limit.
-Streaming accepts a byte output iterator, ostream or `write(span<const byte>)`
-sink. Successful `stream_statistics` count `input_bytes_`, `output_bytes_` and
-`blocks_`, including empty blocks.
-
-A short stream raises `truncated_input`. Structural errors and extra bytes
-after the final block raise `invalid_payload`. Unused bits in the last byte
-are ignored. The decoder uses length symbol 285 for 258 and rejects the
-out-of-range extension 31 for symbol 284. Raw DEFLATE has no checksum.
-A sink may receive a prefix before failure. The CLI writes to a temporary file
-and publishes the result only after a successful operation.
-
-Streaming decoder workspace is bounded independently of output length. Allow 32 KiB
-for history, 4 KiB for pending output, up to two dynamic Huffman trees,
-337 unsigned code widths and constant-size counters, cursors and bit state.
-The fixed trees are shared. Source and destination storage are additional.
-The vector overload retains the entire decoded output.
+This small fixed input fits in one call. For arbitrary inputs, follow the
+[step loop](docs/rle.md) with `reset(limits)`. The DEFLATE family keeps
+its history in the decoder. Place the decoder outside small stacks.
+Raw output has no checksum. Only `done` signals structural completion
+including EOF.
 
 ## CLI
 

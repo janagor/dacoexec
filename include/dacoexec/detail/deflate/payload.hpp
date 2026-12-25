@@ -25,7 +25,7 @@ struct unchecked_stream
 
 class payload
 {
-  friend class dynamic_header;
+  friend class dynamic_reader;
   using outcome = codec::step_result;
   using io = codec::step_io;
   enum class stage : std::uint8_t {
@@ -46,7 +46,7 @@ class payload
   lz77::inflate_window history_{};
   std::size_t window_ = lz77::window_size;
   std::uint64_t limit_ = 0;
-  dynamic_header tables_{};
+  dynamic_reader tables_{};
   bool dynamic_ = false;
   bool final_ = false;
   unsigned stored_ = 0;
