@@ -275,8 +275,22 @@ success on this reference limitation is counted separately.
 The Clang fuzz build used `-O2 -g -DNDEBUG` with private libFuzzer,
 AddressSanitizer and UndefinedBehaviorSanitizer instrumentation. It
 ran the primitive, raw, zlib and gzip decoder harnesses plus all three
-DEFLATE-family round trips for 900 seconds each. The broader 30-second
-suite also covered shared LZ77 history. Under concurrent test builds the
+DEFLATE-family round trips for 900 seconds each.
+
+The shared LZ77 history also passed five separate sanitizer campaigns
+with `dacoexec_FUZZ_SECONDS=900`, a 5-second timeout per input and a
+512 MiB RSS limit. Each target passed its committed corpus replay before
+fuzzing. No sanitizer failures, timeouts or crash artifacts occurred.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `lz77_decoder` | 2964111787 | 5449076 | 281 |
+| `lzss_decoder` | 2971424067 | 12124207 | 277 |
+| `lzf_decoder` | 2970352268 | 7736012 | 258 |
+| `lzf_round_trip` | 2970459085 | 3278869 | 273 |
+| `cross_codec_round_trip` | 3117851768 | 9407 | 295 |
+
+During the earlier 30-second suite under concurrent test builds, the
 cross-codec target reached CTest's aggregate 60-second timeout while
 loading a writable corpus of 198 inputs alongside three committed seeds.
 All 201 replayed successfully with a 444 MiB peak. The registered target
