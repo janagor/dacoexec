@@ -599,7 +599,11 @@ TEST_CASE("Encoder choices precede writes at absolute wrapper coordinates", "[en
     !dacoexec::trace::choice_observer<decltype([](dacoexec::trace::choice const &) -> dacoexec::trace::control {
       return dacoexec::trace::control::proceed;
     })>);
+  constexpr std::size_t zlib_header = 2;
+  constexpr std::size_t zlib_trailer = 4;
+  constexpr std::size_t gzip_header = 10;
+  constexpr std::size_t gzip_trailer = 8;
   check_choices<0, 0>(dacoexec::deflate::encode_options{});
-  check_choices<2, 4>(dacoexec::zlib::encode_options{});
-  check_choices<10, 8>(dacoexec::gzip::encode_options{});
+  check_choices<zlib_header, zlib_trailer>(dacoexec::zlib::encode_options{});
+  check_choices<gzip_header, gzip_trailer>(dacoexec::gzip::encode_options{});
 }

@@ -299,7 +299,9 @@ public:
     return blocks_(bits_, input, final, observer_);
   }
 
+  // Cppcheck treats the requires-expression as a function body.
   [[nodiscard]] auto cancelled() const noexcept -> bool
+    // cppcheck-suppress missingReturn
     requires requires { observer_.cancelled(); }
   { return observer_.cancelled(); }
 
