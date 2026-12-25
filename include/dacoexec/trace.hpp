@@ -146,5 +146,27 @@ template<class Observer>
 concept observer = requires(Observer &callback, event const &record) {
   { callback(record) } noexcept -> std::same_as<control>;
 };
+// An encoder decision is made before the first block bit is written.
+enum class block_mode : std::uint8_t { stored, fixed, dynamic };
+enum class reason : std::uint8_t { short_input, lowest_cost, tie_break };
+
+struct choice
+{
+  std::uint64_t block_ = 0;
+  interval source_{};
+  std::uint64_t bit_offset_ = 0;
+  bool final_ = false;
+  block_mode mode_ = block_mode::fixed;
+  reason reason_ = reason::short_input;
+  std::optional<std::uint64_t> fixed_;
+  std::optional<std::uint64_t> stored_;
+  std::optional<std::uint64_t> dynamic_;
+  constexpr auto operator==(choice const &) const noexcept -> bool = default;
+};
+
+template<class Observer>
+concept choice_observer = requires(Observer &callback, choice const &decision) {
+  { callback(decision) } noexcept -> std::same_as<control>;
+};
 }// namespace dacoexec::trace
 #endif

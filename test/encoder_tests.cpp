@@ -24,6 +24,7 @@
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/trace.hpp>
 #include <dacoexec/zlib.hpp>
 #include <limits>
 #include <span>
@@ -398,4 +399,80 @@ TEST_CASE("Public native calls stop on short writes, cancellation and framing li
   check_native_contract(dacoexec::deflate::encode_options{});
   check_native_contract(dacoexec::zlib::encode_options{});
   check_native_contract(dacoexec::gzip::encode_options{});
+}
+
+TEST_CASE("Observed block decisions expose shortcut, tie and complete cost comparisons", "[encoder][trace]")
+{
+  namespace raw = dacoexec::detail::deflate;
+  namespace tr = dacoexec::trace;
+  constexpr raw::block_costs all_tied{ .fixed_ = 1, .stored_ = 1, .dynamic_ = 1 };
+  constexpr raw::block_costs stored_tied{ .fixed_ = 2, .stored_ = 1, .dynamic_ = 1 };
+  CHECK(all_tied.cheapest() == tr::block_mode::fixed);
+  CHECK(all_tied.reason() == tr::reason::tie_break);
+  CHECK(stored_tied.cheapest() == tr::block_mode::stored);
+  CHECK(stored_tied.reason() == tr::reason::tie_break);
+  constexpr std::size_t maximum = 64;
+  std::array<std::byte, maximum> plain{};
+  std::array<std::byte, maximum * 2> wire{};
+  constexpr auto offset = 3U;
+  for (std::size_t const size : { 0U, 1U, 2U, 3U, 64U }) {
+    for (bool const final : { false, true }) {
+      dacoexec::test::bounded_sink sink{ .storage_ = wire };
+      std::uint64_t total = 0;
+      codec::encode_output destination{ sink, wire.size(), total };
+      raw::bit_writer writer(destination);
+      REQUIRE(writer.write(0, offset).has_value());
+      raw::block_encoder blocks;
+      tr::choice decision{};
+      unsigned calls = 0;
+      auto collect = [&](tr::choice const &record) noexcept -> tr::control {
+        ++calls;
+        decision = record;
+        return tr::control::proceed;
+      };
+      raw::choices observer(collect, 0);
+      auto const status = blocks(writer, std::span(plain).first(size), final, observer);
+      REQUIRE(status.has_value());
+      CHECK(calls == 1);
+      CHECK(decision.source_ == tr::interval{ 0, size });
+      CHECK(decision.bit_offset_ == offset);
+      CHECK(decision.block_ == 1);
+      CHECK(decision.final_ == final);
+      if (size < 3) {
+        CHECK(decision.reason_ == tr::reason::short_input);
+        CHECK(decision.mode_ == tr::block_mode::fixed);
+        CHECK(!decision.fixed_);
+        CHECK(!decision.stored_);
+        CHECK(!decision.dynamic_);
+        continue;
+      }
+      REQUIRE(decision.fixed_);
+      REQUIRE(decision.stored_);
+      REQUIRE(decision.dynamic_);
+      constexpr auto missing = std::numeric_limits<std::uint64_t>::max();
+      raw::block_costs const costs{ .fixed_ = decision.fixed_.value_or(missing),
+        .stored_ = decision.stored_.value_or(missing),
+        .dynamic_ = decision.dynamic_.value_or(missing) };
+      CHECK(decision.mode_ == costs.cheapest());
+      CHECK(decision.reason_ == costs.reason());
+      if (final) { REQUIRE(writer.align().has_value()); }
+      CHECK(writer.position() - offset == std::min({ costs.fixed_, costs.stored_, costs.dynamic_ }));
+    }
+  }
+}
+
+TEST_CASE("Choice positions check wrapper coordinates before reporting", "[encoder][trace]")
+{
+  namespace raw = dacoexec::detail::deflate;
+  namespace tr = dacoexec::trace;
+  bool called = false;
+  auto observe = [&](tr::choice const &) noexcept -> tr::control {
+    called = true;
+    return tr::control::proceed;
+  };
+  raw::choices collector(observe, 1);
+  auto const overflow = collector.decide(std::numeric_limits<std::uint64_t>::max(), {}, true);
+  REQUIRE(overflow.error_if());
+  CHECK(overflow.error_if()->code_ == errc::numeric_overflow);
+  CHECK(!called);
 }

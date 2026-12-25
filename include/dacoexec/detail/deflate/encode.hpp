@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
@@ -16,9 +17,13 @@
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/trace.hpp>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <stop_token>
+#include <utility>
 #include <vector>
 
 namespace dacoexec::detail::deflate {
@@ -119,7 +124,7 @@ inline auto
   return count.cost(offset, final);
 }
 
-enum class block_type : std::uint8_t { stored, fixed, dynamic };
+using block_type = trace::block_mode;
 
 struct block_costs
 {
@@ -132,12 +137,72 @@ struct block_costs
     if (dynamic_ < std::min(fixed_, stored_)) { return block_type::dynamic; }
     return fixed_ <= stored_ ? block_type::fixed : block_type::stored;
   }
+
+  [[nodiscard]] constexpr auto reason() const noexcept -> trace::reason
+  {
+    auto const best = std::min({ fixed_, stored_, dynamic_ });
+    auto const tied =
+      (best == fixed_ && (best == stored_ || best == dynamic_)) || (best == stored_ && best == dynamic_);
+    return tied ? trace::reason::tie_break : trace::reason::lowest_cost;
+  }
+};
+
+struct no_choices
+{
+};
+
+template<trace::choice_observer Observer> class choices
+{
+  std::reference_wrapper<Observer> callback_;
+  std::uint64_t header_bytes_;
+  std::uint64_t source_ = 0;
+  std::uint64_t blocks_ = 0;
+  trace::control action_ = trace::control::proceed;
+
+public:
+  choices(Observer &observer, std::uint64_t header_bytes) noexcept : callback_(observer), header_bytes_(header_bytes) {}
+
+  [[nodiscard]] auto cancelled() const noexcept -> bool { return action_ == trace::control::cancel; }
+
+  auto decide(std::uint64_t position,
+    std::span<std::byte const> block,
+    bool final,
+    std::optional<block_costs> costs = std::nullopt) noexcept -> result<void>
+  {
+    if (action_ != trace::control::proceed) { return result<void>::success(); }
+    auto const begin = source_;
+    auto status = codec::advance_count(source_, block.size(), field::input);
+    if (status.has_value()) { status = codec::advance_bytes_as_bits(position, header_bytes_); }
+    if (status.has_value()) { status = codec::advance_count(blocks_, 1, field::block_count); }
+    if (!status.has_value()) { return status; }
+    trace::choice decision{};
+    decision.block_ = blocks_;
+    decision.source_ = { .begin_ = begin, .end_ = source_ };
+    decision.bit_offset_ = position;
+    decision.final_ = final;
+    if (costs.has_value()) {
+      decision.mode_ = costs->cheapest();
+      decision.reason_ = costs->reason();
+      decision.fixed_ = costs->fixed_;
+      decision.stored_ = costs->stored_;
+      decision.dynamic_ = costs->dynamic_;
+    }
+    action_ = callback_.get()(std::as_const(decision));
+    return result<void>::success();
+  }
 };
 
 class block_encoder
 {
 public:
   template<class S> auto operator()(bit_writer<S> &output, std::span<std::byte const> block, bool final) -> result<void>
+  {
+    no_choices silent;
+    return (*this)(output, block, final, silent);
+  }
+
+  template<class S>
+  auto operator()(bit_writer<S> &output, std::span<std::byte const> block, bool final, auto &observer) -> result<void>
   {
     // Bound the matcher's history plus input before its allocation or
     // position arithmetic, including on 32-bit native implementations.
@@ -150,6 +215,10 @@ public:
       // padding. Even a minimal dynamic header needs 29 bits. Rounding
       // both up to a byte cannot reverse the order, and fixed wins ties.
       for (auto value : block) { tokens_.push_back({ .literal_ = value }); }
+      if constexpr (requires { observer.cancelled(); }) {
+        auto const announced = observer.decide(output.position(), block, final);
+        if (!announced.has_value() || observer.cancelled()) { return announced; }
+      }
       return write_fixed(output, tokens_, final);
     }
     lz77::matcher(block, history_).parse([this](lz77::token token) -> void { tokens_.push_back(token); });
@@ -169,6 +238,10 @@ public:
       .fixed_ = *fixed.value_if(), .stored_ = *stored.value_if(), .dynamic_ = *dynamic.value_if()
     };
     auto const choice = costs.cheapest();
+    if constexpr (requires { observer.cancelled(); }) {
+      auto const announced = observer.decide(output.position(), block, final, costs);
+      if (!announced.has_value() || observer.cancelled()) { return announced; }
+    }
     if (choice == block_type::fixed) { return write_fixed(output, tokens_, final); }
     if (choice == block_type::stored) { return write_stored(output, block, final); }
     return write_dynamic(output, tokens_, codes, final);
