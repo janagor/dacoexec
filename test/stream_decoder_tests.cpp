@@ -7,6 +7,7 @@
 #include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
+#include <dacoexec/detail/deflate/payload.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
@@ -112,4 +113,62 @@ TEST_CASE("Strict DEFLATE tables reject incomplete and reserved branches", "[str
   CHECK(**table.extend(prefix, 0).value_if() == 0);
   CHECK_FALSE(table.extend(prefix, 1).has_value());
   static_assert(!raw::fixed_literal_table.empty() && !raw::fixed_distance_table.empty());
+}
+
+namespace {
+struct driver
+{
+  raw::payload payload_;
+  raw::unchecked_stream checksum_;
+  codec::session state_;
+  std::array<std::byte, 512> plain_{};
+
+  auto run(std::span<unsigned char const> input, std::size_t split, std::size_t cap = 512, std::size_t page = 512)
+    -> codec::step_result
+  {
+    state_.reset();
+    payload_.reset(cap);
+    auto bytes = std::as_bytes(input);
+    auto next = bytes.first(split);
+    bool final = split == input.size();
+    for (unsigned call = 0; call < 16384; ++call) {
+      auto const offset = static_cast<std::size_t>(state_.progress_.delivered_bytes_);
+      auto output = std::span(plain_).subspan(offset);
+      REQUIRE(state_.begin(next.size(), final, 1).has_value());
+      codec::step_io pages{ state_, next, output.first(std::min(page, output.size())) };
+      auto const step = payload_.advance(pages, checksum_);
+      if (!step.has_value() || *step.value_if() == dacoexec::step_status::done) { return step; }
+      next = pages.input_;
+      if (*step.value_if() == dacoexec::step_status::need_input) {
+        REQUIRE_FALSE(final);
+        REQUIRE(next.empty());
+        next = bytes.subspan(split);
+        final = true;
+      }
+    }
+    FAIL("No bounded DEFLATE completion");
+  }
+};
+}// namespace
+
+TEST_CASE("Stored and fixed DEFLATE blocks share history at unaligned boundaries", "[stream-decoder]")
+{
+  driver stream;
+  constexpr std::array<unsigned char, 11> linked{ 0, 3, 0, 252, 255, 'a', 'b', 'c', 131, 32, 0 };
+  constexpr std::array<unsigned char, 5> fixed{ 0x72, 4, 0x0c, 8, 0 };
+  for (auto wire : { std::span<unsigned char const>{ linked }, std::span<unsigned char const>{ fixed } }) {
+    for (std::size_t split = 0; split <= wire.size(); ++split) {
+      REQUIRE(stream.run(wire, split).has_value());
+      CHECK(stream.state_.progress_.blocks_ == 2);
+      CHECK(stream.state_.progress_.input_bytes_ == wire.size());
+      CHECK(stream.state_.progress_.delivered_bytes_ == (wire.size() == linked.size() ? 9 : 4));
+    }
+  }
+  constexpr std::array<unsigned char, 5> empty{ 1, 0, 0, 255, 255 }, bad{ 1, 0, 0, 255, 0 };
+  CHECK(stream.run(empty, 1, 0).has_value());
+  CHECK(stream.run(bad, 1).error_if()->field_ == field::stored_complement);
+  constexpr std::array<unsigned char, 1> reserved{ 7 };
+  CHECK(*stream.run(reserved, 1).error_if() == failure{ errc::invalid_payload, field::block_type, 1 });
+  CHECK(stream.run(linked, 1, 2).error_if()->code_ == errc::output_limit_exceeded);
+  CHECK(stream.state_.progress_.decoded_bytes_ == 0);
 }
