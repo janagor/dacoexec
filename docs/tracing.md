@@ -99,15 +99,37 @@ clang++ -std=c++20 -O3 -DNDEBUG -Iinclude benchmarks/trace_baseline.cpp \
 out/trace-baseline
 ```
 
-On Linux x86-64 with Clang 22.1.5, five batches of 32 decodes reported
-these medians in MiB/s with zero allocation attempts during decoding.
-The benchmark itself uses no sanitizer instrumentation.
+On Linux x86-64 with Clang 22.1.5, the benchmark ran three times pinned
+to CPU 5 of an Intel Core i5-12450H without sanitizers. Each run took the
+median of five batches of 32 decodes. These are the medians across the
+three runs in MiB/s. All modes recorded zero decoder allocation attempts.
 
 | Codec | Disabled | Counting | Bounded | Events per stream |
 | --- | ---: | ---: | ---: | ---: |
-| Raw DEFLATE | 581 | 512 | 516 | 5319 |
-| zlib | 176 | 176 | 164 | 5326 |
-| gzip | 194 | 186 | 189 | 5331 |
+| Raw DEFLATE | 633.32 | 546.48 | 562.86 | 5319 |
+| zlib | 186.16 | 180.43 | 180.71 | 5326 |
+| gzip | 214.93 | 206.17 | 207.53 | 5331 |
+
+Counting lowered throughput by 13.7% on raw DEFLATE, 3.1% on zlib and
+4.1% on gzip. Suppression still requires tracking omitted records. The
+bounded collector lowered throughput by 11.1%, 2.9% and 3.4% respectively.
+
+The [paged decode](strict-decoding.md#matched-release-comparison) and
+[native encode](encoding.md#native-release-comparison) benchmarks also ran
+three times each, rotating the order of the original, pre-observation and
+current binaries. The following rates in MiB/s use ordinary calls with no
+observer. The original columns use the D01 decoder and the pre-migration
+encoder. The middle columns use the strict decoder and native encoder
+before adding observation.
+
+| Codec | Decode original | Before | Current | Encode original | Before | Current |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Raw DEFLATE | 442.84 | 625.22 | 630.52 | 20.37 | 19.81 | 20.11 |
+| zlib | 167.30 | 185.58 | 187.67 | 18.98 | 18.95 | 18.81 |
+| gzip | 191.80 | 215.63 | 212.81 | 19.13 | 18.97 | 18.73 |
+
+All changes from the pre-observation binaries stayed within 2%, including
+truncated input. Wire sizes and encoder allocation counts stayed the same.
 
 The [schedule audit](../test/support/trace_audit.hpp) checks event coverage,
 coordinates, match dependencies, counts and suppression with constant
@@ -136,3 +158,34 @@ stops before writing the chosen block, preserving previously accepted bytes
 and the actual read count in the cancelled statistics. A choice alone gives
 no write or validation guarantee. Check the [encoding result](encoding.md)
 for short writes, cancellation, completed block count and final framing.
+
+## Native validation
+
+The Linux suites passed with GCC 16.2.0 and Clang 22.1.5, including
+installed and subproject consumers. The Clang build also enabled execution.
+Both installed exception-disabled consumers replayed all 1844 generated
+decoder inputs. The [mutation runner](../test/mutation/run.py) caught
+all 16 changes at their designated assertions on both passes, including
+the literal endpoint and the gzip choice offset. Apple Clang and MSVC
+remain unverified.
+
+The Clang libFuzzer runs used ASan and UBSan, 900 seconds per target, a
+five-second timeout per input and a 512 MiB RSS limit. The sandbox blocks
+LeakSanitizer's process inspection, so the runs used
+[`ASAN_OPTIONS=detect_leaks=0`](codec-matrix-v2.md) after confirming the
+failure occurred at process exit during seed replay.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `inflate_decoder` | 1679915158 | 190929 | 259 |
+| `zlib_decoder` | 1673078943 | 412912 | 258 |
+| `gzip_decoder` | 1673078664 | 478145 | 259 |
+| `deflate_round_trip` | 4086148545 | 13887 | 297 |
+| `zlib_round_trip` | 4098608066 | 41785 | 265 |
+| `gzip_round_trip` | 4096441352 | 90858 | 293 |
+| `cross_codec_round_trip` | 4107925769 | 3861 | 264 |
+
+The [decoder comparison](../fuzz_test/stream_reference.py) used Python
+zlib 1.3.2 to check the corpus and generate 1866 additional valid streams.
+The [encoder comparison](../fuzz_test/encoder_reference.py) checked
+1265 corpus inputs and seven boundary cases per codec at both block sizes.

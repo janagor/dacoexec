@@ -214,9 +214,11 @@ inputs and cancellation checks. The memory test uses eight and 128 blocks
 at the same block size, in addition to the DRL1 frame checks above.
 
 The host stack limit was 16 MiB. Clang's `-fstack-usage` report for
-`benchmarks/decode_baseline.cpp` recorded 47416 bytes for the optimized
+`benchmarks/decode_baseline.cpp` recorded 47640 bytes for the optimized
 `main` frame and up to 8456 bytes for a separate driver frame containing
-the two 4096-byte I/O pages. Each number measures one function frame.
+the two 4096-byte I/O pages. With whole spans in
+[`benchmarks/trace_baseline.cpp`](../benchmarks/trace_baseline.cpp), the
+optimized `main` frame used 39272 bytes. Each number measures one function frame.
 They do not bound total call depth. Store decoder objects outside the stack
 when stack space is limited.
 
