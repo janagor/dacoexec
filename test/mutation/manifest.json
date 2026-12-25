@@ -15,7 +15,7 @@
   },
   {
     "name": "DRL1 empty stream after nonempty stream",
-    "header": "rle_decoder.hpp",
+    "header": "detail/codec/frame_decoder.hpp",
     "pattern": "(?s)state_ = \\{\\};.*?state_\\.reset\\(\\);",
     "replacement": "auto const previous = state_.progress_.delivered_bytes_; \\g<0> state_.progress_.delivered_bytes_ = previous;",
     "assertion": 14

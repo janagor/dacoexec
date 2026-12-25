@@ -1,0 +1,73 @@
+//! RAW or codec-specific expansion into private plaintext, followed by bounded verification.
+#ifndef DACOEXEC_CODEC_INPUT_FRAME_HPP
+#define DACOEXEC_CODEC_INPUT_FRAME_HPP
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <dacoexec/detail/codec/frame_check.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/result.hpp>
+#include <span>
+
+namespace dacoexec::detail::codec {
+// Construct only after checking the header and reserving the full output.
+// No body bytes or caller input addresses are stored here.
+template<class Payload> struct input_frame
+{
+  native_header header_;
+  std::uint64_t body_start_ = 0;
+  std::size_t left_ = header_.payload_size_;
+  std::size_t produced_ = 0;
+  std::size_t checked_ = 0;
+  Payload payload_{};
+  frame_check check_{};
+
+  [[nodiscard]] auto missing_field() const noexcept -> field
+  {
+    if (header_.kind_ == native_kind::raw) { return field::body; }
+    return payload_.missing_field();
+  }
+
+  // Caller supplies a nonempty page and the full declared scratch.
+  auto expand(step_io &pages, std::span<std::byte> scratch) noexcept -> result<void>
+  {
+    auto const previous = produced_;
+    if (header_.kind_ == native_kind::raw) {
+      auto const count = std::min({ left_, pages.input_.size(), step_slice });
+      auto const bytes = pages.input_.first(count);
+      auto const moved = pages.consume(count);
+      if (!moved.has_value()) { return moved; }
+      std::ranges::copy(bytes, scratch.subspan(produced_).begin());
+      left_ -= count;
+      produced_ += count;
+    } else {
+      auto const status = payload_.expand(*this, pages, scratch.first(header_.uncompressed_size_));
+      if (!status.has_value()) { return status; }
+    }
+    // The full size was reserved before reading metadata or payload.
+    pages.state_.progress_.decoded_bytes_ += produced_ - previous;
+    if (left_ == 0 && produced_ != header_.uncompressed_size_) {
+      constexpr auto distance = (frame_header_size - size_field_offset) * support::bits_per_byte;
+      return result<void>::fail({ errc::invalid_payload, field::plain_size, body_start_ - distance });
+    }
+    return result<void>::success();
+  }
+
+  // Verify at most one slice. Only a successful true result permits drain.
+  auto verify(std::span<std::byte const> scratch) noexcept -> result<bool>
+  {
+    auto const count = std::min(produced_ - checked_, step_slice);
+    check_.extend(scratch.subspan(checked_, count));
+    checked_ += count;
+    if (checked_ != produced_) { return result<bool>::success(false); }
+    constexpr auto distance = (frame_header_size - crc_field_offset) * support::bits_per_byte;
+    auto const status = check_.verify(header_.crc32_, body_start_ - distance);
+    if (auto const *error = status.error_if()) { return result<bool>::fail(*error); }
+    return result<bool>::success(true);
+  }
+};
+}// namespace dacoexec::detail::codec
+#endif
