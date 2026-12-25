@@ -2,8 +2,11 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <dacoexec/decoder.hpp>
+#include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
+#include <limits>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -52,3 +55,23 @@ static_assert(std::is_trivially_copyable_v<result<int>> && std::is_trivially_cop
 static_assert(std::is_nothrow_copy_assignable_v<result<int>> && std::is_nothrow_move_constructible_v<result<int>>);
 static_assert(noexcept(result<int>::success(1).value_if()) && noexcept(result<void>::success().error_if()));
 }// namespace
+
+TEST_CASE("Checked counts preserve their previous value on overflow", "[decoder]")
+{
+  using namespace dacoexec::detail::codec;
+  constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
+  std::uint64_t total = 0;
+  CHECK(advance_count(total, 0, field::input).has_value());
+  CHECK(advance_count(total, maximum, field::input).has_value());
+  auto overflow = advance_count(total, 1, field::input);
+  REQUIRE(overflow.error_if());
+  CHECK(overflow.error_if()->code_ == errc::numeric_overflow);
+  CHECK(total == maximum);
+  total -= 8;
+  CHECK(advance_bytes_as_bits(total, 1).has_value());
+  CHECK_FALSE(advance_bytes_as_bits(total, 1).has_value());
+  CHECK(total == maximum);
+  total = 0;
+  CHECK_FALSE(advance_bytes_as_bits(total, maximum / 8 + 1).has_value());
+  CHECK(total == 0);
+}
