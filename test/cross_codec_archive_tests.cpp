@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
 #include <algorithm>
@@ -78,7 +79,8 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     0x01U,
     [&](auto const &archive) -> auto {
       dacoexec::test::archive::span_sink sink;
-      REQUIRE(dacoexec::test::read_rle(archive, sink, { block_size, input.size() }).has_value());
+      REQUIRE(
+        dacoexec::test::read_archive<dacoexec::rle::decoder>(archive, sink, { block_size, input.size() }).has_value());
       return sink.data_;
     });
   check(dacoexec::lz77::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {

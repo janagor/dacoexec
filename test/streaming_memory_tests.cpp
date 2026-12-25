@@ -2,6 +2,7 @@
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
+#include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
 #include "support/peak_allocations.hpp"
@@ -288,8 +289,8 @@ void check_codec_memory(bool high_entropy)
           // The generic fixture host allocates its caller-owned frame scratch.
           // Keep this measurement confined to the decoder and preallocated pages.
           std::array<std::byte, release_block_size> scratch{};
-          return dacoexec::test::checked_stats(
-            dacoexec::test::read_rle_with_scratch(archive, restored, { options.block_size_, size }, scratch));
+          return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<dacoexec::rle::decoder>(
+            archive, restored, { options.block_size_, size }, scratch));
         } else {
           return dacoexec::test::checked_stats(decode(archive, restored, {}));
         }

@@ -2,7 +2,7 @@
 // Shared test and benchmark inventory, including C++-only DAC1 modes. Empty magic denotes an external stream.
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
-#include "../../src/decoder_driver.hpp"
+#include "archive_cases.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -35,38 +35,6 @@
 #include <utility>
 
 namespace dacoexec::test {
-struct archive_counts
-{
-  std::uint64_t input_bytes_;
-  std::uint64_t output_bytes_;
-  std::uint64_t frames_;
-};
-
-// Fixture hosts own the workspace and the sink. Bad input remains a result
-// so negative tests can inspect the precise diagnostic.
-template<class Archive, class Sink>
-auto read_rle_with_scratch(Archive &wire, Sink &sink, rle::limits limits, std::span<std::byte> scratch)
-  -> result<archive_counts>
-{
-  using outcome = result<archive_counts>;
-  rle::decoder decoder;
-  auto const reset = decoder.reset(limits, scratch);
-  if (auto const *error = reset.error_if()) { return outcome::fail(*error); }
-  client::range_reader pages(wire);
-  auto const status = client::drive(decoder, pages, sink);
-  if (auto const *error = status.error_if()) { return outcome::fail(*error); }
-  auto const progress = decoder.progress();
-  if (!progress.complete_) { throw std::logic_error("Unexpected cancellation"); }
-  return outcome::success({ progress.input_bytes_, progress.delivered_bytes_, progress.frames_ });
-}
-
-template<class Archive, class Sink>
-auto read_rle(Archive &wire, Sink &sink, rle::limits limits) -> result<archive_counts>
-{
-  std::vector<std::byte> scratch(limits.max_frame_size_);
-  return read_rle_with_scratch(wire, sink, limits, scratch);
-}
-
 template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
 {
   visit("huffman",
@@ -107,7 +75,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("rle",
     "DRL1",
     encode_checked<rle::encode_options, Source, WireSink>,
-    read_rle<Archive, PlainSink>,
+    read_archive<rle::decoder, Archive, PlainSink>,
     rle::encode_options{});
   visit("lz77",
     "D771",
