@@ -1,6 +1,7 @@
 #include "../../support/rle_schedules.hpp"
 #include "rle_cases.hpp"
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/errc.hpp>
@@ -12,6 +13,27 @@
 #if defined(DACOEXEC_TEST_NO_EXCEPTIONS) && defined(__cpp_exceptions)
 #error "Expected exception-disabled compilation"
 #endif
+
+namespace {
+// A mutable lvalue prefers this constructor over the trivial const copy.
+// The result must use the nonthrowing copy checked by result_value.
+struct mutable_copy
+{
+  int value_ = 1;
+  constexpr mutable_copy() = default;
+
+  // This overload must also apply to implicit by-value parameter copies.
+  // cppcheck-suppress noExplicitConstructor
+  template<std::same_as<mutable_copy> T> explicit(false) constexpr mutable_copy(T &other) : value_(-other.value_) {}
+};
+
+static_assert(dacoexec::result_value<mutable_copy>);
+static_assert([]() -> bool {
+  mutable_copy value;
+  auto const stored = dacoexec::result<mutable_copy>::success(value);
+  return mutable_copy{ value }.value_ == -1 && stored.has_value() && stored.value_if()->value_ == value.value_;
+}());
+}// namespace
 
 auto main(int argc, char **argv) -> int
 {

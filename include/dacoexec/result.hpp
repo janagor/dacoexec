@@ -72,12 +72,12 @@ template<result_value T> class [[nodiscard]] result
 
   bool valid_;
 
-  explicit constexpr result(T value) noexcept : value_(value), valid_(true) {}
+  explicit constexpr result(T const &value) noexcept : value_(value), valid_(true) {}
 
   explicit constexpr result(failure error) noexcept : error_(error), valid_(false) {}
 
 public:
-  static constexpr auto success(T value) noexcept -> result { return result(value); }
+  static constexpr auto success(T const &value) noexcept -> result { return result(value); }
 
   static constexpr auto fail(failure error) noexcept -> result { return result(error); }
 
