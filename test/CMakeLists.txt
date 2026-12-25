@@ -45,6 +45,7 @@ add_executable(
   decoder_tests.cpp
   encoder_tests.cpp
   stream_decoder_tests.cpp
+  trace_tests.cpp
   error_category_identity.cpp
   facade_tests.cpp
   archive_view_tests.cpp

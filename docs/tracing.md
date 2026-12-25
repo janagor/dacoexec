@@ -1,0 +1,22 @@
+# DEFLATE-family observation
+
+Include `<dacoexec/trace.hpp>` and check `dacoexec::trace::revision == 1`.
+These records describe a single stream. Their in-memory layout is not a wire format.
+
+- Sequences, members and blocks start at one. Zero member or block denotes a stream
+  or wrapper record outside that scope. Block numbers count across gzip members.
+  A table is identified by its block and alphabet.
+- `bits_` is the half-open interval of logical wire bits from the start of the supplied
+  stream, including wrappers. Bit zero is the first byte's least significant bit.
+  DEFLATE transmits Huffman codes most significant bit first and extra bits least
+  significant bit first. `bytes_` counts logical plaintext from zero across members,
+  independently of output drains. Equal endpoints denote an empty range. An unknown
+  failure position has `has_offset_ == false`.
+- Scope begins mark a point. Scope ends cover the entire range of the parent,
+  overlapping its children. The stream ends with an `end` record carrying any failure.
+  A successful token describes expansion. A match's source interval can intersect
+  its output when later copies use a prefix produced by the match itself.
+- Dynamic table widths in symbol order are borrowed only during the callback.
+  Copy them before retaining a table. Fixed table identifiers imply RFC 1951 widths.
+  Integrity checks describe their covered plaintext, with a separate comparison
+  for each check. Whole-stream completion requires validation and final EOF.
