@@ -10,6 +10,7 @@
 #include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/deflate/payload.hpp>
 #include <dacoexec/detail/deflate/stream_decoder.hpp>
+#include <dacoexec/detail/gzip/header_reader.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/detail/zlib/input_stream.hpp>
 #include <dacoexec/result.hpp>
@@ -385,4 +386,54 @@ TEST_CASE("RFC 1950 verifies the aligned Adler trailer and exact EOF together", 
   REQUIRE_FALSE(corrupt.has_value());
   CHECK(*corrupt.error_if() == failure{ errc::checksum_mismatch, field::checksum, 13 * raw::octet });
   CHECK(decoder.progress().verified_bytes_ == 0);
+}
+
+TEST_CASE("RFC 1952 header transitions discard bounded metadata even across one-byte pages", "[stream-decoder]")
+{
+  using dacoexec::step_status;
+  using reader = dacoexec::detail::gzip::header_reader;
+  auto const scan = [](unsigned char flags, std::vector<unsigned char> extra, unsigned char method = 8) {
+    std::vector<unsigned char> bytes{ 0x1f, 0x8b, method, flags, 0, 0, 0, 0, 0, 0xff };
+    bytes.insert(bytes.end(), extra.begin(), extra.end());
+    auto const wire = std::as_bytes(std::span(bytes));
+    codec::session state;
+    state.reset();
+    reader header;
+    for (std::size_t offset = 0; offset < wire.size(); ++offset) {
+      REQUIRE(state.begin(1, false, 1).has_value());
+      codec::step_io pages{ state, wire.subspan(offset, 1), {} };
+      auto const status = header.advance(pages);
+      REQUIRE(pages.input_.empty());
+      if (!status.has_value() || *status.value_if() == step_status::done) {
+        if (status.has_value()) { CHECK(offset + 1 == wire.size()); }
+        return status;
+      }
+    }
+    REQUIRE(state.begin(0, true, 1).has_value());
+    codec::step_io pages{ state, {}, {} };
+    return header.advance(pages);
+  };
+  auto const valid = [](auto result) {
+    REQUIRE(result.has_value());
+    CHECK(*result.value_if() == step_status::done);
+  };
+  auto const reject = [](auto result, failure expected) {
+    REQUIRE_FALSE(result.has_value());
+    CHECK(*result.error_if() == expected);
+  };
+  valid(scan(0, {}));
+  valid(scan(2, { 0x90, 0xc9 }));
+  valid(scan(4, { 0, 0 }));
+  valid(scan(4, { 3, 0, 'a', 0, 'b' }));
+  valid(scan(8, { 'a', 0 }));
+  valid(scan(16, { 'b', 0 }));
+  valid(scan(14, { 3, 0, 'A', 'B', 'C', 'D', 0, 0xf7, 0x40 }));
+  std::vector<unsigned char> name(8192, 'x');
+  name.push_back(0);
+  valid(scan(8, name));
+  reject(scan(0, {}, 9), { errc::unsupported_coder, field::method, 16 });
+  reject(scan(32, {}), { errc::invalid_archive, field::flags, 24 });
+  reject(scan(2, { 0x91, 0xc9 }), { errc::checksum_mismatch, field::header_checksum, 80 });
+  reject(scan(8, { 'x' }), { errc::truncated_input, field::name, 88 });
+  reject(scan(16, { 'x' }), { errc::truncated_input, field::comment, 88 });
 }
