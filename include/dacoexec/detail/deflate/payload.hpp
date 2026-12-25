@@ -9,12 +9,14 @@
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/codec/trace.hpp>
 #include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/dynamic_header.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/trace.hpp>
 #include <span>
 
 namespace dacoexec::detail::deflate {
@@ -32,7 +34,6 @@ class payload
 {
   friend class dynamic_reader;
   using outcome = codec::step_result;
-  using io = codec::step_io;
   enum class stage : std::uint8_t {
     header,
     dynamic,
@@ -54,6 +55,9 @@ class payload
   dynamic_reader tables_{};
   bool dynamic_ = false;
   bool final_ = false;
+  std::uint64_t block_start_ = 0;
+  std::uint64_t block_output_ = 0;
+  std::uint64_t stored_start_ = 0;
   unsigned stored_ = 0;
   codeword prefix_{};
   std::uint64_t token_start_ = 0;
@@ -68,7 +72,7 @@ class payload
   static constexpr auto invalid(field operation, std::uint64_t offset) noexcept -> outcome
   { return outcome::fail({ errc::invalid_payload, operation, offset }); }
 
-  auto read(io &pages, unsigned width, field operation, auto consume) noexcept -> outcome
+  auto read(auto &pages, unsigned width, field operation, auto consume) noexcept -> outcome
   {
     auto const position = pages.state_.progress_.bit_offset_;
     auto const part = bits_.read(pages, width, operation);
@@ -77,7 +81,7 @@ class payload
     return consume(**part.value_if(), position);
   }
 
-  auto symbol(io &pages, decode_table const &table, field operation, auto consume) noexcept -> outcome
+  auto symbol(auto &pages, decode_table const &table, field operation, auto consume) noexcept -> outcome
   {
     auto const start = pages.state_.progress_.bit_offset_ - prefix_.width_;
     if (table.empty()) { return invalid(operation, start); }
@@ -99,7 +103,19 @@ class payload
     return result<void>::success();
   }
 
-  auto header(io &pages) noexcept -> outcome
+  auto align(auto &pages, trace::part kind) noexcept -> result<void>
+  {
+    if constexpr (codec::observed<decltype(pages)>) {
+      auto const start = pages.state_.progress_.bit_offset_;
+      auto const value = bits_.alignment();
+      auto const aligned = bits_.align(pages);
+      if (aligned.has_value() && start != pages.state_.progress_.bit_offset_) { pages.block_field(kind, start, value); }
+      return aligned;
+    }
+    return bits_.align(pages);
+  }
+
+  auto header(auto &pages) noexcept -> outcome
   {
     return read(pages, 3, field::block_type, [&](unsigned flags, std::uint64_t start) noexcept -> outcome {
       final_ = (flags & 1U) != 0;
@@ -107,9 +123,19 @@ class payload
       if (type > 2) { return invalid(field::block_type, start + 1); }
       auto const counted = codec::advance_count(pages.state_.progress_.blocks_, 1, field::block_count);
       if (auto const *error = counted.error_if()) { return outcome::fail(*error); }
+      if constexpr (codec::observed<decltype(pages)>) {
+        block_start_ = start;
+        block_output_ = pages.state_.progress_.decoded_bytes_;
+        trace::interval const point{ .begin_ = block_output_, .end_ = block_output_ };
+        pages.block(
+          { start, start }, point, trace::scope{ .layer_ = trace::layer::block, .boundary_ = trace::boundary::begin });
+        pages.block(
+          { start, start + 1 }, point, trace::field_value{ .part_ = trace::part::final_block, .value_ = flags & 1U });
+        pages.block_field(trace::part::block_type, start + 1, type);
+      }
       dynamic_ = type == 2;
       if (type == 0) {
-        auto const aligned = bits_.align(pages);
+        auto const aligned = align(pages, trace::part::alignment);
         if (auto const *error = aligned.error_if()) { return outcome::fail(*error); }
         next_ = stage::stored_length;
       } else if (dynamic_) {
@@ -122,15 +148,38 @@ class payload
     });
   }
 
-  void end_block() noexcept { next_ = final_ ? stage::finish : stage::header; }
+  void stored_extent(auto const &pages) const noexcept
+  {
+    if constexpr (codec::observed<decltype(pages)>) {
+      auto const &progress = pages.state_.progress_;
+      auto const size = static_cast<unsigned>(progress.decoded_bytes_ - block_output_);
+      pages.block({ stored_start_, progress.bit_offset_ },
+        { block_output_, progress.decoded_bytes_ },
+        trace::token{ .operation_ = trace::operation::stored, .length_ = size });
+    }
+  }
 
-  auto stored_header(io &pages) noexcept -> outcome
+  void end_block(auto const &pages) noexcept
+  {
+    if constexpr (codec::observed<decltype(pages)>) {
+      auto const &progress = pages.state_.progress_;
+      pages.block({ block_start_, progress.bit_offset_ },
+        { block_output_, progress.decoded_bytes_ },
+        trace::scope{ .layer_ = trace::layer::block, .boundary_ = trace::boundary::end });
+    }
+    next_ = final_ ? stage::finish : stage::header;
+  }
+
+  auto stored_header(auto &pages) noexcept -> outcome
   {
     auto const first = next_ == stage::stored_length;
     return read(pages,
       max_field_bits,
       first ? field::stored_length : field::stored_complement,
       [&](unsigned value, std::uint64_t start) noexcept -> outcome {
+        if constexpr (codec::observed<decltype(pages)>) {
+          pages.block_field(first ? trace::part::stored_length : trace::part::stored_complement, start, value);
+        }
         if (first) {
           stored_ = value;
           next_ = stage::complement;
@@ -139,8 +188,10 @@ class payload
         if ((stored_ ^ value) != ((1U << max_field_bits) - 1U)) { return invalid(field::stored_complement, start); }
         auto const held = reserve(pages.state_.progress_, stored_, field::stored_length, start - max_field_bits);
         if (auto const *error = held.error_if()) { return outcome::fail(*error); }
+        if constexpr (codec::observed<decltype(pages)>) { stored_start_ = pages.state_.progress_.bit_offset_; }
         if (stored_ == 0) {
-          end_block();
+          stored_extent(pages);
+          end_block(pages);
         } else {
           next_ = stage::stored;
         }
@@ -148,9 +199,14 @@ class payload
       });
   }
 
-  auto stored(io &pages, auto &checksum) noexcept -> outcome
+  auto stored(auto &pages, auto &checksum) noexcept -> outcome
   {
-    if (pages.input_.empty()) { return pages.missing(errc::truncated_input, field::body); }
+    if (pages.input_.empty()) {
+      if constexpr (codec::observed<decltype(pages)>) {
+        if (pages.state_.final_ && pages.state_.progress_.decoded_bytes_ != block_output_) { stored_extent(pages); }
+      }
+      return pages.missing(errc::truncated_input, field::body);
+    }
     if (pages.output_.empty()) { return outcome::success(step_status::need_output); }
     auto const count = std::min<std::size_t>({ stored_, pages.input_.size(), pages.output_.size(), codec::step_slice });
     auto const bytes = pages.input_.first(count);
@@ -162,11 +218,14 @@ class payload
     stored_ -= static_cast<unsigned>(count);
     auto const written = pages.drain(bytes);
     if (auto const *error = written.error_if()) { return outcome::fail(*error); }
-    if (stored_ == 0) { end_block(); }
+    if (stored_ == 0) {
+      stored_extent(pages);
+      end_block(pages);
+    }
     return more();
   }
 
-  auto publish(io &pages, auto &checksum) noexcept -> outcome
+  auto publish(auto &pages, auto &checksum) noexcept -> outcome
   {
     checksum.update(std::span(buffer_).first(length_));
     pages.state_.progress_.decoded_bytes_ += length_;
@@ -175,14 +234,17 @@ class payload
     return more();
   }
 
-  auto literal(io &pages, auto &checksum) noexcept -> outcome
+  auto literal(auto &pages, auto &checksum) noexcept -> outcome
   {
     return symbol(pages,
       dynamic_ ? tables_.literals_ : fixed_literal_table,
       field::literal_length,
       [&](unsigned value, std::uint64_t start) noexcept -> outcome {
         if (value == end_of_block) {
-          end_block();
+          if constexpr (codec::observed<decltype(pages)>) {
+            pages.block_field(trace::part::end_of_block, start, value);
+          }
+          end_block(pages);
           return more();
         }
         if (value < end_of_block) {
@@ -200,7 +262,7 @@ class payload
       });
   }
 
-  auto extra(io &pages, auto const &ranges, field operation, auto consume) noexcept -> outcome
+  auto extra(auto &pages, auto const &ranges, field operation, auto consume) noexcept -> outcome
   {
     auto const entry = ranges.lookup(symbol_, operation, pages.state_.progress_.bit_offset_);
     if (auto const *error = entry.error_if()) { return outcome::fail(*error); }
@@ -212,7 +274,7 @@ class payload
       });
   }
 
-  auto copy(io &pages, unsigned distance, auto &checksum) noexcept -> outcome
+  auto copy(auto &pages, unsigned distance, auto &checksum) noexcept -> outcome
   {
     if (distance > window_ || !history_.valid(distance, length_, length_)) {
       return invalid(field::match_distance, distance_start_);
@@ -228,7 +290,7 @@ class payload
     return publish(pages, checksum);
   }
 
-  auto drain(io &pages) noexcept -> outcome
+  auto drain(auto &pages) noexcept -> outcome
   {
     if (pages.output_.empty()) { return outcome::success(step_status::need_output); }
     auto const written = pages.drain(std::span(buffer_).first(length_).subspan(drained_));
@@ -251,11 +313,14 @@ public:
 
   // Keep quotas explicit across payload and framing. A match is charged
   // once at expansion, then each bounded drain uses a separate unit.
-  auto run(io &pages, work_quota &work, auto &checksum) noexcept -> outcome
+  auto run(auto &pages, work_quota &work, auto &checksum) noexcept -> outcome
   {
     while (work != 0) {
       --work;
       auto const status = advance(pages, checksum);
+      if constexpr (codec::observed<decltype(pages)>) {
+        if (status.has_value() && pages.stopped()) { return outcome::success(step_status::cancelled); }
+      }
       if (!status.has_value() || *status.value_if() != step_status::yielded) { return status; }
     }
     return more();
@@ -264,7 +329,7 @@ public:
 private:
   // Exactly one bounded transition. A yielded result permits another
   // transition when the enclosing stream still has quota.
-  auto advance(io &pages, auto &checksum) noexcept -> outcome
+  auto advance(auto &pages, auto &checksum) noexcept -> outcome
   {
     switch (next_) {
     case stage::header:
@@ -305,7 +370,7 @@ private:
     case stage::drain:
       return drain(pages);
     case stage::finish: {
-      auto const aligned = bits_.align(pages);
+      auto const aligned = align(pages, trace::part::padding);
       if (auto const *error = aligned.error_if()) { return outcome::fail(*error); }
       return outcome::success(step_status::done);
     }

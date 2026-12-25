@@ -122,13 +122,13 @@ struct end
 
 struct event
 {
-  std::uint64_t sequence_;
-  std::uint64_t member_;
-  std::uint64_t block_;
+  std::uint64_t sequence_ = 0;
+  std::uint64_t member_ = 0;
+  std::uint64_t block_ = 0;
   interval bits_;
   interval bytes_;
   std::variant<scope, field_value, table, token, integrity, end> data_;
-  constexpr auto operator==(event const &) const noexcept -> bool = default;
+  constexpr auto operator==(event const &) const -> bool = default;
 };
 enum class control : std::uint8_t { proceed, suppress, cancel };
 

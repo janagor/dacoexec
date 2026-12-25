@@ -50,6 +50,8 @@ public:
   }
 
   // Called only between complete fields. At most seven alignment bits remain.
+  [[nodiscard]] constexpr auto alignment() const noexcept -> unsigned { return buffer_; }
+
   constexpr auto align(codec::step_io &pages) noexcept -> result<void>
   {
     auto const moved = codec::advance_count(pages.state_.progress_.bit_offset_, pending_, field::padding);

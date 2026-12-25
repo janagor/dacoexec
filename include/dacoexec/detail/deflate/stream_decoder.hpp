@@ -41,7 +41,7 @@ public:
     aligned_ = false;
   }
 
-  auto run(codec::step_io &pages, work_quota work) noexcept -> codec::step_result
+  auto run(auto &pages, work_quota work) noexcept -> codec::step_result
   {
     if (!aligned_) {
       unchecked_stream checksum;

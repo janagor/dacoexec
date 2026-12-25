@@ -55,6 +55,29 @@ struct trace_io : step_io
     report_.cancelled_ = action == trace::control::cancel;
   }
 
+  // The current member is the successor of the already verified members.
+  void record(std::uint64_t block, trace::interval bits, trace::interval bytes, auto data) const noexcept
+  {
+    auto member = state_.progress_.members_;
+    auto const next = advance_count(member, 1, field::member_count);
+    if (auto const *error = next.error_if()) {
+      report_.error_ = *error;
+      return;
+    }
+    emit(member, block, bits, bytes, data);
+  }
+
+  void block(trace::interval bits, trace::interval bytes, auto data) const noexcept
+  { record(state_.progress_.blocks_, bits, bytes, data); }
+
+  void block_field(trace::part part, std::uint64_t start, std::uint64_t value, unsigned index = 0) const noexcept
+  {
+    auto const &progress = state_.progress_;
+    block({ .begin_ = start, .end_ = progress.bit_offset_ },
+      { .begin_ = progress.decoded_bytes_, .end_ = progress.decoded_bytes_ },
+      trace::field_value{ .part_ = part, .value_ = value, .index_ = index });
+  }
+
   [[nodiscard]] auto finish(step_result status) const noexcept -> step_result
   {
     if (!stopped() && (!status.has_value() || *status.value_if() == step_status::done)) {
@@ -76,5 +99,7 @@ struct trace_io : step_io
     return report_.cancelled_ ? step_result::success(step_status::cancelled) : status;
   }
 };
+template<class Pages>
+concept observed = requires(Pages &pages) { pages.report_; };
 }// namespace dacoexec::detail::codec
 #endif

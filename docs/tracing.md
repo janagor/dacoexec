@@ -42,3 +42,12 @@ completion false. External cancellation between steps invokes no observer.
 first omitted sequence (zero when none), cancellation and the terminal diagnostic.
 `decoder.progress()` always reports actual consumption, production, verified prefix
 and completion, even when detail was suppressed. Reset clears both snapshots.
+
+## Blocks and fields
+
+A valid block starts with a point event followed by BFINAL and BTYPE. The
+block ends at EOB or immediately after the stored extent. Any final padding
+follows the block. Alignment and final padding records include their actual
+bit values and are absent when no bits were skipped. Stored bytes form one
+token regardless of page boundaries. A truncated stored body can describe
+the prefix already decoded, without a successful block end.
