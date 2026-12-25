@@ -8,6 +8,7 @@
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/result.hpp>
+#include <dacoexec/trace.hpp>
 #include <limits>
 #include <stop_token>
 
@@ -26,5 +27,20 @@ template<encode_source Source, encode_sink Sink>
 [[nodiscard]] auto encode(Source &&source, Sink &&sink, encode_options options = {}, std::stop_token const &stop = {})
   -> result<encode_statistics>
 { return detail::deflate::encode(source, sink, options, stop); }
+
+//! Observe each decision before writing the selected block. Only the result certifies completion.
+template<encode_source Source, encode_sink Sink>
+// NOLINTBEGIN(cppcoreguidelines-missing-std-forward) Borrow all callbacks for the duration of this call.
+[[nodiscard]] auto encode(Source &&source,
+  Sink &&sink,
+  encode_options options,
+  trace::choice_observer auto &observer,
+  std::stop_token const &stop = {}) -> result<encode_statistics>
+{
+  return detail::deflate::encode_framed(
+    source, sink, options, stop, detail::deflate::raw_framing{}, detail::deflate::choices(observer, 0));
+}
+
+// NOLINTEND(cppcoreguidelines-missing-std-forward)
 }// namespace dacoexec::deflate
 #endif

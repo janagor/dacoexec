@@ -476,3 +476,130 @@ TEST_CASE("Choice positions check wrapper coordinates before reporting", "[encod
   CHECK(overflow.error_if()->code_ == errc::numeric_overflow);
   CHECK(!called);
 }
+
+namespace {
+template<std::size_t header, std::size_t trailer> void check_choices(auto options)
+{
+  namespace tr = dacoexec::trace;
+  using dacoexec::test::page_source;
+  using dacoexec::test::bounded_sink;
+  constexpr std::size_t size = 31;
+  constexpr std::size_t space = 256;
+  constexpr std::size_t octet = 8;
+  std::array<std::byte, size> input{};
+  for (std::size_t i = 0; i < input.size(); ++i) { input.at(i) = static_cast<std::byte>(i * octet); }
+  std::array<std::byte, space> expected{};
+  std::array<std::byte, space> actual{};
+  for (auto const block : { 1U, 2U, 3U, 7U, 31U }) {
+    options.block_size_ = block;
+    page_source ordinary{ .remaining_ = input };
+    bounded_sink full{ .storage_ = expected };
+    auto const baseline = encode(ordinary, full, options);
+    REQUIRE(baseline.value_if());
+    std::array<tr::choice, size> decisions{};
+    auto pending = std::span(decisions).subspan(0);
+    auto inspect = [&](tr::choice const &decision) noexcept -> tr::control {
+      if (pending.empty()) { return tr::control::cancel; }
+      pending.front() = decision;
+      pending = pending.subspan(1);
+      return tr::control::proceed;
+    };
+    page_source source{ .remaining_ = input };
+    bounded_sink sink{ .storage_ = actual };
+    auto const observed = encode(source, sink, options, inspect);
+    REQUIRE(observed.value_if());
+    auto const &stats = *observed.value_if();
+    CHECK(stats.status_ == encode_status::complete);
+    CHECK(stats.input_bytes_ == baseline.value_if()->input_bytes_);
+    CHECK(stats.output_bytes_ == baseline.value_if()->output_bytes_);
+    CHECK(stats.blocks_ == baseline.value_if()->blocks_);
+    CHECK(stats.members_ == baseline.value_if()->members_);
+    CHECK(sink.accepted_ == full.accepted_);
+    CHECK(std::ranges::equal(std::span(actual).first(sink.accepted_), std::span(expected).first(full.accepted_)));
+    REQUIRE(stats.blocks_ == decisions.size() - pending.size());
+    auto const recorded = std::span(decisions).first(decisions.size() - pending.size());
+    REQUIRE(!recorded.empty());
+    CHECK(recorded.front().bit_offset_ == header * octet);
+    CHECK(recorded.back().source_.end_ == input.size());
+    for (std::size_t index = 0; index < recorded.size(); ++index) {
+      auto const &choice = decisions.at(index);
+      CHECK(choice.block_ == index + 1);
+      CHECK(choice.source_.begin_ == index * block);
+      CHECK(choice.source_.end_ == std::min(input.size(), (index + 1) * block));
+      CHECK(choice.final_ == (index + 1 == recorded.size()));
+      auto const offset = static_cast<std::size_t>(choice.bit_offset_);
+      auto const byte = offset / octet;
+      auto const word =
+        std::to_integer<unsigned>(actual.at(byte)) | (std::to_integer<unsigned>(actual.at(byte + 1)) << octet);
+      constexpr auto flags = 7U;
+      CHECK(((word >> (offset % octet)) & flags)
+            == ((static_cast<unsigned>(choice.mode_) << 1U) | static_cast<unsigned>(choice.final_)));
+      if (choice.fixed_) {
+        auto const end = choice.final_ ? (sink.accepted_ - trailer) * octet : decisions.at(index + 1).bit_offset_;
+        constexpr auto missing = std::numeric_limits<std::uint64_t>::max();
+        CHECK(
+          end - offset
+          == std::min(
+            { choice.fixed_.value_or(missing), choice.stored_.value_or(missing), choice.dynamic_.value_or(missing) }));
+      }
+    }
+
+    unsigned calls = 0;
+    auto silence = [&](tr::choice const &) noexcept -> tr::control {
+      ++calls;
+      return tr::control::suppress;
+    };
+    page_source again{ .remaining_ = input };
+    bounded_sink replay{ .storage_ = actual };
+    auto const suppressed = encode(again, replay, options, silence);
+    REQUIRE(suppressed.value_if());
+    CHECK(suppressed.value_if()->status_ == encode_status::complete);
+    CHECK(calls == 1);
+    CHECK(replay.accepted_ == full.accepted_);
+    CHECK(std::ranges::equal(std::span(actual).first(replay.accepted_), std::span(expected).first(full.accepted_)));
+  }
+
+  options.block_size_ = 2;
+  for (std::size_t const stop : { 1U, 2U }) {
+    std::size_t calls = 0;
+    auto cancel = [&](tr::choice const &) noexcept -> tr::control {
+      return ++calls == stop ? tr::control::cancel : tr::control::proceed;
+    };
+    page_source source{ .remaining_ = input };
+    bounded_sink sink{ .storage_ = actual };
+    auto const status = encode(source, sink, options, cancel);
+    REQUIRE(status.value_if());
+    CHECK(status.value_if()->status_ == encode_status::cancelled);
+    CHECK(status.value_if()->blocks_ == stop - 1);
+    CHECK(status.value_if()->members_ == 0);
+    CHECK(status.value_if()->input_bytes_ == (stop * 2) + 1);
+    CHECK(status.value_if()->output_bytes_ == sink.accepted_);
+    if (stop == 1) { CHECK(sink.accepted_ == header); }
+    CHECK(calls == stop);
+  }
+
+  unsigned decisions = 0;
+  auto observe = [&](tr::choice const &) noexcept -> tr::control {
+    ++decisions;
+    return tr::control::proceed;
+  };
+  page_source source{ .remaining_ = input };
+  bounded_sink partial{ .storage_ = std::span(actual).first(header + 1) };
+  auto const failed = encode(source, partial, options, observe);
+  REQUIRE(failed.error_if());
+  CHECK(failed.error_if()->code_ == errc::io_error);
+  CHECK(partial.accepted_ == header + 1);
+  CHECK(decisions == 1);
+}
+}// namespace
+
+TEST_CASE("Encoder choices precede writes at absolute wrapper coordinates", "[encoder][trace]")
+{
+  static_assert(
+    !dacoexec::trace::choice_observer<decltype([](dacoexec::trace::choice const &) -> dacoexec::trace::control {
+      return dacoexec::trace::control::proceed;
+    })>);
+  check_choices<0, 0>(dacoexec::deflate::encode_options{});
+  check_choices<2, 4>(dacoexec::zlib::encode_options{});
+  check_choices<10, 8>(dacoexec::gzip::encode_options{});
+}

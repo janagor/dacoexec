@@ -73,6 +73,10 @@ whether it is final. Even an empty stream has one final block. A complete
 gzip run writes a single member. A cancelled run can have an incomplete
 block or trailer on the wire. Discard that output.
 
+Raw DEFLATE, zlib and gzip can also [report block choices](tracing.md#native-encoder-decisions)
+before writing each block. This optional callback can suppress later choices
+or cancel the encoding.
+
 ## Local checks
 
 The [mutation runner](../test/mutation/run.py) rebuilds the

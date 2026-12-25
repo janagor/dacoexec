@@ -107,5 +107,13 @@
     "pattern": "trace::symbol const code\\{ value, \\{ start, end \\},",
     "replacement": "trace::symbol const code{ value, { start, end+1 },",
     "assertion": 63
+  },
+  {
+    "name": "gzip block choice origin",
+    "probe": "encoder",
+    "header": "detail/deflate/encode.hpp",
+    "pattern": "decision\\.bit_offset_ = position;",
+    "replacement": "decision.bit_offset_ = position+1;",
+    "assertion": 65
   }
 ]

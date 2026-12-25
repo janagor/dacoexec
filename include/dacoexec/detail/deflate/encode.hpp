@@ -272,15 +272,18 @@ struct raw_framing
   { return result<void>::success(); }
 };
 
-template<class Output, class Framing> class stream_writer
+template<class Output, class Framing, class Observations> class stream_writer
 {
   Output output_;
   bit_writer<Output> bits_{ output_ };
   block_encoder blocks_;
   Framing framing_;
+  [[no_unique_address]] Observations observer_;
 
 public:
-  stream_writer(Output output, Framing framing) : output_(output), framing_(framing) {}
+  stream_writer(Output output, Framing framing, Observations observer)
+    : output_(output), framing_(framing), observer_(observer)
+  {}
 
   stream_writer(stream_writer const &) = delete;
   auto operator=(stream_writer const &) -> stream_writer & = delete;
@@ -293,8 +296,12 @@ public:
   auto write(std::span<std::byte const> input, bool final) -> result<void>
   {
     framing_.update(input);
-    return blocks_(bits_, input, final);
+    return blocks_(bits_, input, final, observer_);
   }
+
+  [[nodiscard]] auto cancelled() const noexcept -> bool
+    requires requires { observer_.cancelled(); }
+  { return observer_.cancelled(); }
 
   auto finish(encode_statistics &stats) -> result<void>
   {
@@ -304,16 +311,20 @@ public:
   }
 };
 
+template<class Observations = no_choices>
 auto encode_framed(encode_source auto &source,
   encode_sink auto &sink,
   auto options,
   std::stop_token const &stop,
-  auto framing) -> codec::encode_result
+  auto framing,
+  Observations observer = {}) -> codec::encode_result
 {
-  return codec::encode_stream(
-    source, sink, options, stop, { .maximum_ = max_block_size, .deflate_ = true }, [framing](auto output) -> auto {
-      return stream_writer(output, framing);
-    });
+  return codec::encode_stream(source,
+    sink,
+    options,
+    stop,
+    { .maximum_ = max_block_size, .deflate_ = true },
+    [framing, observer](auto output) -> auto { return stream_writer(output, framing, observer); });
 }
 
 auto encode(encode_source auto &source, encode_sink auto &sink, auto options, std::stop_token const &stop)

@@ -112,3 +112,26 @@ The [schedule audit](../test/support/trace_audit.hpp) checks event coverage,
 coordinates, match dependencies, counts and suppression with constant
 storage. The [mutation campaign](../test/mutation/run.py) advances the
 literal endpoint by one bit and requires the two-block assertion to fail.
+
+## Native encoder decisions
+
+For a new raw DEFLATE, zlib or gzip encoding, call
+`encode(source, sink, options, observer, stop)`. The stop token is optional.
+The lvalue observer receives a borrowed `trace::choice const &` synchronously
+and returns `trace::control` without throwing. Do not reenter the encoder
+or modify its inputs or output during a callback. Each run starts a new
+sequence of choices. They describe only the current encoding experiment.
+
+A decision precedes the first bit of the selected block. The one-based block
+number doubles as its sequence. `source_` covers only that block's plaintext
+and excludes any lookahead byte. `bit_offset_` includes the wrapper header.
+Each available cost counts the entire candidate in bits, including stored
+alignment and any required final padding. Strictly lower cost wins, with ties
+resolved in fixed, stored, dynamic order. Inputs shorter than three bytes use
+the fixed shortcut, leaving all three skipped costs unavailable.
+
+Returning `suppress` disables remaining choice callbacks. Returning `cancel`
+stops before writing the chosen block, preserving previously accepted bytes
+and the actual read count in the cancelled statistics. A choice alone gives
+no write or validation guarantee. Check the [encoding result](encoding.md)
+for short writes, cancellation, completed block count and final framing.

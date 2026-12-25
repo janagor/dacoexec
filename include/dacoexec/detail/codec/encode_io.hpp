@@ -114,6 +114,10 @@ auto encode_stream(Source &source,
     if (block.size_ != 0 || policy.deflate_) {
       auto const body = encoder.write(std::span<std::byte const>(storage).first(std::min(block.size_, size)), final);
       if (auto const *error = body.error_if()) { return encode_result::fail(*error); }
+      if constexpr (requires { encoder.cancelled(); }) {
+        // A choice callback can decline the block before its first bit.
+        if (encoder.cancelled()) { return encode_result::success(stats); }
+      }
       // A frame consumes at least one byte. Only an empty DEFLATE
       // stream can emit a block without input.
       ++completed;

@@ -26,6 +26,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/rle_decoder.hpp>` | Incremental DRL1 decoder with caller storage |
 | `<dacoexec/decoder.hpp>` | Step statuses and decoder progress |
 | `<dacoexec/result.hpp>`, `<dacoexec/errc.hpp>` | [Results and diagnostics](docs/strict-decoding.md) |
+| `<dacoexec/trace.hpp>` | [Observed DEFLATE, zlib and gzip steps and encoder choices](docs/tracing.md) |
 | `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
 | `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |

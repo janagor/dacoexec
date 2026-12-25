@@ -4,8 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/deflate.hpp>
+#include <dacoexec/encoder.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/rle.hpp>
+#include <dacoexec/trace.hpp>
 #include <dacoexec/zlib.hpp>
 #include <span>
 #include <vector>
@@ -27,6 +29,7 @@ try {
   constexpr int raw_failure = 62;
   constexpr int adler_failure = 63;
   constexpr int crc_failure = 64;
+  constexpr int position_failure = 65;
   // A three-byte run saves one byte, exactly filling a 36-byte archive.
   constexpr auto repeat = std::byte{ 'A' };
   constexpr std::array input{ repeat, repeat, repeat };
@@ -45,6 +48,15 @@ try {
   if (!matches(dacoexec::deflate::encode_options{}, raw)) { return raw_failure; }
   if (!matches(dacoexec::zlib::encode_options{}, zlib)) { return adler_failure; }
   if (!matches(dacoexec::gzip::encode_options{}, gzip)) { return crc_failure; }
+  constexpr unsigned gzip_payload_bit = 80;
+  auto source = [](std::span<std::byte>) -> dacoexec::read_result { return { .final_ = true }; };
+  auto sink = [](std::span<std::byte const> bytes) -> dacoexec::write_result { return { .accepted_ = bytes.size() }; };
+  unsigned choices = 0;
+  auto observe = [&](dacoexec::trace::choice const &decision) noexcept -> dacoexec::trace::control {
+    if (decision.bit_offset_ == gzip_payload_bit && decision.source_ == dacoexec::trace::interval{}) { ++choices; }
+    return dacoexec::trace::control::proceed;
+  };
+  if (!dacoexec::gzip::encode(source, sink, {}, observe).has_value() || choices != 1) { return position_failure; }
   return 0;
 } catch (...) {
   // A host exception is an unexpected failure, never a successful kill.

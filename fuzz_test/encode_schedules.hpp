@@ -5,8 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <dacoexec/encoder.hpp>
+#include <dacoexec/result.hpp>
+#include <dacoexec/trace.hpp>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -14,6 +18,98 @@ namespace dacoexec::test {
 inline constexpr std::size_t encode_input_limit = 4096;
 inline constexpr std::size_t encode_split = 257;
 inline constexpr std::size_t encode_wire_limit = 65536;
+
+// Record the actual block decision before writing and compare its predicted
+// next position to both the next decision and the finished output.
+struct choice_audit
+{
+  std::span<std::byte const> input_;
+  std::size_t next_ = 0;
+  std::uint64_t position_ = 0;
+  std::uint64_t blocks_ = 0;
+  std::size_t trailer_ = 0;
+  bool final_ = false;
+
+  static auto lowest(trace::choice const &decision) noexcept -> std::uint64_t
+  {
+    constexpr auto missing = std::numeric_limits<std::uint64_t>::max();
+    auto const fixed = decision.fixed_.value_or(missing);
+    auto const stored = decision.stored_.value_or(missing);
+    auto const dynamic = decision.dynamic_.value_or(missing);
+    if (fixed == missing || stored == missing || dynamic == missing) { std::abort(); }
+    std::array const costs{ fixed, stored, dynamic };
+    auto const minimum = std::ranges::min(costs);
+    auto const tie = std::ranges::count(costs, minimum) > 1;
+    auto expected = trace::block_mode::dynamic;
+    if (minimum == fixed) {
+      expected = trace::block_mode::fixed;
+    } else if (minimum == stored) {
+      expected = trace::block_mode::stored;
+    }
+    auto const why = tie ? trace::reason::tie_break : trace::reason::lowest_cost;
+    if (decision.mode_ != expected || decision.reason_ != why) { std::abort(); }
+    return minimum;
+  }
+
+  auto operator()(trace::choice const &decision) noexcept -> trace::control
+  {
+    constexpr unsigned octet = 8;
+    constexpr unsigned zlib_header = 16;
+    constexpr unsigned gzip_header = 80;
+    if (blocks_ == 0) {
+      position_ = decision.bit_offset_;
+      if (position_ == zlib_header) {
+        trailer_ = 4;
+      } else if (position_ == gzip_header) {
+        constexpr std::size_t gzip_trailer = 8;
+        trailer_ = gzip_trailer;
+      } else if (position_ != 0) {
+        std::abort();
+      }
+    }
+    if (final_ || decision.block_ != ++blocks_ || decision.source_.begin_ != next_ || decision.source_.end_ < next_
+        || decision.source_.end_ > input_.size() || decision.bit_offset_ != position_) {
+      std::abort();
+    }
+    auto const size = static_cast<std::size_t>(decision.source_.end_) - next_;
+    if (size < 3) {
+      if (decision.fixed_ || decision.stored_ || decision.dynamic_ || decision.mode_ != trace::block_mode::fixed
+          || decision.reason_ != trace::reason::short_input) {
+        std::abort();
+      }
+      // Three header bits, seven for EOB and fixed-width literal codes.
+      constexpr unsigned overhead = 10;
+      constexpr unsigned narrow = 144;
+      position_ += overhead;
+      for (auto value : input_.subspan(next_, size)) {
+        position_ += std::to_integer<unsigned>(value) < narrow ? octet : octet + 1U;
+      }
+      if (decision.final_) { position_ += (octet - (position_ % octet)) % octet; }
+    } else {
+      position_ += lowest(decision);
+    }
+    next_ += size;
+    final_ = decision.final_;
+    return trace::control::proceed;
+  }
+
+  auto run(auto &read, auto &write, auto options, bool fragmented) -> result<encode_statistics>
+  {
+    if constexpr (requires { encode(read, write, options, *this); }) {
+      if (fragmented) {
+        auto const observed = encode(read, write, options, *this);
+        constexpr unsigned octet = 8;
+        auto const *stats = observed.value_if();
+        if (stats == nullptr || stats->blocks_ != blocks_ || !final_ || next_ != input_.size()
+            || position_ + (trailer_ * octet) != stats->output_bytes_ * octet) {
+          std::abort();
+        }
+        return observed;
+      }
+    }
+    return encode(read, write, options);
+  }
+};
 
 auto encode_schedules(std::span<std::byte const> input, auto options) -> std::vector<std::byte>
 {
@@ -37,7 +133,8 @@ auto encode_schedules(std::span<std::byte const> input, auto options) -> std::ve
       wire.insert(wire.end(), bytes.begin(), bytes.end());
       return { .accepted_ = bytes.size() };
     };
-    auto const result = encode(read, write, options);
+    choice_audit audit{ .input_ = input };
+    auto const result = audit.run(read, write, options, fragmented);
     auto const *stats = result.value_if();
     if (!stats || stats->status_ != encode_status::complete || !remaining.empty() || stats->input_bytes_ != input.size()
         || stats->output_bytes_ != wire.size()) {
