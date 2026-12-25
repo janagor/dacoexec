@@ -4,15 +4,18 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/huffman/canonical_impl.hpp>
 #include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/input_table.hpp>
 #include <dacoexec/detail/huffman/pack.hpp>
+#include <dacoexec/detail/huffman/payload.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
+#include <vector>
 
 namespace {
 namespace dhf = dacoexec::detail::huffman;
@@ -178,6 +181,33 @@ TEST_CASE("DHF1 MSB packing matches golden bytes and never crosses its output sp
   wide.fill(std::byte{ 0xff });
   REQUIRE(dhf::pack_words(std::as_bytes(std::span("AB").first(2)), words, wide).has_value());
   CHECK(wide == std::array{ std::byte{ 255 }, std::byte{ 255 }, std::byte{ 255 }, std::byte{ 255 }, std::byte{ 128 } });
+}
+
+TEST_CASE("DHF1 chooses RAW for ties and reuses a bounded packed candidate", "[dhf1]")
+{
+  using kind = dacoexec::detail::codec::native_kind;
+  dhf::packed_candidate candidate;
+  CHECK_FALSE(candidate.build({}).has_value());
+  for (auto size : { 293U, 294U, 4096U, 1U }) {
+    std::vector<std::byte> input(size, std::byte{ 'x' });
+    auto const status = candidate.build(input);
+    REQUIRE(status.value_if());
+    if (size <= 293) {
+      CHECK(*status.value_if() == kind::raw);
+      CHECK(candidate.payload_.empty());
+    } else {
+      CHECK(*status.value_if() == kind::compressed);
+      CHECK(candidate.payload_ == std::vector<std::byte>((size + 7) / 8));
+      CHECK(candidate.metadata().size() == 256);
+      CHECK(candidate.widths_.at('x') == 1);
+    }
+  }
+  std::vector<std::byte> uniform(4096);
+  for (std::size_t index = 0; index < uniform.size(); ++index) { uniform.at(index) = static_cast<std::byte>(index); }
+  auto const status = candidate.build(uniform);
+  REQUIRE(status.value_if());
+  CHECK(*status.value_if() == kind::raw);
+  CHECK(candidate.payload_.empty());
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
