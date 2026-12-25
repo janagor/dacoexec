@@ -11,6 +11,7 @@
 #include <dacoexec/detail/deflate/payload.hpp>
 #include <dacoexec/detail/deflate/stream_decoder.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
+#include <dacoexec/detail/zlib/input_stream.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
@@ -303,4 +304,47 @@ TEST_CASE("Raw DEFLATE damage and limits are independent of page boundaries", "[
   exercise_splits<decoder>({ 1, 1, 0, 0xfe, 0xff, 'A' }, 1);
   exercise_splits<decoder>({ 0x73, 0x1c, 5, 0 }, 259);
   exercise_splits<decoder>({ 5, 0xc0, 0xb5, 9, 0, 0, 0, 0, 0xa0, 0xdb, 0xfc, 0xff, 0x29, 0x11 }, 1);
+}
+
+namespace {
+using zlib_reader = raw::stream_decoder<dacoexec::detail::zlib::input_stream>;
+}// namespace
+
+TEST_CASE("Split RFC 1950 headers own exactly two bytes and constrain match history", "[stream-decoder]")
+{
+  using dacoexec::step_status;
+  zlib_reader decoder;
+  auto const reject = [&](unsigned char method, unsigned char flags, failure expected) {
+    std::array<unsigned char, 6> const data{ method, flags, 1, 2, 3, 4 };
+    auto const wire = std::as_bytes(std::span(data));
+    REQUIRE(decoder.reset().has_value());
+    auto const head = decoder.step(wire.first(1), false, {}, 2);
+    REQUIRE(head.has_value());
+    REQUIRE(*head.value_if() == step_status::need_input);
+    auto const result = decoder.step(wire.subspan(1), true, {}, 1);
+    REQUIRE_FALSE(result.has_value());
+    CHECK(*result.error_if() == expected);
+    CHECK(decoder.progress().input_bytes_ == 2);
+  };
+  reject(0x78, 0x9d, { errc::invalid_archive, field::flags, 8 });
+  reject(0x88, 0x1c, { errc::invalid_archive, field::window, 4 });
+  reject(0x77, 9, { errc::unsupported_coder, field::method, 0 });
+  reject(0x78, 0x20, { errc::unsupported_coder, field::dictionary, 13 });
+  // 257 stored zeros then a fixed length 3, distance 257.
+  std::vector<unsigned char> data{ 8, 0x1d, 0, 1, 1, 0xfe, 0xfe };
+  data.insert(data.end(), 257, 0);
+  data.insert(data.end(), { 3, 6, 0, 0, 1, 4, 0, 1 });
+  std::array<std::byte, 260> output{};
+  auto const read = [&] {
+    REQUIRE(decoder.reset().has_value());
+    return decoder.step(std::as_bytes(std::span(data)), true, output, 256);
+  };
+  auto const narrow = read();
+  REQUIRE_FALSE(narrow.has_value());
+  CHECK(narrow.error_if()->field_ == field::match_distance);
+  CHECK(decoder.progress().written_ == 257);
+  data.front() = 0x18;
+  data.at(1) = 0x19;
+  REQUIRE(read().has_value());
+  CHECK(decoder.progress().written_ == output.size());
 }
