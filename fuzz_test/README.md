@@ -68,7 +68,12 @@ unreviewed generated corpora. All fuzz binaries accept individual files for repl
 total output at 64 KiB. `fuzz.rle_corpus` replays the
 [standalone fixtures](../test/fixtures/rle/README.md) and mutations covering
 a missing repeat byte, short literal, extra packet, overlong run, bad CRC and
-truncated END. The separate `cross_codec_round_trip` harness also tests RLE
+truncated END. The ordinary and exception-disabled consumers replay the
+same seeds. The harness compares complete and fragmented decoding with
+an input-derived seed and a finite step bound. It varies input and output
+page sizes, finality, quotas and output limits, and resets after interruption.
+The comparison covers exact errors, progress, integrity and the delivered
+prefix. The separate `cross_codec_round_trip` harness also tests RLE
 packets directly so that RAW fallback cannot hide packet failures.
 
 `adaptive_huffman_decoder` checks DAH1 with 64 KiB input, frame and total limits.

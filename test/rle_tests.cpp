@@ -2,11 +2,13 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
 #include "support/host_io.hpp"
+#include "support/rle_schedules.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/stream.hpp>
@@ -364,4 +366,29 @@ TEST_CASE("Native driver distinguishes source and destination errors from decode
   CHECK_THROWS_AS(client::drive(decoder, source, sink), test::page_source::read_failure);
   CHECK(sink.accepted_ == 4);
   CHECK_FALSE(decoder.progress().complete_);
+}
+
+TEST_CASE("DRL1 strict schedules agree on all fixture splits, truncations and bit flips", "[rle][decoder]")
+{
+  constexpr std::uint32_t seed = 0x52e491b3U;
+  for (auto name : { "empty.drl", "raw.drl", "repeat.drl", "expanded.drl", "tie.drl" }) {
+    auto wire = fixture(name);
+    auto const splits = [&](std::span<std::byte const> input) -> void {
+      for (std::size_t split = 0; split <= input.size(); ++split) {
+        REQUIRE(test::compare_rle_schedules(input, seed, split, test::schedule_limit));
+      }
+    };
+    splits(wire);
+    for (std::size_t size = 0; size < wire.size(); ++size) {
+      REQUIRE(test::check_rle_input(std::span(wire).first(size)));
+    }
+    for (auto &value : wire) {
+      for (unsigned bit = 0; bit != 8; ++bit) {
+        auto const mask = std::byte{ 1 } << bit;
+        value ^= mask;
+        splits(wire);
+        value ^= mask;
+      }
+    }
+  }
 }

@@ -12,12 +12,16 @@ foreach(header IN ITEMS errc result decoder rle_decoder)
   list(APPEND strict_sources "${probe}")
 endforeach()
 
+file(GLOB rle_corpus CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../../fuzz_test/corpus/rle_decoder/*")
 function(add_decoder_consumer name)
   add_executable(${name} ${strict_sources})
   target_link_libraries(${name} PRIVATE dacoexec::dacoexec)
   set_target_properties(${name} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
                                            UNITY_BUILD OFF DISABLE_PRECOMPILE_HEADERS ON)
   add_test(NAME ${name} COMMAND ${name})
+  if(rle_corpus AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME ${name}.rle_corpus COMMAND ${name} ${rle_corpus})
+  endif()
 endfunction()
 
 add_decoder_consumer(decoder_consumer)

@@ -1,15 +1,36 @@
+#include "../../support/rle_schedules.hpp"
 #include "rle_cases.hpp"
+#include <array>
+#include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
+#include <fstream>
+#include <ios>
+#include <span>
 
 #if defined(DACOEXEC_TEST_NO_EXCEPTIONS) && defined(__cpp_exceptions)
 #error "Expected exception-disabled compilation"
 #endif
 
-int main()
+int main(int argc, char **argv)
 {
-  using namespace dacoexec;
+  namespace test = dacoexec::test;
+  using dacoexec::step_status;
+  using dacoexec::result;
+  using dacoexec::errc;
+  using dacoexec::field;
+  auto const arguments = std::span(argv, static_cast<std::size_t>(argc));
+  for (auto const *path : arguments.subspan(1)) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) { return 21; }
+    std::array<char, test::schedule_limit + 1> wire{};
+    file.read(wire.data(), static_cast<std::streamsize>(wire.size()));
+    if (!file.eof() || file.bad()) { return 22; }
+    if (!test::check_rle_input(std::as_bytes(std::span(wire).first(static_cast<std::size_t>(file.gcount()))))) {
+      return 23;
+    }
+  }
   auto const ready = result<step_status>::success(step_status::need_input);
   if (!ready.has_value() || *ready.value_if() != step_status::need_input) { return 1; }
   auto const invalid = result<void>::fail({ errc::truncated_input, field::input, 0 });
