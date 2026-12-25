@@ -107,3 +107,46 @@ for increasing input lengths in a separate process. Configure
 `-Ddacoexec_TEST_LARGE_STREAMS=ON` to register `streaming.large`, which processes
 4 GiB + 4096 bytes in both directions using generated sources and checking
 sinks. It retains neither the source nor the archive and is excluded by default.
+
+## Native migration inventory
+
+The baseline is `389eafd`. The decode facade includes whole vectors,
+incremental range-to-sink calls and the archive decode view. They reach the
+throwing frame parser in `detail/views/huffman_frame_parser.hpp`, canonical
+length validation, trie construction and the lazy bit decoder under
+`detail/huffman/`, then the verified frame and stream helpers. Parallel
+decompression owns the frame bodies and verifies one batch before writing
+it in order. CLI, benchmark, fuzz, streaming, installed and optional
+execution callers exercise these paths.
+
+A checked decoder can use the native 8-byte signature and 13-byte header
+validators, DRL1's work and publication protocol and the shared CRC check.
+DHF1 adds 256 one-byte widths and a prefix tree with at most 511 nodes
+(256 leaves and 255 internal nodes). Singleton zero needs only two nodes.
+Reading a byte at a time through the tree needs at most one unfinished
+path of depth 32. The decoder needs one caller-owned plaintext frame up
+to 16 MiB and fixed state, with no compressed frame staging. The parallel
+source can additionally own up to one encoded body per in-flight frame.
+Each body is bounded by the configured frame limit plus the width table.
+
+Invalid widths, oversubscribed or incomplete trees, an unused singleton
+branch, incomplete symbols, extra bytes and nonzero low padding must fail
+before CRC promotion. Reserve the declared plaintext budget before
+reading the table. Preserve previous verified frames on later damage.
+Use the [independently packed fixtures](../test/fixtures/dhf1.md) and
+the decoder corpus, including 255- and 256-symbol and 32-bit tables, as
+compatibility checks.
+
+The [release comparison](../benchmarks/huffman_baseline.cpp) uses one
+MiB each of 32-byte runs cycling through 0–250, a singleton and a full
+byte alphabet. The original Clang 22.1.5 Linux x86-64 build decoded
+6.57, 29.25 and 70.31 MiB/s respectively and allocated 4, 4 and 2 times
+per successful decode. These initial measurements were taken under load.
+Each rate is the median of five batches of five calls. The damaged case
+removes the last END byte.
+
+```sh
+clang++ -std=c++20 -O3 -DNDEBUG -Iinclude benchmarks/huffman_baseline.cpp \
+  test/support/peak_allocations.cpp -o out/dhf-baseline
+out/dhf-baseline
+```
