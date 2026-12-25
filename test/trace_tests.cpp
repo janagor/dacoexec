@@ -621,4 +621,32 @@ TEST_CASE("Optional gzip fields and per-member integrity preserve absolute posit
   CHECK(!std::get<tr::integrity>(integrity_checks(bad_header).at(0).data_).passed());
 }
 
+TEST_CASE("Cancellation on a failed Adler check preserves the diagnostic separately", "[trace]")
+{
+  using dacoexec::step_status;
+  constexpr std::array<unsigned char, 9> wire{ 0x78, 0x9c, 0x73, 4, 0, 0, 66, 0, 67 };
+  dacoexec::zlib::decoder decoder;
+  std::array<std::byte, 1> output{};
+  REQUIRE(decoder.reset().has_value());
+  bool after = false;
+  bool failed = false;
+  auto interrupt = [&](tr::event const &event) noexcept -> tr::control {
+    if (failed) { after = true; }
+    if (auto const *check = std::get_if<tr::integrity>(&event.data_)) {
+      failed = !check->passed();
+      return tr::control::cancel;
+    }
+    return tr::control::proceed;
+  };
+  auto const step = decoder.step(std::as_bytes(std::span(wire)), true, output, 128, interrupt);
+  REQUIRE(step.value_if());
+  CHECK(*step.value_if() == step_status::cancelled);
+  CHECK(failed);
+  CHECK(!after);
+  CHECK(!decoder.progress().complete_);
+  CHECK(decoder.progress().verified_bytes_ == 0);
+  CHECK(decoder.observation().error_
+        == dacoexec::failure{ dacoexec::errc::checksum_mismatch, dacoexec::field::checksum, 40 });
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

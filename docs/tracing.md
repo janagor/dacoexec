@@ -34,7 +34,8 @@ argument. Ordinary steps instantiate no observation calls.
 Return `control::proceed` to keep observing, `control::suppress` to stop callbacks
 after this record while finishing validation, or `control::cancel` to stop after
 the current bounded transition. No further callbacks occur after cancellation.
-A failed transition keeps its diagnostic even if the callback requested cancellation.
+Cancelling on a failed transition or its end record returns `cancelled` and
+preserves the diagnostic in `observation().error_`.
 Cancelling a successful end event returns `cancelled`, leaving whole-stream
 completion false. External cancellation between steps invokes no observer.
 

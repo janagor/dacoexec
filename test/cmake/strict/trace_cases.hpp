@@ -114,6 +114,14 @@ namespace observation {
       }
     }
     if (!decoder.reset().has_value()) { return false; }
+    collector terminal{ .stop_ = truncated, .action_ = trace::control::cancel };
+    auto const cancelled = decoder.step(short_input, true, output, work, terminal);
+    if (!cancelled.has_value() || *cancelled.value_if() != step_status::cancelled || terminal.calls_ != truncated
+        || !decoder.observation().error_.has_value() || !decoder.observation().cancelled_
+        || decoder.progress().complete_) {
+      return false;
+    }
+    if (!decoder.reset().has_value()) { return false; }
     collector log{};
     auto const done = decoder.step(input, true, output, work, log);
     return done.has_value() && *done.value_if() == step_status::done && log.calls_ == count;

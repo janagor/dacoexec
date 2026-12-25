@@ -134,11 +134,9 @@ struct trace_io : step_io
         terminal);
     }
     if (report_.error_) { return step_result::fail(*report_.error_); }
-    if (auto const *error = status.error_if()) {
-      report_.error_ = *error;
-      report_.cancelled_ = false;
-      return status;
-    }
+    // A callback can cancel on the very transition that diagnoses bad
+    // input. Preserve that diagnostic independently of its control outcome.
+    if (auto const *error = status.error_if()) { report_.error_ = *error; }
     return report_.cancelled_ ? step_result::success(step_status::cancelled) : status;
   }
 };

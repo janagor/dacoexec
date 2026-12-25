@@ -11,6 +11,7 @@
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/trace.hpp>
 #include <span>
 
 namespace dacoexec::test {
@@ -61,6 +62,21 @@ auto compare_stream(std::span<std::byte const> wire, std::uint32_t seed, std::si
   reference.consumed_ = 0;
   reference.written_ = 0;
   auto const reset = [&]() noexcept -> bool { return decoder.reset({ .max_output_bytes_ = cap }).has_value(); };
+  if (!reset()) { return false; }
+  if (summary.records_ == 0) { return false; }
+  auto const stop = 1 + (seed % summary.records_);
+  std::uint64_t calls = 0;
+  auto interrupt = [&](trace::event const &) noexcept -> trace::control {
+    ++calls;
+    return calls == stop ? trace::control::cancel : trace::control::proceed;
+  };
+  auto const stopped = decoder.step(wire, true, actual, maximum, interrupt);
+  auto const cancelled_report = decoder.observation();
+  if (!stopped.has_value() || *stopped.value_if() != step_status::cancelled || calls != stop
+      || !cancelled_report.cancelled_ || decoder.progress().complete_
+      || (stop == summary.records_ && cancelled_report.error_ != summary.error_)) {
+    return false;
+  }
   if (!reset()) { return false; }
   auto const interrupted = decoder.step(wire.first(split), false, {}, 1U + (seed % 31U));
   if (interrupted.has_value()) {
