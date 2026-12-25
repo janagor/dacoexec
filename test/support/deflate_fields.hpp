@@ -31,7 +31,9 @@ public:
 
   auto read(unsigned width) noexcept -> outcome
   {
-    detail::codec::step_io pages{ state_, wire_.subspan(state_.progress_.consumed_), {} };
+    detail::codec::step_io pages{
+      .state_ = state_, .input_ = wire_.subspan(state_.progress_.consumed_), .output_ = {}
+    };
     auto const value = bits_.read(pages, width, field::input);
     if (auto const *error = value.error_if()) { return outcome::fail(*error); }
     if (!value.value_if()->has_value()) { return outcome::fail({ errc::invalid_state, field::input }); }
@@ -40,7 +42,7 @@ public:
 
   auto align() noexcept -> result<void>
   {
-    detail::codec::step_io pages{ state_, {}, {} };
+    detail::codec::step_io pages{ .state_ = state_, .input_ = {}, .output_ = {} };
     return bits_.align(pages);
   }
 

@@ -167,3 +167,110 @@ specific [DRL1](../test/cmake/strict/rle_cases.hpp) or
 [DEFLATE family](../test/cmake/strict/stream_cases.hpp) assertion that must
 catch each defect. A crash or unrelated failure never counts as a kill. Both
 campaigns must agree and the source and fixture hashes must stay unchanged.
+
+## Native qualification
+
+The decoder implementations were measured at `3180eec` on Linux x86-64
+(Intel Core i5-12450H). The runs used the locked Nix flake toolchains,
+CMake 4.1.2 and Ninja 1.13.2. Native debug suites used C++20 with extensions
+disabled and `-O0 -g0`. The GCC and Clang builds exercised the CLI and
+header-only core. The Clang build also enabled execution and benchmarks.
+
+| Configuration | Coverage |
+| --- | --- |
+| GCC 16.2.0 and Clang 22.1.5 | Native decoder tests, CLI interop, independent headers, relocated installation and embedded consumer |
+| Both compilers with `-fno-exceptions` | Strict headers, calls for all four capabilities and decoder seed replay |
+| Clang with ASan, UBSan and libFuzzer | Whole and fragmented schedules, damaged streams, cancellation, round trips and primitive checks |
+| Other platforms and compilers | No qualification recorded |
+
+Only the strict headers listed above are covered by the exception-disabled
+checks. The umbrella, native encoders, views, CLI and execution layer still
+require exceptions. No browser support is claimed. Both the installed
+and the embedded strict probes link only `dacoexec::dacoexec`.
+
+### Storage
+
+The following values are for this Clang build. All four decoder objects
+had eight-byte alignment. Their sizes can change across builds.
+
+| Decoder | Object bytes | Caller scratch | Output policy |
+| --- | ---: | --- | --- |
+| DRL1 | 248 | One frame, up to 16 MiB | Cumulative plaintext |
+| Raw DEFLATE | 38696 | None | Cumulative plaintext |
+| zlib | 38728 | None | Cumulative plaintext |
+| gzip | 38744 | None | Cumulative across all members |
+
+Set `max_output_bytes_` explicitly when processing untrusted streams.
+The default is `UINT64_MAX`. Zero admits empty plaintext. The benchmark
+used a 1 MiB output cap and caller-owned pages. The strict parsers retain
+fixed arrays or spans and use no C heap functions. Allocation counters
+recorded zero C++ allocation attempts for decoding, including the damaged
+inputs and cancellation checks. The memory test uses eight and 128 blocks
+at the same block size, in addition to the DRL1 frame checks above.
+
+The host stack limit was 16 MiB. Clang's `-fstack-usage` report for
+`benchmarks/decode_baseline.cpp` recorded 47416 bytes for the optimized
+`main` frame and up to 8456 bytes for a separate driver frame containing
+the two 4096-byte I/O pages. Each number measures one function frame.
+They do not bound total call depth. Store decoder objects outside the stack
+when stack space is limited.
+
+### Matched release comparison
+
+Both binaries were compiled with Clang 22.1.5, `-std=c++20 -O3 -DNDEBUG`
+and no sanitizers. The baseline uses the original decoder APIs at
+`28354494`. The current harness uses the same prepared bytes, bounded
+sink, five batches and median calculation described above. Both binaries
+were pinned to logical CPU 5 and run sequentially after the test builds.
+
+The table reports MiB/s. It takes the median of four warmed runs of
+each binary, alternating which binary ran first. Each run reports its
+own five-batch median. Cold runs placed DRL1 near 437 MiB/s for whichever
+binary ran first and 278–299 MiB/s for the second.
+
+| Codec | Original valid | Strict valid | Original truncated | Strict truncated |
+| --- | ---: | ---: | ---: | ---: |
+| DRL1 | 302 | 289 | 307 | 283 |
+| Raw DEFLATE | 452 | 596 | 430 | 578 |
+| zlib | 165 | 175 | 168 | 181 |
+| gzip | 191 | 217 | 196 | 222 |
+
+DRL1 lost 4.1% on valid input and 7.7% after truncation. Differences varied
+between runs. In the last pair, both losses were below 2%. A separate
+check using whole spans in one call measured 291–296 MiB/s after truncation.
+The same input using 4 KiB pages gave 284–296 MiB/s. The ranges overlap,
+so removing host paging alone did not consistently recover the loss.
+
+To check sensitivity to packet count, repeat the DRL1-only benchmark
+with `i / 4U` and `i / 128U` in the input generator. In two runs with
+reversed order, four-byte runs lost 6–12% on both workloads while
+128-byte runs stayed within 3%. This is consistent with the cost of
+resumable packet transitions. The 32-byte case varied too much to
+attribute the full slowdown to that cost.
+
+### Validation details
+
+The [interoperability suite](../test/interop/) exercises Python zlib
+and gzip in both directions. The scheduled input tests compare complete
+and split reads, including every short truncation, bit flips, cancellation,
+reset and synthetic absolute offsets beyond 2³² and 2⁵³. The allocation
+test supplies the DRL1 frame workspace before measuring the decoder.
+This excludes the host vector allocation used by the generic fixture.
+
+The Clang fuzz build used `-O2 -g -DNDEBUG` with private libFuzzer,
+AddressSanitizer and UndefinedBehaviorSanitizer instrumentation. It
+ran the primitive, raw, zlib and gzip decoder harnesses plus all three
+DEFLATE-family round trips for 900 seconds each. The broader 30-second
+suite also covered shared LZ77 history. Under concurrent test builds the
+cross-codec target reached CTest's aggregate 60-second timeout while
+loading a writable corpus of 198 inputs alongside three committed seeds.
+All 201 replayed successfully with a 444 MiB peak. The registered target
+then passed in 32 seconds in isolation, keeping its 5-second per-input
+timeout and 512 MiB RSS limit. Two independent source mutation campaigns
+caught all ten defects at their designated assertions.
+
+One direct retry of the cross-codec executable reported a peak RSS of
+2401 MiB at corpus initialization, already above the limit. In a fresh
+CMake child the flagged input passed 100 times at a peak of 400 MiB.
+The full replay above started at 36 MiB in another fresh process.
+The limits stayed unchanged.

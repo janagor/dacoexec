@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 
 namespace {
