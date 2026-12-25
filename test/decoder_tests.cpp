@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/count.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
@@ -111,4 +112,34 @@ TEST_CASE("A step cursor owns no pages across calls and drains a prefix exactly 
   state.reset();
   REQUIRE(state.begin(1, true, 1).has_value());
   CHECK(state.begin(1, false, 1).error_if()->code_ == errc::invalid_argument);
+}
+
+TEST_CASE("Native fields enforce tag policy, size and output budget before bodies", "[decoder]")
+{
+  using namespace dacoexec::detail::codec;
+  constexpr auto signature = native_magic<std::array{ 'D', 'R', 'L', '1' }>;
+  auto bytes = signature;
+  CHECK(check_signature(bytes, signature).has_value());
+  for (auto &byte : bytes) {
+    byte ^= std::byte{ 1 };
+    CHECK_FALSE(check_signature(bytes, signature).has_value());
+    byte ^= std::byte{ 1 };
+  }
+  auto frame = encode_frame_header(native_header{ native_kind::alternate, 4, 2, 0 });
+  CHECK(checked_native_header<true>(frame, { 4 }).has_value());
+  CHECK(checked_native_header<false>(frame, { 4 }).error_if()->field_ == field::frame_tag);
+  frame.front() = std::byte{ 0 };
+  CHECK_FALSE(checked_native_header<false>(frame, { 4 }).has_value());
+  frame.front() = std::byte{ 1 };
+  CHECK(checked_native_header<false>(frame, { 4, 4 }).has_value());
+  CHECK(checked_native_header<false>(frame, { 4, 3 }).error_if()->code_ == errc::output_limit_exceeded);
+  CHECK(checked_native_header<false>(frame, { 3 }).error_if()->field_ == field::plain_size);
+  frame.at(size_field_offset) = std::byte{ 1 };
+  CHECK(checked_native_header<false>(frame, { 1 }).error_if()->field_ == field::payload_size);
+  for (auto offset : { size_field_offset, payload_field_offset, crc_field_offset }) {
+    frame = encode_frame_header(native_header{});
+    CHECK(checked_native_header<false>(frame, { 1, 0 }).has_value());
+    frame.at(offset) = std::byte{ 1 };
+    CHECK_FALSE(checked_native_header<false>(frame, { 1 }).has_value());
+  }
 }

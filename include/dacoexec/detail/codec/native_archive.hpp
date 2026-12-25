@@ -10,6 +10,7 @@
 #include <dacoexec/detail/codec/encoder_base.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/frames_view.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/error.hpp>
@@ -22,16 +23,6 @@
 #include <vector>
 
 namespace dacoexec::detail::codec {
-enum class native_kind : std::uint8_t { raw = 0, compressed = 1, alternate = 2, end = 0xff };
-
-struct native_header
-{
-  native_kind kind_ = native_kind::end;
-  std::uint32_t uncompressed_size_ = 0;
-  std::uint32_t payload_size_ = 0;
-  std::uint32_t crc32_ = 0;
-};
-
 struct native_block
 {
   std::uint64_t sequence_ = 0;
@@ -58,14 +49,11 @@ template<std::array<char, 4> magic,
 struct native_archive
 {
   using frame_type = native_frame;
-  static constexpr std::size_t max_frame_size = 16U << 20U;
+  static constexpr std::size_t max_frame_size = native_max_frame;
   static constexpr std::size_t default_block_size = 1U << 20U;
-  static constexpr std::size_t archive_header_size = 8;
+  static constexpr std::size_t archive_header_size = native_archive_size;
   static constexpr auto frame_header_size = codec::frame_header_size;
-  static constexpr std::array<std::byte, archive_header_size> archive_header_bytes{ static_cast<std::byte>(magic.at(0)),
-    static_cast<std::byte>(magic.at(1)),
-    static_cast<std::byte>(magic.at(2)),
-    static_cast<std::byte>(magic.at(3)) };
+  static constexpr auto archive_header_bytes = native_magic<magic>;
 
   struct options_type
   {
@@ -181,7 +169,9 @@ struct native_archive
 
   static auto read_archive_header(std::array<std::byte, archive_header_size> const &bytes) -> void
   {
-    if (bytes != archive_header_bytes) { throw exception(errc::invalid_archive, "Invalid native archive header"); }
+    if (!check_signature(bytes, archive_header_bytes).has_value()) {
+      throw exception(errc::invalid_archive, "Invalid native archive header");
+    }
   }
 
   [[nodiscard]] static auto is_end(native_header const &header) noexcept -> bool
@@ -190,26 +180,9 @@ struct native_archive
   [[nodiscard]] static auto read_frame_header(std::span<std::byte const, frame_header_size> bytes, std::size_t limit)
     -> native_header
   {
-    auto const header = decode_frame_header<native_header>(bytes);
-    auto const plain = header.uncompressed_size_;
-    auto const payload = header.payload_size_;
-    if (is_end(header)) {
-      if (plain != 0 || payload != 0 || header.crc32_ != 0) {
-        throw exception(errc::invalid_frame, "Nonzero END fields");
-      }
-      return header;
-    }
-    if (header.kind_ != native_kind::raw && !compressed(header.kind_)) {
-      throw exception(errc::invalid_frame, "Unknown native frame tag");
-    }
-    if (plain == 0 || payload == 0 || plain > max_frame_size || payload > max_frame_size
-        || (header.kind_ == native_kind::raw && plain != payload)) {
-      throw exception(errc::invalid_frame, "Invalid native frame sizes");
-    }
-    if (plain > limit || payload > limit) {
-      throw exception(errc::output_limit_exceeded, "Frame exceeds configured size limit");
-    }
-    return header;
+    auto const parsed = checked_native_header<has_alternate>(bytes, { limit });
+    if (auto const *error = parsed.error_if()) { throw exception(error->code_, "Invalid native frame header"); }
+    return *parsed.value_if();
   }
 
   // No metadata precedes the P bytes read by frame_parser.
