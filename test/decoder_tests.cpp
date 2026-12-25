@@ -1,13 +1,17 @@
 #include "support/host_io.hpp"
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/count.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packet_reader.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <limits>
@@ -17,15 +21,16 @@
 
 TEST_CASE("A host read error and a partially accepted write stop delivery", "[decoder]")
 {
-  using namespace dacoexec::test;
+  using dacoexec::test::page_source;
+  using dacoexec::test::bounded_sink;
   constexpr std::array input{ std::byte{ 7 }, std::byte{ 8 } };
   std::array<std::byte, 2> page{};
-  page_source source{ input, true };
+  page_source source{ .remaining_ = input, .fail_ = true };
   CHECK(source.read(page) == input.size());
   CHECK(page == input);
   CHECK_THROWS_AS(source.read(page), page_source::read_failure);
   for (auto size : { 0U, 1U }) {
-    bounded_sink sink{ std::span(page).first(size) };
+    bounded_sink sink{ .storage_ = std::span(page).first(size) };
     CHECK_THROWS_AS(dacoexec::rle::compress_stream(input, sink), bounded_sink::short_write);
     CHECK(sink.accepted_ == size);
     CHECK(sink.calls_ == 1);
@@ -34,26 +39,32 @@ TEST_CASE("A host read error and a partially accepted write stop delivery", "[de
 }
 
 namespace {
-using namespace dacoexec;
+using dacoexec::errc;
+using dacoexec::field;
+using dacoexec::failure;
+using dacoexec::result;
+using dacoexec::result_value;
+using dacoexec::step_status;
 
 constexpr auto result_contract() -> bool
 {
   auto value = result<int>::success(3);
-  if (!value.has_value() || *value.value_if() != 3 || value.error_if()) { return false; }
+  if (!value.has_value() || *value.value_if() != 3 || value.error_if() != nullptr) { return false; }
   value = result<int>::fail({ errc::invalid_archive, field::signature, 0 });
-  if (value.has_value() || value.value_if() || !value.error_if()->has_offset_ || value.error_if()->bit_offset_ != 0) {
+  if (value.has_value() || value.value_if() != nullptr || !value.error_if()->has_offset_
+      || value.error_if()->bit_offset_ != 0) {
     return false;
   }
   value = result<int>::success(4);
   auto empty = result<void>::success();
-  if (!empty.has_value() || empty.error_if()) { return false; }
+  if (!empty.has_value() || empty.error_if() != nullptr) { return false; }
   empty = result<void>::fail({ errc::invalid_state, field::session });
   return !empty.has_value() && !empty.error_if()->has_offset_ && *value.value_if() == 4;
 }
 
 static_assert(result_contract());
 static_assert(!result_value<int &> && !result_value<std::string> && !result_value<failure>);
-static_assert(!result_value<std::array<std::byte, 1024>>);
+static_assert(!result_value<std::array<std::byte, dacoexec::max_result_size + 1>>);
 static_assert(!std::is_default_constructible_v<failure>);
 static_assert(std::is_trivially_copyable_v<result<int>> && std::is_trivially_copyable_v<result<void>>);
 static_assert(std::is_nothrow_copy_assignable_v<result<int>> && std::is_nothrow_move_constructible_v<result<int>>);
@@ -62,43 +73,44 @@ static_assert(noexcept(result<int>::success(1).value_if()) && noexcept(result<vo
 
 TEST_CASE("Checked counts preserve their previous value on overflow", "[decoder]")
 {
-  using namespace dacoexec::detail::codec;
+  namespace codec = dacoexec::detail::codec;
   constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t total = 0;
-  CHECK(advance_count(total, 0, field::input).has_value());
-  CHECK(advance_count(total, maximum, field::input).has_value());
-  auto overflow = advance_count(total, 1, field::input);
+  CHECK(codec::advance_count(total, 0, field::input).has_value());
+  CHECK(codec::advance_count(total, maximum, field::input).has_value());
+  auto overflow = codec::advance_count(total, 1, field::input);
   REQUIRE(overflow.error_if());
   CHECK(overflow.error_if()->code_ == errc::numeric_overflow);
   CHECK(total == maximum);
-  total -= 8;
-  CHECK(advance_bytes_as_bits(total, 1).has_value());
-  CHECK_FALSE(advance_bytes_as_bits(total, 1).has_value());
+  constexpr auto byte_bits = 8U;
+  total -= byte_bits;
+  CHECK(codec::advance_bytes_as_bits(total, 1).has_value());
+  CHECK_FALSE(codec::advance_bytes_as_bits(total, 1).has_value());
   CHECK(total == maximum);
   total = 0;
-  CHECK_FALSE(advance_bytes_as_bits(total, maximum / 8 + 1).has_value());
+  CHECK_FALSE(codec::advance_bytes_as_bits(total, (maximum / byte_bits) + 1).has_value());
   CHECK(total == 0);
 }
 
 TEST_CASE("A step cursor owns no pages across calls and drains a prefix exactly once", "[decoder]")
 {
-  using namespace dacoexec::detail::codec;
-  session state;
+  namespace codec = dacoexec::detail::codec;
+  codec::session state;
   state.reset();
   std::array<std::byte, 2> buffer{ std::byte{ 1 }, std::byte{ 2 } };
   std::array<std::byte, 2> output{};
   REQUIRE(state.begin(0, false, 1).has_value());
-  step_io empty{ state, {}, {} };
+  codec::step_io empty{ .state_ = state, .input_ = {}, .output_ = {} };
   CHECK(*empty.missing(errc::truncated_input, field::input).value_if() == step_status::need_input);
   CHECK(*empty.drain(buffer).value_if() == 0);
   for (std::size_t i = 0; i != buffer.size(); ++i) {
     auto const page = std::span(buffer).subspan(i, 1);
     REQUIRE(state.begin(1, i == 1, 1).has_value());
-    step_io io{ state, page, std::span(output).subspan(i, 1) };
-    REQUIRE(io.consume(1).has_value());
-    CHECK(io.input_.empty());
-    CHECK(*io.drain(page).value_if() == 1);
-    REQUIRE(state.finish(step_result::success(step_status::yielded)).has_value());
+    codec::step_io pages{ .state_ = state, .input_ = page, .output_ = std::span(output).subspan(i, 1) };
+    REQUIRE(pages.consume(1).has_value());
+    CHECK(pages.input_.empty());
+    CHECK(*pages.drain(page).value_if() == 1);
+    REQUIRE(state.finish(codec::step_result::success(step_status::yielded)).has_value());
   }
   CHECK(output == buffer);
   CHECK(state.progress_.bit_offset_ == 16);
@@ -118,37 +130,41 @@ TEST_CASE("A step cursor owns no pages across calls and drains a prefix exactly 
 
 TEST_CASE("Native fields enforce tag policy, size and output budget before bodies", "[decoder]")
 {
-  using namespace dacoexec::detail::codec;
-  constexpr auto signature = native_magic<std::array{ 'D', 'R', 'L', '1' }>;
+  namespace codec = dacoexec::detail::codec;
+  constexpr auto signature = codec::native_magic<std::array{ 'D', 'R', 'L', '1' }>;
   auto bytes = signature;
-  CHECK(check_signature(bytes, signature).has_value());
+  CHECK(codec::check_signature(bytes, signature).has_value());
   for (auto &byte : bytes) {
     byte ^= std::byte{ 1 };
-    CHECK_FALSE(check_signature(bytes, signature).has_value());
+    CHECK_FALSE(codec::check_signature(bytes, signature).has_value());
     byte ^= std::byte{ 1 };
   }
-  auto frame = encode_frame_header(native_header{ native_kind::alternate, 4, 2, 0 });
-  CHECK(checked_native_header<true>(frame, { 4 }).has_value());
-  CHECK(checked_native_header<false>(frame, { 4 }).error_if()->field_ == field::frame_tag);
+  auto frame = codec::encode_frame_header(
+    codec::native_header{ .kind_ = codec::native_kind::alternate, .uncompressed_size_ = 4, .payload_size_ = 2 });
+  CHECK(codec::checked_native_header<true>(frame, { 4 }).has_value());
+  CHECK(codec::checked_native_header<false>(frame, { 4 }).error_if()->field_ == field::frame_tag);
   frame.front() = std::byte{ 0 };
-  CHECK_FALSE(checked_native_header<false>(frame, { 4 }).has_value());
+  CHECK_FALSE(codec::checked_native_header<false>(frame, { 4 }).has_value());
   frame.front() = std::byte{ 1 };
-  CHECK(checked_native_header<false>(frame, { 4, 4 }).has_value());
-  CHECK(checked_native_header<false>(frame, { 4, 3 }).error_if()->code_ == errc::output_limit_exceeded);
-  CHECK(checked_native_header<false>(frame, { 3 }).error_if()->field_ == field::plain_size);
-  frame.at(size_field_offset) = std::byte{ 1 };
-  CHECK(checked_native_header<false>(frame, { 1 }).error_if()->field_ == field::payload_size);
-  for (auto offset : { size_field_offset, payload_field_offset, crc_field_offset }) {
-    frame = encode_frame_header(native_header{});
-    CHECK(checked_native_header<false>(frame, { 1, 0 }).has_value());
+  CHECK(codec::checked_native_header<false>(frame, { 4, 4 }).has_value());
+  CHECK(codec::checked_native_header<false>(frame, { 4, 3 }).error_if()->code_ == errc::output_limit_exceeded);
+  CHECK(codec::checked_native_header<false>(frame, { 3 }).error_if()->field_ == field::plain_size);
+  frame.at(codec::size_field_offset) = std::byte{ 1 };
+  CHECK(codec::checked_native_header<false>(frame, { 1 }).error_if()->field_ == field::payload_size);
+  for (auto offset : { codec::size_field_offset, codec::payload_field_offset, codec::crc_field_offset }) {
+    frame = codec::encode_frame_header(codec::native_header{});
+    CHECK(codec::checked_native_header<false>(frame, { 1, 0 }).has_value());
     frame.at(offset) = std::byte{ 1 };
-    CHECK_FALSE(checked_native_header<false>(frame, { 1 }).has_value());
+    CHECK_FALSE(codec::checked_native_header<false>(frame, { 1 }).has_value());
   }
 }
 
 TEST_CASE("Packet controls respect the declared body and carry split literals", "[decoder]")
 {
-  using namespace dacoexec::detail::rle;
+  using dacoexec::detail::rle::packet_reader;
+  using dacoexec::detail::rle::max_run;
+  using dacoexec::detail::rle::max_literals;
+  using dacoexec::detail::rle::run_bias;
   packet_reader packet;
   std::array<std::byte, max_run> output{};
   constexpr std::array value{ std::byte{ 'X' } };
@@ -173,21 +189,27 @@ TEST_CASE("Packet controls respect the declared body and carry split literals", 
 
 TEST_CASE("One-byte frame fragments never consume a following frame or publish before CRC", "[decoder]")
 {
-  using namespace dacoexec::detail::codec;
+  namespace codec = dacoexec::detail::codec;
   using dacoexec::detail::rle::frame;
+  constexpr auto body_start = 168U;
   constexpr std::array repeat{ std::byte{ 129 }, std::byte{ 'A' } };
   constexpr std::array raw{ std::byte{ 'A' }, std::byte{ 'A' }, std::byte{ 'A' }, std::byte{ 'A' } };
   std::array<std::byte, 4> scratch{};
-  for (auto kind : { native_kind::raw, native_kind::compressed }) {
-    auto const body = kind == native_kind::raw ? std::span<std::byte const>(raw) : std::span<std::byte const>(repeat);
+  for (auto kind : { codec::native_kind::raw, codec::native_kind::compressed }) {
+    auto const body =
+      kind == codec::native_kind::raw ? std::span<std::byte const>(raw) : std::span<std::byte const>(repeat);
     for (auto checksum : { 0U, 0x9b0d08f1U }) {
-      frame current{ { kind, 4, static_cast<std::uint32_t>(body.size()), checksum }, 168 };
-      session state;
+      frame current{ .header_ = { .kind_ = kind,
+                       .uncompressed_size_ = 4,
+                       .payload_size_ = static_cast<std::uint32_t>(body.size()),
+                       .crc32_ = checksum },
+        .body_start_ = body_start };
+      codec::session state;
       state.reset();
       for (auto const &value : body) {
         REQUIRE(state.begin(1, false, 1).has_value());
-        step_io io{ state, { &value, 1 }, {} };
-        REQUIRE(current.expand(io, scratch).has_value());
+        codec::step_io pages{ .state_ = state, .input_ = { &value, 1 }, .output_ = {} };
+        REQUIRE(current.expand(pages, scratch).has_value());
         CHECK(state.progress_.written_ == 0);
       }
       CHECK(scratch == raw);
@@ -197,11 +219,12 @@ TEST_CASE("One-byte frame fragments never consume a following frame or publish b
       if (checksum == 0) { CHECK(verified.error_if()->bit_offset_ == 136); }
     }
   }
-  session state;
+  codec::session state;
   state.reset();
   REQUIRE(state.begin(2, true, 1).has_value());
-  step_io io{ state, repeat, {} };
-  frame current{ { native_kind::compressed, 4, 1, 0 }, 168 };
-  CHECK(current.expand(io, scratch).error_if()->code_ == errc::invalid_payload);
-  CHECK(io.input_.size() == 1);
+  codec::step_io pages{ .state_ = state, .input_ = repeat, .output_ = {} };
+  frame current{ .header_ = { .kind_ = codec::native_kind::compressed, .uncompressed_size_ = 4, .payload_size_ = 1 },
+    .body_start_ = body_start };
+  CHECK(current.expand(pages, scratch).error_if()->code_ == errc::invalid_payload);
+  CHECK(pages.input_.size() == 1);
 }

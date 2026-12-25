@@ -311,3 +311,6 @@ foreach(header IN ITEMS errc result decoder rle_decoder)
   file(GENERATE OUTPUT "${probe}" CONTENT "#include <dacoexec/${header}.hpp>\n")
   target_sources(installed_public_headers PRIVATE "${probe}")
 endforeach()
+
+# Both ordinary and exception-disabled consumers link only the relocated package.
+add_subdirectory("../../cmake/strict" strict)

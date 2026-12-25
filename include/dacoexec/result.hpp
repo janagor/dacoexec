@@ -3,6 +3,7 @@
 #define DACOEXEC_RESULT_HPP
 
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <dacoexec/errc.hpp>
 #include <memory>
@@ -10,7 +11,7 @@
 #include <type_traits>
 
 namespace dacoexec {
-enum class field : std::uint16_t {
+enum class field : std::uint8_t {
   session,
   work,
   limits,
@@ -45,18 +46,25 @@ struct failure
 
 // Only trivial small values may cross the codec boundary. Trivial assignment
 // cannot throw or leave an empty alternative for these types.
+inline constexpr std::size_t max_result_size = 64;
+
 template<class T>
 concept result_value =
   std::same_as<T, void>
   || (std::is_object_v<T> && !std::is_array_v<T> && !std::same_as<T, failure> && std::same_as<T, std::remove_cv_t<T>>
       && std::is_trivially_copyable_v<T> && std::is_nothrow_copy_constructible_v<T>
       && std::is_nothrow_move_constructible_v<T> && std::is_nothrow_copy_assignable_v<T>
-      && std::is_nothrow_move_assignable_v<T> && std::is_nothrow_destructible_v<T> && sizeof(T) <= 64);
+      && std::is_nothrow_move_assignable_v<T> && std::is_nothrow_destructible_v<T> && sizeof(T) <= max_result_size);
 
+// GCC diagnoses a possible null dereference with variant::get_if even
+// after testing the other alternative. Keep this small tagged union private.
+// NOLINTBEGIN(cppcoreguidelines-pro-type-union-access)
 template<result_value T> class [[nodiscard]] result
 {
   // Only the private constructors select an alternative. Trivial copies
   // preserve the active member and tag together.
+  // Both constructors explicitly initialize one member.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
   union {
     T value_;
     failure error_;
@@ -80,6 +88,8 @@ public:
 
   [[nodiscard]] constexpr auto error_if() const noexcept -> failure const * { return valid_ ? nullptr : &error_; }
 };
+
+// NOLINTEND(cppcoreguidelines-pro-type-union-access)
 
 template<> class [[nodiscard]] result<void>
 {

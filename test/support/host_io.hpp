@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <exception>
 #include <span>
 
 namespace dacoexec::test {
@@ -23,7 +24,7 @@ struct page_source
     return count;
   }
 
-  struct read_failure
+  struct read_failure : std::exception
   {
   };
 };
@@ -34,7 +35,7 @@ struct bounded_sink
   std::size_t accepted_ = 0;
   std::size_t calls_ = 0;
 
-  struct short_write
+  struct short_write : std::exception
   {
   };
 

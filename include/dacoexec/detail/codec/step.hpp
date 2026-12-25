@@ -30,7 +30,7 @@ struct session
   {
     clear_call();
     if (!active_) { return result<void>::fail({ errc::invalid_state, field::session }); }
-    if (!work) {
+    if (work == 0) {
       active_ = false;
       return result<void>::fail({ errc::invalid_argument, field::work });
     }
@@ -65,7 +65,8 @@ struct session
 // Never stored in a decoder. All subspans expire at the end of one step.
 struct step_io
 {
-  session &state_;
+  // This temporary cannot be rebound and exists for one call only.
+  session &state_;// NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
   std::span<std::byte const> input_;
   std::span<std::byte> output_;
 

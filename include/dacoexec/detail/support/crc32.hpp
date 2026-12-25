@@ -41,7 +41,7 @@ inline constexpr auto crc32_table = make_crc32_table(crc32_polynomial);
   auto value = previous ^ crc32_mask;
   for (auto byte : bytes) {
     auto const index = static_cast<std::uint8_t>(value ^ std::to_integer<std::uint8_t>(byte));
-    value = (value >> bits_per_byte) ^ crc32_table[index];
+    value = (value >> bits_per_byte) ^ std::span(crc32_table).subspan(index).front();
   }
   return value ^ crc32_mask;
 }

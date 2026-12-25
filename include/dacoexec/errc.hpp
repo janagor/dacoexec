@@ -4,6 +4,8 @@
 
 namespace dacoexec {
 // Public values are stable; append new codes rather than renumbering them.
+// Preserve int for conversion of arbitrary std::error_code values.
+// NOLINTNEXTLINE(performance-enum-size)
 enum class errc {
   invalid_argument = 1,
   invalid_state = 2,

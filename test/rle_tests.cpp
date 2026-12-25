@@ -2,14 +2,19 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
 #include "support/host_io.hpp"
+#include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/stream.hpp>
 #include <dacoexec/detail/rle/archive_format.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/views.hpp>
@@ -23,6 +28,15 @@
 #include <vector>
 
 namespace {
+using dacoexec::errc;
+using dacoexec::exception;
+using dacoexec::failure;
+using dacoexec::field;
+using dacoexec::step_status;
+namespace rle = dacoexec::rle;
+namespace views = dacoexec::views;
+namespace test = dacoexec::test;
+namespace client = dacoexec::client;
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::rle::decode_packets;
 using dacoexec::detail::rle::encode_packets;
@@ -158,7 +172,7 @@ TEST_CASE("DRL1 distinguishes complete malformed payloads from truncated input",
 
 TEST_CASE("DRL1 archives and encode views preserve independent wire bytes", "[rle][archive]")
 {
-  using namespace dacoexec;
+
   for (auto const &[name, plain] : { std::pair{ "empty.drl", bytes{} },
          std::pair{ "raw.drl", bytes{ byte_b } },
          std::pair{ "repeat.drl", bytes(4, byte_a) } }) {
@@ -206,7 +220,7 @@ TEST_CASE("DRL1 resets packets at full block boundaries", "[rle][archive]")
 
 TEST_CASE("DRL1 views defer input and share a cursor across moves", "[rle][archive][views]")
 {
-  namespace views = dacoexec::views;
+
   std::size_t reads = 0;
   auto const counted = std::views::transform([&](std::byte value) -> std::byte {
     ++reads;
@@ -226,7 +240,7 @@ TEST_CASE("DRL1 views defer input and share a cursor across moves", "[rle][archi
 
 TEST_CASE("A failed DRL1 encode view stays empty", "[rle][archive][views]")
 {
-  namespace views = dacoexec::views;
+
   auto wire = fixture("repeat.drl");
   auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
     throw dacoexec::test::archive::source_failure{};
@@ -240,23 +254,24 @@ TEST_CASE("A failed DRL1 encode view stays empty", "[rle][archive][views]")
 
 TEST_CASE("DRL1 steps resume every split with bounded input and output", "[rle][decoder]")
 {
-  using namespace dacoexec;
+
   rle::decoder decoder;
   std::array<std::byte, 4> scratch{};
   auto const archive = fixture("repeat.drl");
+  constexpr auto step_bound = 30;
   for (std::size_t split = 0; split <= archive.size(); ++split) {
     REQUIRE(decoder.reset({ 4, 4 }, scratch).has_value());
     bool final = false;
     std::array<std::byte, 4> delivered{};
     auto input = std::span(archive).first(split);
-    for (unsigned calls = 0; calls != 30; ++calls) {
+    for (unsigned calls = 0; calls != step_bound; ++calls) {
       std::array<std::byte, 1> output{};
       auto const status = decoder.step(input, final, output, 1);
       REQUIRE(status.has_value());
       auto const progress = decoder.progress();
       REQUIRE(progress.consumed_ <= input.size());
       input = input.subspan(progress.consumed_);
-      if (progress.written_) {
+      if (progress.written_ != 0) {
         CHECK(progress.verified_bytes_ == 4);
         delivered.at(progress.delivered_bytes_ - 1) = output.front();
       }
@@ -280,15 +295,19 @@ TEST_CASE("DRL1 steps resume every split with bounded input and output", "[rle][
 
 TEST_CASE("DRL1 requires END and EOF, keeps verified frames and checks limits before body reads", "[rle][decoder]")
 {
-  using namespace dacoexec;
+
   rle::decoder decoder;
   std::array<std::byte, 4> scratch{};
   std::array<std::byte, 8> output{};
   auto const repeat = fixture("repeat.drl");
   auto const raw = fixture("raw.drl");
-  auto const run = [&](std::span<std::byte const> wire, unsigned limit = 8) {
+  constexpr auto full_quota = 100U;
+  constexpr auto frame_width = 13;
+  constexpr auto archive_width = 8;
+  constexpr auto crc_offset = 9;
+  auto const run = [&](std::span<std::byte const> wire, unsigned limit = 8) -> dacoexec::result<step_status> {
     REQUIRE(decoder.reset({ 4, limit }, scratch).has_value());
-    return decoder.step(wire, true, output, 100);
+    return decoder.step(wire, true, output, full_quota);
   };
   auto const over = run(std::span(repeat).first(21), 3);
   REQUIRE(over.error_if());
@@ -300,22 +319,22 @@ TEST_CASE("DRL1 requires END and EOF, keeps verified frames and checks limits be
     REQUIRE(status.error_if());
     CHECK(status.error_if()->code_ == errc::truncated_archive);
     CHECK(status.error_if()->bit_offset_ == size * 8);
-    CHECK(decoder.progress().written_ == (size < 23 ? 0 : 4));
+    CHECK(decoder.progress().written_ == (size < 23 ? 0U : 4U));
   }
   auto trailing = repeat;
   trailing.push_back(byte_a);
   CHECK(run(trailing).error_if()->code_ == errc::invalid_archive);
   CHECK(decoder.progress().written_ == 4);
   auto mixed = raw;
-  mixed.resize(mixed.size() - 13);
+  mixed.resize(mixed.size() - frame_width);
   auto const start = mixed.size();
-  mixed.insert(mixed.end(), repeat.begin() + 8, repeat.end());
+  mixed.insert(mixed.end(), repeat.begin() + archive_width, repeat.end());
   CHECK(*run(mixed).value_if() == step_status::done);
   CHECK(decoder.progress().frames_ == 2);
   CHECK(output.front() == byte_b);
   CHECK(output.at(4) == byte_a);
   CHECK(run(mixed, 4).error_if()->code_ == errc::output_limit_exceeded);
-  mixed.at(start + 9) ^= std::byte{ 1 };
+  mixed.at(start + crc_offset) ^= std::byte{ 1 };
   CHECK(run(mixed).error_if()->code_ == errc::checksum_mismatch);
   CHECK(decoder.progress().written_ == 1);
   CHECK(decoder.progress().verified_bytes_ == 1);
@@ -327,20 +346,20 @@ TEST_CASE("DRL1 requires END and EOF, keeps verified frames and checks limits be
 
 TEST_CASE("Native driver distinguishes source and destination errors from decoder failures", "[rle][decoder]")
 {
-  using namespace dacoexec;
+
   rle::decoder decoder;
   std::array<std::byte, 4> scratch{};
   std::array<std::byte, 4> output{};
   auto const wire = fixture("repeat.drl");
-  test::page_source source{ wire };
-  test::bounded_sink sink{ std::span(output).first(2) };
+  test::page_source source{ .remaining_ = wire };
+  test::bounded_sink sink{ .storage_ = std::span(output).first(2) };
   REQUIRE(decoder.reset({ 4, 4 }, scratch).has_value());
   CHECK_THROWS_AS(client::drive(decoder, source, sink), test::bounded_sink::short_write);
   CHECK(sink.accepted_ == 2);
   CHECK(sink.calls_ == 1);
   CHECK(decoder.step({}, true, {}, 1).error_if()->code_ == errc::invalid_state);
-  source = { wire, true };
-  sink = { output };
+  source = { .remaining_ = wire, .fail_ = true };
+  sink = { .storage_ = output };
   REQUIRE(decoder.reset({ 4, 4 }, scratch).has_value());
   CHECK_THROWS_AS(client::drive(decoder, source, sink), test::page_source::read_failure);
   CHECK(sink.accepted_ == 4);

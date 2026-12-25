@@ -1,3 +1,4 @@
+#include "rle_cases.hpp"
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
@@ -14,5 +15,6 @@ int main()
   auto const invalid = result<void>::fail({ errc::truncated_input, field::input, 0 });
   auto const *error = invalid.error_if();
   if (!error || error->code_ != errc::truncated_input || !error->has_offset_ || error->bit_offset_ != 0) { return 2; }
-  return 0;
+  if (auto const code = test::recovery_checks()) { return code; }
+  return test::fragmentation_checks();
 }

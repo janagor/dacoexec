@@ -105,3 +105,33 @@ up to 64 bytes with nonthrowing copy, move and destruction. A failure
 requires a code and a field. If `has_offset_` is true, `bit_offset_`
 denotes the offending field start or the first missing bit measured
 from the beginning of the supplied stream. Zero is a valid location.
+
+## DRL1 capability revision 1
+
+Use the [DRL1 step loop](rle.md) with caller-owned scratch. The shared
+protocol and DRL1 decoder headers are tested in C++20 with exceptions
+disabled. The ordinary umbrella and encoding headers still require
+exceptions. Test a clean installation with both consumer variants.
+
+```sh
+cmake --install out/core --prefix "$PWD/out/prefix"
+cmake -G Ninja -S test/cmake/strict -B out/probe -DCMAKE_PREFIX_PATH="$PWD/out/prefix"
+cmake --build out/probe
+ctest --test-dir out/probe --output-on-failure --no-tests=error
+```
+
+On Linux x86-64 with the baseline Clang shell, `failure` occupies 16 bytes.
+Both `result<void>` and `result<step_status>` occupy 24 bytes and are
+trivially copyable. The decoder occupies 248 bytes with alignment 8.
+These are measurements, not ABI guarantees. Its reset, step, cancellation
+and progress operations use fixed fields, spans, bounded copies and a
+constant CRC table. They call no C allocator or host I/O. The
+`streaming.memory` test also counts C++ allocation attempts across success,
+failure and cancellation, and repeats two and twenty frames at the same
+8192-byte workspace.
+
+During an initial concurrent build, even the unchanged raw decoder lost
+more than half its measured throughput. Repeating the release comparison
+with both binaries pinned to CPU 5 gave 274 versus 269 MiB/s on valid
+DRL1 and 272 versus 271 MiB/s after truncation. Both differences were
+below 5%. The new decode loop made zero allocations for either workload.

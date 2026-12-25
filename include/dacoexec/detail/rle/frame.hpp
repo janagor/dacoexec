@@ -26,24 +26,24 @@ struct frame
   codec::frame_check check_{};
 
   // Caller supplies a nonempty page and the full declared scratch.
-  auto expand(codec::step_io &io, std::span<std::byte> scratch) noexcept -> result<void>
+  auto expand(codec::step_io &pages, std::span<std::byte> scratch) noexcept -> result<void>
   {
-    auto &progress = io.state_.progress_;
+    auto &progress = pages.state_.progress_;
     auto const raw = header_.kind_ == codec::native_kind::raw;
-    if (!raw && !packet_.pending_) {
-      auto const control = io.input_.front();
+    if (!raw && packet_.pending_ == 0) {
+      auto const control = pages.input_.front();
       auto const position = progress.bit_offset_;
-      auto const moved = io.consume(1);
+      auto const moved = pages.consume(1);
       if (!moved.has_value()) { return moved; }
       --left_;
       auto const parsed = packet_.start(control, left_, header_.uncompressed_size_ - produced_, position);
-      if (!parsed.has_value() || io.input_.empty()) { return parsed; }
+      if (!parsed.has_value() || pages.input_.empty()) { return parsed; }
     }
 
     auto const count =
-      raw ? std::min({ left_, io.input_.size(), codec::step_slice }) : packet_.required(io.input_.size());
-    auto const bytes = io.input_.first(count);
-    auto const moved = io.consume(count);
+      raw ? std::min({ left_, pages.input_.size(), codec::step_slice }) : packet_.required(pages.input_.size());
+    auto const bytes = pages.input_.first(count);
+    auto const moved = pages.consume(count);
     if (!moved.has_value()) { return moved; }
     left_ -= count;
     auto destination = scratch.subspan(produced_);
@@ -51,7 +51,7 @@ struct frame
     auto const written = raw ? count : packet_.expand(bytes, destination);
     produced_ += written;
     progress.decoded_bytes_ += written;// Bounded by reserved_bytes_.
-    if (!left_ && produced_ != header_.uncompressed_size_) {
+    if (left_ == 0 && produced_ != header_.uncompressed_size_) {
       constexpr auto distance = (codec::frame_header_size - codec::size_field_offset) * support::bits_per_byte;
       return result<void>::fail({ errc::invalid_payload, field::plain_size, body_start_ - distance });
     }

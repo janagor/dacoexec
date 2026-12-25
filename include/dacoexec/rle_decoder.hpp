@@ -28,11 +28,11 @@ struct limits
 //! One single-owner decoder. See docs/rle.md for the span and lifetime contract.
 class decoder
 {
-  enum class stage { signature, header, body, verify, drain, eof };
+  enum class stage : std::uint8_t { signature, header, body, verify, drain, eof };
   using outcome = detail::codec::step_result;
   detail::codec::session state_{};
   stage next_ = stage::signature;
-  std::span<std::byte> scratch_{};
+  std::span<std::byte> scratch_;
   std::uint64_t limit_ = 0;
   std::array<std::byte, detail::codec::frame_header_size> header_{};
   std::size_t filled_ = 0;
@@ -49,12 +49,12 @@ class decoder
     return field::checksum;
   }
 
-  auto accept_header(detail::codec::step_io &io) noexcept -> result<void>
+  auto accept_header(detail::codec::step_io &pages) noexcept -> result<void>
   {
     auto const size = next_ == stage::signature ? detail::codec::native_archive_size : detail::codec::frame_header_size;
-    auto const count = std::min(io.input_.size(), size - filled_);
-    auto const part = io.input_.first(count);
-    auto const moved = io.consume(count);
+    auto const count = std::min(pages.input_.size(), size - filled_);
+    auto const part = pages.input_.first(count);
+    auto const moved = pages.consume(count);
     if (!moved.has_value()) { return moved; }
     std::ranges::copy(part, std::span(header_).subspan(filled_).begin());
     filled_ += count;
@@ -68,14 +68,14 @@ class decoder
 
     auto &progress = state_.progress_;
     auto const parsed = detail::codec::checked_native_header<false>(
-      header_, { scratch_.size(), limit_ - progress.reserved_bytes_ }, progress.bit_offset_);
+      header_, { .limit_ = scratch_.size(), .remaining_ = limit_ - progress.reserved_bytes_ }, progress.bit_offset_);
     if (auto const *error = parsed.error_if()) { return result<void>::fail(*error); }
     auto const &header = *parsed.value_if();
     if (header.kind_ == detail::codec::native_kind::end) {
       next_ = stage::eof;
     } else {
       progress.reserved_bytes_ += header.uncompressed_size_;// checked against remaining budget
-      frame_ = detail::rle::frame{ header, progress.bit_offset_ };
+      frame_ = detail::rle::frame{ .header_ = header, .body_start_ = progress.bit_offset_ };
       next_ = stage::body;
     }
     return result<void>::success();
@@ -96,7 +96,7 @@ class decoder
     return result<void>::success();
   }
 
-  auto run(detail::codec::step_io io, work_quota work) noexcept -> outcome
+  auto run(detail::codec::step_io pages, work_quota work) noexcept -> outcome
   {
     while (work != 0) {
       --work;
@@ -104,8 +104,8 @@ class decoder
       case stage::signature:
       case stage::header:
       case stage::body: {
-        if (io.input_.empty()) { return io.missing(errc::truncated_archive, missing_field()); }
-        auto const status = next_ == stage::body ? frame_.expand(io, scratch_) : accept_header(io);
+        if (pages.input_.empty()) { return pages.missing(errc::truncated_archive, missing_field()); }
+        auto const status = next_ == stage::body ? frame_.expand(pages, scratch_) : accept_header(pages);
         if (auto const *error = status.error_if()) { return outcome::fail(*error); }
         if (next_ == stage::body && frame_.left_ == 0) { next_ = stage::verify; }
         break;
@@ -116,15 +116,15 @@ class decoder
         break;
       }
       case stage::drain: {
-        if (io.output_.empty()) { return outcome::success(step_status::need_output); }
-        auto const written = io.drain(scratch_.first(frame_.produced_).subspan(drained_));
+        if (pages.output_.empty()) { return outcome::success(step_status::need_output); }
+        auto const written = pages.drain(scratch_.first(frame_.produced_).subspan(drained_));
         if (auto const *error = written.error_if()) { return outcome::fail(*error); }
         drained_ += *written.value_if();
         if (drained_ == frame_.produced_) { next_ = stage::header; }
         break;
       }
       case stage::eof:
-        if (!io.input_.empty()) {
+        if (!pages.input_.empty()) {
           return outcome::fail({ errc::invalid_archive, field::end_of_stream, state_.progress_.bit_offset_ });
         }
         return outcome::success(state_.final_ ? step_status::done : step_status::need_input);
@@ -146,7 +146,7 @@ public:
   {
     state_ = {};
     scratch_ = {};
-    if (!options.max_frame_size_ || options.max_frame_size_ > detail::codec::native_max_frame) {
+    if (options.max_frame_size_ == 0 || options.max_frame_size_ > detail::codec::native_max_frame) {
       return result<void>::fail({ errc::invalid_argument, field::limits });
     }
     if (workspace.size() < options.max_frame_size_) {
@@ -169,7 +169,7 @@ public:
       scratch_ = {};
       return outcome::fail(*error);
     }
-    auto const status = state_.finish(run({ state_, input, output }, work));
+    auto const status = state_.finish(run({ .state_ = state_, .input_ = input, .output_ = output }, work));
     if (!state_.active_) { scratch_ = {}; }
     return status;
   }

@@ -1,3 +1,4 @@
+#include "cmake/strict/rle_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/peak_allocations.hpp"
 #include <dacoexec/ans.hpp>
@@ -12,6 +13,8 @@
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
+#include <dacoexec/rle.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/timeseries.hpp>
 #include <dacoexec/views.hpp>
@@ -624,6 +627,51 @@ auto check_numeric_memory() -> void
   }
 }
 
+void check_rle_memory()
+{
+  {
+    peak_allocations const counter;
+    if (dacoexec::test::recovery_checks() || dacoexec::test::fragmentation_checks() || counter.attempts() != 0) {
+      throw std::logic_error("Strict DRL1 recovery allocated or failed");
+    }
+  }
+  constexpr std::size_t capacity = 8192;
+  for (auto frames : { 2U, 20U }) {
+    std::vector<std::byte> const plain(frames * capacity, std::byte{ 0 });
+    auto const wire = dacoexec::rle::compress(plain, { .block_size_ = capacity });
+    std::array<std::byte, capacity> scratch{};
+    std::array<std::byte, 4096> output{};
+    peak_allocations const counter;
+    dacoexec::rle::decoder decoder;
+    if (!decoder.reset({ capacity, plain.size() }, scratch).has_value()) {
+      throw std::logic_error("DRL1 reset failed");
+    }
+    auto input = std::span(wire);
+    bool interrupted = false;
+    for (;;) {
+      auto const step = decoder.step(input, true, output, 1);
+      if (!step.has_value()) { throw std::logic_error("DRL1 step failed"); }
+      auto const progress = decoder.progress();
+      input = input.subspan(progress.consumed_);
+      if (*step.value_if() == dacoexec::step_status::done) { break; }
+      if (!interrupted && progress.decoded_bytes_ == capacity && progress.consumed_ == 0 && !progress.verified_bytes_) {
+        // The first of two CRC slices has completed.
+        auto const cancelled = decoder.cancel();
+        if (!cancelled.value_if() || *cancelled.value_if() != dacoexec::step_status::cancelled
+            || !decoder.reset({ capacity, plain.size() }, scratch).has_value()) {
+          throw std::logic_error("DRL1 cancellation failed");
+        }
+        interrupted = true;
+        input = std::span(wire);
+      }
+    }
+    if (!interrupted || decoder.progress().delivered_bytes_ != plain.size() || decoder.progress().frames_ != frames
+        || counter.attempts() != 0) {
+      throw std::logic_error("Strict DRL1 allocation or count mismatch");
+    }
+  }
+}
+
 }// namespace
 
 auto main(int argc, char **argv) -> int
@@ -647,6 +695,7 @@ auto main(int argc, char **argv) -> int
       static_cast<void>(exercise<false>(large_size));
       static_cast<void>(exercise<true>(large_size));
     } else {
+      check_rle_memory();
       check_integer_memory();
       check_numeric_memory();
       check_packing_memory();

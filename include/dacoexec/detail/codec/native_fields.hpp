@@ -27,16 +27,16 @@ inline constexpr std::size_t native_archive_size = 8;
 using native_signature = std::array<std::byte, native_archive_size>;
 
 template<std::array<char, 4> magic>
-inline constexpr native_signature native_magic{ static_cast<std::byte>(magic[0]),
-  static_cast<std::byte>(magic[1]),
-  static_cast<std::byte>(magic[2]),
-  static_cast<std::byte>(magic[3]) };
+inline constexpr native_signature native_magic{ static_cast<std::byte>(std::get<0>(magic)),
+  static_cast<std::byte>(std::get<1>(magic)),
+  static_cast<std::byte>(std::get<2>(magic)),
+  static_cast<std::byte>(std::get<3>(magic)) };
 
 constexpr auto check_signature(std::span<std::byte const, native_archive_size> input,
   native_signature const &expected) noexcept -> result<void>
 {
   for (std::size_t index = 0; index != input.size(); ++index) {
-    if (input[index] != expected[index]) {
+    if (input.subspan(index).front() != std::span(expected).subspan(index).front()) {
       constexpr auto magic_size = 4U;
       if (index < magic_size) { return result<void>::fail({ errc::invalid_archive, field::signature, 0 }); }
       return result<void>::fail({ errc::invalid_archive, field::reserved, index * support::bits_per_byte });
@@ -61,24 +61,24 @@ constexpr auto checked_native_header(std::span<std::byte const, frame_header_siz
   using outcome = result<native_header>;
   constexpr auto width = frame_header_size * support::bits_per_byte;
   if (end < width) { return outcome::fail({ errc::invalid_argument, field::input }); }
-  auto const reject = [end](field operation, std::size_t offset, errc code = errc::invalid_frame) {
-    return outcome::fail({ code, operation, end - width + offset * support::bits_per_byte });
+  auto const reject = [end](field operation, std::size_t offset, errc code = errc::invalid_frame) -> outcome {
+    return outcome::fail({ code, operation, end - width + (offset * support::bits_per_byte) });
   };
   auto const header = decode_frame_header<native_header>(input);
   auto const plain = header.uncompressed_size_;
   auto const payload = header.payload_size_;
   if (header.kind_ == native_kind::end) {
-    if (plain) { return reject(field::plain_size, size_field_offset); }
-    if (payload) { return reject(field::payload_size, payload_field_offset); }
-    if (header.crc32_) { return reject(field::checksum, crc_field_offset); }
+    if (plain != 0) { return reject(field::plain_size, size_field_offset); }
+    if (payload != 0) { return reject(field::payload_size, payload_field_offset); }
+    if (header.crc32_ != 0) { return reject(field::checksum, crc_field_offset); }
     return outcome::success(header);
   }
   if (header.kind_ != native_kind::raw && header.kind_ != native_kind::compressed
-      && !(alternate && header.kind_ == native_kind::alternate)) {
+      && (!alternate || header.kind_ != native_kind::alternate)) {
     return reject(field::frame_tag, 0);
   }
-  if (!plain || plain > native_max_frame) { return reject(field::plain_size, size_field_offset); }
-  if (!payload || payload > native_max_frame || (header.kind_ == native_kind::raw && plain != payload)) {
+  if (plain == 0 || plain > native_max_frame) { return reject(field::plain_size, size_field_offset); }
+  if (payload == 0 || payload > native_max_frame || (header.kind_ == native_kind::raw && plain != payload)) {
     return reject(field::payload_size, payload_field_offset);
   }
   if (plain > budget.limit_ || plain > budget.remaining_) {

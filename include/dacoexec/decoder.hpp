@@ -7,7 +7,7 @@
 #include <dacoexec/result.hpp>// IWYU pragma: export
 
 namespace dacoexec {
-enum class step_status { need_input, need_output, yielded, done, cancelled };
+enum class step_status : std::uint8_t { need_input, need_output, yielded, done, cancelled };
 using work_quota = std::uint32_t;
 
 struct decode_progress
