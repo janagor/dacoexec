@@ -1,9 +1,12 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
+#include <dacoexec/detail/deflate/matches.hpp>
+#include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
@@ -58,4 +61,34 @@ TEST_CASE("Low-bit DEFLATE fields preserve logical starts across split input", "
   state.progress_.bit_offset_ = maximum - 1;
   CHECK(bits.read(pages, 2, field::input).error_if()->code_ == errc::numeric_overflow);
   CHECK(state.progress_.bit_offset_ == maximum - 1);
+}
+
+TEST_CASE("Checked extensions and overlapping DEFLATE window", "[stream-decoder]")
+{
+  namespace lz = dacoexec::detail::lz77;
+  CHECK(*raw::length_ranges.expand(285, 0, field::match_length, 0).value_if() == 258);
+  CHECK_FALSE(raw::length_ranges.expand(284, 31, field::match_length, 0).has_value());
+  CHECK_FALSE(raw::length_ranges.lookup(286, field::match_length, 0).has_value());
+  CHECK_FALSE(raw::distance_ranges.lookup(30, field::match_distance, 0).has_value());
+  lz::inflate_window window;
+  CHECK_FALSE(window.valid(1, 3, 3));
+  constexpr auto value = std::byte{ 1 };
+  window.push(value);
+  CHECK_FALSE(window.valid(0, 3, 3));
+  CHECK_FALSE(window.valid(2, 3, 3));
+  std::array<std::byte, lz::max_length> buffer{};
+  auto output = std::span(buffer).subspan(0);
+  auto emit = [&](std::byte byte) noexcept -> void {
+    output.front() = byte;
+    output = output.subspan(1);
+  };
+  REQUIRE(window.checked_copy(1, buffer.size(), buffer.size(), emit).has_value());
+  CHECK(std::ranges::all_of(buffer, [](auto byte) -> bool { return byte == value; }));
+  for (std::size_t i = 0; i < lz::window_size; ++i) { window.push(static_cast<std::byte>(i)); }
+  output = buffer;
+  REQUIRE(window.checked_copy(lz::window_size, 3, 3, emit).has_value());
+  CHECK(buffer.front() == std::byte{});
+  CHECK(buffer.at(2) == std::byte{ 2 });
+  window.reset();
+  CHECK_FALSE(window.valid(1, 3, 3));
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/error.hpp>
 #include <limits>
 #include <map>
@@ -12,9 +13,6 @@
 #include <vector>
 
 namespace dacoexec::detail::lz77 {
-inline constexpr std::size_t window_size = 32768;
-inline constexpr std::size_t min_length = 3;
-inline constexpr std::size_t max_length = 258;
 inline constexpr std::size_t search_budget = 64;
 
 // Literals consume one byte and have distance zero.
@@ -92,8 +90,8 @@ template<std::size_t window, std::size_t longest> class bounded_matcher
   }
 
 public:
-  bounded_matcher(std::span<std::byte const> input, std::span<std::byte const> history)
-    : history_(history.last(std::min(history.size(), window))), input_(input), end_(input.size())
+  bounded_matcher(std::span<std::byte const> input, std::span<std::byte const> prefix)
+    : history_(prefix.last(std::min(prefix.size(), window))), input_(input), end_(input.size())
   {
     if (end_ > absent - history_.size()) { throw exception(errc::numeric_overflow, "LZ77 input too large"); }
     end_ += history_.size();
