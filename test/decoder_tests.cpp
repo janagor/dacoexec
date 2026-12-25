@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/count.hpp>
+#include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <limits>
@@ -74,4 +75,40 @@ TEST_CASE("Checked counts preserve their previous value on overflow", "[decoder]
   total = 0;
   CHECK_FALSE(advance_bytes_as_bits(total, maximum / 8 + 1).has_value());
   CHECK(total == 0);
+}
+
+TEST_CASE("A step cursor owns no pages across calls and drains a prefix exactly once", "[decoder]")
+{
+  using namespace dacoexec::detail::codec;
+  session state;
+  state.reset();
+  std::array<std::byte, 2> buffer{ std::byte{ 1 }, std::byte{ 2 } };
+  std::array<std::byte, 2> output{};
+  REQUIRE(state.begin(0, false, 1).has_value());
+  step_io empty{ state, {}, {} };
+  CHECK(*empty.missing(errc::truncated_input, field::input).value_if() == step_status::need_input);
+  CHECK(*empty.drain(buffer).value_if() == 0);
+  for (std::size_t i = 0; i != buffer.size(); ++i) {
+    auto const page = std::span(buffer).subspan(i, 1);
+    REQUIRE(state.begin(1, i == 1, 1).has_value());
+    step_io io{ state, page, std::span(output).subspan(i, 1) };
+    REQUIRE(io.consume(1).has_value());
+    CHECK(io.input_.empty());
+    CHECK(*io.drain(page).value_if() == 1);
+    REQUIRE(state.finish(step_result::success(step_status::yielded)).has_value());
+  }
+  CHECK(output == buffer);
+  CHECK(state.progress_.bit_offset_ == 16);
+  CHECK(state.progress_.delivered_bytes_ == 2);
+  REQUIRE(state.begin(0, true, 1).has_value());
+  CHECK(empty.missing(errc::truncated_input, field::input).error_if()->bit_offset_ == 16);
+  CHECK(*state.cancel().value_if() == step_status::cancelled);
+  CHECK(state.begin(0, true, 1).error_if()->code_ == errc::invalid_state);
+  CHECK(state.progress_.consumed_ == 0);
+  state.reset();
+  CHECK(state.progress_.delivered_bytes_ == 0);
+  CHECK(state.begin(0, false, 0).error_if()->code_ == errc::invalid_argument);
+  state.reset();
+  REQUIRE(state.begin(1, true, 1).has_value());
+  CHECK(state.begin(1, false, 1).error_if()->code_ == errc::invalid_argument);
 }
