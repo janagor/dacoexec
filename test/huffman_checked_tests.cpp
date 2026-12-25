@@ -1,16 +1,19 @@
 #include "cmake/strict/huffman_cases.hpp"
 #include "support/archive_schedules.hpp"
+#include "support/host_io.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/huffman/canonical_impl.hpp>
+#include <dacoexec/detail/huffman/encode.hpp>
 #include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/input_table.hpp>
 #include <dacoexec/detail/huffman/pack.hpp>
 #include <dacoexec/detail/huffman/payload.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
+#include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
@@ -208,6 +211,61 @@ TEST_CASE("DHF1 chooses RAW for ties and reuses a bounded packed candidate", "[d
   REQUIRE(status.value_if());
   CHECK(*status.value_if() == kind::raw);
   CHECK(candidate.payload_.empty());
+}
+
+TEST_CASE("DHF1 preflights bounded source, metadata, payload and END writes", "[dhf1]")
+{
+  namespace detail = dacoexec::detail;
+  namespace test = dacoexec::test;
+  using dacoexec::encode_status;
+  using dacoexec::errc;
+  std::array<std::byte, 294> plain{};
+  std::array<std::byte, 327> wire{};
+  using test::bounded_sink;
+  using test::page_source;
+  auto run = [&](detail::huffman::encode_options options) -> auto {
+    page_source input{ .remaining_ = plain };
+    bounded_sink sink{ .storage_ = wire };
+    return detail::huffman::encode(input, sink, options, {});
+  };
+  auto const exact =
+    run({ .block_size_ = plain.size(), .max_input_bytes_ = plain.size(), .max_output_bytes_ = wire.size() });
+  REQUIRE(exact.value_if());
+  CHECK(exact.value_if()->frames_ == 1);
+  CHECK(exact.value_if()->input_bytes_ == plain.size());
+  CHECK(exact.value_if()->output_bytes_ == wire.size());
+  CHECK(exact.value_if()->status_ == encode_status::complete);
+  CHECK(wire.at(8) == std::byte{ 1 });
+  CHECK(wire.at(21) == std::byte{ 1 });
+  std::array<std::byte, 294> scratch{};
+  std::array<std::byte, 294> output{};
+  output.fill(std::byte{ 1 });
+  dhf::input_decoder decoder;
+  REQUIRE(decoder.reset({ plain.size(), plain.size() }, scratch).has_value());
+  REQUIRE(decoder.step(wire, true, output, 1024).has_value());
+  CHECK(decoder.progress().complete_);
+  CHECK(output == plain);
+  auto const short_input =
+    run({ .block_size_ = plain.size(), .max_input_bytes_ = plain.size() - 1, .max_output_bytes_ = wire.size() });
+  REQUIRE(short_input.error_if());
+  CHECK(short_input.error_if()->code_ == errc::input_limit_exceeded);
+  for (auto cap : { 7U, 20U, 276U, 313U, 326U }) {
+    auto const short_output =
+      run({ .block_size_ = plain.size(), .max_input_bytes_ = plain.size(), .max_output_bytes_ = cap });
+    REQUIRE(short_output.error_if());
+    CHECK(short_output.error_if()->code_ == errc::output_limit_exceeded);
+    page_source source{ .remaining_ = plain };
+    bounded_sink sink{ .storage_ = std::span(wire).first(cap) };
+    auto const failed = detail::huffman::encode(source, sink, {}, {});
+    REQUIRE(failed.error_if());
+    CHECK(failed.error_if()->code_ == errc::io_error);
+    CHECK(sink.accepted_ == cap);
+  }
+  for (auto size : { 0U, (16U << 20U) + 1U }) {
+    auto const bad = run({ .block_size_ = size });
+    REQUIRE(bad.error_if());
+    CHECK(bad.error_if()->code_ == errc::invalid_argument);
+  }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

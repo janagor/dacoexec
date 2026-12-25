@@ -39,7 +39,7 @@ public:
     if (empty()) { return std::nullopt; }
     std::pop_heap(entries_.begin(), end(), compare_);
     --size_;
-    return std::move(entries_.at(size_));
+    return std::optional<T>{ std::move(entries_.at(size_)) };
   }
 
 private:
