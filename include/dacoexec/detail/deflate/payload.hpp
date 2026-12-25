@@ -10,6 +10,7 @@
 #include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/deflate/decode_table.hpp>
+#include <dacoexec/detail/deflate/dynamic_header.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
@@ -24,10 +25,12 @@ struct unchecked_stream
 
 class payload
 {
+  friend class dynamic_header;
   using outcome = codec::step_result;
   using io = codec::step_io;
   enum class stage : std::uint8_t {
     header,
+    dynamic,
     stored_length,
     complement,
     stored,
@@ -43,6 +46,8 @@ class payload
   lz77::inflate_window history_{};
   std::size_t window_ = lz77::window_size;
   std::uint64_t limit_ = 0;
+  dynamic_header tables_{};
+  bool dynamic_ = false;
   bool final_ = false;
   unsigned stored_ = 0;
   codeword prefix_{};
@@ -94,13 +99,17 @@ class payload
     return read(pages, 3, field::block_type, [&](unsigned flags, std::uint64_t start) noexcept -> outcome {
       final_ = (flags & 1U) != 0;
       auto const type = flags >> 1U;
-      if (type > 1) { return invalid(field::block_type, start + 1); }
+      if (type > 2) { return invalid(field::block_type, start + 1); }
       auto const counted = codec::advance_count(pages.state_.progress_.blocks_, 1, field::block_count);
       if (auto const *error = counted.error_if()) { return outcome::fail(*error); }
+      dynamic_ = type == 2;
       if (type == 0) {
         auto const aligned = bits_.align(pages);
         if (auto const *error = aligned.error_if()) { return outcome::fail(*error); }
         next_ = stage::stored_length;
+      } else if (dynamic_) {
+        tables_.reset();
+        next_ = stage::dynamic;
       } else {
         next_ = stage::literal;
       }
@@ -163,8 +172,10 @@ class payload
 
   auto literal(io &pages, auto &checksum) noexcept -> outcome
   {
-    return symbol(
-      pages, fixed_literal_table, field::literal_length, [&](unsigned value, std::uint64_t start) noexcept -> outcome {
+    return symbol(pages,
+      dynamic_ ? tables_.literals_ : fixed_literal_table,
+      field::literal_length,
+      [&](unsigned value, std::uint64_t start) noexcept -> outcome {
         if (value == end_of_block) {
           end_block();
           return more();
@@ -240,6 +251,12 @@ public:
     switch (next_) {
     case stage::header:
       return header(pages);
+    case stage::dynamic: {
+      auto const step = tables_.advance(*this, pages);
+      if (!step.has_value() || *step.value_if() != step_status::done) { return step; }
+      next_ = stage::literal;
+      return more();
+    }
     case stage::stored_length:
     case stage::complement:
       return stored_header(pages);
@@ -255,7 +272,7 @@ public:
       });
     case stage::distance:
       return symbol(pages,
-        fixed_distance_table,
+        dynamic_ ? tables_.distances_ : fixed_distance_table,
         field::match_distance,
         [&](unsigned value, std::uint64_t start) noexcept -> outcome {
           distance_start_ = start;

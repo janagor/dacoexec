@@ -12,6 +12,7 @@
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
+#include <vector>
 
 namespace {
 namespace raw = dacoexec::detail::deflate;
@@ -171,4 +172,39 @@ TEST_CASE("Stored and fixed DEFLATE blocks share history at unaligned boundaries
   CHECK(*stream.run(reserved, 1).error_if() == failure{ errc::invalid_payload, field::block_type, 1 });
   CHECK(stream.run(linked, 1, 2).error_if()->code_ == errc::output_limit_exceeded);
   CHECK(stream.state_.progress_.decoded_bytes_ == 0);
+}
+
+TEST_CASE("Dynamic headers carry repeats across alphabets and page splits", "[stream-decoder]")
+{
+  driver stream;
+  using bytes = std::vector<unsigned char>;
+  for (auto const &input : std::vector<bytes>{ { 5, 192, 181, 9, 0, 0, 0, 0, 160, 255, 191, 22 },
+         { 5, 192, 181, 9, 0, 0, 0, 0, 160, 219, 252, 255, 41, 17 },
+         { 13, 193, 181, 9, 0, 0, 0, 0, 160, 255, 191, 54, 0 },
+         { 5, 194, 181, 9, 0, 0, 0, 0, 160, 255, 191, 118, 0 },
+         { 5, 195, 181, 9, 0, 0, 0, 0, 160, 255, 191, 150, 0 },
+         { 5, 223, 181, 9, 0, 0, 0, 0, 160, 255, 191, 246, 21 } }) {
+    for (std::size_t split = 0; split <= input.size(); ++split) {
+      REQUIRE(stream.run(input, split).has_value());
+      CHECK(stream.state_.progress_.input_bytes_ == input.size());
+      if (stream.state_.progress_.delivered_bytes_ != 0) { CHECK(stream.plain_.front() == std::byte{ 'A' }); }
+    }
+  }
+  for (auto const &input : std::vector<bytes>{ { 245 },
+         { 253 },
+         { 5, 0, 0, 0 },
+         { 5, 192, 181, 9, 0, 0, 0, 0, 160, 0 },
+         { 5, 194, 181, 9, 0, 0, 0, 0, 160, 255, 191, 150, 0 },
+         { 5, 194, 181, 9, 0, 0, 0, 0, 160, 255, 191, 118, 1 },
+         { 5, 192, 181, 9, 0, 0, 0, 0, 160, 255, 239, 6 },
+         { 5, 192, 181, 9, 0, 0, 0, 0, 160, 255, 223, 6 },
+         { 13, 192, 181, 9, 0, 0, 0, 0, 160, 255, 175, 86, 1 },
+         { 13, 192, 181, 9, 0, 0, 0, 0, 160, 255, 191, 86, 2 } }) {
+    for (std::size_t split = 0; split <= input.size(); ++split) {
+      auto const status = stream.run(input, split);
+      REQUIRE(status.error_if());
+      CHECK(status.error_if()->code_ == errc::invalid_payload);
+      CHECK(status.error_if()->has_offset_);
+    }
+  }
 }
