@@ -35,16 +35,18 @@ constexpr auto make_crc32_table(std::uint32_t polynomial) -> std::array<std::uin
 
 inline constexpr auto crc32_table = make_crc32_table(crc32_polynomial);
 
-[[nodiscard]] inline auto extend_crc32(std::uint32_t previous, std::span<std::byte const> bytes) -> std::uint32_t
+[[nodiscard]] inline auto extend_crc32(std::uint32_t previous, std::span<std::byte const> bytes) noexcept
+  -> std::uint32_t
 {
   auto value = previous ^ crc32_mask;
   for (auto byte : bytes) {
     auto const index = static_cast<std::uint8_t>(value ^ std::to_integer<std::uint8_t>(byte));
-    value = (value >> bits_per_byte) ^ crc32_table.at(index);
+    value = (value >> bits_per_byte) ^ crc32_table[index];
   }
   return value ^ crc32_mask;
 }
 
-[[nodiscard]] inline auto crc32(std::span<std::byte const> bytes) -> std::uint32_t { return extend_crc32(0, bytes); }
+[[nodiscard]] inline auto crc32(std::span<std::byte const> bytes) noexcept -> std::uint32_t
+{ return extend_crc32(0, bytes); }
 }// namespace dacoexec::detail::support
 #endif// DACOEXEC_DETAIL_CRC32_HPP

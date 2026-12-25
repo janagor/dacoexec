@@ -2,7 +2,7 @@
 #ifndef DACOEXEC_CODEC_VERIFIED_FRAME_HPP
 #define DACOEXEC_CODEC_VERIFIED_FRAME_HPP
 #include <cstdint>
-#include <dacoexec/detail/support/crc32.hpp>
+#include <dacoexec/detail/codec/frame_check.hpp>
 #include <dacoexec/error.hpp>
 #include <utility>
 
@@ -17,7 +17,9 @@ template<class Format>
       ::dacoexec::errc::output_limit_exceeded, "Decompressed output exceeds configured limit");
   }
   auto decoded = Format::decode_block(std::move(frame.block_), options.max_frame_size_);
-  if (support::crc32(decoded.bytes_) != frame.header_.crc32_) {
+  frame_check check;
+  check.extend(decoded.bytes_);
+  if (!check.verify(frame.header_.crc32_).has_value()) {
     throw ::dacoexec::exception(::dacoexec::errc::checksum_mismatch, Format::checksum_message());
   }
   return decoded;

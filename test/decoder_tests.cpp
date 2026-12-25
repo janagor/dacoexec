@@ -6,6 +6,7 @@
 #include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packet_reader.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
@@ -168,4 +169,39 @@ TEST_CASE("Packet controls respect the declared body and carry split literals", 
     CHECK(written == count);
     CHECK(std::ranges::count(output, value.front()) >= static_cast<std::ptrdiff_t>(count));
   }
+}
+
+TEST_CASE("One-byte frame fragments never consume a following frame or publish before CRC", "[decoder]")
+{
+  using namespace dacoexec::detail::codec;
+  using dacoexec::detail::rle::frame;
+  constexpr std::array repeat{ std::byte{ 129 }, std::byte{ 'A' } };
+  constexpr std::array raw{ std::byte{ 'A' }, std::byte{ 'A' }, std::byte{ 'A' }, std::byte{ 'A' } };
+  std::array<std::byte, 4> scratch{};
+  for (auto kind : { native_kind::raw, native_kind::compressed }) {
+    auto const body = kind == native_kind::raw ? std::span<std::byte const>(raw) : std::span<std::byte const>(repeat);
+    for (auto checksum : { 0U, 0x9b0d08f1U }) {
+      frame current{ { kind, 4, static_cast<std::uint32_t>(body.size()), checksum }, 168 };
+      session state;
+      state.reset();
+      for (auto const &value : body) {
+        REQUIRE(state.begin(1, false, 1).has_value());
+        step_io io{ state, { &value, 1 }, {} };
+        REQUIRE(current.expand(io, scratch).has_value());
+        CHECK(state.progress_.written_ == 0);
+      }
+      CHECK(scratch == raw);
+      CHECK(current.left_ == 0);
+      auto const verified = current.verify(scratch);
+      CHECK(verified.has_value() == (checksum != 0));
+      if (checksum == 0) { CHECK(verified.error_if()->bit_offset_ == 136); }
+    }
+  }
+  session state;
+  state.reset();
+  REQUIRE(state.begin(2, true, 1).has_value());
+  step_io io{ state, repeat, {} };
+  frame current{ { native_kind::compressed, 4, 1, 0 }, 168 };
+  CHECK(current.expand(io, scratch).error_if()->code_ == errc::invalid_payload);
+  CHECK(io.input_.size() == 1);
 }
