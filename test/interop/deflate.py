@@ -52,6 +52,9 @@ def run(cli, directory):
         (1, "0300", b""),
         (1, "73040200", b"AAAA"),
         (2, "05c0b50900000000a0dbfcff2911", b"A"),
+        (2, "0dc1b50900000000a0ffbf7600", b""),  # Repeat 17 crosses into distances.
+        (2, "15ddb50900000000a0ffbff615", b""),  # Repeat 18 crosses into distances.
+        (2, "edc0b50900000000a0ffbff61201", b""),  # All 286 literal/length widths.
     ]:
         raw = bytes.fromhex(vector)
         if raw[0] & 7 != (block_type << 1) | 1 or zlib.decompress(raw, -15) != plain:

@@ -324,6 +324,30 @@ TEST_CASE("Raw DEFLATE damage and limits are independent of page boundaries", "[
   exercise_splits<decoder>({ 5, 0xc0, 0xb5, 9, 0, 0, 0, 0, 0xa0, 0xdb, 0xfc, 0xff, 0x29, 0x11 }, 1);
 }
 
+TEST_CASE("Dynamic zero runs can span the last literal and first distance widths", "[stream-decoder]")
+{
+  driver stream;
+  using bytes = std::vector<unsigned char>;
+  for (auto const &input : std::vector<bytes>{ // Repeat 17 starts at index 257 and crosses the boundary at 258.
+         { 13, 193, 181, 9, 0, 0, 0, 0, 160, 255, 191, 118, 0 },
+         // Repeat 18 starts at index 257 and crosses the boundary at 259.
+         { 21, 221, 181, 9, 0, 0, 0, 0, 160, 255, 191, 246, 21 },
+         // All 286 literal/length positions, including the final unused widths.
+         { 237, 192, 181, 9, 0, 0, 0, 0, 160, 255, 191, 246, 18, 1 } }) {
+    CAPTURE(input);
+    for (std::size_t split = 0; split <= input.size(); ++split) {
+      CAPTURE(split);
+      REQUIRE(stream.run(input, split, { .cap_ = 0 }).has_value());
+      auto const &progress = stream.state_.progress_;
+      CHECK(progress.input_bytes_ == input.size());
+      CHECK(progress.bit_offset_ == input.size() * raw::octet);
+      CHECK(progress.blocks_ == 1);
+      CHECK(progress.delivered_bytes_ == 0);
+    }
+    exercise_splits<dacoexec::deflate::decoder>(input, 0);
+  }
+}
+
 namespace {
 using zlib_reader = raw::stream_decoder<dacoexec::detail::zlib::input_stream>;
 }// namespace
