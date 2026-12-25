@@ -182,14 +182,30 @@ namespace {
 struct capture
 {
   std::vector<tr::event> events_ = std::vector<tr::event>(1024);
+  std::vector<unsigned> storage_ = std::vector<unsigned>(4096);
+  std::size_t used_ = 0;
   std::size_t count_ = 0;
+  capture() = default;
+  capture(capture const &) = delete;
+  auto operator=(capture const &) -> capture & = delete;
+  capture(capture &&) = default;
+  auto operator=(capture &&) -> capture & = default;
+  ~capture() = default;
   dacoexec::decode_progress progress_{};
   tr::summary report_{};
 
   auto operator()(tr::event const &event) noexcept -> tr::control
   {
     if (count_ == events_.size()) { return tr::control::cancel; }
-    events_.at(count_++) = event;
+    auto &saved = events_.at(count_++);
+    saved = event;
+    if (auto *table = std::get_if<tr::table>(&saved.data_)) {
+      if (table->widths_.size() > storage_.size() - used_) { return tr::control::cancel; }
+      auto widths = std::span(storage_).subspan(used_, table->widths_.size());
+      std::ranges::copy(table->widths_, widths.begin());
+      used_ += widths.size();
+      table->widths_ = widths;
+    }
     return tr::control::proceed;
   }
 };
@@ -303,6 +319,100 @@ TEST_CASE("Stored blocks emit one extent independent of page boundaries", "[trac
       CHECK(observe(wire, { .split_ = split, .page_ = 1, .work_ = 1 }).events_ == log.events_);
     }
   }
+}
+
+namespace {
+auto rebuild(capture const &log) -> unsigned
+{
+  std::array<unsigned, 19> widths{};
+  std::vector<unsigned> combined;
+  std::size_t literals = 0;
+  std::size_t distances = 0;
+  unsigned tables = 0;
+  unsigned repeat = 0;
+  unsigned crossing = 0;
+  for (auto const &event : log.events_) {
+    if (auto const *data = std::get_if<tr::field_value>(&event.data_)) {
+      auto const value = static_cast<unsigned>(data->value_);
+      if (data->part_ == tr::part::hlit) { literals = 257 + value; }
+      if (data->part_ == tr::part::hdist) { distances = 1 + value; }
+      if (data->part_ == tr::part::ordered_width) {
+        CHECK(event.bits_.end_ - event.bits_.begin_ == 3);
+        widths.at(data->index_) = value;
+      }
+      if (data->part_ == tr::part::width_symbol) {
+        CHECK(data->index_ == combined.size());
+        if (value < 16) {
+          combined.push_back(value);
+        } else {
+          repeat = value;
+        }
+      }
+      if (data->part_ == tr::part::repeat_extra) {
+        REQUIRE(repeat >= 16);
+        CHECK(data->index_ == combined.size());
+        CHECK(event.bits_.end_ - event.bits_.begin_ == std::array{ 2U, 3U, 7U }.at(repeat - 16));
+        auto const count = value + (repeat == 18 ? 11U : 3U);
+        if (combined.size() < literals && combined.size() + count > literals) { crossing = repeat; }
+        if (repeat == 16) { REQUIRE(!combined.empty()); }
+        auto const width = repeat == 16 ? combined.back() : 0U;
+        combined.insert(combined.end(), count, width);
+        repeat = 0;
+      }
+    }
+    if (auto const *table = std::get_if<tr::table>(&event.data_)) {
+      CHECK(!table->fixed_);
+      CHECK(event.bits_.begin_ == event.bits_.end_);
+      ++tables;
+      if (table->alphabet_ == tr::alphabet::code_length) {
+        CHECK(std::ranges::equal(widths, table->widths_));
+      } else {
+        REQUIRE(combined.size() == literals + distances);
+        auto const all = std::span(combined);
+        auto const expected =
+          table->alphabet_ == tr::alphabet::literal_length ? all.first(literals) : all.last(distances);
+        CHECK(std::ranges::equal(expected, table->widths_));
+      }
+    }
+  }
+  CHECK(tables == 3);
+  return crossing;
+}
+}// namespace
+
+TEST_CASE("Dynamic traces reconstruct installed widths across the literal and distance boundary", "[trace]")
+{
+  using bytes = std::vector<unsigned char>;
+  std::vector<bytes> const vectors{ { 5, 192, 181, 9, 0, 0, 0, 0, 160, 255, 191, 22 },
+    { 13, 193, 181, 9, 0, 0, 0, 0, 160, 255, 191, 54, 0 },
+    { 13, 193, 181, 9, 0, 0, 0, 0, 160, 255, 191, 118, 0 },
+    { 21, 221, 181, 9, 0, 0, 0, 0, 160, 255, 191, 246, 21 },
+    { 237, 192, 181, 9, 0, 0, 0, 0, 160, 255, 191, 246, 18, 1 } };
+  for (std::size_t index = 0; index < vectors.size(); ++index) {
+    auto const &wire = vectors.at(index);
+    auto const log = observe(wire);
+    REQUIRE(log.progress_.complete_);
+    CHECK(rebuild(log) == std::array{ 0U, 16U, 17U, 18U, 0U }.at(index));
+    for (std::size_t split = 0; split <= wire.size(); ++split) {
+      CHECK(observe(wire, { .split_ = split, .page_ = 1, .work_ = 1 }).events_ == log.events_);
+    }
+  }
+  constexpr std::array<unsigned char, 4> bad{ 5, 0, 0, 0 };
+  auto const rejected = observe(bad);
+  CHECK(rejected.report_.error_);
+  for (auto const &event : rejected.events_) { CHECK(!std::holds_alternative<tr::table>(event.data_)); }
+  constexpr std::array<unsigned char, 2> fixed{ 3, 0 };
+  auto const log = observe(fixed);
+  unsigned tables = 0;
+  for (auto const &event : log.events_) {
+    if (auto const *table = std::get_if<tr::table>(&event.data_)) {
+      ++tables;
+      CHECK(table->fixed_);
+      CHECK(table->widths_.empty());
+      CHECK(event.bits_ == tr::interval{ 3, 3 });
+    }
+  }
+  CHECK(tables == 2);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

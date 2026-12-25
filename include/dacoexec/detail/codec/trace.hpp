@@ -9,6 +9,7 @@
 #include <dacoexec/result.hpp>
 #include <dacoexec/trace.hpp>
 #include <memory>
+#include <span>
 
 namespace dacoexec::detail::codec {
 struct trace_io : step_io
@@ -76,6 +77,14 @@ struct trace_io : step_io
     block({ .begin_ = start, .end_ = progress.bit_offset_ },
       { .begin_ = progress.decoded_bytes_, .end_ = progress.decoded_bytes_ },
       trace::field_value{ .part_ = part, .value_ = value, .index_ = index });
+  }
+
+  void install(trace::alphabet alphabet, std::span<unsigned const> widths = {}) const noexcept
+  {
+    auto const &progress = state_.progress_;
+    block({ .begin_ = progress.bit_offset_, .end_ = progress.bit_offset_ },
+      { .begin_ = progress.decoded_bytes_, .end_ = progress.decoded_bytes_ },
+      trace::table{ .alphabet_ = alphabet, .fixed_ = widths.empty(), .widths_ = widths });
   }
 
   [[nodiscard]] auto finish(step_result status) const noexcept -> step_result

@@ -142,6 +142,10 @@ class payload
         tables_.reset();
         next_ = stage::dynamic;
       } else {
+        if constexpr (codec::observed<decltype(pages)>) {
+          pages.install(trace::alphabet::literal_length);
+          pages.install(trace::alphabet::distance);
+        }
         next_ = stage::literal;
       }
       return more();

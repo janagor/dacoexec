@@ -51,3 +51,11 @@ follows the block. Alignment and final padding records include their actual
 bit values and are absent when no bits were skipped. Stored bytes form one
 token regardless of page boundaries. A truncated stored body can describe
 the prefix already decoded, without a successful block end.
+
+HLIT, HDIST and HCLEN retain the raw field values before adding 257, 1
+and 4 respectively. Ordered widths identify the code-length alphabet symbol.
+Width symbols and repeat extras identify the first index in the concatenated
+literal/length and distance alphabets. A repeat can cross their boundary.
+Table events are points at successful installation. Dynamic spans contain
+at most 19, 286 and 32 entries respectively for the code-length, literal/length
+and distance alphabets. An unused dynamic distance alphabet contains zeros.
