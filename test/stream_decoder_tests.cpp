@@ -348,3 +348,41 @@ TEST_CASE("Split RFC 1950 headers own exactly two bytes and constrain match hist
   REQUIRE(read().has_value());
   CHECK(decoder.progress().written_ == output.size());
 }
+
+TEST_CASE("RFC 1950 verifies the aligned Adler trailer and exact EOF together", "[stream-decoder]")
+{
+  using dacoexec::step_status;
+  std::vector<unsigned char> data{
+    0x78, 0x9c, 0x0b, 0xcf, 0xcc, 0xce, 0x2c, 0x48, 0x4d, 0xc9, 0x4c, 4, 0, 0x11, 0xe6, 3, 0x98
+  };
+  constexpr std::array expected{ 'W', 'i', 'k', 'i', 'p', 'e', 'd', 'i', 'a' };
+  auto const wire = std::as_bytes(std::span(data));
+  zlib_reader decoder;
+  std::array<std::byte, expected.size()> output{};
+  constexpr dacoexec::work_quota plenty = 256;
+  REQUIRE(decoder.reset().has_value());
+  auto const provisional = decoder.step(wire, false, output, plenty);
+  REQUIRE(provisional.has_value());
+  REQUIRE(*provisional.value_if() == step_status::need_input);
+  CHECK(decoder.progress().delivered_bytes_ == expected.size());
+  CHECK(decoder.progress().verified_bytes_ == 0);
+  CHECK(std::ranges::equal(output, std::as_bytes(std::span(expected))));
+  auto const eof = decoder.step({}, true, {}, 1);
+  REQUIRE(eof.has_value());
+  CHECK(*eof.value_if() == step_status::done);
+  CHECK(decoder.progress().verified_bytes_ == expected.size());
+  REQUIRE(decoder.reset().has_value());
+  REQUIRE(decoder.step(wire, false, output, plenty).has_value());
+  auto const twice = decoder.step(wire, true, {}, 1);
+  REQUIRE_FALSE(twice.has_value());
+  CHECK(*twice.error_if() == failure{ errc::invalid_payload, field::end_of_stream, wire.size() * raw::octet });
+  CHECK(decoder.progress().verified_bytes_ == 0);
+  exercise_splits<zlib_reader>(data, expected.size());
+  exercise_splits<zlib_reader>({ 0x78, 0x9c, 3, 0, 0, 0, 0, 1 }, 0);
+  data.back() ^= 1;
+  REQUIRE(decoder.reset().has_value());
+  auto const corrupt = decoder.step(wire, true, output, plenty);
+  REQUIRE_FALSE(corrupt.has_value());
+  CHECK(*corrupt.error_if() == failure{ errc::checksum_mismatch, field::checksum, 13 * raw::octet });
+  CHECK(decoder.progress().verified_bytes_ == 0);
+}

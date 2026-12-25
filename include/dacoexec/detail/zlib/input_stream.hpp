@@ -11,8 +11,11 @@ namespace dacoexec::detail::zlib {
 class input_stream
 {
   using outcome = codec::step_result;
-  enum class stage { method, flags, body };
+  enum class stage { method, flags, body, trailer, eof };
   stage next_ = stage::method;
+  adler32 checksum_{};
+  std::uint32_t expected_ = 0;
+  std::size_t trailer_bytes_ = 0;
   unsigned cmf_ = 0;
   deflate::payload body_{};
   std::uint64_t limit_ = 0;
@@ -44,6 +47,9 @@ public:
   void reset(std::uint64_t limit) noexcept
   {
     next_ = stage::method;
+    checksum_ = {};
+    expected_ = 0;
+    trailer_bytes_ = 0;
     limit_ = limit;
   }
 
@@ -51,11 +57,22 @@ public:
   {
     while (work != 0) {
       if (next_ == stage::body) {
-        deflate::unchecked_stream checksum;
-        return body_.run(pages, work, checksum);
+        auto const status = body_.run(pages, work, checksum_);
+        if (!status.has_value() || *status.value_if() != step_status::done) { return status; }
+        next_ = stage::trailer;
+        continue;
       }
       --work;
+      auto &progress = pages.state_.progress_;
+      if (next_ == stage::eof) {
+        auto const status = deflate::require_eof(pages);
+        if (status.has_value() && *status.value_if() == step_status::done) {
+          progress.verified_bytes_ = progress.decoded_bytes_;
+        }
+        return status;
+      }
       if (pages.input_.empty()) {
+        if (next_ == stage::trailer) { return pages.missing(errc::truncated_input, field::checksum); }
         return pages.missing(errc::truncated_input, next_ == stage::method ? field::method : field::flags);
       }
       auto const byte = std::to_integer<unsigned>(pages.input_.front());
@@ -64,9 +81,18 @@ public:
       if (next_ == stage::method) {
         cmf_ = byte;
         next_ = stage::flags;
-      } else {
+      } else if (next_ == stage::flags) {
         auto const status = start(byte);
         if (!status.has_value()) { return status; }
+      } else {
+        expected_ = (expected_ << deflate::octet) | byte;
+        if (++trailer_bytes_ == trailer_size) {
+          if (expected_ != checksum_.value()) {
+            return outcome::fail(
+              { errc::checksum_mismatch, field::checksum, progress.bit_offset_ - trailer_size * deflate::octet });
+          }
+          next_ = stage::eof;
+        }
       }
     }
     return outcome::success(step_status::yielded);
