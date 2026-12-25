@@ -284,3 +284,15 @@ TEST_CASE("Fuzz rejection policies admit only expected input failures", "[error]
   CHECK_FALSE(expected_huffman_block_error(foreign));
   CHECK_FALSE(expected_ans_block_error(foreign));
 }
+
+TEST_CASE("Result diagnostics use the native error category", "[error]")
+{
+  constexpr dacoexec::failure diagnostic{ errc::invalid_argument, dacoexec::field::limits };
+  static_assert(noexcept(dacoexec::make_error_code(diagnostic)));
+  auto const code = dacoexec::make_error_code(diagnostic);
+  CHECK(&code.category() == &error_category_from_other_translation_unit());
+  CHECK(code == errc::invalid_argument);
+  CHECK(code != std::make_error_code(std::errc::invalid_argument));
+  CHECK(dacoexec::make_error_code({ static_cast<errc>(999), dacoexec::field::input }).message()
+        == "Unknown dacoexec error");
+}

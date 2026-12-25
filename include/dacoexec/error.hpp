@@ -4,6 +4,7 @@
 #define DACOEXEC_ERROR_HPP
 
 #include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <string>
 #include <system_error>
 #include <type_traits>
@@ -59,6 +60,9 @@ namespace dacoexec {
 
 [[nodiscard]] inline auto make_error_code(errc code) noexcept -> std::error_code
 { return { static_cast<int>(code), category() }; }
+
+[[nodiscard]] inline auto make_error_code(failure const &diagnostic) noexcept -> std::error_code
+{ return make_error_code(diagnostic.code_); }
 
 class exception : public std::system_error
 {
