@@ -36,3 +36,23 @@ The [zlib](../test/fixtures/zlib/README.md) and
 CPython 3.13.13 (PSF license) and zlib 1.3.2 (zlib license). The linked
 records include generation instructions. These tool licenses do not
 establish redistribution terms for the repository or its test data.
+
+## Wire contract
+
+The reference vectors use half-open byte ranges relative to each stream.
+The exact output limit below admits the complete plaintext. Completion
+always requires EOF. The raw payload in both Wikipedia files is identical.
+
+| Fixture | Plaintext | Payload | Exact limit | Integrity and completion |
+| --- | --- | --- | ---: | --- |
+| rle/repeat.drl | AAAA | [21,23) | 4 | frame CRC at [17,21), END at [23,36) |
+| raw 72 04 0c 08 00 | AAAA | [0,5) | 4 | structural only, final EOB ends at bit 40 |
+| zlib/wikipedia.z | Wikipedia | [2,13) | 9 | Adler-32 at [13,17), provisional until EOF |
+| gzip/wikipedia.gz | Wikipedia | [10,21) | 9 | member CRC and ISIZE at [21,29), more members allowed |
+
+The new diagnostic policy distinguishes checksum mismatch after
+provisional output, malformed framing (including unexpected suffixes),
+truncated input and a configured output limit. A second invalid gzip
+member cannot revoke verification of the first. A DRL1 header that
+declares four bytes with a cap of three fails at byte 21 before any body
+read, even if the body is missing. No part of a failing frame is delivered.
