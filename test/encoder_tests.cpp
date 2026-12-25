@@ -2,16 +2,23 @@
 #include "support/host_io.hpp"
 #include <algorithm>
 #include <array>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <limits>
 #include <span>
 #include <stop_token>
+#include <vector>
 
 namespace {
 using dacoexec::errc;
@@ -44,7 +51,7 @@ template<class Output> struct copy_encoder
 auto copy_blocks(auto &source, auto &sink, options limits = {}, std::stop_token const &stop = {})
   -> codec::encode_result
 {
-  return codec::encode_stream(source, sink, limits, stop, { .maximum_ = 4 }, [](auto &output) -> auto {
+  return codec::encode_stream(source, sink, limits, stop, { .maximum_ = 4 }, [](auto output) -> auto {
     return copy_encoder{ .output_ = output };
   });
 }
@@ -115,4 +122,63 @@ TEST_CASE("Native I/O checks full writes, overreports and cumulative overflow", 
   codec::encode_output broken{ invalid, maximum, total };
   CHECK(*broken.write(bytes).error_if() == failure{ errc::invalid_argument, field::output });
   CHECK(total == 0);
+}
+
+TEST_CASE("DRL1 encoding reserves the wire budget and checks every frame with the strict decoder", "[encoder]")
+{
+  using dacoexec::test::page_source;
+  using dacoexec::test::bounded_sink;
+  constexpr std::byte value{ 'A' };
+  constexpr std::size_t longest = 130;
+  std::array<std::byte, longest> scratch{};
+  std::array<std::byte, longest> plain{};
+  std::array<std::byte, longest> wire{};
+  using bytes = std::vector<std::byte>;
+  for (auto const &data :
+    std::vector<bytes>{ {}, bytes(3, value), bytes(longest, value), { value, value, value, std::byte{ 'B' } } }) {
+    CAPTURE(data.size());
+    auto const body = data.empty() ? 0U : (data.size() == 4 ? 4U : 2U);
+    auto const expected = codec::native_archive_size + (data.empty() ? 1U : 2U) * codec::frame_header_size + body;
+    auto encode = [&](options limits) -> codec::encode_result {
+      page_source source{ .remaining_ = data };
+      bounded_sink sink{ .storage_ = wire };
+      auto const status = dacoexec::detail::rle::encode(source, sink, limits, {});
+      CHECK(sink.accepted_ <= limits.max_output_bytes_);
+      return status;
+    };
+    options limits{ longest, data.size(), expected };
+    auto const encoded = encode(limits);
+    REQUIRE(encoded.value_if());
+    CHECK(encoded.value_if()->status_ == encode_status::complete);
+    CHECK(encoded.value_if()->output_bytes_ == expected);
+    CHECK(encoded.value_if()->input_bytes_ == data.size());
+    if (!data.empty()) {
+      CHECK(wire.at(codec::native_archive_size) == (data.size() == 4 ? std::byte{ 0 } : std::byte{ 1 }));
+    }
+    dacoexec::rle::decoder decoder;
+    REQUIRE(decoder.reset({ longest, data.size() }, scratch).has_value());
+    auto const status = decoder.step(std::span(wire).first(expected), true, plain, 64);
+    REQUIRE(status.value_if());
+    CHECK(*status.value_if() == dacoexec::step_status::done);
+    CHECK(std::ranges::equal(data, std::span(plain).first(decoder.progress().delivered_bytes_)));
+    --limits.max_output_bytes_;
+    CHECK(encode(limits).error_if()->code_ == errc::output_limit_exceeded);
+    if (!data.empty()) {
+      --limits.max_input_bytes_;
+      CHECK(encode(limits).error_if()->code_ == errc::input_limit_exceeded);
+    }
+  }
+}
+
+TEST_CASE("DRL1 invalid block sizes leave source and destination untouched", "[encoder]")
+{
+  for (auto size : { std::size_t{ 0 }, codec::native_max_frame + 1 }) {
+    dacoexec::test::page_source source{};
+    dacoexec::test::bounded_sink sink{};
+    auto const rejected = dacoexec::detail::rle::encode(source, sink, options{ .block_size_ = size }, {});
+    REQUIRE(rejected.error_if());
+    CHECK(*rejected.error_if() == failure{ errc::invalid_argument, field::limits });
+    CHECK(source.calls_ == 0);
+    CHECK(sink.calls_ == 0);
+  }
 }

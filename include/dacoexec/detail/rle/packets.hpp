@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <dacoexec/detail/rle/packet_reader.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
@@ -15,14 +16,15 @@ namespace dacoexec::detail::rle {
          && input.front() == input.subspan(2).front();
 }
 
-[[nodiscard]] inline auto encode_prefixed_packets(std::span<std::byte const> input, std::span<std::byte const> prefix)
-  -> std::vector<std::byte>
+[[nodiscard]] inline auto build_packets(std::span<std::byte const> input,
+  std::span<std::byte const> prefix,
+  std::vector<std::byte> &output) -> result<void>
 {
-  std::vector<std::byte> output;
+  output.clear();
   // Each repeat saves at least one byte, paying for a preceding short literal packet.
   auto const overhead = (input.size() / max_literals) + static_cast<std::size_t>(input.size() % max_literals != 0);
   if (input.size() > output.max_size() - overhead || prefix.size() > output.max_size() - overhead - input.size()) {
-    throw exception(errc::numeric_overflow, "RLE packet buffer too large");
+    return result<void>::fail({ errc::numeric_overflow, field::payload_size });
   }
   output.reserve(prefix.size() + input.size() + overhead);
   output.insert(output.end(), prefix.begin(), prefix.end());
@@ -42,6 +44,16 @@ namespace dacoexec::detail::rle {
       input = input.subspan(length);
     }
   }
+  return result<void>::success();
+}
+
+// The unconverted BWT-RLE archive still exposes its throwing interface.
+[[nodiscard]] inline auto encode_prefixed_packets(std::span<std::byte const> input, std::span<std::byte const> prefix)
+  -> std::vector<std::byte>
+{
+  std::vector<std::byte> output;
+  auto const encoded = build_packets(input, prefix, output);
+  if (auto const *error = encoded.error_if()) { throw exception(error->code_, "RLE packet buffer too large"); }
   return output;
 }
 

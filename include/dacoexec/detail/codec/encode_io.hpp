@@ -51,6 +51,8 @@ struct input_block
 
   // At the exact input limit a one-byte probe can still distinguish EOF
   // from excess data. Never forward a failing read or an excess byte.
+  // Reads advance a mutable source, including single-pass iterators.
+  // cppcheck-suppress constParameterReference
   auto fill(encode_source auto &source, std::span<std::byte> page, std::uint64_t &total, std::stop_token const &stop)
     -> result<void>
   {
