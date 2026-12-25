@@ -7,6 +7,7 @@ only during its callback.
 
 | Namespace | Header | Default block bytes | Maximum | Completed units |
 | --- | --- | ---: | ---: | --- |
+| `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |
 | `zlib` | `<dacoexec/zlib.hpp>` | 65535 | 65535 | `blocks_` |
@@ -83,8 +84,9 @@ The [mutation runner](../test/mutation/run.py) rebuilds the
 [native fixture](../test/mutation/encoder.cpp) and the exception-disabled
 decoder probe separately. Run `CXX=clang++ python3 test/mutation/run.py`
 from the Clang shell. The encoder cases check the exact DRL1 output cap,
-the final raw block bit, Adler-32 and CRC32. Each mutation has a designated
-exit code, so a failed build or a different assertion cannot pass the check.
+the DHF1 RAW tie, the final raw block bit, Adler-32 and CRC32. Each
+mutation has a designated exit code. A failed build or a different assertion
+cannot pass the check.
 
 The round-trip fuzzers encode each input twice. One source fills each
 page and signals EOF with its last bytes. The other cycles through reads

@@ -56,7 +56,7 @@ namespace {
 using dacoexec::test::allocation_statistics;
 using dacoexec::test::peak_allocations;
 namespace huffman = dacoexec::huffman;
-constexpr auto memory_block_size = huffman::stream_options{}.block_size_;
+constexpr auto memory_block_size = huffman::encode_options{}.block_size_;
 constexpr std::size_t view_memory_block_size = std::size_t{ 64 } * 1024;
 
 // SplitMix64 gives reproducible, near-uniform bytes without retaining PRNG state.
@@ -287,7 +287,7 @@ void check_codec_memory(bool high_entropy)
       peak_allocations const reader;
       auto const decoded = [&] {
         if constexpr (std::is_same_v<decltype(options), dacoexec::rle::encode_options>
-                      || std::is_same_v<decltype(options), dacoexec::huffman::stream_options>) {
+                      || std::is_same_v<decltype(options), dacoexec::huffman::encode_options>) {
           using decoder = std::conditional_t<std::is_same_v<decltype(options), dacoexec::rle::encode_options>,
             dacoexec::rle::decoder,
             dacoexec::huffman::decoder>;
@@ -342,7 +342,8 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
     if constexpr (use_ans) {
       return dacoexec::ans::compress_stream(source, compressed, { .block_size_ = memory_block_size });
     } else {
-      return huffman::compress_stream(source, compressed, { .block_size_ = memory_block_size });
+      return dacoexec::test::encode_checked(
+        source, compressed, huffman::encode_options{ .block_size_ = memory_block_size });
     }
   }();
   auto const expected_frames = (size / memory_block_size) + (size % memory_block_size != 0 ? 1U : 0U);

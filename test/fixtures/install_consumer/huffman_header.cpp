@@ -1,10 +1,10 @@
+#include "../encode.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
-#include <iterator>
 #include <span>
 #include <vector>
 
@@ -12,7 +12,8 @@
 {
   std::array<char, 5> input{ 'a', 'b', 'c', 'a', 'b' };
   std::vector<std::byte> archive;
-  auto encoded = dacoexec::huffman::compress_stream(input, std::back_inserter(archive), { .block_size_ = 2 });
+  auto const encoded =
+    encode_fixture(std::as_bytes(std::span(input)), archive, dacoexec::huffman::encode_options{ .block_size_ = 2 });
   std::array<std::byte, 2> scratch{};
   std::array<std::byte, 5> output{};
   dacoexec::huffman::decoder decoder;
@@ -20,6 +21,7 @@
     return false;
   }
   auto const status = decoder.step(archive, true, output, 128);
-  return status.has_value() && *status.value_if() == dacoexec::step_status::done && encoded.frames_ == 3
-         && decoder.progress().frames_ == 3 && std::ranges::equal(output, std::as_bytes(std::span(input)));
+  return status.has_value() && *status.value_if() == dacoexec::step_status::done && encoded.value_if()
+         && encoded.value_if()->frames_ == 3 && decoder.progress().frames_ == 3
+         && std::ranges::equal(output, std::as_bytes(std::span(input)));
 }

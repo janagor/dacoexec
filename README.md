@@ -17,7 +17,7 @@ Only declarations documented in these facade headers are supported:
 | Header | Interface |
 | --- | --- |
 | `<dacoexec/dacoexec.hpp>` | All dependency-free facades below |
-| `<dacoexec/huffman.hpp>` | Huffman archive compression |
+| `<dacoexec/huffman.hpp>` | [Native DHF1 encoding](docs/encoding.md) |
 | `<dacoexec/huffman_decoder.hpp>` | [Verified DHF1 decoding](docs/dhf1.md) |
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
@@ -65,6 +65,9 @@ and low-level namespaces have been removed; there are no compatibility wrappers.
 
 ## Codecs
 
+See the [native operation inventory](docs/codec-migration.md) for checked
+operations and the remaining throwing interfaces.
+
 ```cpp
 #include <dacoexec/ans.hpp>
 #include <string>
@@ -81,7 +84,7 @@ automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
 
-For DHF1 use `huffman::compress` and the [verified decoder](docs/dhf1.md#library-usage).
+For DHF1 use `huffman::encode` and the [verified decoder](docs/dhf1.md#library-usage).
 
 For repeated bytes use `dacoexec::rle::encode` and `dacoexec::rle::decoder`.
 [DRL1](docs/rle.md) stores independent frames with a tag, original and stored
@@ -136,7 +139,7 @@ or `char8_t`, including unsized and single-pass ranges. As with standard C++20
 adaptors, move a move-only view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DRL1, raw DEFLATE, zlib and gzip, use the
+For DHF1, DRL1, raw DEFLATE, zlib and gzip, use the
 [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
@@ -441,7 +444,7 @@ auto sender = dacoexec::huffman::compress_parallel_on(scheduler, input, destinat
 auto result = stdexec::sync_wait(std::move(sender));
 ```
 
-Both namespaces also provide verified parallel decompression:
+For verified parallel decompression, supply a frame size and total output budget.
 
 ```cpp
 auto sender = dacoexec::huffman::decompress_parallel_on(scheduler, archive, destination,
@@ -457,7 +460,7 @@ verified concurrently. Output limits are reserved before decoding. Each batch
 is written only after all its frames verify; parsing or worker errors discard
 that batch. END and exact EOF are required. A sink error may leave partial output.
 
-The DHF1 decoder reports codec diagnostics via `set_error(dacoexec::failure)`.
+Both DHF1 senders report codec diagnostics via `set_error(dacoexec::failure)`.
 Host exceptions arrive as `std::exception_ptr`, and cancellation completes
 stopped. Use `stdexec::upon_error` to inspect a failure before `sync_wait`.
 
@@ -699,8 +702,7 @@ Arithmetic coding uses the DAC1 archive format and static or adaptive order-0
 integer range coding, or fixed and context-adaptive binary arithmetic coding.
 Include `<dacoexec/arithmetic.hpp>` for `arithmetic::compress`,
 `decompress`, `compress_stream`, and `decompress_stream`. Options, byte range
-support, sink types, statistics, and verification follow the Huffman and ANS
-conventions. `stream_options::coder_` defaults to `entropy_coder::static_range`;
+support, sink types, statistics, and verification follow the ANS conventions. `stream_options::coder_` defaults to `entropy_coder::static_range`;
 select `entropy_coder::adaptive_range` for a model updated after each byte,
 with no transmitted frequency table. Select `entropy_coder::binary` for MSB-first
 bit coding with one fixed binary model per frame. Select `entropy_coder::context_binary`

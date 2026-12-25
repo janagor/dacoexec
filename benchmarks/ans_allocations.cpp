@@ -1,3 +1,4 @@
+#include "../test/support/encode_cases.hpp"
 #include <dacoexec/decoder.hpp>
 #include <limits>
 //! Allocation probe for ordinary allocations used by single-threaded codecs.
@@ -104,7 +105,8 @@ try {
       statistics = {};
       {
         measurement const guard{ statistics };
-        huffman_encoded = dacoexec::huffman::compress(input, { .block_size_ = size });
+        huffman_encoded =
+          dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = size });
       }
       report("huffman", "encode", statistics);
       statistics = {};

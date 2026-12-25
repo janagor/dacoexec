@@ -1,3 +1,4 @@
+#include "encode_schedules.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -15,8 +16,10 @@ constexpr std::size_t stream_block_size = 1024;
 
 auto round_trip(std::span<std::uint8_t const> input) -> void
 {
-  auto const archive = huffman::compress(input, { .block_size_ = stream_block_size });
-  if (archive != huffman::compress(input, { .block_size_ = stream_block_size })) { std::abort(); }
+  // RAW is the largest possible result for every full or final frame.
+  constexpr auto wire_limit = input_limit + 8 + 13 * (1 + input_limit / stream_block_size);
+  auto const archive = dacoexec::test::encode_schedules(
+    std::as_bytes(input), huffman::encode_options{ .block_size_ = stream_block_size }, wire_limit);
   std::array<std::byte, stream_block_size> scratch{};
   std::array<std::byte, output_limit> output{};
   huffman::decoder decoder;

@@ -1,11 +1,13 @@
 #include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include "support/huffman_frames.hpp"
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <dacoexec/detail/huffman/block.hpp>
-#include <dacoexec/detail/huffman/format.hpp>
-#include <dacoexec/detail/huffman/stream.hpp>
+#include <dacoexec/detail/codec/count.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
@@ -13,6 +15,7 @@
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 
 #include <algorithm>
@@ -38,13 +41,15 @@
 namespace {
 using bytes = std::vector<std::byte>;
 namespace huffman = dacoexec::detail::huffman;
+namespace fields = dacoexec::detail::codec;
+using dhf_options = dacoexec::huffman::encode_options;
 constexpr std::size_t test_block_size = 1024;
 
 auto compress(bytes const &input, std::size_t block_size = test_block_size) -> bytes
 {
   bytes archive;
   dacoexec::detail::io::iterator_sink sink(std::back_inserter(archive));
-  auto const statistics = huffman::compress_stream(input, sink, { block_size });
+  auto const statistics = dacoexec::test::encode_checked(input, sink, dhf_options{ .block_size_ = block_size });
   REQUIRE(statistics.input_bytes_ == input.size());
   REQUIRE(statistics.output_bytes_ == archive.size());
   return archive;
@@ -58,19 +63,19 @@ auto decompress(bytes const &archive) -> bytes
 auto rejection(bytes const &archive, std::uint64_t limit = std::numeric_limits<std::uint64_t>::max()) -> dacoexec::errc
 { return dacoexec::test::archive_error<dhf_decoder>(archive, { test_block_size * 4, limit }); }
 
-auto manual_archive(huffman::frame_header header,
+auto manual_archive(fields::native_header header,
   bytes const &payload = {},
   huffman::code_length_table const &lengths = {}) -> bytes
 {
   bytes archive;
   dacoexec::detail::io::iterator_sink sink(std::back_inserter(archive));
-  huffman::write_archive_header(sink);
-  huffman::write_frame_header(sink, header);
-  if (header.kind_ == huffman::frame_kind::huffman) {
+  sink.write(huffman::signature);
+  sink.write(fields::encode_frame_header(header));
+  if (header.kind_ == fields::native_kind::compressed) {
     for (auto length : lengths) { archive.push_back(static_cast<std::byte>(length)); }
   }
   sink.write(payload);
-  huffman::write_frame_header(sink, {});
+  sink.write(fields::encode_frame_header(fields::native_header{}));
   return archive;
 }
 }// namespace
@@ -146,33 +151,33 @@ TEST_CASE("DHF1 independently rejects malformed structure", "[streaming]")
   for (auto offset : { std::size_t{ 0 },
          std::size_t{ 4 },
          std::size_t{ 6 },
-         huffman::archive_header_size,
-         huffman::archive_header_size + huffman::crc_field_offset }) {
+         fields::native_archive_size,
+         fields::native_archive_size + fields::crc_field_offset }) {
     auto corrupt = valid;
     constexpr auto corruption_mask = std::byte{ 0x40 };
     corrupt.at(offset) ^= corruption_mask;
-    auto const expected = offset < huffman::archive_header_size    ? dacoexec::errc::invalid_archive
-                          : offset == huffman::archive_header_size ? dacoexec::errc::invalid_frame
-                                                                   : dacoexec::errc::checksum_mismatch;
+    auto const expected = offset < fields::native_archive_size    ? dacoexec::errc::invalid_archive
+                          : offset == fields::native_archive_size ? dacoexec::errc::invalid_frame
+                                                                  : dacoexec::errc::checksum_mismatch;
     REQUIRE(rejection(corrupt) == expected);
   }
   auto trailing = valid;
   trailing.push_back(std::byte{ 0 });
   REQUIRE(rejection(trailing) == dacoexec::errc::invalid_archive);
   auto end = compress({});
-  end.at(huffman::archive_header_size + huffman::size_field_offset) = std::byte{ 1 };
+  end.at(fields::native_archive_size + fields::size_field_offset) = std::byte{ 1 };
   REQUIRE(rejection(end) == dacoexec::errc::invalid_frame);
   auto mismatch = valid;
-  mismatch.at(huffman::archive_header_size + huffman::payload_field_offset) = std::byte{ 2 };
+  mismatch.at(fields::native_archive_size + fields::payload_field_offset) = std::byte{ 2 };
   REQUIRE(rejection(mismatch) == dacoexec::errc::invalid_frame);
   auto oversized = valid;
   auto const enormous = dacoexec::detail::support::write_u32_le(std::numeric_limits<std::uint32_t>::max());
   std::ranges::copy(enormous,
-    oversized.begin() + static_cast<std::ptrdiff_t>(huffman::archive_header_size + huffman::payload_field_offset));
+    oversized.begin() + static_cast<std::ptrdiff_t>(fields::native_archive_size + fields::payload_field_offset));
   REQUIRE(rejection(oversized) == dacoexec::errc::invalid_frame);
   REQUIRE(rejection(valid, 0) == dacoexec::errc::output_limit_exceeded);
   auto zero = valid;
-  zero.at(huffman::archive_header_size + huffman::size_field_offset) = std::byte{ 0 };
+  zero.at(fields::native_archive_size + fields::size_field_offset) = std::byte{ 0 };
   REQUIRE(rejection(zero) == dacoexec::errc::invalid_frame);
 }
 
@@ -182,7 +187,7 @@ TEST_CASE("DHF1 Huffman validation and inferred padding", "[streaming]")
   auto const valid = compress(input, input.size());
   REQUIRE(decompress(valid) == input);
   constexpr auto payload_offset =
-    huffman::archive_header_size + huffman::frame_header_size + dacoexec::detail::model::alphabet_size;
+    fields::native_archive_size + fields::frame_header_size + dacoexec::detail::model::alphabet_size;
   auto padding = valid;
   auto const payload_size =
     (input.size() + dacoexec::detail::support::bits_per_byte - 1U) / dacoexec::detail::support::bits_per_byte;
@@ -191,15 +196,15 @@ TEST_CASE("DHF1 Huffman validation and inferred padding", "[streaming]")
   auto extra = valid;
   extra.insert(extra.begin() + static_cast<std::ptrdiff_t>(payload_offset + payload_size), std::byte{ 0 });
   auto const enlarged = dacoexec::detail::support::write_u32_le(static_cast<std::uint32_t>(payload_size + 1));
-  std::ranges::copy(enlarged,
-    extra.begin() + static_cast<std::ptrdiff_t>(huffman::archive_header_size + huffman::payload_field_offset));
+  std::ranges::copy(
+    enlarged, extra.begin() + static_cast<std::ptrdiff_t>(fields::native_archive_size + fields::payload_field_offset));
   REQUIRE(rejection(extra) == dacoexec::errc::invalid_payload);
   huffman::code_length_table lengths{};
   lengths.at(0) = 1;
   lengths.at(1) = 1;
   lengths.at(2) = 1;
   REQUIRE(rejection(manual_archive(
-            { .kind_ = huffman::frame_kind::huffman, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
+            { .kind_ = fields::native_kind::compressed, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
             { std::byte{ 0 } },
             lengths))
           == dacoexec::errc::invalid_frame);
@@ -207,7 +212,7 @@ TEST_CASE("DHF1 Huffman validation and inferred padding", "[streaming]")
   lengths.at(0) = 2;
   lengths.at(1) = 2;
   REQUIRE(rejection(manual_archive(
-            { .kind_ = huffman::frame_kind::huffman, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
+            { .kind_ = fields::native_kind::compressed, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
             { std::byte{ 0 } },
             lengths))
           == dacoexec::errc::invalid_frame);
@@ -215,12 +220,12 @@ TEST_CASE("DHF1 Huffman validation and inferred padding", "[streaming]")
   lengths.at(0) = 1;
   lengths.at(2) = 2;
   REQUIRE(rejection(manual_archive(
-            { .kind_ = huffman::frame_kind::huffman, .uncompressed_size_ = 8, .payload_size_ = 1, .crc32_ = 0 },
+            { .kind_ = fields::native_kind::compressed, .uncompressed_size_ = 8, .payload_size_ = 1, .crc32_ = 0 },
             { std::byte{ 1 } },
             lengths))
           == dacoexec::errc::invalid_payload);
   REQUIRE(rejection(manual_archive(
-            { .kind_ = huffman::frame_kind::huffman, .uncompressed_size_ = 9, .payload_size_ = 1, .crc32_ = 0 },
+            { .kind_ = fields::native_kind::compressed, .uncompressed_size_ = 9, .payload_size_ = 1, .crc32_ = 0 },
             { std::byte{ 0 } },
             lengths))
           == dacoexec::errc::invalid_payload);
@@ -250,10 +255,13 @@ TEST_CASE("DHF1 stops on sink failures and writes incrementally", "[streaming]")
     }
   } sink{ .consumed_ = std::ref(consumed) };
 
-  REQUIRE_THROWS_AS(huffman::compress_stream(source, sink, { test_block_size }), std::logic_error);
+  REQUIRE_THROWS_AS(
+    dacoexec::test::write_stream(source, sink, dhf_options{ .block_size_ = test_block_size }), std::logic_error);
   REQUIRE(consumed == test_block_size);
   std::uint64_t total = std::numeric_limits<std::uint64_t>::max();
-  REQUIRE_THROWS_AS(huffman::checked_add(total, 1), dacoexec::exception);
+  auto const overflow = fields::advance_count(total, 1, dacoexec::field::output);
+  REQUIRE(overflow.error_if());
+  REQUIRE(overflow.error_if()->code_ == dacoexec::errc::numeric_overflow);
 }
 
 TEST_CASE("DHF1 independently authored binary fixtures", "[streaming]")
@@ -299,7 +307,9 @@ TEST_CASE("DHF1 accepts move-only nonsized single-pass sources", "[streaming]")
   bytes archive;
   dacoexec::detail::io::iterator_sink archive_sink(std::back_inserter(archive));
   std::string const original(test_block_size + 1, 'x');
-  auto const encoded = huffman::compress_stream(source_type(original), archive_sink, { test_block_size });
+  auto text = source_type(original);
+  auto const encoded =
+    dacoexec::test::encode_checked(text, archive_sink, dhf_options{ .block_size_ = test_block_size });
   REQUIRE(encoded.input_bytes_ == original.size());
   std::string encoded_string;
   for (auto byte : archive) { encoded_string.push_back(static_cast<char>(std::to_integer<unsigned char>(byte))); }
@@ -316,9 +326,9 @@ TEST_CASE("DHF1 discards a failed later frame without writing it", "[streaming]"
 {
   auto archive = compress(bytes(test_block_size * 2, std::byte{ 'x' }));
   auto const first = dacoexec::test::dhf_headers(archive).front();
-  auto const second_offset = huffman::archive_header_size + huffman::frame_header_size
+  auto const second_offset = fields::native_archive_size + fields::frame_header_size
                              + dacoexec::detail::model::alphabet_size + first.payload_size_;
-  archive.at(second_offset + huffman::crc_field_offset) ^= std::byte{ 1 };
+  archive.at(second_offset + fields::crc_field_offset) ^= std::byte{ 1 };
   bytes output;
   dacoexec::detail::io::iterator_sink sink(std::back_inserter(output));
   auto const status = dacoexec::test::read_archive<dhf_decoder>(archive, sink, { test_block_size });
@@ -343,10 +353,12 @@ TEST_CASE("DHF1 enforces configured limits before publishing frames", "[streamin
           == dacoexec::errc::output_limit_exceeded);
   bytes output;
   dacoexec::detail::io::iterator_sink sink(std::back_inserter(output));
-  REQUIRE_THROWS_AS(huffman::compress_stream(bytes{}, sink, { 0 }), dacoexec::exception);
-  REQUIRE(output.empty());
-  REQUIRE_THROWS_AS(huffman::compress_stream(bytes{}, sink, { huffman::max_frame_size + 1 }), dacoexec::exception);
-  REQUIRE(output.empty());
+  for (auto size : { std::size_t{ 0 }, fields::native_max_frame + 1 }) {
+    auto const rejected = dacoexec::test::write_stream(bytes{}, sink, dhf_options{ .block_size_ = size });
+    REQUIRE(rejected.error_if());
+    CHECK(rejected.error_if()->code_ == dacoexec::errc::invalid_argument);
+    REQUIRE(output.empty());
+  }
   auto const multiple = compress(bytes(test_block_size * 2, std::byte{ 0 }));
   auto const status = dacoexec::test::read_archive<dhf_decoder>(multiple, sink, { test_block_size, test_block_size });
   REQUIRE(status.error_if());
@@ -358,30 +370,30 @@ TEST_CASE("DHF1 explicitly rejects unsupported kinds and codebooks", "[streaming
 {
   auto unknown = compress(bytes{ std::byte{ 'x' } });
   constexpr auto unknown_kind = std::byte{ 0x7F };
-  unknown.at(huffman::archive_header_size) = unknown_kind;
+  unknown.at(fields::native_archive_size) = unknown_kind;
   SECTION("unknown kind") { REQUIRE(rejection(unknown) == dacoexec::errc::invalid_frame); }
 
   huffman::code_length_table lengths{};
-  auto const empty_book =
-    manual_archive({ .kind_ = huffman::frame_kind::huffman, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
-      { std::byte{ 0 } },
-      lengths);
+  auto const empty_book = manual_archive(
+    { .kind_ = fields::native_kind::compressed, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
+    { std::byte{ 0 } },
+    lengths);
   SECTION("all-zero codebook") { REQUIRE(rejection(empty_book) == dacoexec::errc::invalid_frame); }
 
   lengths.front() = static_cast<std::uint8_t>(huffman::max_canonical_bits + 1U);
-  auto const too_long =
-    manual_archive({ .kind_ = huffman::frame_kind::huffman, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
-      { std::byte{ 0 } },
-      lengths);
+  auto const too_long = manual_archive(
+    { .kind_ = fields::native_kind::compressed, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = 0 },
+    { std::byte{ 0 } },
+    lengths);
   SECTION("code length above supported width") { REQUIRE(rejection(too_long) == dacoexec::errc::invalid_frame); }
 
   SECTION("each malformed frame immediately after a valid frame")
   {
     for (auto const &malformed : { unknown, empty_book, too_long }) {
       auto archive = compress(bytes{ std::byte{ 'x' } });
-      archive.resize(archive.size() - huffman::frame_header_size);
+      archive.resize(archive.size() - fields::frame_header_size);
       archive.insert(
-        archive.end(), malformed.begin() + static_cast<std::ptrdiff_t>(huffman::archive_header_size), malformed.end());
+        archive.end(), malformed.begin() + static_cast<std::ptrdiff_t>(fields::native_archive_size), malformed.end());
       bytes output;
       dacoexec::detail::io::iterator_sink sink(std::back_inserter(output));
       auto const status = dacoexec::test::read_archive<dhf_decoder>(archive, sink, { test_block_size });

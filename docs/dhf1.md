@@ -85,8 +85,18 @@ publishes a batch only after all of its frames verify. Codec failures use
 `set_error(dacoexec::failure)` with absolute bit offsets when known. Host
 failures use `std::exception_ptr` and cancellation uses stopped completion.
 
-For encoding include `<dacoexec/huffman.hpp>` and use `huffman::compress`
-or `huffman::compress_stream`. The encoder writes one block at a time.
+For encoding include `<dacoexec/huffman.hpp>` and call `huffman::encode`
+with the [native callbacks](encoding.md). The default block is 1 MiB.
+Use `encode_options` to configure the block size and total input and output
+limits. The output budget includes all headers, metadata and END. Check
+`encode_status::complete` before publishing. The encoder fills each block
+across short reads. An empty non-final read, a short write or a callback
+reporting failure ends the operation. Accepted bytes remain in the sink.
+
+The optional encoding sender uses the same candidate builder and serializer.
+It forwards typed codec failures, propagates host exceptions and drains
+active workers before stopped completion. Input and sink access remain
+serialized. A batch that fails in a worker publishes none of its frames.
 
 # CLI
 
@@ -187,6 +197,13 @@ disabled consumers also replayed the generated corpus on both compilers.
 | `frame_parser` | 1,628,976 | 218 |
 | `rle_decoder` (shared framing) | 6,071,322 | 229 |
 
+The [Python decoder reference](../fuzz_test/huffman_reference.py)
+independently checked the same generated archives plus the committed
+seeds. It matched both acceptance and the exact verified prefix after
+rejection on all 250 decoder inputs (9 valid) and 232 parser inputs
+(10 valid). The malformed inputs include oversized declarations,
+damaged tables, truncation, nonzero padding and bad checksums.
+
 ## Encoder inventory at f8a56ad
 
 The range encoder, archive encode view and compression sender share a block
@@ -206,3 +223,51 @@ stack, one width table and 256 canonical words. B ranges from 1 to 16 MiB.
 Use the same native source, sink, stop and completion contract as DRL1.
 The ordered sender can reuse the candidate builder and serializer with
 one owned input or result per slot and transient tree storage per worker.
+
+## Native encoding qualification
+
+The checked writer shares the source buffer across frames. A compressed
+candidate needs strictly fewer than B − 256 payload bytes. The allocation
+probe counts the reusable source and candidate storage, excluding the host's
+input and output spans. The largest two individual encoder stack frames
+in the Clang 22.1.5 Linux x86-64 release build were 28,760 bytes for
+`packed_candidate::build` and 8,216 bytes for `length_builder::depths_from`.
+These are per-function measurements from `-fstack-usage`. A caller must also
+allow for the active call chain and its callbacks.
+
+The 900-second ASan and UBSan campaigns each finished in 901 seconds.
+Both harnesses compared full and fragmented source schedules including a
+separate EOF. The [Python writer](../test/interop/dhf1.py) reproduced each
+result byte for byte from the committed and generated inputs.
+
+| Harness | Maximum input | Executions | Independent comparisons |
+| --- | ---: | ---: | ---: |
+| `round_trip` | 65,536 | 405,661 | 153 |
+| `cross_codec_round_trip` | 4,096 | 5,600 | 681 |
+
+Both mutation runs killed all 19 designated mutants, including the DHF1
+incomplete tree, nonzero padding and RAW tie checks. GCC 16.2.0 and Clang
+22.1.5 passed the relocated native examples. MSVC and Apple Clang remain
+unverified. The native writer allocates and has no exception-disabled or
+browser qualification.
+
+### Matched release comparison
+
+Five pairs of release runs used the original `f0c4a78` benchmark and the
+checked APIs on CPU 5, alternating which binary ran first. Each number is
+the median of the five batch medians in MiB/s. The benchmark excludes
+caller-owned pages and scratch from the allocator counts. The three archive
+sizes remained identical. No measured path crossed the 5% regression
+threshold.
+
+| Pattern | Operation | Original | Checked | Allocations before → after | Peak heap bytes before → after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 32-byte runs | Encode | 40.16 | 120.72 | 12 → 2 | 2,096,972 → 2,094,532 |
+| | Decode | 24.82 | 48.71 | 4 → 0 | 2,098,060 → 0 |
+| | Truncated | 23.93 | 47.40 | 9 → 0 | 2,098,060 → 0 |
+| Singleton | Encode | 41.81 | 126.25 | 12 → 2 | 1,572,952 → 1,179,648 |
+| | Decode | 72.73 | 169.40 | 4 → 0 | 1,183,176 → 0 |
+| | Truncated | 70.11 | 168.71 | 9 → 0 | 1,183,176 → 0 |
+| Full alphabet | Encode | 186.99 | 261.73 | 10 → 1 | 1,572,952 → 1,048,576 |
+| | Decode | 173.60 | 297.45 | 2 → 0 | 1,048,960 → 0 |
+| | Truncated | 170.76 | 300.17 | 7 → 0 | 1,048,960 → 0 |

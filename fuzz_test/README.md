@@ -13,17 +13,27 @@ format errors are expected rejections. Unexpected exceptions, assertion failures
 resource failures and sanitizer diagnostics fail the run. The decoder and parser
 harnesses execute only their decoding paths. A separate
 `dacoexec_fuzz_round_trip` target checks deterministic archive encoding and exact
-DHF1 round trips using 1,024-byte frames. It does not catch
+DHF1 round trips using 1,024-byte frames. It compares full reads with
+fragmented reads that report EOF separately, including frame counts. It does not catch
 expected decode errors: a valid encoded input must always decode. The separate
 corpus, process and coverage feedback keep encoder work out of malformed-input
 exploration.
 
 The existing Catch2 codec tests cover maximal canonical width and larger blocks.
+The host-only `fuzz.huffman_round_trip_reference` and
+`fuzz.huffman_cross_codec_round_trip_reference` tests compare each emitted
+archive in both committed and generated corpora with an
+[independent Python writer](../test/interop/dhf1.py). The writer reconstructs
+the deterministic tree, exact bit widths, RAW decisions, padding and CRC.
 
 Both DHF1 decoder harnesses use real DHF1 archives and compare a single call
 against fragmented input, output and quota schedules, including interruption
 and reset. The parser allows four frames of cumulative output. Round-trip seeds
 are plaintext. Both decoders require END and reject trailing bytes and bad CRC32.
+The host-only `fuzz.huffman_decoder_reference` and
+`fuzz.frame_parser_reference` tests compare acceptance and exact delivered
+output with the independent [Python decoder](huffman_reference.py).
+This includes the already verified prefix of damaged multi-frame archives.
 
 The committed bootstrap corpus includes the independent DHF1 golden fixtures,
 RAW alphabet, repeated and alternating symbols, skewed data, maximum-width

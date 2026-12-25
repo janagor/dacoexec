@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/huffman/canonical_impl.hpp>
-#include <dacoexec/detail/huffman/encode.hpp>
 #include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/input_table.hpp>
 #include <dacoexec/detail/huffman/pack.hpp>
@@ -15,9 +14,11 @@
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/huffman.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
+#include <stop_token>
 #include <vector>
 
 namespace {
@@ -215,7 +216,6 @@ TEST_CASE("DHF1 chooses RAW for ties and reuses a bounded packed candidate", "[d
 
 TEST_CASE("DHF1 preflights bounded source, metadata, payload and END writes", "[dhf1]")
 {
-  namespace detail = dacoexec::detail;
   namespace test = dacoexec::test;
   using dacoexec::encode_status;
   using dacoexec::errc;
@@ -223,10 +223,10 @@ TEST_CASE("DHF1 preflights bounded source, metadata, payload and END writes", "[
   std::array<std::byte, 327> wire{};
   using test::bounded_sink;
   using test::page_source;
-  auto run = [&](detail::huffman::encode_options options) -> auto {
+  auto run = [&](dacoexec::huffman::encode_options options) -> auto {
     page_source input{ .remaining_ = plain };
     bounded_sink sink{ .storage_ = wire };
-    return detail::huffman::encode(input, sink, options, {});
+    return dacoexec::huffman::encode(input, sink, options, {});
   };
   auto const exact =
     run({ .block_size_ = plain.size(), .max_input_bytes_ = plain.size(), .max_output_bytes_ = wire.size() });
@@ -256,7 +256,7 @@ TEST_CASE("DHF1 preflights bounded source, metadata, payload and END writes", "[
     CHECK(short_output.error_if()->code_ == errc::output_limit_exceeded);
     page_source source{ .remaining_ = plain };
     bounded_sink sink{ .storage_ = std::span(wire).first(cap) };
-    auto const failed = detail::huffman::encode(source, sink, {}, {});
+    auto const failed = dacoexec::huffman::encode(source, sink, {}, {});
     REQUIRE(failed.error_if());
     CHECK(failed.error_if()->code_ == errc::io_error);
     CHECK(sink.accepted_ == cap);
@@ -266,6 +266,33 @@ TEST_CASE("DHF1 preflights bounded source, metadata, payload and END writes", "[
     REQUIRE(bad.error_if());
     CHECK(bad.error_if()->code_ == errc::invalid_argument);
   }
+  // Stop after the first compressed payload. No read of the next frame
+  // and no END write are permitted once the callback requests stop.
+  std::stop_source stop;
+  std::array<std::byte, 588> two{};
+  page_source source{ .remaining_ = two };
+  std::array<std::byte, 327> prefix{};
+  bounded_sink target{ .storage_ = prefix };
+  auto write = [&](std::span<std::byte const> bytes) -> dacoexec::write_result {
+    auto const wrote = target(bytes);
+    if (target.accepted_ == 314) { stop.request_stop(); }
+    return wrote;
+  };
+  auto const cancelled = dacoexec::huffman::encode(source, write, { .block_size_ = plain.size() }, stop.get_token());
+  REQUIRE(cancelled.value_if());
+  CHECK(cancelled.value_if()->status_ == encode_status::cancelled);
+  CHECK(cancelled.value_if()->frames_ == 1);
+  CHECK(cancelled.value_if()->input_bytes_ == plain.size());
+  CHECK(cancelled.value_if()->output_bytes_ == 314);
+  CHECK(source.calls_ == 1);
+  CHECK(target.accepted_ == 314);
+  page_source failed_source{ .remaining_ = std::span(two).first(3), .fail_ = true };
+  bounded_sink untouched{ .storage_ = prefix };
+  auto const failed_read = dacoexec::huffman::encode(failed_source, untouched, { .block_size_ = plain.size() });
+  REQUIRE(failed_read.error_if());
+  CHECK(failed_read.error_if()->code_ == errc::io_error);
+  CHECK(failed_source.calls_ == 2);
+  CHECK(untouched.accepted_ == 8);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

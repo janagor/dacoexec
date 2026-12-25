@@ -1,4 +1,5 @@
 #include "../test/support/archive_cases.hpp"
+#include "../test/support/encode_cases.hpp"
 #include "fixtures.hpp"
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/ans/metadata.hpp>
@@ -12,10 +13,7 @@
 #include <dacoexec/detail/ans/parallel_execution.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
-#include <dacoexec/detail/huffman/block.hpp>
-#include <dacoexec/detail/huffman/encoded_block.hpp>
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
-#include <dacoexec/detail/huffman/stream.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
@@ -65,31 +63,26 @@ auto fixture(benchmark::State const &state, std::size_t size) -> bytes
 auto bm_huffman_compress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const reference = huffman::compress_block({ 0, input });
-  auto validation = dacoexec::huffman::compress(input, { .block_size_ = input.size() });
+  auto validation =
+    dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = input.size() });
   if (dacoexec::test::valid_archive<dacoexec::huffman::decoder>(validation, { input.size() }) != input) {
     state.SkipWithError("Block round trip differs");
     return;
   }
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    state.PauseTiming();
-    dacoexec::detail::byte_block copy{ 0, input };
-    state.ResumeTiming();
-    auto encoded = huffman::compress_block(std::move(copy));
-    benchmark::DoNotOptimize(encoded.payload_.data());
+    auto encoded =
+      dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = input.size() });
+    benchmark::DoNotOptimize(encoded.data());
   }
-  metrics(state,
-    input.size(),
-    reference.payload_.size()
-      + (reference.encoding_ == huffman::block_encoding::canonical_huffman ? dacoexec::detail::model::alphabet_size
-                                                                           : 0U));
+  metrics(state, input.size(), validation.size());
 }
 
 auto bm_huffman_decompress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const encoded = dacoexec::huffman::compress(input, { .block_size_ = input.size() });
+  auto const encoded =
+    dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = input.size() });
   bytes scratch(input.size());
   bytes output(input.size());
   for (auto iteration : state) {
@@ -112,11 +105,13 @@ auto bm_huffman_compress_stream(benchmark::State &state) -> void
   auto const input = fixture(state, fixtures::stream_size);
   auto const block_size = static_cast<std::size_t>(state.range(block_parameter));
   counting_sink reference;
-  static_cast<void>(huffman::compress_stream(input, reference, { block_size }));
+  static_cast<void>(
+    dacoexec::test::encode_checked(input, reference, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
   for (auto iteration : state) {
     static_cast<void>(iteration);
     counting_sink sink;
-    auto statistics = huffman::compress_stream(input, sink, { block_size });
+    auto statistics =
+      dacoexec::test::encode_checked(input, sink, dacoexec::huffman::encode_options{ .block_size_ = block_size });
     benchmark::DoNotOptimize(statistics.output_bytes_);
   }
   metrics(state, input.size(), reference.size_);
@@ -127,8 +122,9 @@ auto bm_huffman_decompress_stream(benchmark::State &state) -> void
   auto const input = fixture(state, fixtures::stream_size);
   bytes archive;
   dacoexec::detail::io::iterator_sink destination{ std::back_inserter(archive) };
-  static_cast<void>(
-    huffman::compress_stream(input, destination, { static_cast<std::size_t>(state.range(block_parameter)) }));
+  static_cast<void>(dacoexec::test::encode_checked(input,
+    destination,
+    dacoexec::huffman::encode_options{ .block_size_ = static_cast<std::size_t>(state.range(block_parameter)) }));
   bytes scratch(static_cast<std::size_t>(state.range(block_parameter)));
   for (auto iteration : state) {
     static_cast<void>(iteration);
@@ -236,7 +232,8 @@ auto bm_huffman_compress_parallel(benchmark::State &state) -> void
     // Preflight is outside timing and releases all collected buffers before measurement.
     bytes reference;
     dacoexec::detail::io::iterator_sink sequential{ std::back_inserter(reference) };
-    static_cast<void>(huffman::compress_stream(input, sequential, { .block_size_ = block_size }));
+    static_cast<void>(dacoexec::test::encode_checked(
+      input, sequential, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
     bytes parallel;
     dacoexec::detail::io::iterator_sink output{ std::back_inserter(parallel) };
     auto result = stdexec::sync_wait(huffman::encode_parallel_on(pool.get_scheduler(),

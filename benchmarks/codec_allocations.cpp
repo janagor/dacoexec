@@ -1,4 +1,5 @@
 #include "../test/support/archive_cases.hpp"
+#include "../test/support/encode_cases.hpp"
 #include <dacoexec/huffman_decoder.hpp>
 //! Allocation probe for ordinary allocations used by single-threaded codecs.
 #include "fixtures.hpp"
@@ -117,7 +118,7 @@ try {
       }
       probe(
         "huffman",
-        [&] { return dacoexec::huffman::compress(input, { .block_size_ = size }); },
+        [&] { return dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = size }); },
         [&](auto const &archive) {
           return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive, { size });
         });

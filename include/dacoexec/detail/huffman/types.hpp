@@ -20,7 +20,7 @@ using code_length_table = std::array<std::uint8_t, model::alphabet_size>;
 static_assert(model::alphabet_size == static_cast<std::size_t>(std::numeric_limits<std::uint8_t>::max()) + 1U);
 
 /**
- * Largest codeword width supported by canonical_codebook and bit_writer.
+ * Largest canonical width supported by the DHF1 wire format.
  */
 inline constexpr unsigned max_canonical_bits = std::numeric_limits<std::uint32_t>::digits;
 

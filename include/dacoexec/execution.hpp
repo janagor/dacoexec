@@ -23,9 +23,17 @@
 #include <utility>
 
 namespace dacoexec::huffman {
+//! Successful operation counts; archive byte counts include headers and checksums.
+struct stream_statistics
+{
+  std::uint64_t input_bytes_ = 0;
+  std::uint64_t output_bytes_ = 0;
+  std::uint64_t frames_ = 0;
+};
+
 struct parallel_options
 {
-  std::size_t block_size_ = ::dacoexec::detail::huffman::default_block_size;
+  std::size_t block_size_ = encode_options{}.block_size_;
   std::size_t max_in_flight_ = ::dacoexec::detail::execution::default_max_in_flight;
 };
 
@@ -68,7 +76,7 @@ template<stdexec::scheduler Scheduler, std::ranges::viewable_range R, class Dest
 //! Limits checked before decoded output allocation; positive decode batch capacity.
 struct parallel_decode_options
 {
-  std::size_t max_frame_size_ = ::dacoexec::detail::huffman::max_frame_size;
+  std::size_t max_frame_size_ = limits{}.max_frame_size_;
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::size_t max_in_flight_ = ::dacoexec::detail::execution::default_max_in_flight;
 };

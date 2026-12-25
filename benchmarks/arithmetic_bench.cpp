@@ -1,4 +1,5 @@
 #include "../test/support/archive_cases.hpp"
+#include "../test/support/encode_cases.hpp"
 #include "fixtures.hpp"
 #include <benchmark/benchmark.h>
 #include <dacoexec/ans.hpp>
@@ -42,7 +43,7 @@ auto compress(bytes const &input, codec coder, std::size_t block_size) -> bytes
     return dacoexec::arithmetic::compress(
       input, { .block_size_ = block_size, .coder_ = dacoexec::arithmetic::entropy_coder::adaptive_range });
   case codec::huffman:
-    return dacoexec::huffman::compress(input, { .block_size_ = block_size });
+    return dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size });
   case codec::rans:
   case codec::tans:
     return dacoexec::ans::compress(input,

@@ -231,7 +231,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else if (options.algorithm_ == "arithmetic") {
     static_cast<void>(dacoexec::arithmetic::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else {
-    static_cast<void>(dacoexec::huffman::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::huffman::encode(reader, output, { .block_size_ = options.block_size_ }));
   }
   return dacoexec::result<void>::success();
 }
@@ -398,7 +400,7 @@ try {
   bool force = false;
   auto level = dacoexec::bzip2::stream_options{}.level_;
   auto table_log = dacoexec::ans::stream_options{}.table_log_;
-  auto block_size = dacoexec::huffman::stream_options{}.block_size_;
+  auto block_size = dacoexec::huffman::encode_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
     "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DPC1, DCR1, DFE1, LZ4, "

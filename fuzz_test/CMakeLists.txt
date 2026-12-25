@@ -231,9 +231,41 @@ if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
                  TIMEOUT
                  120)
   endforeach()
+  foreach(harness IN ITEMS huffman_decoder frame_parser)
+    add_test(
+      NAME fuzz.${harness}_reference
+      COMMAND
+        Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/huffman_reference.py"
+        $<TARGET_FILE:dacoexec_stream_reference> ${harness} "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${harness}"
+        "${CMAKE_CURRENT_BINARY_DIR}/corpus/${harness}")
+    set_tests_properties(
+      fuzz.${harness}_reference
+      PROPERTIES LABELS
+                 fuzz
+                 DEPENDS
+                 fuzz.${harness}
+                 TIMEOUT
+                 120)
+  endforeach()
   add_executable(dacoexec_encoder_reference encoder_reference.cpp)
   dacoexec_configure_linker(dacoexec_encoder_reference)
   target_link_libraries(dacoexec_encoder_reference PRIVATE dacoexec::dacoexec dacoexec_warnings)
+  foreach(harness IN ITEMS round_trip cross_codec_round_trip)
+    add_test(
+      NAME fuzz.huffman_${harness}_reference
+      COMMAND
+        Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/../test/interop/dhf1.py"
+        $<TARGET_FILE:dacoexec_encoder_reference> ${harness} "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${harness}"
+        "${CMAKE_CURRENT_BINARY_DIR}/corpus/${harness}")
+    set_tests_properties(
+      fuzz.huffman_${harness}_reference
+      PROPERTIES LABELS
+                 fuzz
+                 DEPENDS
+                 fuzz.${harness}
+                 TIMEOUT
+                 120)
+  endforeach()
   foreach(codec IN ITEMS deflate zlib gzip)
     add_test(
       NAME fuzz.${codec}_encoder_reference

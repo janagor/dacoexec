@@ -111,10 +111,11 @@ struct choice_audit
   }
 };
 
-auto encode_schedules(std::span<std::byte const> input, auto options) -> std::vector<std::byte>
+auto encode_schedules(std::span<std::byte const> input, auto options, std::size_t wire_limit = encode_wire_limit)
+  -> std::vector<std::byte>
 {
   options.max_input_bytes_ = input.size();
-  options.max_output_bytes_ = encode_wire_limit;
+  options.max_output_bytes_ = wire_limit;
   auto run = [&](bool fragmented, std::vector<std::byte> &wire) -> encode_statistics {
     auto remaining = input;
     std::size_t reads = 0;
@@ -129,7 +130,7 @@ auto encode_schedules(std::span<std::byte const> input, auto options) -> std::ve
       return { .count_ = size, .final_ = fragmented ? size == 0 : remaining.empty() };
     };
     auto write = [&](std::span<std::byte const> bytes) -> write_result {
-      if (bytes.size() > encode_wire_limit - wire.size()) { std::abort(); }
+      if (bytes.size() > wire_limit - wire.size()) { std::abort(); }
       wire.insert(wire.end(), bytes.begin(), bytes.end());
       return { .accepted_ = bytes.size() };
     };

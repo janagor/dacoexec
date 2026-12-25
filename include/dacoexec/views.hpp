@@ -20,7 +20,6 @@
 #include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/fse.hpp>
-#include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzw.hpp>
@@ -74,15 +73,6 @@ namespace encode {
   //! Adds one to unsigned integers for Gamma/Delta coding. UINT64_MAX throws
   //! errc::numeric_overflow on dereference. Yields uint64_t.
   [[nodiscard]] constexpr auto positive() { return ::dacoexec::detail::views::encode::positive(); }
-
-  //! Produces a complete DHF1 archive, buffering one frame plus codec workspace.
-  //! First demand stages only the archive header. Exhaust the view to produce END.
-  [[nodiscard]] inline auto huffman(::dacoexec::huffman::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::huffman::stream_format>{
-      { .block_size_ = options.block_size_ }
-    };
-  }
 
   //! Produces a complete DAN1 archive, using rANS by default or the selected coder.
   [[nodiscard]] inline auto ans(::dacoexec::ans::stream_options options = {})

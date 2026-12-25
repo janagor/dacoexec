@@ -105,35 +105,33 @@ archive representations, codec bases, helper algorithms, and internal execution
 facilities, are unsupported implementation details. Internal headers are
 installed only to satisfy compilation requirements of the header-only library.
 
-CMake's explicit `DACOEXEC_PUBLIC_HEADERS` inventory contains six core facades:
-`dacoexec.hpp`, `huffman.hpp`, `ans.hpp`, `views.hpp`, `bit.hpp`, and `error.hpp`.
-The optional execution target adds only `execution.hpp`. Every other header lives
-under `include/dacoexec/detail/`, and implementation declarations live under
-`dacoexec::detail`. Subsystem namespaces are directly beneath that single detail namespace.
+CMake's explicit `DACOEXEC_PUBLIC_HEADERS` inventory lists the core
+facades. The optional execution target adds `execution.hpp`. The
+[native migration inventory](docs/codec-migration.md) tracks the checked
+operations and remaining users of the throwing paths.
 
-Shared block workflows, sequential stream loops and
-accounting, frame header serialization, parser lifecycle, and parallel archive
-sources live in `detail/codec/` and are used by both Huffman and ANS. Format
-policies retain codec metadata parsing, tag validation, encoding/decoding, archive
-writes, and diagnostics.
-Sequential and parallel compression share format hooks for metadata costs and
-serialization. Parallel decompression shares frame verification with the sequential
-loop, reserves cumulative output limits before scheduling, and commits verified
-batches in input order. Shared parallel sources live in `detail/codec/parallel_execution.hpp`;
-codec-specific scheduler adapters live in `detail/{ans,huffman}/parallel_execution.hpp`.
-Frame views retain their individual iterator ownership semantics.
+Shared frame fields, counters, sequential drivers and ordered archive
+sources live in `detail/codec/`. DRL1 and DHF1 share a scratch-backed
+decoder with bounded work, verification and publication. DHF1 sends its
+checked codec failures to the receiver in the optional execution layer.
+Its parallel encoder shares the candidate builder and serializer with
+the callback path. Its parallel decoder reserves the output budget
+before scheduling, verifies bodies in workers and commits verified
+batches in input order. The arithmetic and ANS sources continue to use
+the range-based driver pending their migration.
+
 The constexpr fixed-capacity priority queue and Huffman tree structure live in `detail/adt/`.
 The tree header defines its node, capacity, and typed storage aliases. Typed node ownership lives
 in `detail/memory/`; it has no codec dependency. Huffman code-length construction stays in
 `detail/huffman/`. Byte-frequency counting, normalized frequency
 models, and normalization helpers live in `detail/model/` under `dacoexec::detail::model`.
-Huffman builds code lengths from the shared raw counts; ANS normalizes those counts
-to a power-of-two total. Codec-specific validation and wire formats (including ANS
+Huffman builds code lengths from a bounded histogram. ANS normalizes its
+counts to a power-of-two total. Codec-specific validation and wire formats (including ANS
 model metadata) stay in their respective codec directories.
 
-Codec facades consume ordinary byte ranges and return byte vectors or public
-statistics. Public option/statistics structs own their interface; they do not
-alias private block or stream classes. Parallel senders map completion values to
+The checked codec facades accept spans for decoding and callbacks for
+encoding. Older facades consume byte ranges and return byte vectors or
+public statistics. Parallel senders map completion values to
 public statistics and keep owned output-iterator adapters alive until completion.
 Public bit I/O classes are defined in `dacoexec` in `bit.hpp`; only their helpers
 live under `detail/bit/`. Concrete view,
@@ -148,7 +146,7 @@ source API break, while DHF1 and DAN1 wire compatibility is preserved.
 Tests of implementation algorithms can include private headers. Public-header
 checks and relocated installed consumers use only the facade headers. Facade
 tests exercise archive operations, output destinations, integer/bit view composition,
-resource bounds, and public exceptions without using private representations.
+resource bounds and diagnostics without using private representations.
 
 Codec views are deferred rather than caching a complete archive on first iteration.
 The public streaming functions provide incremental, frame-bounded processing.

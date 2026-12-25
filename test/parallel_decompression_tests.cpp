@@ -1,6 +1,8 @@
 #include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/execution.hpp>
 #include <dacoexec/result.hpp>
 #include <exception>
@@ -58,7 +60,7 @@ template<codec_family family> struct codec
       if (variant == coder_variant::rans4) { selected = coder::rans4; }
       return dacoexec::ans::compress(input, { .block_size_ = frame_size, .coder_ = selected });
     } else {
-      return dacoexec::huffman::compress(input, { .block_size_ = frame_size });
+      return dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = frame_size });
     }
   }
 
@@ -177,10 +179,10 @@ template<codec_family family> auto check_failures() -> void
   auto damaged = archive;
   std::size_t const header_size = family == codec_family::arithmetic ? dacoexec::detail::arithmetic::archive_header_size
                                   : family == codec_family::ans      ? dacoexec::detail::ans::archive_header_size
-                                                                     : dacoexec::detail::huffman::archive_header_size;
+                                                                     : dacoexec::detail::codec::native_archive_size;
   std::size_t const frame_header = family == codec_family::arithmetic ? dacoexec::detail::arithmetic::frame_header_size
                                    : family == codec_family::ans      ? dacoexec::detail::ans::frame_header_size
-                                                                      : dacoexec::detail::huffman::frame_header_size;
+                                                                      : dacoexec::detail::codec::frame_header_size;
   // Identical input blocks produce identical serialized frame lengths.
   std::size_t const frame_bytes = (archive.size() - header_size - frame_header) / 5;
   std::size_t const crc_offset = dacoexec::detail::codec::crc_field_offset;

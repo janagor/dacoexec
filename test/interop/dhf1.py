@@ -37,7 +37,10 @@ def frame(plain, widths=None):
         widths = widths_for(plain)
         length = sum(widths[symbol] for symbol in plain)
         if max(widths) > 32 or 256 + (length + 7) // 8 >= len(plain):
-            return struct.pack("<BIII", 0, len(plain), len(plain), zlib.crc32(plain)) + plain
+            return (
+                struct.pack("<BIII", 0, len(plain), len(plain), zlib.crc32(plain))
+                + plain
+            )
     code = previous = 0
     table = {}
     for width, symbol in sorted((w, s) for s, w in enumerate(widths) if w):
@@ -52,8 +55,46 @@ def frame(plain, widths=None):
     return header + widths + payload
 
 
+def archive_for(plain, size):
+    return (
+        SIGNATURE
+        + b"".join(frame(plain[i : i + size]) for i in range(0, len(plain), size))
+        + END
+    )
+
+
+def replay(driver, harness, directories):
+    cross = harness == "cross_codec_round_trip"
+    limit = 4096 if cross else 65536
+    count = 0
+    for directory in directories:
+        for path in sorted(Path(directory).glob("*")):
+            if not path.is_file():
+                continue
+            if path.stat().st_size > limit:
+                raise AssertionError(f"oversized DHF1 fixture {path}")
+            plain = path.read_bytes()
+            size = 1024 << (plain[0] % 4) if plain and cross else 1024
+            result = subprocess.run(
+                [driver, "huffman", harness],
+                check=True,
+                input=plain,
+                capture_output=True,
+                timeout=5,
+            )
+            if result.stdout != archive_for(plain, size):
+                raise AssertionError(f"unexpected DHF1 output for {path}")
+            count += 1
+    if not count:
+        raise AssertionError("missing DHF1 encoder corpus")
+    print(f"{harness} matched {count} independent DHF1 encodings")
+
+
 def main():
     cli = Path(sys.argv[1]).resolve()
+    if len(sys.argv) > 2:
+        replay(cli, sys.argv[2], sys.argv[3:])
+        return
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         wire = work / "wire.dhf"
@@ -67,19 +108,30 @@ def main():
 
         rng = random.Random(138)
         fixtures = [
-            (1, b""), (1, b"x"), (293, b"A" * 293), (294, b"A" * 294),
+            (1, b""),
+            (1, b"x"),
+            (293, b"A" * 293),
+            (294, b"A" * 294),
             (1024, b"ab" * 512 + bytes(range(256)) * 4 + b"Z" * 591),
             (4096, bytes(range(256)) + b"\0" * 3800),
             (65536, bytes(rng.randrange(29) for _ in range(65536))),
         ]
         for size, plain in fixtures:
-            archive = SIGNATURE + b"".join(
-                frame(plain[i:i + size]) for i in range(0, len(plain), size)
-            ) + END
+            archive = archive_for(plain, size)
             verify(archive, plain)
             subprocess.run(
-                [cli, "compress", "--algorithm", "huffman", "--block-size", str(size),
-                 "--force", text, wire], check=True,
+                [
+                    cli,
+                    "compress",
+                    "--algorithm",
+                    "huffman",
+                    "--block-size",
+                    str(size),
+                    "--force",
+                    text,
+                    wire,
+                ],
+                check=True,
             )
             if wire.read_bytes() != archive:
                 raise AssertionError(f"unexpected DHF1 output for {len(plain)} bytes")
@@ -96,7 +148,9 @@ def main():
         damaged[-len(END) - 1] |= 1
         wire.write_bytes(damaged)
         text.write_bytes(b"previous")
-        failure = subprocess.run([cli, "decompress", "--force", wire, text], capture_output=True)
+        failure = subprocess.run(
+            [cli, "decompress", "--force", wire, text], capture_output=True
+        )
         if failure.returncode != 1 or text.read_bytes() != b"previous":
             raise AssertionError("DHF1 padding failure published output")
 

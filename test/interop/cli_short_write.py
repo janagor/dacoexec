@@ -25,26 +25,35 @@ def main():
     cli = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        # No adjacent runs. The raw DRL1 payload exceeds both stdio buffering and the limit.
+        # No adjacent runs. The raw frame payload exceeds both stdio buffering and the limit.
         (work / "plain.bin").write_bytes(bytes(range(256)) * 1024)
         destination = work / "keep.drl"
         destination.write_bytes(b"previous")
         before = set(work.iterdir())
-        failure = subprocess.run(
-            [cli, "compress", "--algorithm", "rle", "--force", "plain.bin", "keep.drl"],
-            cwd=work,
-            capture_output=True,
-            preexec_fn=limit_output,
-        )
-        if destination.read_bytes() != b"previous":
-            raise AssertionError("CLI replaced the destination after a short write")
-        if set(work.iterdir()) != before:
-            raise AssertionError("CLI left a temporary file after a short write")
-        if (
-            failure.returncode != 1
-            or failure.stderr.strip() != b"dacoexec [dacoexec:10]: I/O error"
-        ):
-            raise AssertionError(failure)
+        for algorithm in ("rle", "huffman"):
+            failure = subprocess.run(
+                [
+                    cli,
+                    "compress",
+                    "--algorithm",
+                    algorithm,
+                    "--force",
+                    "plain.bin",
+                    "keep.drl",
+                ],
+                cwd=work,
+                capture_output=True,
+                preexec_fn=limit_output,
+            )
+            if destination.read_bytes() != b"previous":
+                raise AssertionError("CLI replaced the destination after a short write")
+            if set(work.iterdir()) != before:
+                raise AssertionError("CLI left a temporary file after a short write")
+            if (
+                failure.returncode != 1
+                or failure.stderr.strip() != b"dacoexec [dacoexec:10]: I/O error"
+            ):
+                raise AssertionError(failure)
     return 0
 
 

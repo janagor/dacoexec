@@ -129,5 +129,13 @@
     "pattern": "\\(bits & mask\\) != 0",
     "replacement": "false",
     "assertion": 74
+  },
+  {
+    "name": "DHF1 RAW on exact tie",
+    "probe": "encoder",
+    "header": "detail/huffman/payload.hpp",
+    "pattern": "size >= plain\\.size\\(\\) - model::alphabet_size",
+    "replacement": "size > plain.size() - model::alphabet_size",
+    "assertion": 66
   }
 ]

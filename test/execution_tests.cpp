@@ -1,23 +1,27 @@
 #include "cmake/strict/huffman_cases.hpp"
 #include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
+#include "support/stream_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/ans.hpp>
+#include <dacoexec/detail/ans/archive_format.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/parallel_execution.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
+#include <dacoexec/detail/byte_block.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/parallel_execution.hpp>
+#include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
-#include <dacoexec/detail/huffman/format.hpp>
 #include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/parallel_decoder.hpp>
 #include <dacoexec/detail/huffman/parallel_encoder.hpp>
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
-#include <dacoexec/detail/huffman/stream.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/model/frequency_model.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/detail/views/ans_frames.hpp>
-#include <dacoexec/detail/views/blocks.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/execution.hpp>
@@ -305,7 +309,8 @@ TEST_CASE("Parallel DHF1 matches sequential output and round trips", "[execution
             }
           }
           vector_sink sequential;
-          auto const expected = huffman::compress_stream(input, sequential, { block_size });
+          auto const expected = dacoexec::test::encode_checked(
+            input, sequential, dacoexec::huffman::encode_options{ .block_size_ = block_size });
           vector_sink parallel;
           auto sender = huffman::encode_parallel_on(
             pool.get_scheduler(), input, parallel, { .block_size_ = block_size, .max_in_flight_ = batch_size });
@@ -509,14 +514,23 @@ TEST_CASE("Invalid parallel options fail lazily", "[execution]")
   exec::static_thread_pool pool{ 1 };
   bytes input(block_size);
   for (auto options : { huffman::parallel_options{ .block_size_ = 0 },
-         huffman::parallel_options{ .block_size_ = huffman::max_frame_size + 1 },
+         huffman::parallel_options{ .block_size_ = dacoexec::detail::codec::native_max_frame + 1 },
          huffman::parallel_options{ .max_in_flight_ = 0 } }) {
     vector_sink sink;
     auto sender = huffman::encode_parallel_on(pool.get_scheduler(), input, sink, options);
     REQUIRE(sink.bytes_.empty());
-    REQUIRE_THROWS_MATCHES(stdexec::sync_wait(std::move(sender)),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::invalid_argument));
+    std::optional<dacoexec::failure> seen;
+    auto handle = [&seen](auto const &reason) -> dacoexec::detail::codec::stream_statistics {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+        seen = reason;
+      } else {
+        std::rethrow_exception(reason);
+      }
+      return {};
+    };
+    auto const done = stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle));
+    REQUIRE(done.has_value());
+    CHECK(seen == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::limits });
     REQUIRE(sink.bytes_.empty());
   }
 }
@@ -533,7 +547,7 @@ TEST_CASE("Source and sink exceptions end parallel encoding", "[execution]")
   auto sender = huffman::encode_parallel_on(
     pool.get_scheduler(), source, sink, { .block_size_ = block_size, .max_in_flight_ = batch_size });
   REQUIRE_THROWS_WITH(stdexec::sync_wait(std::move(sender)), "source failed");
-  REQUIRE(sink.bytes_.size() == huffman::archive_header_size);
+  REQUIRE(sink.bytes_.size() == dacoexec::detail::codec::native_archive_size);
 
   struct failing_sink
   {
@@ -607,12 +621,12 @@ TEST_CASE("Huffman block staging does not read into an active batch's successor"
   vector_sink output;
   std::latch entered(batch_size);
   std::latch release(1);
-  auto process = [&](dacoexec::detail::byte_block block) -> huffman::encoded_frame {
+  auto process = [&](dacoexec::detail::byte_block block) -> auto {
     if (block.sequence_ < batch_size) {
       entered.count_down();
       release.wait();
     }
-    return huffman::encode_frame(std::move(block));
+    return huffman::prepare_worker{}(std::move(block));
   };
   using source_type = huffman::parallel_source<decltype(input), vector_sink>;
   auto sender = dacoexec::detail::execution::ordered_parallel_on(pool.get_scheduler(),
@@ -959,7 +973,8 @@ TEST_CASE("Independent pipelines share a scheduler without shared codec state", 
       bytes input((block_size * source_blocks) + index, static_cast<std::byte>(index));
       bytes reference;
       dacoexec::detail::io::iterator_sink sequential{ std::back_inserter(reference) };
-      static_cast<void>(huffman::compress_stream(input, sequential, { block_size }));
+      static_cast<void>(dacoexec::test::encode_checked(
+        input, sequential, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
       bytes output;
       dacoexec::detail::io::iterator_sink sink{ std::back_inserter(output) };
       auto const result = stdexec::sync_wait(huffman::encode_parallel_on(
@@ -1259,7 +1274,8 @@ template<bool use_ans> auto check_public_owned_lifetimes() -> void
     if constexpr (use_ans) {
       REQUIRE(output == dacoexec::ans::compress(input, { .block_size_ = block_size }));
     } else {
-      REQUIRE(output == dacoexec::huffman::compress(input, { .block_size_ = block_size }));
+      REQUIRE(output
+              == dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size }));
     }
   }
   REQUIRE(lifetime.expired());
@@ -1436,9 +1452,15 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
     constexpr std::size_t capacity = 2;
     vector_sink archive;
     bytes const input(block_size * (capacity + 1), std::byte{ 'A' });
-    static_cast<void>(dacoexec::detail::codec::compress_stream<Format>(input, archive, { .block_size_ = block_size }));
+    constexpr bool checked = std::is_same_v<Format, dacoexec::detail::huffman::batch_format>;
+    if constexpr (checked) {
+      static_cast<void>(
+        dacoexec::test::encode_checked(input, archive, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
+    } else {
+      static_cast<void>(
+        dacoexec::detail::codec::compress_stream<Format>(input, archive, { .block_size_ = block_size }));
+    }
     auto source = std::views::all(archive.bytes_);
-    constexpr bool checked = std::is_same_v<Format, dacoexec::detail::huffman::stream_format>;
     using source_type = std::conditional_t<checked,
       dacoexec::detail::huffman::batch_source<decltype(source), vector_sink>,
       dacoexec::detail::codec::parallel_decode_source<decltype(source), vector_sink, Format>>;
@@ -1471,7 +1493,7 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
     REQUIRE(finished.load() == capacity);
     REQUIRE(output.bytes_.empty());
   };
-  check.operator()<dacoexec::detail::huffman::stream_format>();
+  check.operator()<dacoexec::detail::huffman::batch_format>();
   check.operator()<dacoexec::detail::ans::stream_format>();
 }
 

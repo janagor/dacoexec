@@ -1,3 +1,4 @@
+#include <dacoexec/huffman_decoder.hpp>
 // Host-only transport for the Python corpus comparison, one bounded input per run.
 #include "../test/support/stream_schedules.hpp"
 #include <array>
@@ -39,6 +40,21 @@ template<class Decoder> auto replay(std::span<std::byte const> wire) -> int
   auto const size = decoder.progress().written_;
   return std::fwrite(plain.data(), 1, size, stdout) == size ? 0 : 1;
 }
+
+template<std::size_t output_limit> auto replay_huffman(std::span<std::byte const> wire) -> int
+{
+  dacoexec::huffman::decoder decoder;
+  std::array<std::byte, limit> scratch{};
+  std::array<std::byte, output_limit> plain{};
+  if (!decoder.reset({ .max_frame_size_ = limit, .max_output_bytes_ = output_limit }, scratch).has_value()) {
+    return 1;
+  }
+  auto const status = decoder.step(wire, true, plain, 4 * limit);
+  if (auto const *value = status.value_if(); value != nullptr && *value != dacoexec::step_status::done) { return 1; }
+  auto const count = decoder.progress().written_;
+  if (std::fwrite(plain.data(), 1, count, stdout) != count) { return 1; }
+  return status.has_value() ? 0 : 2;
+}
 }// namespace
 
 auto main(int argc, char **argv) -> int
@@ -49,6 +65,8 @@ auto main(int argc, char **argv) -> int
   auto const size = std::fread(bytes.data(), 1, bytes.size(), stdin);
   if (size > limit || std::ferror(stdin) != 0) { return 1; }
   auto const wire = std::span(bytes).first(size);
+  if (format == "huffman_decoder") { return replay_huffman<limit>(wire); }
+  if (format == "frame_parser") { return replay_huffman<4 * limit>(wire); }
   if (format == "inflate") { return replay<dacoexec::deflate::decoder>(wire); }
   if (format == "zlib") { return replay<dacoexec::zlib::decoder>(wire); }
   if (format == "gzip") { return replay<dacoexec::gzip::decoder>(wire); }

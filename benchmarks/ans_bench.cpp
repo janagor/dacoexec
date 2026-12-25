@@ -1,4 +1,5 @@
 #include "../test/support/archive_cases.hpp"
+#include "../test/support/encode_cases.hpp"
 #include "../test/support/huffman_frames.hpp"
 #include <benchmark/benchmark.h>
 #include <cstdint>
@@ -89,8 +90,8 @@ void archive(benchmark::State &state)
   std::vector<std::byte> encoded;
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto output =
-      coder == 2 ? dacoexec::huffman::compress(input) : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
+    auto output = coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
+                             : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
     benchmark::DoNotOptimize(output.data());
     encoded = std::move(output);
   }
@@ -118,12 +119,12 @@ void archive_decode(benchmark::State &state)
 {
   auto input = corpus(static_cast<std::size_t>(state.range(0)), 17);
   auto const coder = state.range(1);
-  auto encoded =
-    coder == 2 ? dacoexec::huffman::compress(input) : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
+  auto encoded = coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
+                            : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
   for (auto iteration : state) {
     static_cast<void>(iteration);
     auto decoded = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
-                                  encoded, { dacoexec::huffman::stream_options{}.block_size_ })
+                                  encoded, { dacoexec::huffman::encode_options{}.block_size_ })
                               : dacoexec::ans::decompress(encoded);
     benchmark::DoNotOptimize(decoded.data());
   }
@@ -202,7 +203,7 @@ void file_archive(benchmark::State &state, bool decoding)
   auto const input = std::as_bytes(std::span{ chars });
   auto const coder = state.range(0);
   auto encode = [&] {
-    return coder == 2 ? dacoexec::huffman::compress(input)
+    return coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
                       : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
   };
   std::vector<std::byte> encoded;
@@ -213,7 +214,7 @@ void file_archive(benchmark::State &state, bool decoding)
     std::vector<std::byte> output;
     if (decoding) {
       output = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
-                              encoded, { dacoexec::huffman::stream_options{}.block_size_ })
+                              encoded, { dacoexec::huffman::encode_options{}.block_size_ })
                           : dacoexec::ans::decompress(encoded);
     } else {
       output = encode();

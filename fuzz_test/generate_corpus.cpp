@@ -2,10 +2,10 @@
 // Optional developer utility: regenerate valid seeds through the public encoder.
 #include "../benchmarks/fixtures.hpp"
 
+#include "../test/support/encode_cases.hpp"
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/arithmetic/archive_format.hpp>
 #include <dacoexec/detail/codec/stream.hpp>
-#include <dacoexec/detail/huffman/stream.hpp>
 
 #include <array>
 #include <cstddef>
@@ -30,7 +30,6 @@ auto save(std::filesystem::path const &path, std::vector<std::byte> const &bytes
 auto main(int argc, char **argv) -> int
 {
   if (argc != 2) { return 1; }
-  namespace huffman = dacoexec::detail::huffman;
   auto const root = std::filesystem::path(argv[1]);
   for (auto directory : { "huffman_decoder", "frame_parser", "round_trip", "ans_decoder", "arithmetic_decoder" }) {
     std::filesystem::create_directories(root / directory);
@@ -39,7 +38,7 @@ auto main(int argc, char **argv) -> int
   for (auto kind : fixtures::datasets) {
     auto const name = std::string(fixtures::names.at(static_cast<std::size_t>(kind)));
     auto input = fixtures::make(seed_size, kind);
-    save(root / "huffman_decoder" / name, dacoexec::huffman::compress(input));
+    save(root / "huffman_decoder" / name, dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input));
     save(root / "round_trip" / name, input);
     for (unsigned table_log = 8; table_log <= 12; ++table_log) {
       auto archive =
@@ -51,7 +50,8 @@ auto main(int argc, char **argv) -> int
     for (auto block_size : frame_block_sizes) {
       std::vector<std::byte> archive;
       dacoexec::detail::io::iterator_sink sink{ std::back_inserter(archive) };
-      static_cast<void>(huffman::compress_stream(input, sink, { .block_size_ = block_size }));
+      static_cast<void>(
+        dacoexec::test::encode_checked(input, sink, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
       save(root / "frame_parser" / (name + "-blocks-" + std::to_string(block_size)), archive);
       archive.clear();
       static_cast<void>(dacoexec::detail::codec::compress_stream<dacoexec::detail::arithmetic::stream_format>(

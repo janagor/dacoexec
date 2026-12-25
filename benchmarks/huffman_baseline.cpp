@@ -1,4 +1,5 @@
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/encoder.hpp>
 #include <limits>
 // Standalone DHF1 release comparison. See docs/dhf1.md.
 #include "../test/support/host_io.hpp"
@@ -47,7 +48,10 @@ void compare(bytes &plain)
   std::size_t size = 0;
   measure("encode", [&]() -> void {
     bounded_sink sink{ .storage_ = wire };
-    auto const stats = dhf::compress_stream(plain, sink);
+    dacoexec::test::page_source source{ .remaining_ = plain };
+    auto const status = dhf::encode(source, sink);
+    if (!status.value_if() || status.value_if()->status_ != dacoexec::encode_status::complete) { std::abort(); }
+    auto const stats = *status.value_if();
     size = sink.accepted_;
     if (size != stats.output_bytes_ || stats.input_bytes_ != plain.size()) { std::abort(); }
   });
@@ -59,7 +63,9 @@ void compare(bytes &plain)
     if (damaged) { wire.pop_back(); }
     measure(damaged ? "truncated" : "decode", [&]() -> void {
       dhf::decoder decoder;
-      if (!decoder.reset({ plain.size(), plain.size() }, scratch).has_value()) { std::abort(); }
+      if (!decoder.reset({ .max_frame_size_ = plain.size(), .max_output_bytes_ = plain.size() }, scratch).has_value()) {
+        std::abort();
+      }
       auto const status = decoder.step(wire, true, output, std::numeric_limits<dacoexec::work_quota>::max());
       if (damaged) {
         if (!status.error_if() || status.error_if()->code_ != dacoexec::errc::truncated_archive) { std::abort(); }

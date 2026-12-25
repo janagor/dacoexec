@@ -170,8 +170,10 @@ public ordered sender, including ordered commits, using the same persistent pool
 Their difference includes bookkeeping and concurrency effects; it can be negative.
 
 Throughput uses original bytes via SetBytesProcessed. Compression ratio always
-means encoded/original bytes: block results include code lengths when present;
-stream results include all DHF1 framing. JSON retains wall/CPU times, repetitions
+means encoded bytes divided by original bytes. DHF1 block cases now
+use one complete frame and include signature, CRC32, lengths where
+present and END. Stream cases include every frame. The strict decoder
+uses caller-owned scratch and output allocated before timing. JSON retains wall/CPU times, repetitions
 and variability; parallel CPU measurement includes all process threads.
 `compare.py` derives sequential/parallel wall-time speedup and scheduled-minus-
 direct wall time for matching repetitions. Missing or duplicate sequential

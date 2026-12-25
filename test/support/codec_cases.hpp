@@ -39,9 +39,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
 {
   visit("huffman",
     "DHF1",
-    huffman::compress_stream<Source &, WireSink &>,
+    encode_checked<huffman::encode_options, Source, WireSink>,
     read_archive<huffman::decoder, Archive, PlainSink>,
-    huffman::stream_options{});
+    huffman::encode_options{});
   visit("rans",
     "DAN1",
     ans::compress_stream<Source &, WireSink &>,

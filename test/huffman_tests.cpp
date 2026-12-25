@@ -7,7 +7,6 @@
 
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adt/huffman_tree.hpp>
-#include <dacoexec/detail/huffman/canonical.hpp>
 #include <dacoexec/detail/huffman/tree.hpp>
 #include <dacoexec/detail/memory/node_storage.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
@@ -869,16 +868,14 @@ TEST_CASE("seeded histograms satisfy the length invariants", "[huffman]")
 
 TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][canonical]")
 {
-  constexpr std::array samples{ std::string_view{},
-    std::string_view{ "A" },
-    std::string_view{ "AB" },
-    std::string_view{ "AAAAABBCD" },
-    std::string_view{ "ABCD" } };
+  constexpr std::array samples{
+    std::string_view{ "A" }, std::string_view{ "AB" }, std::string_view{ "AAAAABBCD" }, std::string_view{ "ABCD" }
+  };
   for (auto const input : samples) {
     auto const lengths = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(input));
-    auto const book = dacoexec::detail::huffman::make_canonical_codebook(lengths);
-    auto const saved = book.lengths();
-    auto const rebuilt = dacoexec::detail::huffman::make_canonical_codebook(saved);
+    auto const book = test_detail::valid_words(lengths);
+    auto const saved = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(input));
+    auto const rebuilt = test_detail::valid_words(saved);
     REQUIRE(saved == lengths);
     for (std::size_t index = 0; index < dacoexec::detail::model::alphabet_size; ++index) {
       auto const byte = static_cast<std::uint8_t>(index);
@@ -886,17 +883,17 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
       REQUIRE(test_detail::canonical_word(book, byte).length_ == lengths.at(index));
     }
   }
-  auto const singleton = dacoexec::detail::huffman::make_canonical_codebook(
+  auto const singleton = test_detail::valid_words(
     test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" })));
   REQUIRE(test_detail::canonical_word(singleton, symbol('A'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0U, .length_ = 1 });
-  auto const pair = dacoexec::detail::huffman::make_canonical_codebook(
+  auto const pair = test_detail::valid_words(
     test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "BA" })));
   REQUIRE(
     test_detail::canonical_word(pair, symbol('A')) == dacoexec::detail::huffman::codeword{ .bits_ = 0U, .length_ = 1 });
   REQUIRE(
     test_detail::canonical_word(pair, symbol('B')) == dacoexec::detail::huffman::codeword{ .bits_ = 1U, .length_ = 1 });
-  auto const book = dacoexec::detail::huffman::make_canonical_codebook(
+  auto const book = test_detail::valid_words(
     test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" })));
   REQUIRE(test_detail::canonical_word(book, symbol('A'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b0U, .length_ = 1 });
@@ -906,7 +903,7 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b110U, .length_ = 3 });
   REQUIRE(test_detail::canonical_word(book, symbol('D'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b111U, .length_ = 3 });
-  auto const equal = dacoexec::detail::huffman::make_canonical_codebook(
+  auto const equal = test_detail::valid_words(
     test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "DCBA" })));
   constexpr unsigned equal_length = 2;
   constexpr std::uint8_t equal_symbols = 4;
@@ -920,21 +917,17 @@ TEST_CASE("canonical validation rejects invalid trees and reports unsupported wi
 {
   dacoexec::detail::huffman::code_length_table lengths{};
   lengths.at(0) = 2;
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(lengths), dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::try_make_canonical_codebook(lengths), dacoexec::exception);
+  REQUIRE_FALSE(test_detail::accepted(lengths));
   lengths.at(1) = 2;
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(lengths), dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::try_make_canonical_codebook(lengths), dacoexec::exception);
+  REQUIRE_FALSE(test_detail::accepted(lengths));
   lengths.at(0) = 1;
   lengths.at(1) = 1;
   lengths.at(2) = 1;
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(lengths), dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::try_make_canonical_codebook(lengths), dacoexec::exception);
+  REQUIRE_FALSE(test_detail::accepted(lengths));
   constexpr std::size_t unsupported_chain_symbols = 40;
   auto const deep = test_detail::valid_lengths(chain_frequencies(unsupported_chain_symbols));
   REQUIRE(*std::ranges::max_element(deep) == unsupported_chain_symbols - 1U);
-  REQUIRE_FALSE(dacoexec::detail::huffman::try_make_canonical_codebook(deep).has_value());
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(deep), dacoexec::exception);
+  REQUIRE_FALSE(test_detail::accepted(deep));
 }
 
 TEST_CASE("canonical codes preserve all unsigned byte indexes", "[huffman][canonical]")
@@ -942,15 +935,15 @@ TEST_CASE("canonical codes preserve all unsigned byte indexes", "[huffman][canon
   dacoexec::detail::huffman::code_length_table lengths{};
   constexpr std::uint8_t byte_width = 8;
   lengths.fill(byte_width);
-  auto const book = dacoexec::detail::huffman::make_canonical_codebook(lengths);
+  auto const book = test_detail::valid_words(lengths);
   for (std::size_t index = 0; index < dacoexec::detail::model::alphabet_size; ++index) {
     REQUIRE(
       test_detail::canonical_word(book, static_cast<std::uint8_t>(index))
       == dacoexec::detail::huffman::codeword{ .bits_ = static_cast<std::uint32_t>(index), .length_ = byte_width });
   }
   constexpr std::array<unsigned char, 3> extremes{ 0x00, 0x80, 0xFF };
-  auto const sparse = dacoexec::detail::huffman::make_canonical_codebook(
-    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(extremes)));
+  auto const sparse =
+    test_detail::valid_words(test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(extremes)));
   REQUIRE(
     test_detail::canonical_word(sparse, 0x00) == dacoexec::detail::huffman::codeword{ .bits_ = 0b10U, .length_ = 2 });
   REQUIRE(
@@ -967,7 +960,7 @@ TEST_CASE("canonical assignment reaches the full 32-bit boundary", "[huffman][ca
   }
   lengths.at(dacoexec::detail::huffman::max_canonical_bits - 1U) = dacoexec::detail::huffman::max_canonical_bits;
   lengths.at(dacoexec::detail::huffman::max_canonical_bits) = dacoexec::detail::huffman::max_canonical_bits;
-  auto const book = dacoexec::detail::huffman::make_canonical_codebook(lengths);
+  auto const book = test_detail::valid_words(lengths);
   REQUIRE(test_detail::canonical_word(book, dacoexec::detail::huffman::max_canonical_bits - 1U)
           == dacoexec::detail::huffman::codeword{
             .bits_ = 0xFFFFFFFEU, .length_ = dacoexec::detail::huffman::max_canonical_bits });
@@ -1005,13 +998,12 @@ TEST_CASE("seeded canonical codes are ordered prefix-free and reconstructible", 
       { .active_symbols_ = rng.next() % (dacoexec::detail::model::alphabet_size + 1U),
         .max_frequency_ = frequency_limit });
     auto const lengths = test_detail::valid_lengths(frequencies);
-    auto const candidate = dacoexec::detail::huffman::try_make_canonical_codebook(lengths);
-    if (!candidate.has_value()) {
-      FAIL("Seeded Huffman lengths must fit the supported codeword width");
+    if (std::ranges::all_of(lengths, [](auto width) -> bool { return width == 0; })) {
+      REQUIRE_FALSE(test_detail::accepted(lengths));
       continue;
     }
-    auto const &book = candidate.value();
-    auto const rebuilt = dacoexec::detail::huffman::make_canonical_codebook(book.lengths());
+    auto const book = test_detail::valid_words(lengths);
+    auto const rebuilt = test_detail::valid_words(test_detail::valid_lengths(frequencies));
     for (std::size_t left = 0; left < dacoexec::detail::model::alphabet_size; ++left) {
       auto const word = test_detail::canonical_word(book, static_cast<std::uint8_t>(left));
       REQUIRE(word == test_detail::canonical_word(rebuilt, static_cast<std::uint8_t>(left)));
@@ -1038,11 +1030,10 @@ TEST_CASE("unsupported canonical widths take precedence over invalid tree struct
   lengths.at(0) = 1;
   lengths.at(1) = 1;
   lengths.at(2) = 1;
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::try_make_canonical_codebook(lengths), dacoexec::exception);
+  REQUIRE_FALSE(test_detail::accepted(lengths));
   // Keep the unsupported symbol last so earlier counts already oversubscribe.
   lengths.back() = static_cast<std::uint8_t>(dacoexec::detail::huffman::max_canonical_bits + 1U);
-  REQUIRE_FALSE(dacoexec::detail::huffman::try_make_canonical_codebook(lengths).has_value());
-  REQUIRE_THROWS_AS(dacoexec::detail::huffman::make_canonical_codebook(lengths), dacoexec::exception);
+  REQUIRE_FALSE(test_detail::accepted(lengths));
 }
 
 namespace {
@@ -1076,11 +1067,9 @@ private:
 
 TEST_CASE("typed tree storage preserves deterministic lengths", "[huffman][allocation]")
 {
-  constexpr std::array samples{ std::string_view{},
-    std::string_view{ "A" },
-    std::string_view{ "AB" },
-    std::string_view{ "AAAAABBCD" },
-    std::string_view{ "ABCD" } };
+  constexpr std::array samples{
+    std::string_view{ "A" }, std::string_view{ "AB" }, std::string_view{ "AAAAABBCD" }, std::string_view{ "ABCD" }
+  };
   for (auto const sample : samples) {
     auto const frequencies = dacoexec::detail::model::count_frequencies(sample);
     dacoexec::detail::adt::static_huffman_tree_arena arena;

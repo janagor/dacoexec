@@ -2,9 +2,6 @@
 #include <concepts>
 #include <dacoexec/detail/bit/codeword.hpp>
 #include <dacoexec/detail/concepts.hpp>
-#include <dacoexec/detail/huffman/block.hpp>
-#include <dacoexec/detail/huffman/canonical.hpp>
-#include <dacoexec/detail/huffman/encoded_block.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <utility>
@@ -249,13 +246,11 @@ static_assert(accumulated_frequencies.at(static_cast<unsigned char>('A')) == 3);
 static_assert(accumulated_frequencies.at(static_cast<unsigned char>('B')) == 2);
 static_assert(accumulated_frequencies.at(0) == 0);
 
-constexpr auto canonical_empty = dacoexec::detail::huffman::make_canonical_codebook({});
-static_assert(canonical_empty.lengths() == dacoexec::detail::huffman::code_length_table{});
-static_assert(test_detail::canonical_word(canonical_empty, 0) == dacoexec::detail::huffman::codeword{});
-constexpr auto canonical_single = dacoexec::detail::huffman::make_canonical_codebook(only_a_lengths);
+static_assert(!test_detail::accepted({}));
+constexpr auto canonical_single = test_detail::valid_words(only_a_lengths);
 static_assert(test_detail::canonical_word(canonical_single, 'A')
               == dacoexec::detail::huffman::codeword{ .bits_ = 0, .length_ = 1 });
-constexpr auto canonical_sample = dacoexec::detail::huffman::make_canonical_codebook(huffman_lengths);
+constexpr auto canonical_sample = test_detail::valid_words(huffman_lengths);
 static_assert(test_detail::canonical_word(canonical_sample, 'A')
               == dacoexec::detail::huffman::codeword{ .bits_ = 0b0, .length_ = 1 });
 static_assert(test_detail::canonical_word(canonical_sample, 'B')
@@ -269,7 +264,7 @@ static_assert([]() -> bool {
   dacoexec::detail::huffman::code_length_table lengths{};
   constexpr std::uint8_t byte_width = 8;
   lengths.fill(byte_width);
-  auto const book = dacoexec::detail::huffman::make_canonical_codebook(lengths);
+  auto const book = test_detail::valid_words(lengths);
   for (std::size_t symbol = 0; symbol < dacoexec::detail::model::alphabet_size; ++symbol) {
     if (test_detail::canonical_word(book, static_cast<std::uint8_t>(symbol))
         != dacoexec::detail::huffman::codeword{ .bits_ = static_cast<std::uint32_t>(symbol), .length_ = byte_width }) {
@@ -286,21 +281,15 @@ static_assert([]() -> bool {
   }
   lengths.at(dacoexec::detail::huffman::max_canonical_bits - 1U) = dacoexec::detail::huffman::max_canonical_bits;
   lengths.at(dacoexec::detail::huffman::max_canonical_bits) = dacoexec::detail::huffman::max_canonical_bits;
-  auto const book = dacoexec::detail::huffman::make_canonical_codebook(lengths);
+  auto const book = test_detail::valid_words(lengths);
   return test_detail::canonical_word(book, dacoexec::detail::huffman::max_canonical_bits - 1U)
            == dacoexec::detail::huffman::codeword{ .bits_ = penultimate_word,
                 .length_ = dacoexec::detail::huffman::max_canonical_bits }
          && test_detail::canonical_word(book, dacoexec::detail::huffman::max_canonical_bits)
               == dacoexec::detail::huffman::codeword{ .bits_ = word_mask,
                    .length_ = dacoexec::detail::huffman::max_canonical_bits }
-         && dacoexec::detail::huffman::try_make_canonical_codebook(lengths).has_value();
+         && test_detail::accepted(lengths);
 }());
-
-static_assert(!std::copyable<dacoexec::detail::huffman::encoded_block>);
-static_assert(std::is_nothrow_move_constructible_v<dacoexec::detail::huffman::encoded_block>);
-static_assert(
-  std::same_as<decltype(dacoexec::detail::huffman::compress_block(std::declval<dacoexec::detail::byte_block>())),
-    dacoexec::detail::huffman::encoded_block>);
 
 constexpr auto typed_tree_storage_matches() -> bool
 {

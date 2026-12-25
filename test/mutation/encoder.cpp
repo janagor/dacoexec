@@ -1,3 +1,4 @@
+#include <dacoexec/huffman.hpp>
 // Native encoder decisions and wire bytes for targeted single-site mutations.
 #include "../fixtures/encode.hpp"
 #include <algorithm>
@@ -57,6 +58,17 @@ try {
     return dacoexec::trace::control::proceed;
   };
   if (!dacoexec::gzip::encode(source, sink, {}, observe).has_value() || choices != 1) { return position_failure; }
+  // 293 one-bit symbols need 37 payload bytes. Including the 256 widths
+  // gives an exact tie and the writer must preserve the RAW representation.
+  constexpr int tie_failure = 66;
+  constexpr std::size_t tie_size = 293;
+  constexpr std::size_t first_tag = 8;
+  std::array<std::byte, tie_size> singleton{};
+  wire.clear();
+  if (!encode_fixture(singleton, wire, dacoexec::huffman::encode_options{}).has_value() || wire.size() <= first_tag
+      || wire.at(first_tag) != std::byte{}) {
+    return tie_failure;
+  }
   return 0;
 } catch (...) {
   // A host exception is an unexpected failure, never a successful kill.

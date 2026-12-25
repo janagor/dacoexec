@@ -6,7 +6,6 @@
 #include <dacoexec/detail/codec/concepts.hpp>
 #include <dacoexec/detail/codec/decoder_base.hpp>
 #include <dacoexec/detail/codec/encoder_base.hpp>
-#include <dacoexec/detail/huffman/encoder.hpp>
 #include <dacoexec/error.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -20,7 +19,6 @@
 #include <vector>
 
 namespace {
-static_assert(dacoexec::detail::codec::encoded_block<dacoexec::detail::huffman::encoded_block>);
 static_assert(dacoexec::detail::codec::encoded_block<dacoexec::detail::ans::encoded_block>);
 static_assert(!dacoexec::detail::codec::encoded_block<dacoexec::detail::byte_block>);
 static_assert(!dacoexec::detail::codec::encoded_block<dacoexec::detail::ans::encoded_block const>);

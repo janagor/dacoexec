@@ -1,12 +1,13 @@
 #include "../fuzz_test/error_policy.hpp"
 #include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/ans/block.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
-#include <dacoexec/detail/huffman/block.hpp>
 #include <dacoexec/detail/integer_coding/golomb.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
@@ -111,7 +112,7 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
   bytes const input{ std::byte{ 42 }, std::byte{ 43 } };
   for (bool ans : { false, true }) {
     auto archive = ans ? dacoexec::ans::compress(input, { .block_size_ = 1 })
-                       : dacoexec::huffman::compress(input, { .block_size_ = 1 });
+                       : dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = 1 });
     auto expect = [&](errc expected, bytes const &data, bytes &output, std::uint64_t limit = 100) -> void {
       auto sink = std::back_inserter(output);
       if (ans) {
@@ -134,7 +135,7 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
     expect(errc::truncated_archive, damaged, output);
     CHECK(output.empty());
     auto const archive_header =
-      ans ? dacoexec::detail::ans::archive_header_size : dacoexec::detail::huffman::archive_header_size;
+      ans ? dacoexec::detail::ans::archive_header_size : dacoexec::detail::codec::native_archive_size;
     constexpr auto frame_header = dacoexec::detail::codec::frame_header_size;
     damaged = archive;
     damaged[archive_header] = std::byte{ 255 };
@@ -161,9 +162,10 @@ TEST_CASE("Invalid options fail before publishing archive headers", "[error]")
 {
   bytes const input{ std::byte{ 0 } };
   bytes output;
-  check_error(errc::invalid_argument, [&] {
-    static_cast<void>(dacoexec::huffman::compress_stream(input, std::back_inserter(output), { .block_size_ = 0 }));
-  });
+  auto const rejected = dacoexec::test::write_stream(
+    input, std::back_inserter(output), dacoexec::huffman::encode_options{ .block_size_ = 0 });
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->code_ == errc::invalid_argument);
   CHECK(output.empty());
   check_error(errc::unsupported_coder, [&] {
     static_cast<void>(dacoexec::ans::compress_stream(
@@ -201,14 +203,15 @@ TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[
   CHECK(counter == std::numeric_limits<std::uint64_t>::max());
   std::ostringstream stream;
   stream.setstate(std::ios::badbit);
-  check_error(errc::io_error, [&] { static_cast<void>(dacoexec::huffman::compress_stream(output, stream)); });
+  check_error(errc::io_error,
+    [&] { static_cast<void>(dacoexec::test::write_stream(output, stream, dacoexec::huffman::encode_options{})); });
 }
 
 TEST_CASE("Client exceptions pass through library boundaries unchanged", "[error]")
 {
   bytes const input{ std::byte{ 0 } };
   auto source = input | std::views::transform([](auto) -> std::byte { throw foreign_error{}; });
-  CHECK_THROWS_AS(dacoexec::huffman::compress(source), foreign_error);
+  CHECK_THROWS_AS(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(source), foreign_error);
 
   struct sink
   {
@@ -228,9 +231,8 @@ TEST_CASE("Archive metadata validators translate internal argument errors", "[er
   constexpr auto singleton_symbol = std::byte{ 42 };
   constexpr auto symbol_index = std::to_integer<std::size_t>(singleton_symbol);
   bytes const input(4096, singleton_symbol);
-  auto huffman = dacoexec::huffman::compress(input);
-  constexpr auto metadata =
-    dacoexec::detail::huffman::archive_header_size + dacoexec::detail::huffman::frame_header_size;
+  auto huffman = dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input);
+  constexpr auto metadata = dacoexec::detail::codec::native_archive_size + dacoexec::detail::codec::frame_header_size;
   // A singleton Huffman code must have length one.
   huffman.at(metadata + symbol_index) = std::byte{ 2 };
   CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(huffman) == errc::invalid_frame);

@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/error.hpp>
-#include <dacoexec/huffman.hpp>
 #include <iterator>
 #include <ranges>
 #include <stdexcept>
@@ -49,7 +48,6 @@ template<class Function> auto with_codecs(Function function, std::size_t selecte
 
 template<class R>
 concept archive_source = requires(R &&source) {
-  dv::encode::huffman()(std::forward<R>(source));
   dv::encode::ans()(std::forward<R>(source));
   dv::decode::ans()(std::forward<R>(source));
 };
@@ -301,7 +299,6 @@ TEST_CASE("Archive decoding verifies whole frames and validates END on exhaustio
 
 TEST_CASE("Archive adaptor factories validate options eagerly", "[archive_views]")
 {
-  CHECK_THROWS_AS(dv::encode::huffman({ .block_size_ = 0 }), dacoexec::exception);
   CHECK_THROWS_AS(dv::encode::ans({ .block_size_ = 0 }), dacoexec::exception);
   // Invalid enum values must be rejected at the public boundary.
   // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
@@ -410,7 +407,6 @@ TEST_CASE("Archive view decode limits reject oversized frames", "[archive_views]
   auto ans = dacoexec::ans::compress(input);
   CHECK_THROWS_AS(collect(ans | dv::decode::ans({ .max_frame_size_ = 10 })), dacoexec::exception);
   constexpr std::size_t too_large = (16 * 1024 * 1024) + 1;
-  CHECK_THROWS_AS(dv::encode::huffman({ .block_size_ = too_large }), dacoexec::exception);
   CHECK_THROWS_AS(dv::encode::ans({ .block_size_ = too_large }), dacoexec::exception);
   CHECK_THROWS_AS(dv::decode::ans({ .max_frame_size_ = too_large }), dacoexec::exception);
 }

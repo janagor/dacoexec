@@ -98,8 +98,9 @@ configured limits.
   count input and output bytes, including all archive overhead on the wire
   side, and data frames only. Counters use checked 64-bit arithmetic.
 
-The [DRL1 decoder](rle.md) reports failures and progress through the step API.
-It checks both sizes and the total output budget before reading body bytes.
+The [DRL1](rle.md) and [DHF1](dhf1.md) decoders report failures and
+progress through the step API. Both check each size and the remaining
+output budget before reading body bytes.
 Other native readers report [structured errors](../include/dacoexec/error.hpp)
 through `dacoexec::exception`. Source, sink and allocation exceptions
 propagate unchanged.
@@ -118,8 +119,8 @@ propagate unchanged.
 
 ## Sequential working memory
 
-DRL1 decoding needs one caller-owned plaintext buffer of the configured frame
-limit plus fixed state. The body is consumed in fragments. For the other
+DRL1 and DHF1 decoding use one caller-owned plaintext buffer of the configured
+frame limit plus fixed state. Both consume the body in fragments. For the other
 readers and all encoders, budget **B + C + T + W** bytes to encode and
 **P + N + W** to decode, plus fixed framing storage. B is the staged input
 block limit, C the candidate payload buffer before RAW selection, T any
@@ -140,7 +141,7 @@ lengths alone exclude allocator overhead and unused capacity.
 | [PPM3](ppm3.md) | Up to 10N + 5 bytes, T = 0 | DPP1 storage plus at most 16384 ordered map nodes with a triple key and row |
 | [PPM](ppm.md) | At most 8N + 5 range bytes including flush, T = 0 | Up to 65793 rows of 256 u16 counters with totals and scan bounds, plus up to 66048 index pointers |
 | [FSE](fse.md) | At most 417 + ceil((10N + 1) / 8) bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
-| Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codebook and decode lookup |
+| Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codes and a fixed prefix tree on decode |
 | Adaptive Huffman | N + 33 bytes reserved, T = 0 | 513 nodes, 256 symbol indexes and a 256-edge encoder path |
 | rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
 | [rANS4](rans4.md) | 16 bytes plus at most 2N renormalization bytes, T = 0 | Same model and lookup as scalar rANS, four states |

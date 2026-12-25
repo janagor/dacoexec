@@ -108,9 +108,9 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
   check(dacoexec::fse::compress(input, { .block_size_ = block_size }), 0x00U, [](auto const &archive) -> auto {
     return dacoexec::fse::decompress(archive);
   });
-  check(dacoexec::huffman::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive);
-  });
+  check(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size }),
+    0x01U,
+    [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive); });
 }
 
 namespace {
@@ -161,11 +161,14 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
     auto const compressed = read_fixture(root / "dhf1-repeated.dhf");
     auto const raw = read_fixture(root / "dhf1-one-byte.dhf");
     auto const empty = read_fixture(root / "dhf1-empty.dhf");
-    CHECK(huffman::compress(bytes{}) == empty);
-    CHECK(huffman::compress(bytes{ std::byte{ 'x' } }) == raw);
-    CHECK(huffman::compress(plain) == compressed);
-    CHECK(huffman::compress(bytes(repeated - 1)).at(contract::archive_header) == std::byte{ 0 });
-    CHECK(huffman::compress(bytes(repeated)).at(contract::archive_header) == std::byte{ 1 });
+    CHECK(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(bytes{}) == empty);
+    CHECK(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(bytes{ std::byte{ 'x' } }) == raw);
+    CHECK(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(plain) == compressed);
+    CHECK(
+      dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(bytes(repeated - 1)).at(contract::archive_header)
+      == std::byte{ 0 });
+    CHECK(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(bytes(repeated)).at(contract::archive_header)
+          == std::byte{ 1 });
     CHECK(dacoexec::test::valid_archive<huffman::decoder>(empty, { 1, 0 }).empty());
     CHECK(dacoexec::test::valid_archive<huffman::decoder>(raw, { 1, 1 }) == bytes{ std::byte{ 'x' } });
     CHECK(dacoexec::test::valid_archive<huffman::decoder>(compressed, { repeated, repeated }) == plain);

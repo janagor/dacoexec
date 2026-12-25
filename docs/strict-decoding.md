@@ -197,8 +197,9 @@ and the embedded strict probes link only `dacoexec::dacoexec`.
 
 ### Storage
 
-The following values are for this Clang build. All four decoder objects
-had eight-byte alignment. Their sizes can change across builds.
+The first four decoders were measured in the Clang build above.
+[DHF1](dhf1.md#decoder-qualification) was added later. Sizes can change
+across builds.
 
 | Decoder | Object bytes | Caller scratch | Output policy |
 | --- | ---: | --- | --- |
@@ -206,6 +207,7 @@ had eight-byte alignment. Their sizes can change across builds.
 | Raw DEFLATE | 38840 | None | Cumulative plaintext |
 | zlib | 38872 | None | Cumulative plaintext |
 | gzip | 38920 | None | Cumulative across all members |
+| DHF1 | 1520 | One frame, up to 16 MiB | Cumulative plaintext |
 
 Set `max_output_bytes_` explicitly when processing untrusted streams.
 The default is `UINT64_MAX`. Zero admits empty plaintext. The benchmark
