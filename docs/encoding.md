@@ -82,6 +82,21 @@ from the Clang shell. The encoder cases check the exact DRL1 output cap,
 the final raw block bit, Adler-32 and CRC32. Each mutation has a designated
 exit code, so a failed build or a different assertion cannot pass the check.
 
+The round-trip fuzzers encode each input twice. One source fills each
+page and signals EOF with its last bytes. The other cycles through reads
+of 1, 7, 31 and 2 bytes, then reports EOF separately. Wire bytes and
+final statistics must agree at the same limits and block size. The DRL1
+check runs in `fuzz.cross_codec_round_trip`.
+
+With Python available, the Clang fuzz build registers
+`fuzz.deflate_encoder_reference`, `fuzz.zlib_encoder_reference` and
+`fuzz.gzip_encoder_reference`. Each runs after its round-trip fuzzer and
+replays both committed and generated inputs at block sizes 257 and 4096.
+The [host comparison](../fuzz_test/encoder_reference.py) independently
+checks the plaintext, exact end of each stream, wrapper headers and
+trailers with Python zlib. It also checks concatenated output with Python
+gzip and requires the expected number of members.
+
 ### Native release comparison
 
 The standalone benchmark uses the [decoder baseline](strict-decoding.md#throughput-baseline)

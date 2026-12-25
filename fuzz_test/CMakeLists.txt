@@ -228,4 +228,23 @@ if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
                  TIMEOUT
                  120)
   endforeach()
+  add_executable(dacoexec_encoder_reference encoder_reference.cpp)
+  dacoexec_configure_linker(dacoexec_encoder_reference)
+  target_link_libraries(dacoexec_encoder_reference PRIVATE dacoexec::dacoexec dacoexec_warnings)
+  foreach(codec IN ITEMS deflate zlib gzip)
+    add_test(
+      NAME fuzz.${codec}_encoder_reference
+      COMMAND
+        Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/encoder_reference.py"
+        $<TARGET_FILE:dacoexec_encoder_reference> ${codec} "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${codec}_round_trip"
+        "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_round_trip")
+    set_tests_properties(
+      fuzz.${codec}_encoder_reference
+      PROPERTIES LABELS
+                 fuzz
+                 DEPENDS
+                 fuzz.${codec}_round_trip
+                 TIMEOUT
+                 120)
+  endforeach()
 endif()
