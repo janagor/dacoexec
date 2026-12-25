@@ -7,7 +7,8 @@
 #include <cstddef>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <iterator>
 
 namespace dacoexec::detail::deflate {
@@ -24,14 +25,17 @@ template<std::size_t count> struct match_table : match_ranges<count>
   using match_ranges<count>::maximum_;
   using match_ranges<count>::fields_;
 
-  [[nodiscard]] constexpr auto encode(unsigned value) const -> match_code
+  [[nodiscard]] constexpr auto encode(std::size_t value) const noexcept -> result<match_code>
   {
     if (value < fields_.front().base_ || value > maximum_) {
-      throw exception(errc::invalid_argument, "DEFLATE match outside range");
+      return result<match_code>::fail(
+        { errc::invalid_argument, first_symbol_ == 0 ? field::match_distance : field::match_length });
     }
     auto const entry = std::prev(std::ranges::upper_bound(fields_, value, {}, &extra_field::base_));
     auto const index = static_cast<unsigned>(entry - fields_.begin());
-    return { .symbol_ = first_symbol_ + index, .extra_ = value - entry->base_, .width_ = entry->width_ };
+    return result<match_code>::success({ .symbol_ = first_symbol_ + index,
+      .extra_ = static_cast<unsigned>(value) - entry->base_,
+      .width_ = entry->width_ });
   }
 };
 

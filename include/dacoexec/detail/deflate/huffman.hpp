@@ -5,7 +5,8 @@
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
 #include <dacoexec/detail/deflate/decode_table.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 
 namespace dacoexec::detail::deflate {
@@ -15,25 +16,35 @@ class huffman_tree
   std::array<codeword, literal_count> words_{};
 
 public:
-  constexpr huffman_tree(alphabet kind, std::span<unsigned const> widths)
+  constexpr auto build(alphabet kind, std::span<unsigned const> widths) noexcept -> result<void>
   {
-    if (!table_.build(kind, widths, words_).has_value()) {
-      throw exception(errc::invalid_payload, "Invalid DEFLATE tree");
-    }
+    words_.fill({});
+    return table_.build(kind, widths, words_);
   }
 
-  [[nodiscard]] constexpr auto code(unsigned symbol) const -> codeword
+  [[nodiscard]] constexpr auto code(unsigned symbol) const noexcept -> result<codeword>
   {
-    if (!table_.accepts(symbol) || words_.at(symbol).width_ == 0) {
-      throw exception(errc::invalid_payload, "Invalid DEFLATE symbol");
+    if (!table_.accepts(symbol) || std::span(words_).subspan(symbol).front().width_ == 0) {
+      return result<codeword>::fail({ errc::invalid_payload, field::literal_length });
     }
-    return words_.at(symbol);
+    return result<codeword>::success(std::span(words_).subspan(symbol).front());
   }
 
   [[nodiscard]] constexpr auto table() const noexcept -> decode_table const & { return table_; }
 };
 
-inline constexpr huffman_tree fixed_literals{ alphabet::literal_length, literal_widths };
-inline constexpr huffman_tree fixed_distances{ alphabet::distance, distance_widths };
+template<alphabet kind, auto const &widths> consteval auto fixed_tree() -> huffman_tree
+{
+  static_assert([]() constexpr -> bool {
+    huffman_tree tree;
+    return tree.build(kind, widths).has_value();
+  }());
+  huffman_tree tree;
+  static_cast<void>(tree.build(kind, widths));
+  return tree;
+}
+
+inline constexpr auto fixed_literals = fixed_tree<alphabet::literal_length, literal_widths>();
+inline constexpr auto fixed_distances = fixed_tree<alphabet::distance, distance_widths>();
 }// namespace dacoexec::detail::deflate
 #endif

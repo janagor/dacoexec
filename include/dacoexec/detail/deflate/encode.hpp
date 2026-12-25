@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
@@ -14,11 +15,14 @@
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/encoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
+#include <functional>
 #include <limits>
 #include <ranges>
 #include <span>
+#include <stop_token>
 #include <utility>
 #include <vector>
 
@@ -47,7 +51,8 @@ template<class S> auto write_stored(bit_writer<S> &output, std::span<std::byte c
 template<class Output> auto write_symbol(Output &output, huffman_tree const &tree, unsigned symbol) -> result<void>
 {
   auto const word = tree.code(symbol);
-  return output.write_code(word.bits_, word.width_);
+  if (auto const *error = word.error_if()) { return result<void>::fail(*error); }
+  return output.write_code(word.value_if()->bits_, word.value_if()->width_);
 }
 
 template<class Output> auto write_field(Output &output, huffman_tree const &tree, match_code code) -> result<void>
@@ -67,10 +72,13 @@ auto write_tokens(Output &output,
       auto const written = write_symbol(output, literals, std::to_integer<unsigned>(token.literal_));
       if (!written.has_value()) { return written; }
     } else {
-      auto const length = write_field(output, literals, lengths.encode(static_cast<unsigned>(token.length_)));
+      auto const length_code = lengths.encode(token.length_);
+      if (auto const *error = length_code.error_if()) { return result<void>::fail(*error); }
+      auto const distance_code = distances.encode(token.distance_);
+      if (auto const *error = distance_code.error_if()) { return result<void>::fail(*error); }
+      auto const length = write_field(output, literals, *length_code.value_if());
       if (!length.has_value()) { return length; }
-      auto const distance =
-        write_field(output, distance_tree, distances.encode(static_cast<unsigned>(token.distance_)));
+      auto const distance = write_field(output, distance_tree, *distance_code.value_if());
       if (!distance.has_value()) { return distance; }
     }
   }
@@ -143,6 +151,10 @@ class block_encoder
 public:
   template<class S> auto operator()(bit_writer<S> &output, std::span<std::byte const> block, bool final) -> result<void>
   {
+    // Bound the matcher's history plus input before its allocation or
+    // position arithmetic, including on 32-bit native implementations.
+    static_assert(max_block_size <= std::numeric_limits<std::size_t>::max() - lz77::window_size);
+    if (block.size() > max_block_size) { return result<void>::fail({ errc::invalid_argument, field::plain_size }); }
     tokens_.clear();
     tokens_.reserve(block.size());
     if (block.size() < lz77::min_length) {
@@ -156,7 +168,9 @@ public:
     if (!final) { retain(block); }
 
     auto const offset = static_cast<std::size_t>(output.position() % octet);
-    dynamic_codes const codes(token_widths(tokens_));
+    dynamic_codes codes;
+    auto const built = codes.build(tokens_);
+    if (!built.has_value()) { return built; }
     auto const fixed = fixed_cost(offset, tokens_, final);
     if (auto const *error = fixed.error_if()) { return result<void>::fail(*error); }
     auto const stored = stored_cost({ .offset_ = offset, .bytes_ = block.size() });
@@ -186,6 +200,64 @@ private:
   std::vector<std::byte> history_;
   std::vector<lz77::token> tokens_;
 };
+
+struct raw_framing
+{
+  static auto start(auto & /*output*/) -> result<void> { return result<void>::success(); }
+
+  static void update(std::span<std::byte const> /*input*/) noexcept {}
+
+  static auto finish(auto & /*output*/, ::dacoexec::encode_statistics & /*stats*/) -> result<void>
+  { return result<void>::success(); }
+};
+
+template<class Output, class Framing> class stream_writer
+{
+  Output output_;
+  bit_writer<Output> bits_{ output_ };
+  block_encoder blocks_;
+  Framing framing_;
+
+public:
+  stream_writer(Output output, Framing framing) : output_(output), framing_(framing) {}
+
+  stream_writer(stream_writer const &) = delete;
+  auto operator=(stream_writer const &) -> stream_writer & = delete;
+  stream_writer(stream_writer &&) = delete;
+  auto operator=(stream_writer &&) -> stream_writer & = delete;
+  ~stream_writer() = default;
+
+  auto start() -> result<void> { return framing_.start(output_); }
+
+  auto write(std::span<std::byte const> input, bool final) -> result<void>
+  {
+    framing_.update(input);
+    return blocks_(bits_, input, final);
+  }
+
+  auto finish(::dacoexec::encode_statistics &stats) -> result<void>
+  {
+    auto const aligned = bits_.align();
+    if (!aligned.has_value()) { return aligned; }
+    return framing_.finish(output_, stats);
+  }
+};
+
+auto encode_framed(encode_source auto &source,
+  encode_sink auto &sink,
+  auto options,
+  std::stop_token const &stop,
+  auto framing) -> codec::encode_result
+{
+  return codec::encode_stream(
+    source, sink, options, stop, { .maximum_ = max_block_size, .deflate_ = true }, [framing](auto output) -> auto {
+      return stream_writer(output, framing);
+    });
+}
+
+auto encode(encode_source auto &source, encode_sink auto &sink, auto options, std::stop_token const &stop)
+  -> codec::encode_result
+{ return encode_framed(source, sink, options, stop, raw_framing{}); }
 
 inline void validate_block_size(std::size_t block_size)
 {

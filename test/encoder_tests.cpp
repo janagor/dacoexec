@@ -7,11 +7,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
+#include <dacoexec/detail/deflate/dynamic.hpp>
+#include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>
+#include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
@@ -211,5 +215,63 @@ TEST_CASE("Checked DEFLATE bits stop on the last byte and reject overflowing cos
     CHECK(sink.accepted_ == 1);
     CHECK(sink.calls_ == (limit == maximum ? 2U : 1U));
     CHECK(wire.front() == std::byte{ 3 });
+  }
+}
+
+TEST_CASE("Checked block construction rejects oversized blocks and invalid match fields", "[encoder]")
+{
+  namespace raw = dacoexec::detail::deflate;
+  using dacoexec::detail::lz77::token;
+  raw::dynamic_codes codes;
+  std::array<token, 1> invalid{ { { .length_ = 2, .distance_ = 1 } } };
+  CHECK(codes.build(invalid).error_if()->field_ == field::match_length);
+  invalid.front() = { .length_ = 3, .distance_ = std::numeric_limits<std::size_t>::max() };
+  CHECK(codes.build(invalid).error_if()->field_ == field::match_distance);
+  std::vector<std::byte> data(raw::max_block_size + 1);
+  dacoexec::test::bounded_sink sink{};
+  std::uint64_t total = 0;
+  codec::encode_output destination{ sink, 1, total };
+  raw::bit_writer writer(destination);
+  raw::block_encoder blocks;
+  auto const rejected = blocks(writer, data, true);
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->code_ == errc::invalid_argument);
+  CHECK(sink.calls_ == 0);
+}
+
+TEST_CASE("Native DEFLATE handles separate EOF, one-byte reads and failed output", "[encoder]")
+{
+  namespace raw = dacoexec::detail::deflate;
+  std::array<std::byte, 4> input{};
+  std::array<std::byte, 32> archive{};
+  auto remaining = std::span<std::byte const>(input);
+  auto source = [&](std::span<std::byte> page) -> read_result {
+    if (remaining.empty()) { return { .final_ = true }; }
+    page.front() = remaining.front();
+    remaining = remaining.subspan(1);
+    return { .count_ = 1 };
+  };
+  options const limits{ .block_size_ = 2, .max_input_bytes_ = input.size(), .max_output_bytes_ = archive.size() };
+  dacoexec::test::bounded_sink sink{ .storage_ = archive };
+  auto const encoded = raw::encode(source, sink, limits, {});
+  REQUIRE(encoded.value_if());
+  CHECK(encoded.value_if()->blocks_ == 2);
+  CHECK(encoded.value_if()->output_bytes_ == sink.accepted_);
+  std::array<std::byte, 4> output{};
+  dacoexec::deflate::decoder decoder;
+  REQUIRE(decoder.reset({ .max_output_bytes_ = output.size() }).has_value());
+  auto const done = decoder.step(std::span(archive).first(sink.accepted_), true, output, 128);
+  REQUIRE(done.value_if());
+  CHECK(*done.value_if() == dacoexec::step_status::done);
+  CHECK(decoder.progress().delivered_bytes_ == input.size());
+  CHECK(output == input);
+  for (std::size_t size = 0; size < sink.accepted_; ++size) {
+    remaining = input;
+    dacoexec::test::bounded_sink partial{ .storage_ = std::span(archive).first(size) };
+    auto const failed = raw::encode(source, partial, limits, {});
+    REQUIRE(failed.error_if());
+    CHECK(failed.error_if()->code_ == errc::io_error);
+    CHECK(partial.accepted_ == size);
+    CHECK(partial.calls_ == size + 1);
   }
 }

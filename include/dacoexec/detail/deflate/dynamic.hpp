@@ -11,8 +11,10 @@
 #include <dacoexec/detail/deflate/codes.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <iterator>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -53,20 +55,25 @@ using package_list = std::vector<package_item>;
 // n-1 units. Each selected pair unpacks to the next two items of the
 // preceding list, so a prefix count replaces explicit back-pointers.
 template<std::size_t size>
-[[nodiscard]] auto package_merge(std::array<unsigned, size> const &counts, unsigned limit) -> std::array<unsigned, size>
+[[nodiscard]] auto package_merge(std::array<unsigned, size> const &counts,
+  unsigned limit,
+  std::array<unsigned, size> &widths) -> result<void>
 {
-  std::array<unsigned, size> widths{};
+  // At most 14 pairings multiply any unsigned frequency by 2^14.
+  static_assert(
+    std::numeric_limits<unsigned>::digits + max_code_bits - 1 <= std::numeric_limits<std::uint64_t>::digits);
+  widths.fill(0);
   package_list leaves;
   for (unsigned symbol = 0; symbol < size; ++symbol) {
     if (counts.at(symbol) != 0) { leaves.push_back({ .weight_ = counts.at(symbol), .symbol_ = symbol }); }
   }
   if (limit == 0 || limit > max_code_bits || leaves.size() > (1U << limit)) {
-    throw exception(errc::invalid_argument, "Infeasible DEFLATE width limit");
+    return result<void>::fail({ errc::invalid_argument, field::width_tree });
   }
-  if (leaves.empty()) { return widths; }
+  if (leaves.empty()) { return result<void>::success(); }
   if (leaves.size() == 1) {
     widths.at(leaves.front().symbol_) = 1;
-    return widths;
+    return result<void>::success();
   }
   std::ranges::sort(leaves);
   std::vector<package_list> levels;
@@ -88,7 +95,7 @@ template<std::size_t size>
     selected = children;
     levels.pop_back();
   }
-  return widths;
+  return result<void>::success();
 }
 
 struct data_widths
@@ -97,25 +104,33 @@ struct data_widths
   std::array<unsigned, distances.symbol_limit()> distances_{};
 };
 
-[[nodiscard]] inline auto token_widths(std::span<lz77::token const> tokens) -> data_widths
+[[nodiscard]] inline auto token_widths(std::span<lz77::token const> tokens, data_widths &widths) -> result<void>
 {
+  if (tokens.size() > std::numeric_limits<std::uint16_t>::max()) {
+    return result<void>::fail({ errc::invalid_argument, field::block_count });
+  }
   data_widths counts;
   ++counts.literals_.at(end_of_block);
   for (auto const &token : tokens) {
     if (token.distance_ == 0) {
       ++counts.literals_.at(std::to_integer<unsigned>(token.literal_));
     } else {
-      ++counts.literals_.at(lengths.encode(static_cast<unsigned>(token.length_)).symbol_);
-      ++counts.distances_.at(distances.encode(static_cast<unsigned>(token.distance_)).symbol_);
+      auto const length = lengths.encode(token.length_);
+      if (auto const *error = length.error_if()) { return result<void>::fail(*error); }
+      auto const distance = distances.encode(token.distance_);
+      if (auto const *error = distance.error_if()) { return result<void>::fail(*error); }
+      ++counts.literals_.at(length.value_if()->symbol_);
+      ++counts.distances_.at(distance.value_if()->symbol_);
     }
   }
-  return { .literals_ = package_merge(counts.literals_, max_code_bits),
-    .distances_ = package_merge(counts.distances_, max_code_bits) };
+  auto const literal = package_merge(counts.literals_, max_code_bits, widths.literals_);
+  if (!literal.has_value()) { return literal; }
+  return package_merge(counts.distances_, max_code_bits, widths.distances_);
 }
 
 using header_alphabet = std::array<unsigned, code_length_count>;
 
-[[nodiscard]] inline auto header_widths(header_alphabet counts) -> header_alphabet
+[[nodiscard]] inline auto header_widths(header_alphabet counts, header_alphabet &widths) -> result<void>
 {
   if (std::ranges::count_if(counts, [](unsigned count) -> bool { return count != 0; }) == 1) {
     // The code-length tree must be complete. Use an unused position in
@@ -123,7 +138,7 @@ using header_alphabet = std::array<unsigned, code_length_count>;
     auto const dummy = counts.at(code_length_order.front()) == 0 ? code_length_order.front() : code_length_order.at(1);
     counts.at(dummy) = 1;
   }
-  return package_merge(counts, max_header_bits);
+  return package_merge(counts, max_header_bits, widths);
 }
 
 // RFC 1951 section 3.2.7. A nonzero run starts with a literal width.
@@ -186,8 +201,11 @@ struct dynamic_header
   std::vector<match_code> runs_;
   header_alphabet widths_{};
 
-  explicit dynamic_header(data_widths const &data)
+  auto build(data_widths const &data) -> result<void>
   {
+    literal_size_ = lengths.symbol_limit();
+    distance_size_ = distances.symbol_limit();
+    header_size_ = code_length_count;
     while (literal_size_ > min_literals && data.literals_.at(literal_size_ - 1) == 0) { --literal_size_; }
     while (distance_size_ > 1 && data.distances_.at(distance_size_ - 1) == 0) { --distance_size_; }
     std::array<unsigned, lengths.symbol_limit() + distances.symbol_limit()> combined{};
@@ -197,8 +215,10 @@ struct dynamic_header
     runs_ = encode_widths(std::span(combined).first(literal_size_ + distance_size_));
     header_alphabet counts{};
     for (auto const &run : runs_) { ++counts.at(run.symbol_); }
-    widths_ = header_widths(counts);
+    auto const built = header_widths(counts, widths_);
+    if (!built.has_value()) { return built; }
     while (header_size_ > min_header && widths_.at(code_length_order.at(header_size_ - 1)) == 0) { --header_size_; }
+    return result<void>::success();
   }
 };
 
@@ -209,10 +229,16 @@ struct dynamic_codes
   huffman_tree distances_;
   huffman_tree code_lengths_;
 
-  explicit dynamic_codes(data_widths const &data)
-    : header_(data), literals_(alphabet::literal_length, data.literals_),
-      distances_(alphabet::distance, data.distances_), code_lengths_(alphabet::code_length, header_.widths_)
-  {}
+  auto build(std::span<lz77::token const> tokens) -> result<void>
+  {
+    data_widths data;
+    auto status = token_widths(tokens, data);
+    if (status.has_value()) { status = literals_.build(alphabet::literal_length, data.literals_); }
+    if (status.has_value()) { status = distances_.build(alphabet::distance, data.distances_); }
+    if (status.has_value()) { status = header_.build(data); }
+    if (!status.has_value()) { return status; }
+    return code_lengths_.build(alphabet::code_length, header_.widths_);
+  }
 };
 }// namespace dacoexec::detail::deflate
-#endif// DACOEXEC_DEFLATE_DYNAMIC_HPP
+#endif

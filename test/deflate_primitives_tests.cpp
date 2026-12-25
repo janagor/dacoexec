@@ -1,8 +1,6 @@
-#include "error_test_utils.hpp"
 #include "support/field_checks.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
@@ -17,8 +15,6 @@ using dacoexec::test::field_value;
 using dacoexec::test::field_error;
 namespace raw = dacoexec::detail::deflate;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 using bytes = std::vector<std::byte>;
 constexpr std::byte all_bits{ 0xff };
 
@@ -121,7 +117,7 @@ void verify_symbol(huffman_tree const &tree, unsigned symbol, raw::codeword expe
   dacoexec::test::deflate_fields reader(oracle.output_);
   CHECK(field_value(reader.symbol(tree.table())) == symbol);
   CHECK(reader.position() == expected.width_);
-  auto const actual = tree.code(symbol);
+  auto const actual = field_value(tree.code(symbol));
   CHECK(actual.width_ == expected.width_);
   CHECK(actual.bits_ == expected.bits_);
 }
@@ -132,7 +128,7 @@ void check_reserved(huffman_tree const &tree, unsigned symbol, raw::codeword exp
   oracle.append(expected.bits_, true, expected.width_);
   dacoexec::test::deflate_fields reader(oracle.output_);
   CHECK(field_error(reader.symbol(tree.table())) == errc::invalid_payload);
-  CHECK_THROWS_MATCHES(tree.code(symbol), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(tree.code(symbol)) == errc::invalid_payload);
 }
 }// namespace
 
@@ -183,14 +179,16 @@ TEST_CASE("DEFLATE canonical codes follow length then symbol order", "[deflate]"
   // RFC 1951 section 3.2.2, ABCDEFGH.
   constexpr std::array widths{ 3U, 3U, 3U, 3U, 3U, 2U, 4U, 4U };
   constexpr std::array expected{ 2U, 3U, 4U, 5U, 6U, 0U, 14U, 15U };
-  huffman_tree const tree(alphabet::code_length, widths);
+  huffman_tree tree;
+  REQUIRE(tree.build(alphabet::code_length, widths).has_value());
   for (unsigned symbol = 0; symbol < widths.size(); ++symbol) {
     verify_symbol(tree, symbol, { .bits_ = expected.at(symbol), .width_ = widths.at(symbol) });
   }
   std::array<unsigned, raw::max_code_bits + 1> deep{};
   for (unsigned depth = 1; depth <= raw::max_code_bits; ++depth) { deep.at(depth - 1) = depth; }
   deep.back() = raw::max_code_bits;
-  huffman_tree const distances(alphabet::distance, deep);
+  huffman_tree distances;
+  REQUIRE(distances.build(alphabet::distance, deep).has_value());
   verify_symbol(
     distances, raw::max_code_bits, { .bits_ = (1U << raw::max_code_bits) - 1, .width_ = raw::max_code_bits });
   bytes partial{ all_bits };
@@ -208,36 +206,37 @@ TEST_CASE("DEFLATE only permits the defined incomplete alphabets", "[deflate]")
   constexpr std::array incomplete{ 2U, 2U };
   constexpr std::array<unsigned, raw::distance_count + 1> oversized{};
   constexpr std::array<unsigned, raw::code_length_count + 1> oversized_header{};
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::code_length, empty), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::code_length, singleton), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(
-    huffman_tree(alphabet::code_length, overlong_header), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(
-    huffman_tree(alphabet::code_length, oversized_header), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, too_long), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, oversubscribed), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, incomplete), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::distance, oversized), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(huffman_tree{}.build(alphabet::code_length, empty)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::code_length, singleton)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::code_length, overlong_header)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::code_length, oversized_header)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::distance, too_long)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::distance, oversubscribed)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::distance, incomplete)) == errc::invalid_payload);
+  CHECK(field_error(huffman_tree{}.build(alphabet::distance, oversized)) == errc::invalid_payload);
   std::array<unsigned, raw::end_of_block + 1> literals{};
   literals.front() = 1;
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::literal_length, literals), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(huffman_tree{}.build(alphabet::literal_length, literals)) == errc::invalid_payload);
   literals.back() = 2;
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::literal_length, literals), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(huffman_tree{}.build(alphabet::literal_length, literals)) == errc::invalid_payload);
   literals.front() = 0;
-  CHECK_THROWS_MATCHES(huffman_tree(alphabet::literal_length, literals), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(huffman_tree{}.build(alphabet::literal_length, literals)) == errc::invalid_payload);
   literals.back() = 1;
-  huffman_tree const end_only(alphabet::literal_length, literals);
-  huffman_tree const distance(alphabet::distance, singleton);
+  huffman_tree end_only;
+  REQUIRE(end_only.build(alphabet::literal_length, literals).has_value());
+  huffman_tree distance;
+  REQUIRE(distance.build(alphabet::distance, singleton).has_value());
   verify_symbol(end_only, raw::end_of_block, { .bits_ = 0, .width_ = 1 });
   verify_symbol(distance, 1, { .bits_ = 0, .width_ = 1 });
   bytes invalid{ std::byte{ 3 } };
   dacoexec::test::deflate_fields reader(invalid);
-  huffman_tree const none(alphabet::distance, empty);
+  huffman_tree none;
+  REQUIRE(none.build(alphabet::distance, empty).has_value());
   CHECK(field_error(reader.symbol(none.table())) == errc::invalid_payload);
   CHECK(reader.position() == 0);
   CHECK(field_error(reader.symbol(distance.table())) == errc::invalid_payload);
   CHECK(field_error(reader.symbol(end_only.table())) == errc::invalid_payload);
-  CHECK_THROWS_MATCHES(end_only.code(0), exception, error_is(errc::invalid_payload));
+  CHECK(field_error(end_only.code(0)) == errc::invalid_payload);
 }
 
 namespace {
@@ -252,7 +251,7 @@ void check_group(auto const &table, unsigned symbol, unsigned &base, group bound
 {
   for (unsigned extra = 0; extra < bounds.size_; ++extra) {
     auto const value = base + extra;
-    auto const code = table.encode(value);
+    auto const code = field_value(table.encode(value));
     CHECK(code.symbol_ == symbol);
     CHECK(code.extra_ == extra);
     CHECK(code.width_ == bounds.width_);
@@ -289,10 +288,10 @@ TEST_CASE("DEFLATE maps every match length and distance to the prescribed extra 
   }
   constexpr unsigned after_distances = 32769;
   CHECK(base == after_distances);
-  CHECK_THROWS_MATCHES(raw::lengths.encode(2), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(raw::lengths.encode(after_lengths), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(raw::distances.encode(0), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(raw::distances.encode(after_distances), exception, error_is(errc::invalid_argument));
+  CHECK(field_error(raw::lengths.encode(2)) == errc::invalid_argument);
+  CHECK(field_error(raw::lengths.encode(after_lengths)) == errc::invalid_argument);
+  CHECK(field_error(raw::distances.encode(0)) == errc::invalid_argument);
+  CHECK(field_error(raw::distances.encode(after_distances)) == errc::invalid_argument);
   bytes extra{ all_bits };
   dacoexec::test::deflate_fields reader(extra);
   CHECK(field_error(reader.match(raw::lengths, first_length - 1)) == errc::invalid_payload);

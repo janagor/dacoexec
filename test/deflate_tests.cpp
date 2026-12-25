@@ -124,7 +124,8 @@ TEST_CASE("DEFLATE costs include stored alignment and final compressed padding",
       REQUIRE(impl::write_fixed(fixed, tokens, final).has_value());
       if (final) { REQUIRE(fixed.align().has_value()); }
       CHECK(field_value(impl::fixed_cost(offset, tokens, final)) == fixed.position() - offset);
-      impl::dynamic_codes const codes(impl::token_widths(tokens));
+      impl::dynamic_codes codes;
+      REQUIRE(codes.build(tokens).has_value());
       impl::bit_writer dynamic(sink);
       REQUIRE(dynamic.write(0, offset).has_value());
       REQUIRE(impl::write_dynamic(dynamic, tokens, codes, final).has_value());
@@ -315,32 +316,40 @@ TEST_CASE("Dynamic DEFLATE package-merge bounds skewed trees and breaks ties by 
   constexpr unsigned symbols = 21;
   std::array<unsigned, symbols> counts{ 1, 1 };
   for (unsigned i = 2; i < symbols; ++i) { counts.at(i) = counts.at(i - 2) + counts.at(i - 1); }
-  auto const widths = impl::package_merge(counts, data_limit);
+  std::array<unsigned, symbols> widths{};
+  REQUIRE(impl::package_merge(counts, data_limit, widths).has_value());
   CHECK(std::ranges::max(widths) == data_limit);
-  CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::distance, widths));
+  CHECK(impl::huffman_tree{}.build(impl::alphabet::distance, widths).has_value());
   impl::header_alphabet header{};
   std::ranges::copy(std::span(counts).first(header.size()), header.begin());
-  auto const code_lengths = impl::header_widths(header);
+  impl::header_alphabet code_lengths{};
+  REQUIRE(impl::header_widths(header, code_lengths).has_value());
   CHECK(std::ranges::max(code_lengths) == header_limit);
-  CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::code_length, code_lengths));
+  CHECK(impl::huffman_tree{}.build(impl::alphabet::code_length, code_lengths).has_value());
 
   constexpr std::array equal{ 1U, 1U, 0U, 1U };
-  CHECK(impl::package_merge(equal, data_limit) == std::array{ 2U, 2U, 0U, 1U });
-  CHECK_THROWS_MATCHES(impl::package_merge(equal, 1), exception, error_is(errc::invalid_argument));
+  std::array<unsigned, equal.size()> equal_result{};
+  REQUIRE(impl::package_merge(equal, data_limit, equal_result).has_value());
+  CHECK(equal_result == std::array{ 2U, 2U, 0U, 1U });
+  CHECK(host::field_error(impl::package_merge(equal, 1, equal_result)) == errc::invalid_argument);
 
   // Of the two complete depth-three profiles for five symbols, the
   // minimum here uses one bit on the heavy symbol and three on the rest.
   constexpr std::array skew{ 1U, 1U, 2U, 3U, 8U };
-  CHECK(impl::package_merge(skew, 3) == std::array{ 3U, 3U, 3U, 3U, 1U });
+  std::array<unsigned, skew.size()> skew_result{};
+  REQUIRE(impl::package_merge(skew, 3, skew_result).has_value());
+  CHECK(skew_result == std::array{ 3U, 3U, 3U, 3U, 1U });
 }
 
 TEST_CASE("Dynamic DEFLATE counts EOB and handles absent and singleton alphabets", "[deflate]")
 {
-  auto const empty = impl::token_widths({});
+  impl::data_widths empty;
+  REQUIRE(impl::token_widths({}, empty).has_value());
   CHECK(empty.literals_.at(impl::end_of_block) == 1);
   CHECK(std::ranges::max(empty.distances_) == 0);
   std::vector<token> const tokens{ { .literal_ = std::byte{} }, { .length_ = 3, .distance_ = 1 } };
-  auto const data = impl::token_widths(tokens);
+  impl::data_widths data;
+  REQUIRE(impl::token_widths(tokens, data).has_value());
   CHECK(data.literals_.front() == 2);
   CHECK(data.literals_.at(impl::end_of_block) == 2);
   CHECK(data.literals_.at(impl::lengths.first_symbol_) == 1);
@@ -348,10 +357,11 @@ TEST_CASE("Dynamic DEFLATE counts EOB and handles absent and singleton alphabets
   for (auto symbol : impl::code_length_order) {
     impl::header_alphabet counts{};
     counts.at(symbol) = 1;
-    auto const widths = impl::header_widths(counts);
+    impl::header_alphabet widths{};
+    REQUIRE(impl::header_widths(counts, widths).has_value());
     CHECK(widths.at(symbol) == 1);
     CHECK(std::ranges::count(widths, 1U) == 2);
-    CHECK_NOTHROW(impl::huffman_tree(impl::alphabet::code_length, widths));
+    CHECK(impl::huffman_tree{}.build(impl::alphabet::code_length, widths).has_value());
   }
 }
 
@@ -393,7 +403,8 @@ TEST_CASE("Dynamic DEFLATE greedily partitions zero and nonzero width runs", "[d
 TEST_CASE("Dynamic DEFLATE emits minimal counts for literal-only and singleton distance blocks", "[deflate]")
 {
   auto const force = [](std::span<token const> tokens, unsigned extra_literals) -> bytes {
-    impl::dynamic_codes const codes(impl::token_widths(tokens));
+    impl::dynamic_codes codes;
+    REQUIRE(codes.build(tokens).has_value());
     bytes result;
     iterator_sink sink(std::back_inserter(result));
     impl::bit_writer output(sink);

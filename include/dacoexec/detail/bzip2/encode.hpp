@@ -96,7 +96,9 @@ template<class S> void write_body(writer<S> &output, symbols const &data, unsign
   lengths counts{};
   for (auto symbol : data) { ++counts.at(symbol); }
   for (auto &count : std::span(counts).first(size)) { count = std::max(count, 1U); }
-  auto const widths = deflate::package_merge(counts, deflate::max_code_bits);
+  lengths widths{};
+  auto const built = deflate::package_merge(counts, deflate::max_code_bits, widths);
+  if (auto const *error = built.error_if()) { throw exception(error->code_, "Invalid bzip2 code widths"); }
   auto const active = std::span(widths).first(size);
   for (unsigned i = 0; i < min_tables; ++i) { write_table(output, active); }
   auto next = canonical(active).first_;
