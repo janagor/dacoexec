@@ -244,6 +244,19 @@ public:
     limit_ = limit;
   }
 
+  // Keep quotas explicit across payload and framing. A match is charged
+  // once at expansion, then each bounded drain uses a separate unit.
+  auto run(io &pages, work_quota &work, auto &checksum) noexcept -> outcome
+  {
+    while (work != 0) {
+      --work;
+      auto const status = advance(pages, checksum);
+      if (!status.has_value() || *status.value_if() != step_status::yielded) { return status; }
+    }
+    return more();
+  }
+
+private:
   // Exactly one bounded transition. A yielded result permits another
   // transition when the enclosing stream still has quota.
   auto advance(io &pages, auto &checksum) noexcept -> outcome

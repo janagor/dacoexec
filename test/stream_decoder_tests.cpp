@@ -137,7 +137,9 @@ struct driver
       auto output = std::span(plain_).subspan(offset);
       REQUIRE(state_.begin(next.size(), final, 1).has_value());
       codec::step_io pages{ state_, next, output.first(std::min(page, output.size())) };
-      auto const step = payload_.advance(pages, checksum_);
+      dacoexec::work_quota work = 1;
+      auto const step = payload_.run(pages, work, checksum_);
+      CHECK(work == 0);
       if (!step.has_value() || *step.value_if() == dacoexec::step_status::done) { return step; }
       next = pages.input_;
       if (*step.value_if() == dacoexec::step_status::need_input) {
@@ -207,4 +209,42 @@ TEST_CASE("Dynamic headers carry repeats across alphabets and page splits", "[st
       CHECK(status.error_if()->has_offset_);
     }
   }
+}
+
+TEST_CASE("A 258-byte match reserves once, then drains over one-byte output pages", "[stream-decoder]")
+{
+  // Fixed block. 'A' starts at bit 3, symbol 285 at 11, distance one
+  // at 19, end-of-block at 24 and the aligned stream ends at 32.
+  constexpr std::array<unsigned char, 4> wire{ 0x73, 0x1c, 5, 0 };
+  driver stream;
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    REQUIRE(stream.run(wire, split, 259, 1).has_value());
+    auto const progress = stream.state_.progress_;
+    CHECK(progress.reserved_bytes_ == 259);
+    CHECK(progress.decoded_bytes_ == 259);
+    CHECK(progress.delivered_bytes_ == 259);
+    CHECK(progress.verified_bytes_ == 0);
+    CHECK(progress.bit_offset_ == 32);
+    CHECK(std::ranges::count(stream.plain_, std::byte{ 'A' }) == 259);
+    auto const limited = stream.run(wire, split, 258, 1);
+    REQUIRE(limited.error_if());
+    CHECK(*limited.error_if() == failure{ errc::output_limit_exceeded, field::match_length, 11 });
+    CHECK(stream.state_.progress_.reserved_bytes_ == 1);
+    CHECK(stream.state_.progress_.delivered_bytes_ == 1);
+  }
+  stream.state_.reset();
+  stream.payload_.reset(259);
+  auto bytes = std::as_bytes(std::span(wire)).subspan(0);
+  for (unsigned call = 0; call < 9; ++call) {
+    REQUIRE(stream.state_.begin(bytes.size(), true, 1).has_value());
+    codec::step_io pages{ stream.state_, bytes, {} };
+    dacoexec::work_quota work = 1;
+    auto const step = stream.payload_.run(pages, work, stream.checksum_);
+    REQUIRE(step.value_if());
+    CHECK(*step.value_if() == dacoexec::step_status::yielded);
+    CHECK(stream.state_.progress_.bit_offset_ == 3 + call);
+    bytes = pages.input_;
+  }
+  CHECK(stream.state_.progress_.decoded_bytes_ == 1);
+  CHECK(stream.state_.progress_.delivered_bytes_ == 0);
 }
