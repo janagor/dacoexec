@@ -1567,6 +1567,31 @@ TEST_CASE("DHF1 ordered acquisition and verification send typed diagnostics befo
   CHECK(probe(wire, 2, 4) == failure{ errc::checksum_mismatch, field::checksum, checksum_offset });
 }
 
+TEST_CASE("DHF1 public decompression passes a named span to the sink", "[execution][dhf1]")
+{
+  struct cursor_sink
+  {
+    bytes output_;
+
+    auto write(std::span<std::byte const> &data) -> void
+    {
+      output_.insert(output_.end(), data.begin(), data.end());
+      data = {};
+    }
+  };
+
+  cursor_sink sink;
+  auto const input = std::as_bytes(std::span(dacoexec::test::dhf_wire));
+  auto const done =
+    stdexec::sync_wait(dacoexec::huffman::decompress_parallel_on(stdexec::inline_scheduler{}, input, sink));
+  if (done) {
+    CHECK(std::get<0>(*done).output_bytes_ == 4);
+  } else {
+    FAIL("A complete DHF1 archive unexpectedly stopped");
+  }
+  CHECK(sink.output_ == bytes{ std::byte{ 'A' }, std::byte{ 'B' }, std::byte{ 'A' }, std::byte{ 'B' } });
+}
+
 TEST_CASE("DHF1 ordered encoding stops before publishing a failed worker result", "[execution][dhf1]")
 {
   using dacoexec::failure;
@@ -1578,8 +1603,13 @@ TEST_CASE("DHF1 ordered encoding stops before publishing a failed worker result"
   auto input = std::views::all(plain);
   vector_sink output;
   using source = dhf::checked_source<decltype(input), vector_sink, dhf::parallel_options>;
-  auto worker = [](detail::byte_block block) -> auto {
-    if (block.sequence_ == 1) { block.bytes_.clear(); }
+  std::size_t failed = 0;
+  SECTION("failure in the first slot skips the second") { failed = 0; }
+  SECTION("failure in the second slot discards the first") { failed = 1; }
+  std::size_t started = 0;
+  auto worker = [&](detail::byte_block block) -> auto {
+    ++started;
+    if (block.sequence_ == failed) { block.bytes_.clear(); }
     return dhf::prepare_worker{}(std::move(block));
   };
   auto sender = detail::execution::ordered_parallel_on(
@@ -1595,6 +1625,7 @@ TEST_CASE("DHF1 ordered encoding stops before publishing a failed worker result"
   };
   auto const completed = stdexec::sync_wait(stdexec::upon_error(sender, handle));
   REQUIRE(completed.has_value());
+  CHECK(started == failed + 1);
   CHECK(seen == failure{ errc::invalid_argument, field::plain_size });
   CHECK(std::ranges::equal(output.bytes_, dhf::signature));
 }

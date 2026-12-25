@@ -166,7 +166,7 @@ template<std::ranges::view V, io::byte_output_sink Sink, class Format> struct ch
     return frame;
   }
 
-  void commit(verified_body block) { sink_->write(block.bytes_); }
+  void commit(verified_body block) { io::write_bytes(*sink_, block.bytes_); }
 
   auto finish() noexcept -> stream_statistics
   {

@@ -118,12 +118,17 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
         }
         try {
           slot.value_.emplace(std::invoke(owner_->process_, std::move(owner_->inputs_.at(index))));
+          if constexpr (checked) {
+            if (!slot.value_->diagnostic_) { return; }
+          } else {
+            return;
+          }
         } catch (...) {
           slot.error_ = std::current_exception();
-          // Drain running siblings without cancelling them: a lower-index
-          // block may still fail and must take precedence at ordered commit.
-          owner_->failed_.store(true, std::memory_order_release);
         }
+        // Drain running siblings without cancelling them. A lower-index
+        // block may still fail and must take precedence at ordered commit.
+        owner_->failed_.store(true, std::memory_order_release);
       }
     };
 
