@@ -20,3 +20,13 @@ These records describe a single stream. Their in-memory layout is not a wire for
   Copy them before retaining a table. Fixed table identifiers imply RFC 1951 widths.
   Integrity checks describe their covered plaintext, with a separate comparison
   for each check. Whole-stream completion requires validation and final EOF.
+
+## Observed steps
+
+Call `decoder.step(input, final, output, work, observer)` on raw DEFLATE, zlib
+or gzip. The lvalue observer accepts a `trace::event const &` and returns
+`trace::control` without throwing. It runs synchronously. A different callback
+can serve each step. Do not retain references, reenter the decoder or modify
+its buffers during the call. Select the ordinary or observed overload at the
+first step and keep using that form until reset. Mixing forms is an invalid
+argument. Ordinary steps instantiate no observation calls.

@@ -3,6 +3,7 @@
 #define DACOEXEC_TRACE_HPP
 
 #include <algorithm>
+#include <concepts>
 #include <cstdint>
 #include <dacoexec/result.hpp>
 #include <optional>
@@ -128,6 +129,12 @@ struct event
   interval bytes_;
   std::variant<scope, field_value, table, token, integrity, end> data_;
   constexpr auto operator==(event const &) const noexcept -> bool = default;
+};
+enum class control : std::uint8_t { proceed };
+
+template<class Observer>
+concept observer = requires(Observer &callback, event const &record) {
+  { callback(record) } noexcept -> std::same_as<control>;
 };
 }// namespace dacoexec::trace
 #endif
