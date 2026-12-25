@@ -59,3 +59,8 @@ literal/length and distance alphabets. A repeat can cross their boundary.
 Table events are points at successful installation. Dynamic spans contain
 at most 19, 286 and 32 entries respectively for the code-length, literal/length
 and distance alphabets. An unused dynamic distance alphabet contains zeros.
+
+Literal and match tokens follow successful reservation and expansion. Their
+symbol and extra-bit spans remain separate, including zero-length extra
+fields. A failed operation emits no successful expansion token. The terminal
+diagnostic remains available from `observation()` even after suppression.

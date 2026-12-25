@@ -415,4 +415,93 @@ TEST_CASE("Dynamic traces reconstruct installed widths across the literal and di
   CHECK(tables == 2);
 }
 
+namespace {
+auto tokens(capture const &log) -> std::vector<tr::event>
+{
+  std::vector<tr::event> result;
+  std::ranges::copy_if(log.events_, std::back_inserter(result), [](auto const &event) -> bool {
+    return std::holds_alternative<tr::token>(event.data_);
+  });
+  return result;
+}
+}// namespace
+
+TEST_CASE("Two fixed blocks identify every bit and a distance-one copy of its own prefix", "[trace]")
+{
+  constexpr std::array<unsigned char, 5> wire{ 0x72, 4, 0x0c, 8, 0 };
+  auto const log = observe(wire);
+  REQUIRE(log.progress_.complete_);
+  auto const parts = fields(log);
+  REQUIRE(parts.size() == 6);
+  check_field(parts.at(0), tr::part::final_block, { .begin_ = 0, .end_ = 1 }, 0);
+  check_field(parts.at(1), tr::part::block_type, { .begin_ = 1, .end_ = 3 }, 1);
+  check_field(parts.at(2), tr::part::end_of_block, { .begin_ = 11, .end_ = 18 }, 256);
+  check_field(parts.at(3), tr::part::final_block, { .begin_ = 18, .end_ = 19 }, 1);
+  check_field(parts.at(4), tr::part::block_type, { .begin_ = 19, .end_ = 21 }, 1);
+  check_field(parts.at(5), tr::part::end_of_block, { .begin_ = 33, .end_ = 40 }, 256);
+  auto const operations = tokens(log);
+  REQUIRE(operations.size() == 2);
+  auto const &literal = operations.front();
+  auto const &copy = operations.back();
+  CHECK(literal.block_ == 1);
+  CHECK(literal.bits_ == tr::interval{ 3, 11 });
+  CHECK(literal.bytes_ == tr::interval{ 0, 1 });
+  CHECK(std::get<tr::token>(literal.data_).literal_length_.value_ == 'A');
+  CHECK(copy.block_ == 2);
+  CHECK(copy.bits_ == tr::interval{ 21, 33 });
+  CHECK(copy.bytes_ == tr::interval{ 1, 4 });
+  auto const &token = std::get<tr::token>(copy.data_);
+  CHECK(token.literal_length_ == tr::symbol{ 257, { 21, 28 }, { 28, 28 } });
+  CHECK(token.distance_code_ == tr::symbol{ 0, { 28, 33 }, { 33, 33 } });
+  CHECK(token.source_ == tr::interval{ 0, 3 });
+  CHECK(token.distance_ == 1);
+  CHECK(token.length_ == 3);
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    CHECK(observe(wire, { .split_ = split, .page_ = 1, .work_ = 1 }).events_ == log.events_);
+  }
+  auto const limited = observe(wire, { .cap_ = 3 });
+  CHECK(limited.progress_.decoded_bytes_ == 1);
+  CHECK(tokens(limited).size() == 1);
+  CHECK(std::get<tr::end>(limited.events_.back().data_).error_
+        == dacoexec::failure{ dacoexec::errc::output_limit_exceeded, dacoexec::field::match_length, 21 });
+}
+
+TEST_CASE("Trace match extensions and checked history cover the full 32 KiB window", "[trace]")
+{
+  constexpr std::array<unsigned char, 4> extra{ 0x73, 0xc4, 6, 0 };
+  auto const operations = tokens(observe(extra));
+  REQUIRE(operations.size() == 2);
+  auto const &match = std::get<tr::token>(operations.back().data_);
+  CHECK(match.literal_length_ == tr::symbol{ 269, { 11, 18 }, { 18, 20 } });
+  CHECK(match.length_ == 20);
+
+  std::vector<unsigned char> wire{ 0, 1, 128, 254, 127, 0, 'X', 'Y', 'Z' };
+  wire.resize(5 + 32768 + 1);
+  auto const start = wire.size() * 8;
+  wire.insert(wire.end(), { 3, 0xde, 0xff, 0x0f, 0 });
+  auto const long_copy = tokens(observe(wire));
+  REQUIRE(long_copy.size() == 2);
+  auto const &full = std::get<tr::token>(long_copy.back().data_);
+  CHECK(full.distance_ == 32768);
+  CHECK(full.distance_code_ == tr::symbol{ 29, { start + 10, start + 15 }, { start + 15, start + 28 } });
+  CHECK(full.source_ == tr::interval{ 1, 4 });
+}
+
+TEST_CASE("Rejected matches retain the terminal diagnostic after suppression", "[trace]")
+{
+  constexpr std::array<unsigned char, 3> wire{ 3, 2, 0 };
+  auto const log = observe(wire);
+  CHECK(tokens(log).empty());
+  auto const error = std::get<tr::end>(log.events_.back().data_).error_;
+  CHECK(error == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::match_distance, 10 });
+  dacoexec::deflate::decoder decoder;
+  REQUIRE(decoder.reset().has_value());
+  auto silence = [](tr::event const &) noexcept -> tr::control { return tr::control::suppress; };
+  auto const status = decoder.step(std::as_bytes(std::span(wire)), true, {}, 100, silence);
+  REQUIRE(status.error_if());
+  CHECK(error == *status.error_if());
+  CHECK(decoder.observation().error_ == error);
+  CHECK(decoder.observation().omitted_ == log.events_.size() - 1);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

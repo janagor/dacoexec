@@ -61,6 +61,8 @@ class payload
   unsigned stored_ = 0;
   codeword prefix_{};
   std::uint64_t token_start_ = 0;
+  trace::symbol length_info_{};
+  std::uint64_t distance_extra_ = 0;
   std::uint64_t distance_start_ = 0;
   unsigned symbol_ = 0;
   unsigned length_ = 0;
@@ -257,7 +259,20 @@ class payload
           buffer_.front() = static_cast<std::byte>(value);
           length_ = 1;
           history_.push(buffer_.front());
-          return publish(pages, checksum);
+          auto const status = publish(pages, checksum);
+          if constexpr (codec::observed<decltype(pages)>) {
+            auto const &progress = pages.state_.progress_;
+            auto const end = progress.bit_offset_;
+            trace::symbol const code{ value, { start, end }, { end, end } };
+            pages.block(code.bits_,
+              { progress.decoded_bytes_ - 1, progress.decoded_bytes_ },
+              trace::token{ .operation_ = trace::operation::literal, .length_ = 1, .literal_length_ = code });
+          }
+          return status;
+        }
+        if constexpr (codec::observed<decltype(pages)>) {
+          auto const end = pages.state_.progress_.bit_offset_;
+          length_info_ = trace::symbol{ value, { start, end }, { end, end } };
         }
         token_start_ = start;
         symbol_ = value;
@@ -291,7 +306,20 @@ class payload
       destination = destination.subspan(1);
     });
     if (!copied.has_value()) { return invalid(field::match_distance, distance_start_); }
-    return publish(pages, checksum);
+    auto const status = publish(pages, checksum);
+    if constexpr (codec::observed<decltype(pages)>) {
+      auto const &progress = pages.state_.progress_;
+      auto const end = progress.decoded_bytes_;
+      auto const start = end - length_;
+      trace::symbol const code{
+        symbol_, { distance_start_, distance_extra_ }, { distance_extra_, progress.bit_offset_ }
+      };
+      pages.block({ token_start_, progress.bit_offset_ },
+        { start, end },
+        trace::token{
+          trace::operation::match, length_, length_info_, code, distance, { start - distance, end - distance } });
+    }
+    return status;
   }
 
   auto drain(auto &pages) noexcept -> outcome
@@ -353,6 +381,9 @@ private:
       return literal(pages, checksum);
     case stage::length_extra:
       return extra(pages, length_ranges, field::match_length, [&](unsigned value) noexcept -> outcome {
+        if constexpr (codec::observed<decltype(pages)>) {
+          length_info_.extra_.end_ = pages.state_.progress_.bit_offset_;
+        }
         length_ = value;
         next_ = stage::distance;
         return more();
@@ -362,6 +393,7 @@ private:
         dynamic_ ? tables_.distances_ : fixed_distance_table,
         field::match_distance,
         [&](unsigned value, std::uint64_t start) noexcept -> outcome {
+          if constexpr (codec::observed<decltype(pages)>) { distance_extra_ = pages.state_.progress_.bit_offset_; }
           distance_start_ = start;
           symbol_ = value;
           next_ = stage::distance_extra;
