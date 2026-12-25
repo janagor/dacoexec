@@ -100,5 +100,12 @@
     "pattern": "checksum_ = support::extend_crc32\\(checksum_, block\\);",
     "replacement": "",
     "assertion": 64
+  },
+  {
+    "name": "DEFLATE literal endpoint",
+    "header": "detail/deflate/payload.hpp",
+    "pattern": "trace::symbol const code\\{ value, \\{ start, end \\},",
+    "replacement": "trace::symbol const code{ value, { start, end+1 },",
+    "assertion": 63
   }
 ]

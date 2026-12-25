@@ -83,3 +83,32 @@ codec, compares continuing and suppressed steps to ordinary calls under identica
 page schedules, and cancels at every record of short streams. It runs in both
 exception modes with the [installed package](strict-decoding.md). DRL1 does
 not implement this DEFLATE event schema.
+
+## Native checks and observation cost
+
+The [release benchmark](../benchmarks/trace_baseline.cpp) decodes one MiB of
+32-byte runs with whole input and output spans. It checks every result and
+compares the output and allocation count after each batch. The counting mode
+accepts every event. The bounded mode copies the first 128 records and their
+widths into caller storage, then suppresses the rest.
+
+```sh
+clang++ -std=c++20 -O3 -DNDEBUG -Iinclude benchmarks/trace_baseline.cpp \
+  test/support/peak_allocations.cpp -o out/trace-baseline
+out/trace-baseline
+```
+
+On Linux x86-64 with Clang 22.1.5, five batches of 32 decodes reported
+these medians in MiB/s with zero allocation attempts during decoding.
+The benchmark itself uses no sanitizer instrumentation.
+
+| Codec | Disabled | Counting | Bounded | Events per stream |
+| --- | ---: | ---: | ---: | ---: |
+| Raw DEFLATE | 581 | 512 | 516 | 5319 |
+| zlib | 176 | 176 | 164 | 5326 |
+| gzip | 194 | 186 | 189 | 5331 |
+
+The [schedule audit](../test/support/trace_audit.hpp) checks event coverage,
+coordinates, match dependencies, counts and suppression with constant
+storage. The [mutation campaign](../test/mutation/run.py) advances the
+literal endpoint by one bit and requires the two-block assertion to fail.

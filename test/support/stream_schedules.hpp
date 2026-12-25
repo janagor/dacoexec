@@ -2,6 +2,7 @@
 #ifndef DACOEXEC_TEST_STREAM_SCHEDULES_HPP
 #define DACOEXEC_TEST_STREAM_SCHEDULES_HPP
 
+#include "trace_audit.hpp"
 #include <algorithm>
 #include <array>
 #include <concepts>
@@ -42,6 +43,16 @@ auto compare_stream(std::span<std::byte const> wire, std::uint32_t seed, std::si
   }
   auto reference = decoder.progress();
   auto const produced = reference.written_;
+  if (!decoder.reset({ .max_output_bytes_ = cap }).has_value()) { return false; }
+  trace_audit complete{ .bits_ = wire.size() * byte_bits, .limit_ = cap };
+  auto const observed = decoder.step(wire, true, actual, maximum, complete);
+  auto const summary = decoder.observation();
+  if (observed.has_value() != whole.has_value() || decoder.progress() != reference
+      || !complete.matches(summary, reference)
+      || !std::ranges::equal(std::span(expected).first(produced), std::span(actual).first(produced))
+      || (!whole.has_value() && (*observed.error_if() != *whole.error_if() || summary.error_ != *whole.error_if()))) {
+    return false;
+  }
   if (produced != reference.delivered_bytes_ || reference.input_bytes_ != reference.consumed_
       || reference.complete_ != whole.has_value() || (raw && reference.verified_bytes_ != 0)
       || (!raw && whole.has_value() && reference.verified_bytes_ != produced)) {
@@ -59,6 +70,13 @@ auto compare_stream(std::span<std::byte const> wire, std::uint32_t seed, std::si
     if (repeated.has_value() || repeated.error_if()->code_ != errc::invalid_state) { return false; }
   }
   if (!reset()) { return false; }
+  // Detect stale output even when a prior whole-input run filled this buffer.
+  std::ranges::transform(
+    std::span(expected).first(produced), actual.begin(), [](std::byte value) noexcept -> std::byte { return ~value; });
+  Decoder ordinary;
+  if (!ordinary.reset({ .max_output_bytes_ = cap }).has_value()) { return false; }
+  constexpr unsigned collector_limit = 16;
+  trace_audit fragmented{ .bits_ = wire.size() * byte_bits, .limit_ = cap, .suppress_ = seed % (collector_limit + 1) };
   std::size_t offset = 0;
   std::size_t end = split;
   std::size_t written = 0;
@@ -66,13 +84,23 @@ auto compare_stream(std::span<std::byte const> wire, std::uint32_t seed, std::si
   constexpr std::uint32_t multiplier = 1664525U;
   constexpr std::uint32_t increment = 1013904223U;
   constexpr auto max_page = 97U;
+  constexpr auto max_output = 257U;
   for (work_quota call = 0; call < maximum; ++call) {
     seed = (multiplier * seed) + increment;
-    auto const size = std::min<std::size_t>(actual.size() - written, call % 4 == 0 ? 0U : 1U + (seed % 257U));
-    auto const step = decoder.step(
-      wire.subspan(offset, end - offset), final, std::span(actual).subspan(written, size), 1U + (seed % 17U));
+    auto const size = std::min<std::size_t>(actual.size() - written, call % 4 == 0 ? 0U : 1U + (seed % max_output));
+    auto const page = wire.subspan(offset, end - offset);
+    auto const quota = 1U + (seed % 17U);
+    auto const output = std::span(actual).subspan(written, size);
+    auto const step = decoder.step(page, final, output, quota, fragmented);
     auto progress = decoder.progress();
     if (progress.consumed_ > end - offset || progress.written_ > size) { return false; }
+    std::array<std::byte, max_output> other{};
+    auto const baseline = ordinary.step(page, final, std::span(other).first(size), quota);
+    if (ordinary.progress() != progress || baseline.has_value() != step.has_value()
+        || (step.has_value() ? *baseline.value_if() != *step.value_if() : *baseline.error_if() != *step.error_if())
+        || !std::ranges::equal(output.first(progress.written_), std::span(other).first(progress.written_))) {
+      return false;
+    }
     offset += progress.consumed_;
     written += progress.written_;
     if (progress.input_bytes_ != offset || progress.bit_offset_ > offset * byte_bits
@@ -95,7 +123,9 @@ auto compare_stream(std::span<std::byte const> wire, std::uint32_t seed, std::si
     }
     progress.consumed_ = 0;
     progress.written_ = 0;
-    return progress == reference
+    auto const report = decoder.observation();
+    return fragmented.matches(report, progress) && summary.records_ == report.records_
+           && summary.error_ == report.error_ && progress == reference
            && std::ranges::equal(std::span(expected).first(produced), std::span(actual).first(written));
   }
   return false;

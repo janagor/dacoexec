@@ -129,6 +129,30 @@ inline auto trace_checks() noexcept -> int
   constexpr std::array<unsigned char, 21> gzip_wire{
     0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 0x73, 4, 0, 0x8b, 0x9e, 0xd9, 0xd3, 1, 0, 0, 0
   };
+  deflate::decoder decoder;
+  std::array<std::byte, 4> output{};
+  unsigned exact = 0;
+  auto inspect = [&](trace::event const &event) noexcept -> trace::control {
+    if (auto const *token = std::get_if<trace::token>(&event.data_)) {
+      if (token->operation_ == trace::operation::literal && event.bits_ == trace::interval{ .begin_ = 3, .end_ = 11 }
+          && token->literal_length_.bits_ == event.bits_ && event.bytes_ == trace::interval{ .begin_ = 0, .end_ = 1 }) {
+        ++exact;
+      }
+      if (token->operation_ == trace::operation::match && event.bits_ == trace::interval{ .begin_ = 21, .end_ = 33 }
+          && token->literal_length_.bits_ == trace::interval{ .begin_ = 21, .end_ = 28 }
+          && token->distance_code_.bits_ == trace::interval{ .begin_ = 28, .end_ = 33 }
+          && event.bytes_ == trace::interval{ .begin_ = 1, .end_ = 4 }
+          && token->source_ == trace::interval{ .begin_ = 0, .end_ = 3 }) {
+        ++exact;
+      }
+    }
+    return trace::control::proceed;
+  };
+  if (!decoder.reset().has_value()
+      || !decoder.step(std::as_bytes(std::span(raw)), true, output, 512, inspect).has_value()
+      || !decoder.progress().complete_ || exact != 2) {
+    return 63;
+  }
   if (!observation::exercise<deflate::decoder>(raw)) { return 60; }
   if (!observation::exercise<zlib::decoder>(zlib_wire)) { return 61; }
   if (!observation::exercise<gzip::decoder>(gzip_wire)) { return 62; }

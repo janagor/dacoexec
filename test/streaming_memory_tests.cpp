@@ -8,6 +8,8 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/bzip2.hpp>
+#include <dacoexec/decoder.hpp>
+#include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
@@ -20,6 +22,7 @@
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/timeseries.hpp>
+#include <dacoexec/trace.hpp>
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>
 
@@ -637,6 +640,42 @@ auto check_numeric_memory() -> void
   }
 }
 
+void check_trace_memory()
+{
+  {
+    peak_allocations const counter;
+    if (dacoexec::test::trace_checks() != 0 || counter.attempts() != 0) {
+      throw std::logic_error("Observed decoder recovery allocated or failed");
+    }
+  }
+  // Stream empty stored blocks through the same bounded collector.
+  namespace tr = dacoexec::trace;
+  constexpr std::array block{ std::byte{ 0 }, std::byte{ 0 }, std::byte{ 0 }, std::byte{ 255 }, std::byte{ 255 } };
+  for (unsigned const count : { 16U, 160U }) {
+    std::vector<std::byte> wire;
+    for (unsigned i = 0; i < count; ++i) { wire.insert(wire.end(), block.begin(), block.end()); }
+    std::span(wire).last(block.size()).front() = std::byte{ 1 };
+    constexpr std::size_t capacity = 8;
+    std::array<tr::event, capacity> records{};
+    auto pending = std::span(records).subspan(0);
+    auto collect = [&](tr::event const &event) noexcept -> tr::control {
+      if (pending.empty()) { return tr::control::cancel; }
+      pending.front() = event;
+      pending = pending.subspan(1);
+      return pending.empty() ? tr::control::suppress : tr::control::proceed;
+    };
+    dacoexec::deflate::decoder decoder;
+    peak_allocations const counter;
+    constexpr dacoexec::work_quota work = 4096;
+    if (!decoder.reset().has_value() || !decoder.step(wire, true, {}, work, collect).has_value()
+        || !decoder.progress().complete_ || decoder.progress().blocks_ != count || !pending.empty()
+        || decoder.observation().omitted_ + records.size() != decoder.observation().records_
+        || counter.attempts() != 0) {
+      throw std::logic_error("Observed DEFLATE allocation or event count mismatch");
+    }
+  }
+}
+
 void check_rle_memory()
 {
   {
@@ -707,6 +746,7 @@ auto main(int argc, char **argv) -> int
       static_cast<void>(exercise<false>(large_size));
       static_cast<void>(exercise<true>(large_size));
     } else {
+      check_trace_memory();
       check_rle_memory();
       check_integer_memory();
       check_numeric_memory();

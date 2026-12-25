@@ -57,6 +57,9 @@ member cannot revoke verification of the first. A DRL1 header that
 declares four bytes with a cap of three fails at byte 21 before any body
 read, even if the body is missing. No part of a failing frame is delivered.
 
+See [synchronous observation](tracing.md) for the optional DEFLATE-family
+event stream, bounded collectors and allocation measurements.
+
 ## Throughput baseline
 
 Use the Clang shell without sanitizers. The standalone benchmark prepares
@@ -198,9 +201,9 @@ had eight-byte alignment. Their sizes can change across builds.
 | Decoder | Object bytes | Caller scratch | Output policy |
 | --- | ---: | --- | --- |
 | DRL1 | 248 | One frame, up to 16 MiB | Cumulative plaintext |
-| Raw DEFLATE | 38696 | None | Cumulative plaintext |
-| zlib | 38728 | None | Cumulative plaintext |
-| gzip | 38744 | None | Cumulative across all members |
+| Raw DEFLATE | 38840 | None | Cumulative plaintext |
+| zlib | 38872 | None | Cumulative plaintext |
+| gzip | 38920 | None | Cumulative across all members |
 
 Set `max_output_bytes_` explicitly when processing untrusted streams.
 The default is `UINT64_MAX`. Zero admits empty plaintext. The benchmark
