@@ -1,6 +1,6 @@
-#include "../test/support/encode_cases.hpp"
 // Standalone release measurement. See docs/strict-decoding.md.
 #include "../src/decoder_driver.hpp"
+#include "../test/support/encode_cases.hpp"
 #include "../test/support/host_io.hpp"
 #include "../test/support/peak_allocations.hpp"
 #include <algorithm>
@@ -69,5 +69,5 @@ int main()
   });
   measure("deflate", plain, test::encode_bytes<deflate::encode_options>(plain), read_stream<deflate::decoder>);
   measure("zlib", plain, test::encode_bytes<zlib::encode_options>(plain), read_stream<zlib::decoder>);
-  measure("gzip", plain, gzip::compress(plain), read_stream<gzip::decoder>);
+  measure("gzip", plain, test::encode_bytes<gzip::encode_options>(plain), read_stream<gzip::decoder>);
 }

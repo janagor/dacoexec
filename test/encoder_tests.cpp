@@ -20,6 +20,7 @@
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/gzip.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
@@ -246,7 +247,8 @@ TEST_CASE("Native DEFLATE handles separate EOF, one-byte reads and failed output
 {
   namespace raw = dacoexec::deflate;
   std::array<std::byte, 4> input{};
-  std::array<std::byte, 32> archive{};
+  constexpr std::size_t capacity = 32;
+  std::array<std::byte, capacity> archive{};
   auto remaining = std::span<std::byte const>(input);
   auto source = [&](std::span<std::byte> page) -> read_result {
     if (remaining.empty()) { return { .final_ = true }; }
@@ -287,7 +289,8 @@ template<class Options> void check_native_contract(Options settings)
   using dacoexec::test::page_source;
   using dacoexec::test::bounded_sink;
   constexpr std::array input{ std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
-  std::array<std::byte, 128> wire{};
+  constexpr std::size_t capacity = 128;
+  std::array<std::byte, capacity> wire{};
   settings.block_size_ = 3;
   settings.max_input_bytes_ = input.size();
   page_source source{ .remaining_ = input };
@@ -328,7 +331,7 @@ template<class Options> void check_native_contract(Options settings)
   auto const failed = encode(broken, sink, settings);
   REQUIRE(failed.error_if());
   CHECK(*failed.error_if() == failure{ errc::io_error, field::input });
-  std::stop_source stop;
+  std::stop_source const stop;
   page_source reader{ .remaining_ = input };
   auto cancel = [&](auto page) -> read_result {
     static_cast<void>(stop.request_stop());
@@ -354,4 +357,5 @@ TEST_CASE("Public native calls stop on short writes, cancellation and framing li
   check_native_contract(dacoexec::rle::encode_options{});
   check_native_contract(dacoexec::deflate::encode_options{});
   check_native_contract(dacoexec::zlib::encode_options{});
+  check_native_contract(dacoexec::gzip::encode_options{});
 }

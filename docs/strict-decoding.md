@@ -167,6 +167,8 @@ specific [DRL1](../test/cmake/strict/rle_cases.hpp) or
 [DEFLATE family](../test/cmake/strict/stream_cases.hpp) assertion that must
 catch each defect. A crash or unrelated failure never counts as a kill. Both
 campaigns must agree and the source and fixture hashes must stay unchanged.
+The runner also builds a separate [native encoder probe](encoding.md#local-checks)
+with exceptions enabled.
 
 ## Native qualification
 

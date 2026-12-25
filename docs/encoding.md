@@ -10,6 +10,7 @@ only during its callback.
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |
 | `zlib` | `<dacoexec/zlib.hpp>` | 65535 | 65535 | `blocks_` |
+| `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
 
 ```cpp
 #include <algorithm>
@@ -38,7 +39,7 @@ int main()
   if (encoded.error_if()) { return 1; }
   auto const &stats = *encoded.value_if();
   if (stats.status_ == dacoexec::encode_status::cancelled) { return 2; }
-  return stats.frames_ == 1 && stats.output_bytes_ == wire.size() ? 0 : 3;
+  return stats.input_bytes_ == text.size() && stats.output_bytes_ == wire.size() ? 0 : 3;
 }
 ```
 
@@ -64,3 +65,61 @@ statistics with status `cancelled`. Input counts include bytes already
 read. Output counts include only bytes accepted by the sink. Only
 `encode_status::complete` certifies the encoded stream. Publish a file
 only after successful completion, flush and close.
+
+Raw DEFLATE, zlib and gzip read up to one byte beyond a block to decide
+whether it is final. Even an empty stream has one final block. A complete
+gzip run writes a single member. A cancelled run can have an incomplete
+block or trailer on the wire. Discard that output.
+
+## Local checks
+
+The [mutation runner](../test/mutation/run.py) rebuilds the
+[native fixture](../test/mutation/encoder.cpp) and the exception-disabled
+decoder probe separately. Run `CXX=clang++ python3 test/mutation/run.py`
+from the Clang shell. The encoder cases check the exact DRL1 output cap,
+the final raw block bit, Adler-32 and CRC32. Each mutation has a designated
+exit code, so a failed build or a different assertion cannot pass the check.
+
+### Native release comparison
+
+The standalone benchmark uses the [decoder baseline](strict-decoding.md#throughput-baseline)
+corpus of one MiB of 32-byte runs, cycling through values 0–250. It passes
+a single-pass reader and a counting destination, checks completion and
+counts C++ allocation attempts. It measures the median of five batches
+of five encodes per codec with default options.
+
+```sh
+clang++ -std=c++20 -O3 -DNDEBUG -Iinclude benchmarks/encode_baseline.cpp \
+  test/support/peak_allocations.cpp -o out/encode-baseline
+out/encode-baseline
+```
+
+The release comparison used `12b61b1` as the baseline on a
+Linux x86-64 Intel Core i5-12450H using the locked Clang 22.1.5 shell.
+Both binaries ran without sanitizers on CPU 5. After warmup, two repeat comparisons
+alternated the order of the binaries. The table gives the median of
+the resulting six benchmark runs for each binary.
+The baseline used the same byte vector, counting sink and batch sizes.
+
+| Codec | Before MiB/s | Native MiB/s | Wire bytes | Allocations before / native | Peak bytes before / native |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| DRL1 | 190.58 | 958.32 | 65570 | 11 / 2 | 2105432 / 2105344 |
+| Raw DEFLATE | 22.84 | 23.12 | 7280 | 13179 / 13179 | 1969431 / 1969432 |
+| zlib | 21.18 | 21.16 | 7286 | 13179 / 13179 | 1969431 / 1969432 |
+| gzip | 21.43 | 22.03 | 7298 | 13179 / 13179 | 1969431 / 1969432 |
+
+The first comparison shortly after the test builds suggested a 23% loss
+for zlib and 10% for gzip. Even the unchanged baseline varied from 12 to
+21 MiB/s for zlib and 11 to 22 MiB/s for gzip. Neither loss repeated in
+the two follow-up comparisons after the host load dropped. The extra byte
+of peak storage in each DEFLATE encoder holds the lookahead byte. DRL1
+reuses a packet buffer and stages input directly into its block.
+
+GCC 16.2.0 and Clang 22.1.5 passed the native suites, including CLI
+interoperability, header probes, installed and embedded consumers and
+the tenfold streaming memory check. Clang also exercised the optional
+execution build. Clang libFuzzer with ASan and UBSan passed 900 seconds
+each for the cross-codec, raw DEFLATE, zlib, gzip and bzip2 round trips
+and the BWT-RLE and bzip2 decoder targets. Both mutation passes caught
+all fourteen changes at their designated assertions. MSVC and Apple Clang
+remain unverified.

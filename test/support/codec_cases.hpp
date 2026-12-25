@@ -181,9 +181,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     zlib::encode_options{});
   visit("gzip",
     "",
-    gzip::compress_stream<Source &, WireSink &>,
+    encode_checked<gzip::encode_options, Source, WireSink>,
     read_stream<gzip::decoder, Archive &, PlainSink &>,
-    gzip::stream_options{});
+    gzip::encode_options{});
   visit("lz4",
     "",
     lz4::compress_stream<Source &, WireSink &>,

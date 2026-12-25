@@ -68,5 +68,37 @@
     "pattern": "history_\\.reset\\(\\);",
     "replacement": "",
     "assertion": 53
+  },
+  {
+    "name": "DRL1 exact output allowance",
+    "probe": "encoder",
+    "header": "detail/codec/encode_io.hpp",
+    "pattern": "next > limit_",
+    "replacement": "next >= limit_",
+    "assertion": 61
+  },
+  {
+    "name": "DEFLATE final bit",
+    "probe": "encoder",
+    "header": "detail/deflate/encode.hpp",
+    "pattern": "static_cast<unsigned>\\(final\\) \\| 2U",
+    "replacement": "2U",
+    "assertion": 62
+  },
+  {
+    "name": "zlib omitted Adler update",
+    "probe": "encoder",
+    "header": "detail/zlib/stream.hpp",
+    "pattern": "checksum_\\.update\\(block\\);",
+    "replacement": "",
+    "assertion": 63
+  },
+  {
+    "name": "gzip omitted CRC update",
+    "probe": "encoder",
+    "header": "detail/gzip/stream.hpp",
+    "pattern": "checksum_ = support::extend_crc32\\(checksum_, block\\);",
+    "replacement": "",
+    "assertion": 64
   }
 ]

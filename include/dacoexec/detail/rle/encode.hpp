@@ -17,6 +17,7 @@
 #include <vector>
 
 namespace dacoexec::detail::rle {
+inline constexpr std::size_t default_block_size = 1U << 20U;
 inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'R', 'L', '1' }>;
 
 template<class Output> struct frame_encoder

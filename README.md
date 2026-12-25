@@ -132,7 +132,10 @@ or `char8_t`, including unsized and single-pass ranges. As with standard C++20
 adaptors, move a move-only view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DRL1, raw DEFLATE, zlib and gzip decoding, use the
+For DRL1, raw DEFLATE, zlib and gzip, use the
+[native encoder](docs/encoding.md) with source and sink callbacks.
+Check both the result and `encode_status::complete` before using its
+output. For decoding use the
 [strict decoder](docs/strict-decoding.md#strict-headers-and-capability-checks)
 with input and output spans. The [step loop](docs/rle.md) shows how to
 supply new pages, handle failures and check completion.

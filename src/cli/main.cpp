@@ -216,7 +216,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else if (options.algorithm_ == "bzip2") {
     static_cast<void>(dacoexec::bzip2::compress_stream(source, output, { .level_ = options.level_ }));
   } else if (options.algorithm_ == "gzip") {
-    static_cast<void>(dacoexec::gzip::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::gzip::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "zlib") {
     dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
@@ -470,7 +472,9 @@ try {
   }
   if (algorithm == "deflate" || algorithm == "zlib" || algorithm == "gzip") {
     if (block_size_option->count() == 0) { block_size = dacoexec::deflate::encode_options{}.block_size_; }
-    dacoexec::detail::deflate::validate_block_size(block_size);
+    if (block_size > dacoexec::detail::deflate::max_block_size) {
+      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "DEFLATE block size must be in [1, 65535]");
+    }
   }
   auto const status = process({ .input_name_ = input,
     .output_name_ = output,

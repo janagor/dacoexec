@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/zlib/stream.hpp>
 #include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/result.hpp>
@@ -22,6 +23,7 @@ struct encode_options
 //! Borrow both callbacks for this operation. Only encode_status::complete
 //! certifies the output. See docs/encoding.md for limits and cancellation.
 template<encode_source Source, encode_sink Sink>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
 [[nodiscard]] auto encode(Source &&source, Sink &&sink, encode_options options = {}, std::stop_token const &stop = {})
   -> result<encode_statistics>
 { return detail::zlib::encode(source, sink, options, stop); }

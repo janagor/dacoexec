@@ -87,7 +87,9 @@ int main()
     std::vector<std::byte> plain(input.size());
     dacoexec::gzip::decoder stream;
     if (!stream.reset({ .max_output_bytes_ = input.size() }).has_value()) { return 1; }
-    auto const outcome = stream.step(dacoexec::gzip::compress(input), true, plain, 512);
+    std::vector<std::byte> gzip_wire;
+    if (!encode_fixture(input, gzip_wire, dacoexec::gzip::encode_options{}).has_value()) { return 1; }
+    auto const outcome = stream.step(gzip_wire, true, plain, 512);
     if (!outcome.has_value() || *outcome.value_if() != dacoexec::step_status::done || plain != input) { return 1; }
   }
   if (dacoexec::mtf::decode(dacoexec::mtf::encode(input)) != input) { return 1; }

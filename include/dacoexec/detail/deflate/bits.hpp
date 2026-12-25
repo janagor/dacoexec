@@ -2,7 +2,6 @@
 #ifndef DACOEXEC_DEFLATE_BITS_HPP
 #define DACOEXEC_DEFLATE_BITS_HPP
 
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/count.hpp>
@@ -26,16 +25,6 @@ template<class Sink> class bit_writer
   std::uint32_t buffer_ = 0;
   unsigned pending_ = 0;
 
-  auto send(std::span<std::byte const> bytes) -> result<void>
-  {
-    if constexpr (std::same_as<decltype(sink_.get().write(bytes)), void>) {
-      sink_.get().write(bytes);
-      return result<void>::success();
-    } else {
-      return sink_.get().write(bytes);
-    }
-  }
-
 public:
   explicit bit_writer(Sink &sink) : sink_(sink) {}
 
@@ -50,7 +39,7 @@ public:
     pending_ += width;
     while (pending_ >= octet) {
       auto const byte = static_cast<std::byte>(buffer_);
-      auto const written = send(std::span(&byte, 1));
+      auto const written = sink_.get().write(std::span(&byte, 1));
       if (!written.has_value()) { return written; }
       buffer_ >>= octet;
       pending_ -= octet;
@@ -66,7 +55,7 @@ public:
       return result<void>::fail({ errc::numeric_overflow, field::output });
     }
     position_ += bytes.size() * std::uint64_t{ octet };
-    return send(bytes);
+    return sink_.get().write(bytes);
   }
 
   // Huffman words alone are transmitted most significant code bit first.

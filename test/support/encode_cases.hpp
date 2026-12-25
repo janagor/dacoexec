@@ -15,6 +15,7 @@
 
 namespace dacoexec::test {
 template<class Options, class Source, class Destination>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) The reader borrows the source for this call.
 auto write_stream(Source &&source, Destination &&destination, Options options) -> result<encode_statistics>
 {
   client::encode_reader reader(source);

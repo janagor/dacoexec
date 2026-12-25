@@ -1,4 +1,4 @@
-"""Rebuild strict probes against disposable single-site mutants, twice."""
+"""Rebuild strict and native encoding probes against disposable single-site mutants, twice."""
 
 from hashlib import sha256
 import json
@@ -13,13 +13,17 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path(__file__).with_name("manifest.json")
-PROBE = ROOT / "test/cmake/strict/main.cpp"
+PROBES = {
+    "strict": ROOT / "test/cmake/strict/main.cpp",
+    "encoder": Path(__file__).with_name("encoder.cpp"),
+}
 
 
 def snapshot():
     paths = [
         "include",
         "test/cmake/strict",
+        "test/mutation",
         "test/support",
         "test/fixtures",
         "fuzz_test/corpus",
@@ -32,7 +36,7 @@ def snapshot():
     }
 
 
-def probe(case=None):
+def probe(target, case=None):
     with tempfile.TemporaryDirectory() as temporary:
         stage = Path(temporary)
         headers = shutil.copytree(ROOT / "include", stage / "include")
@@ -47,17 +51,13 @@ def probe(case=None):
                 return "invalid"
             path.write_text(patched)
 
-        binary = stage / "strict"
+        binary = stage / target
         compiler = shlex.split(os.environ.get("CXX", "c++"))
-        flags = [
-            "-std=c++20",
-            "-fno-exceptions",
-            "-DDACOEXEC_TEST_NO_EXCEPTIONS",
-            "-I",
-            headers,
-        ]
+        flags = ["-std=c++20", "-I", headers]
+        if target == "strict":
+            flags.extend(["-fno-exceptions", "-DDACOEXEC_TEST_NO_EXCEPTIONS"])
         try:
-            build = subprocess.run([*compiler, *flags, PROBE, "-o", binary], timeout=90)
+            build = subprocess.run([*compiler, *flags, PROBES[target], "-o", binary], timeout=90)
             if build.returncode:
                 return "invalid"
             status = subprocess.run([binary], timeout=10).returncode
@@ -74,12 +74,13 @@ def probe(case=None):
 
 
 def campaign(cases):
-    baseline = probe()
-    if baseline != "passed":
-        raise RuntimeError(f"Clean baseline {baseline}")
+    for target in PROBES:
+        baseline = probe(target)
+        if baseline != "passed":
+            raise RuntimeError(f"Clean {target} baseline {baseline}")
     results = []
     for case in cases:
-        outcome = probe(case)
+        outcome = probe(case.get("probe", "strict"), case)
         print(f"{case['name']}: {outcome}", flush=True)
         results.append(outcome)
     return results

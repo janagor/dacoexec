@@ -1,0 +1,52 @@
+// Native encoder decisions and wire bytes for targeted single-site mutations.
+#include "../fixtures/encode.hpp"
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <dacoexec/deflate.hpp>
+#include <dacoexec/gzip.hpp>
+#include <dacoexec/rle.hpp>
+#include <dacoexec/zlib.hpp>
+#include <span>
+#include <vector>
+
+namespace {
+auto matches(auto options, auto const &expected) -> bool
+{
+  constexpr std::array input{ std::byte{ 'A' } };
+  std::vector<std::byte> wire;
+  options.max_output_bytes_ = expected.size();
+  return encode_fixture(input, wire, options).has_value()
+         && std::ranges::equal(wire, std::as_bytes(std::span(expected)));
+}
+}// namespace
+
+auto main() -> int
+try {
+  constexpr int exact_limit_failure = 61;
+  constexpr int raw_failure = 62;
+  constexpr int adler_failure = 63;
+  constexpr int crc_failure = 64;
+  // A three-byte run saves one byte, exactly filling a 36-byte archive.
+  constexpr auto repeat = std::byte{ 'A' };
+  constexpr std::array input{ repeat, repeat, repeat };
+  constexpr std::size_t exact = 36;
+  std::vector<std::byte> wire;
+  if (!encode_fixture(input, wire, dacoexec::rle::encode_options{ .max_output_bytes_ = exact }).has_value()
+      || wire.size() != exact) {
+    return exact_limit_failure;
+  }
+  // Fixed block for 'A', then the same bytes with RFC 1950 and RFC 1952 framing.
+  constexpr std::array<unsigned char, 3> raw{ 0x73, 4, 0 };
+  constexpr std::array<unsigned char, 9> zlib{ 0x78, 0x9c, 0x73, 4, 0, 0, 0x42, 0, 0x42 };
+  constexpr std::array<unsigned char, 21> gzip{
+    0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 0x73, 4, 0, 0x8b, 0x9e, 0xd9, 0xd3, 1, 0, 0, 0
+  };
+  if (!matches(dacoexec::deflate::encode_options{}, raw)) { return raw_failure; }
+  if (!matches(dacoexec::zlib::encode_options{}, zlib)) { return adler_failure; }
+  if (!matches(dacoexec::gzip::encode_options{}, gzip)) { return crc_failure; }
+  return 0;
+} catch (...) {
+  // A host exception is an unexpected failure, never a successful kill.
+  return 1;
+}

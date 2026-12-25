@@ -19,10 +19,8 @@
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/deflate/payload.hpp>
-#include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/error.hpp>
 #include <iterator>
 #include <random>
 #include <ranges>
@@ -38,20 +36,20 @@ namespace impl = dacoexec::detail::deflate;
 namespace raw = dacoexec::deflate;
 namespace host = dacoexec::test;
 using bytes = std::vector<std::byte>;
-using dacoexec::detail::io::iterator_sink;
 using dacoexec::errc;
 
 auto stored(bytes const &plain, std::size_t block_size) -> bytes
 {
   bytes result;
-  iterator_sink sink(std::back_inserter(result));
+  host::field_sink sink{ result };
   impl::bit_writer output(sink);
   auto remaining = std::span(plain);
-  do {
+  for (;;) {
     auto block = remaining.first(std::min(block_size, remaining.size()));
     remaining = remaining.subspan(block.size());
     REQUIRE(impl::write_stored(output, block, remaining.empty()).has_value());
-  } while (!remaining.empty());
+    if (remaining.empty()) { break; }
+  }
   CHECK(output.position() == result.size() * impl::octet);
   CHECK(host::valid_stream<raw::decoder>(result) == plain);
   return result;
@@ -76,7 +74,7 @@ TEST_CASE("DEFLATE stored writer splits at LEN and marks only the last block", "
     if (size > limit) { CHECK(encoded.at(header + limit) == std::byte{ 1 }); }
   }
   bytes result;
-  iterator_sink sink(std::back_inserter(result));
+  host::field_sink sink{ result };
   impl::bit_writer output(sink);
   REQUIRE(output.write(1, 1).has_value());
   REQUIRE(impl::write_stored(output, {}, true).has_value());
@@ -90,7 +88,7 @@ using dacoexec::detail::lz77::token;
 auto automatic(bytes const &plain, std::size_t block_size) -> bytes
 {
   bytes result;
-  iterator_sink sink(std::back_inserter(result));
+  auto sink = std::back_inserter(result);
   auto const stats = host::encode_checked(plain, sink, raw::encode_options{ .block_size_ = block_size });
   CHECK(stats.output_bytes_ == result.size());
   CHECK(host::valid_stream<raw::decoder>(result) == plain);
@@ -105,7 +103,7 @@ TEST_CASE("DEFLATE fixed codes use 285 for length 258 and preserve field order",
   constexpr auto value = std::byte{ 'A' };
   std::vector<token> const tokens{ { .literal_ = value }, { .length_ = match_length, .distance_ = 1 } };
   bytes result;
-  iterator_sink sink(std::back_inserter(result));
+  host::field_sink sink{ result };
   impl::bit_writer output(sink);
   REQUIRE(impl::write_fixed(output, tokens, true).has_value());
   REQUIRE(output.align().has_value());
@@ -126,7 +124,7 @@ TEST_CASE("DEFLATE costs include stored alignment and final compressed padding",
     for (bool const final : { false, true }) {
       CAPTURE(offset, final);
       bytes result;
-      iterator_sink sink(std::back_inserter(result));
+      host::field_sink sink{ result };
       impl::bit_writer fixed(sink);
       REQUIRE(fixed.write(0, offset).has_value());
       REQUIRE(impl::write_fixed(fixed, tokens, final).has_value());
@@ -415,7 +413,7 @@ TEST_CASE("Dynamic DEFLATE emits minimal counts for literal-only and singleton d
     impl::dynamic_codes codes;
     REQUIRE(codes.build(tokens).has_value());
     bytes result;
-    iterator_sink sink(std::back_inserter(result));
+    host::field_sink sink{ result };
     impl::bit_writer output(sink);
     REQUIRE(impl::write_dynamic(output, tokens, codes, true).has_value());
     REQUIRE(output.align().has_value());

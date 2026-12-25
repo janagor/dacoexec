@@ -6,35 +6,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/encode_io.hpp>
-#include <dacoexec/detail/codec/stream_statistics.hpp>
-#include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
 #include <dacoexec/detail/deflate/dynamic.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
-#include <dacoexec/detail/io/output_sink.hpp>
+#include <dacoexec/detail/deflate/input_bits.hpp>
+#include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
-#include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/encoder.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
-#include <functional>
 #include <limits>
-#include <ranges>
 #include <span>
 #include <stop_token>
-#include <utility>
 #include <vector>
 
 namespace dacoexec::detail::deflate {
 inline constexpr std::size_t max_block_size = std::numeric_limits<std::uint16_t>::max();
-
-struct encode_statistics
-{
-  std::uint64_t input_bytes_ = 0;
-  std::uint64_t output_bytes_ = 0;
-  std::uint64_t blocks_ = 0;
-};
 
 template<class S> auto write_stored(bit_writer<S> &output, std::span<std::byte const> block, bool final) -> result<void>
 {
@@ -207,7 +195,7 @@ struct raw_framing
 
   static void update(std::span<std::byte const> /*input*/) noexcept {}
 
-  static auto finish(auto & /*output*/, ::dacoexec::encode_statistics & /*stats*/) -> result<void>
+  static auto finish(auto & /*output*/, encode_statistics & /*stats*/) -> result<void>
   { return result<void>::success(); }
 };
 
@@ -235,7 +223,7 @@ public:
     return blocks_(bits_, input, final);
   }
 
-  auto finish(::dacoexec::encode_statistics &stats) -> result<void>
+  auto finish(encode_statistics &stats) -> result<void>
   {
     auto const aligned = bits_.align();
     if (!aligned.has_value()) { return aligned; }
@@ -259,62 +247,5 @@ auto encode(encode_source auto &source, encode_sink auto &sink, auto options, st
   -> codec::encode_result
 { return encode_framed(source, sink, options, stop, raw_framing{}); }
 
-inline void validate_block_size(std::size_t block_size)
-{
-  if (block_size == 0 || block_size > max_block_size) {
-    throw exception(errc::invalid_argument, "DEFLATE block size must be in [1, 65535]");
-  }
-}
-
-// Keep the writer's pending bits and the matcher's history across requests.
-// Checking the source sentinel after a full block resolves BFINAL without
-// staging a second block. Empty input still gets one final block.
-template<byte_input_range R, io::byte_output_sink S, class Emit> class encoder
-{
-public:
-  encoder(R &source, S &sink, std::size_t block_size, Emit emit)
-    : cursor_(std::ranges::begin(source)), end_(std::ranges::end(source)), output_(sink), block_size_(block_size),
-      emit_(std::move(emit))
-  { block_.reserve(block_size); }
-
-  [[nodiscard]] auto next() -> bool
-  {
-    if (finished_) { return false; }
-    block_.clear();
-    while (block_.size() < block_size_ && cursor_ != end_) {
-      codec::checked_add(stats_.input_bytes_, 1);
-      block_.push_back(support::to_byte(static_cast<std::ranges::range_value_t<R>>(*cursor_)));
-      std::ranges::advance(cursor_, 1);
-    }
-    finished_ = block_.size() < block_size_ || cursor_ == end_;
-    auto written = emit_(output_, std::span<std::byte const>(block_), finished_);
-    if (finished_ && written.has_value()) { written = output_.align(); }
-    if (auto const *error = written.error_if()) { throw exception(error->code_, "DEFLATE output failed"); }
-    codec::checked_add(stats_.blocks_, 1);
-    return true;
-  }
-
-  [[nodiscard]] auto statistics() const -> encode_statistics
-  { return { stats_.input_bytes_, output_.position() / octet, stats_.blocks_ }; }
-
-private:
-  std::ranges::iterator_t<R> cursor_;
-  std::ranges::sentinel_t<R> end_;
-  bit_writer<S> output_;
-  std::size_t block_size_;
-  Emit emit_;
-  std::vector<std::byte> block_;
-  encode_statistics stats_;
-  bool finished_ = false;
-};
-
-template<byte_input_range R, io::byte_output_sink S, class Emit>
-[[nodiscard]] auto encode(R &source, S &sink, std::size_t block_size, Emit emit) -> encode_statistics
-{
-  validate_block_size(block_size);
-  encoder stream(source, sink, block_size, std::move(emit));
-  while (stream.next()) {}
-  return stream.statistics();
-}
 }// namespace dacoexec::detail::deflate
 #endif// DACOEXEC_DEFLATE_ENCODE_HPP

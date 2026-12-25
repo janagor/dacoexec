@@ -76,7 +76,7 @@ For block size B and window W = 32768, the streaming encoder uses B staged
 bytes, up to W history bytes, one byte of lookahead, and up to B LZ77 tokens.
 The matcher adds at most W `size_t` links and W map nodes keyed by three-byte
 prefixes. Thus the main allocations total at most
-`B + W + B * sizeof(token) + W * (sizeof(size_t) + node_size)` bytes of
+`B + 1 + W + B * sizeof(token) + W * (sizeof(size_t) + node_size)` bytes of
 element storage, excluding allocator and container overhead. The encoder
 counts bits without allocating candidate output streams.
 
@@ -92,8 +92,8 @@ afresh for each block.
 The decoder contains a 32 KiB history window, a 258-byte pending token,
 three bounded dynamic tables and fixed width arrays. It never allocates.
 The fixed trees are shared. Source and destination buffers belong to the
-caller. The encoder view additionally retains one encoded block, bounded
-by B + 6 bytes including the partial byte from the previous block.
+caller. The encoder sends each completed byte or stored payload to the sink
+and retains partial bits across block boundaries.
 
 ## CLI and interoperability
 

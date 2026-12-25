@@ -108,7 +108,7 @@ TEST_CASE("zlib bounds matches by the advertised window across blocks", "[zlib]"
   constexpr std::array larger{ std::byte{ 0x18 }, std::byte{ 0x19 } };
   for (auto distance : { window, window + 1 }) {
     bytes encoded(small.begin(), small.end());
-    iterator_sink sink(std::back_inserter(encoded));
+    dacoexec::test::field_sink sink{ encoded };
     raw::bit_writer output(sink);
     REQUIRE(raw::write_stored(output, prefix, false).has_value());
     std::array const tokens{ dacoexec::detail::lz77::token{ .length_ = length, .distance_ = distance } };

@@ -1,12 +1,17 @@
+#include "../encode.hpp"
 #include <array>
+#include <cstddef>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/gzip_decoder.hpp>
+#include <vector>
 
 [[nodiscard]] auto installed_gzip_round_trip() -> bool
 {
   namespace codec = dacoexec::gzip;
   static_assert(codec::decoder_revision == 1);
-  auto const encoded = codec::compress(std::array{ 'A' });
+  std::vector<std::byte> encoded;
+  constexpr std::array input{ std::byte{ 'A' } };
+  if (!encode_fixture(input, encoded, codec::encode_options{}).has_value()) { return false; }
   std::array<std::byte, 1> plain{};
   codec::decoder decoder;
   if (!decoder.reset({ .max_output_bytes_ = 1 }).has_value()) { return false; }

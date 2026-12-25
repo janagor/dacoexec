@@ -22,6 +22,7 @@ struct stream_counts
 };
 
 template<class Decoder, class Source, class Destination>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) The reader borrows the source for this call.
 auto read_stream(Source &&source, Destination &&destination, deflate::limits limits = {}) -> result<stream_counts>
 {
   using outcome = result<stream_counts>;
@@ -30,7 +31,7 @@ auto read_stream(Source &&source, Destination &&destination, deflate::limits lim
   if (auto const *error = ready.error_if()) { return outcome::fail(*error); }
   client::range_reader pages(source);
   auto const step = detail::with_byte_sink(
-    std::forward<Destination>(destination), [&](auto &sink) { return client::drive(decoder, pages, sink); });
+    std::forward<Destination>(destination), [&](auto &sink) -> auto { return client::drive(decoder, pages, sink); });
   if (auto const *error = step.error_if()) { return outcome::fail(*error); }
   auto const progress = decoder.progress();
   if (!progress.complete_) { throw std::logic_error("Unexpected cancellation"); }

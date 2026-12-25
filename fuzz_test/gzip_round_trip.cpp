@@ -1,3 +1,4 @@
+#include "../test/support/encode_cases.hpp"
 #include "../test/support/stream_cases.hpp"
 #include <algorithm>
 #include <cstddef>
@@ -14,9 +15,11 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const input = std::as_bytes(std::span(data, std::min(size, input_limit)));
   for (auto block_size : { split, input_limit }) {
     auto const cut = block_size == split ? input.size() / 2 : input.size();
-    auto encoded = dacoexec::gzip::compress(input.first(cut), { .block_size_ = block_size });
+    auto encoded =
+      dacoexec::test::encode_bytes<dacoexec::gzip::encode_options>(input.first(cut), { .block_size_ = block_size });
     if (block_size == split) {
-      auto second = dacoexec::gzip::compress(input.subspan(cut), { .block_size_ = block_size });
+      auto second =
+        dacoexec::test::encode_bytes<dacoexec::gzip::encode_options>(input.subspan(cut), { .block_size_ = block_size });
       encoded.insert(encoded.end(), second.begin(), second.end());
     }
     auto const decoded =

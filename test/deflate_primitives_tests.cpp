@@ -1,13 +1,15 @@
+#include "support/deflate_fields.hpp"
 #include "support/field_checks.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
+#include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
-#include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/error.hpp>
-#include <iterator>
+#include <dacoexec/detail/deflate/input_bits.hpp>
+#include <dacoexec/detail/deflate/matches.hpp>
+#include <dacoexec/errc.hpp>
 #include <vector>
 
 namespace {
@@ -48,7 +50,7 @@ TEST_CASE("DEFLATE fields and Huffman words agree with a single-bit oracle at ev
       bit_oracle oracle;
       oracle.append(prefix, false, offset);
       bytes actual;
-      dacoexec::detail::io::iterator_sink sink(std::back_inserter(actual));
+      dacoexec::test::field_sink sink{ actual };
       raw::bit_writer writer(sink);
       REQUIRE(writer.write(prefix, offset).has_value());
       if (width != 0 && width < field_bits) {
@@ -95,7 +97,7 @@ TEST_CASE("DEFLATE alignment leaves the next byte untouched and fields are bound
   CHECK(field_error(short_reader.read(short_width + 1)) == errc::invalid_argument);
   CHECK(field_error(short_reader.read(short_width)) == errc::truncated_input);
   bytes output;
-  dacoexec::detail::io::iterator_sink sink(std::back_inserter(output));
+  dacoexec::test::field_sink sink{ output };
   raw::bit_writer writer(sink);
   CHECK(dacoexec::test::field_error(writer.write(0, short_width + 1)) == errc::invalid_argument);
   CHECK(dacoexec::test::field_error(writer.write(2, 1)) == errc::invalid_argument);
