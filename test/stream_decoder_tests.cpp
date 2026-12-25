@@ -8,6 +8,7 @@
 #include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/deflate/payload.hpp>
+#include <dacoexec/detail/deflate/stream_decoder.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
@@ -247,4 +248,24 @@ TEST_CASE("A 258-byte match reserves once, then drains over one-byte output page
   }
   CHECK(stream.state_.progress_.decoded_bytes_ == 1);
   CHECK(stream.state_.progress_.delivered_bytes_ == 0);
+}
+
+TEST_CASE("Only raw DEFLATE requires EOF after payload alignment", "[stream-decoder]")
+{
+  constexpr std::array<unsigned char, 3> wire{ 3, 252, 0xa5 };
+  driver wrapped;
+  REQUIRE(wrapped.run(wire, wire.size()).has_value());
+  CHECK(wrapped.state_.progress_.input_bytes_ == 2);
+  CHECK(wrapped.state_.progress_.bit_offset_ == 16);
+  raw::stream_decoder<raw::raw_stream> decoder;
+  auto const input = std::as_bytes(std::span(wire));
+  REQUIRE(decoder.reset().has_value());
+  CHECK(*decoder.step(input, true, {}, 32).error_if() == failure{ errc::invalid_payload, field::end_of_stream, 16 });
+  CHECK(decoder.progress().input_bytes_ == 2);
+  REQUIRE(decoder.reset().has_value());
+  CHECK(*decoder.step(input.first(2), false, {}, 32).value_if() == dacoexec::step_status::need_input);
+  CHECK_FALSE(decoder.progress().complete_);
+  CHECK(*decoder.step({}, true, {}, 1).value_if() == dacoexec::step_status::done);
+  CHECK(decoder.progress().complete_);
+  CHECK(decoder.progress().verified_bytes_ == 0);
 }
