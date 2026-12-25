@@ -12,7 +12,8 @@ foreach(
         result
         decoder
         rle_decoder
-        deflate_decoder)
+        deflate_decoder
+        zlib_decoder)
   set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}.cpp")
   file(
     GENERATE
@@ -32,7 +33,7 @@ function(add_decoder_consumer name)
                UNITY_BUILD OFF
                DISABLE_PRECOMPILE_HEADERS ON)
   add_test(NAME ${name} COMMAND ${name})
-  foreach(codec IN ITEMS rle inflate)
+  foreach(codec IN ITEMS rle inflate zlib)
     file(
       GLOB
       corpus

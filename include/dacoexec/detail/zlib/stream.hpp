@@ -9,14 +9,10 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
-#include <dacoexec/detail/deflate/inflate.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/zlib/format.hpp>
-#include <dacoexec/error.hpp>
-#include <functional>
 #include <ranges>
 #include <span>
-#include <utility>
 
 namespace dacoexec::detail::zlib {
 template<byte_input_range R, io::byte_output_sink S>
@@ -44,54 +40,5 @@ template<byte_input_range R, io::byte_output_sink S>
   return stats;
 }
 
-template<byte_input_range R> [[nodiscard]] auto read_header(deflate::bit_reader<R> &input) -> unsigned
-{
-  constexpr unsigned method_mask = 0x0f;
-  constexpr unsigned method = 8;
-  constexpr unsigned max_info = 7;
-  constexpr unsigned divisor = 31;
-  constexpr unsigned dictionary = 0x20;
-  auto const cmf = input.read(deflate::octet);
-  auto const flags = input.read(deflate::octet);
-  auto const info = cmf >> 4U;
-  if (((cmf << deflate::octet) | flags) % divisor != 0 || info > max_info) {
-    throw exception(errc::invalid_archive, "Invalid zlib header");
-  }
-  if ((cmf & method_mask) != method || (flags & dictionary) != 0) {
-    throw exception(errc::unsupported_coder, "Unsupported zlib method or preset dictionary");
-  }
-  return 1U << (info + deflate::octet);
-}
-
-template<io::byte_output_sink S> struct checksum_sink
-{
-  std::reference_wrapper<S> sink_;
-  adler32 checksum_;
-
-  void write(std::span<std::byte const> bytes)
-  {
-    checksum_.update(bytes);
-    sink_.get().write(bytes);
-  }
-};
-
-template<byte_input_range R, io::byte_output_sink S>
-[[nodiscard]] auto decode(R &source, S &sink, std::uint64_t limit) -> deflate::inflate_statistics
-{
-  deflate::bit_reader input(source);
-  auto const window = read_header(input);
-  deflate::inflater stream(std::move(input), limit, deflate::history_limit{ window });
-  checksum_sink<S> output{ sink, {} };
-  auto stats = deflate::drain(stream, output);
-  auto &reader = stream.reader();
-  std::uint32_t expected = 0;
-  for (std::size_t i = 0; i < trailer_size; ++i) {
-    expected = (expected << deflate::octet) | reader.read(deflate::octet);
-  }
-  if (expected != output.checksum_.value()) { throw exception(errc::checksum_mismatch, "Invalid zlib Adler-32"); }
-  if (!reader.empty()) { throw exception(errc::invalid_payload, "Trailing bytes after zlib stream"); }
-  codec::checked_add(stats.input_bytes_, overhead);
-  return stats;
-}
 }// namespace dacoexec::detail::zlib
 #endif// DACOEXEC_DETAIL_ZLIB_STREAM_HPP

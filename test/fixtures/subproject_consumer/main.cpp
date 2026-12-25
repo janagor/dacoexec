@@ -68,7 +68,13 @@ int main()
     auto const outcome = stream.step(dacoexec::deflate::compress(input), true, plain, 512);
     if (!outcome.has_value() || *outcome.value_if() != dacoexec::step_status::done || plain != input) { return 1; }
   }
-  if (dacoexec::zlib::decompress(dacoexec::zlib::compress(input)) != input) { return 1; }
+  {
+    std::vector<std::byte> plain(input.size());
+    dacoexec::zlib::decoder stream;
+    if (!stream.reset({ .max_output_bytes_ = input.size() }).has_value()) { return 1; }
+    auto const outcome = stream.step(dacoexec::zlib::compress(input), true, plain, 512);
+    if (!outcome.has_value() || *outcome.value_if() != dacoexec::step_status::done || plain != input) { return 1; }
+  }
   if (dacoexec::bzip2::decompress(dacoexec::bzip2::compress(input, { .level_ = 1 })) != input) { return 1; }
   if (dacoexec::gzip::decompress(dacoexec::gzip::compress(input)) != input) { return 1; }
   if (dacoexec::mtf::decode(dacoexec::mtf::encode(input)) != input) { return 1; }

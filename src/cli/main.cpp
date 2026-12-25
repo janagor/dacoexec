@@ -41,6 +41,7 @@
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/zlib.hpp>
+#include <dacoexec/zlib_decoder.hpp>
 #include <span>
 #include <vector>
 
@@ -281,8 +282,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     static_cast<void>(
       dacoexec::gzip::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else if (options.format_ == "zlib") {
-    static_cast<void>(
-      dacoexec::zlib::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    auto const status = decode_stream<dacoexec::zlib::decoder>(source, output, options.output_limit_);
+    if (!status.has_value()) { return status; }
   } else if (options.format_ == "deflate") {
     auto const status = decode_stream<dacoexec::deflate::decoder>(source, output, options.output_limit_);
     if (!status.has_value()) { return status; }

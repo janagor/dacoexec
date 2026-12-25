@@ -41,7 +41,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
 | `<dacoexec/gzip.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
-| `<dacoexec/zlib.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
+| `<dacoexec/zlib.hpp>`, `<dacoexec/zlib_decoder.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
 | `<dacoexec/packing.hpp>` | [Fixed-width packing, frame of reference and Simple-8b](docs/packing.md) |
@@ -488,11 +488,11 @@ output only after validating the last member and reaching EOF.
 
 ## zlib streams
 
-Use [`<dacoexec/zlib.hpp>`](docs/zlib.md) for a single RFC 1950 stream.
-`dacoexec::zlib` provides `compress`, `decompress`, `compress_stream` and
-`decompress_stream`. The decoder rejects preset dictionaries and trailing
-data. Streaming sinks may receive the entire plaintext before the Adler-32
-check. The CLI publishes output only after successful validation.
+Use [`<dacoexec/zlib.hpp>`](docs/zlib.md) to write a single RFC 1950 stream.
+`<dacoexec/zlib_decoder.hpp>` supplies `zlib::decoder` for incremental reads.
+The decoder rejects preset dictionaries and trailing data. Output remains
+provisional through the Adler-32 check and EOF. The CLI publishes output
+only after successful validation.
 
 ## Raw DEFLATE
 

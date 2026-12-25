@@ -164,7 +164,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("zlib",
     "",
     zlib::compress_stream<Source &, WireSink &>,
-    zlib::decompress_stream<Archive &, PlainSink &>,
+    read_stream<zlib::decoder, Archive &, PlainSink &>,
     zlib::stream_options{});
   visit("gzip",
     "",

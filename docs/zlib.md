@@ -6,7 +6,8 @@ on a system zlib installation.
 
 ```cpp
 #include <dacoexec/zlib.hpp>
-#include <sstream>
+#include <dacoexec/zlib_decoder.hpp>
+#include <array>
 #include <string_view>
 
 int main()
@@ -14,58 +15,60 @@ int main()
   namespace codec = dacoexec::zlib;
   constexpr std::string_view input = "Wikipedia";
   auto wire = codec::compress(input, {.block_size_ = 3});
-  std::ostringstream output;
-  auto stats = codec::decompress_stream(wire, output, {.max_output_bytes_ = input.size()});
-  return output.str() == input && stats.blocks_ == 3 ? 0 : 1;
+  std::array<std::byte, input.size()> output{};
+  codec::decoder decoder;
+  if (!decoder.reset({.max_output_bytes_ = output.size()}).has_value()) { return 1; }
+  auto step = decoder.step(wire, true, output, 1024);
+  return step.has_value() && *step.value_if() == dacoexec::step_status::done
+         && decoder.progress().verified_bytes_ == input.size() ? 0 : 1;
 }
 ```
 
 ## API and publication
 
-`compress` and `decompress` accept a single-pass byte range and return a
-complete byte vector on success. `compress_stream` and `decompress_stream`
-take an additional destination after the source. Use a byte output iterator,
-an ostream or a sink with `void write(std::span<std::byte const>)`.
-Options are optional final arguments.
+`compress` accepts a single-pass byte range and returns a byte vector.
+`compress_stream` takes an additional destination after the source. Use a
+byte output iterator, an ostream or a sink with
+`void write(std::span<std::byte const>)`. Both accept `stream_options`
+with `block_size_` from 1 through 65535 (default 65535). Other values raise
+`invalid_argument` before I/O. The returned `stream_statistics` count all
+six framing bytes on the compressed side and include empty blocks.
 
-- `stream_options::block_size_` is the maximum plaintext bytes per block,
-  1 through 65535, default 65535. Other values raise `invalid_argument`
-  before reading input or writing the header.
-- `decode_options::max_output_bytes_` limits total plaintext across blocks.
-  Its default is `UINT64_MAX`. Zero permits only empty output. A stored
-  block, match or literal exceeding the remaining allowance raises
-  `output_limit_exceeded` before any part of that operation reaches the sink.
-- Both streaming calls return `stream_statistics`. The 64-bit
-  `input_bytes_` and `output_bytes_` include all six framing bytes on the
-  compressed side. `blocks_` counts DEFLATE blocks, including empty ones.
-  Counter overflow, including the DEFLATE bit position, raises `numeric_overflow`.
+Include `<dacoexec/zlib_decoder.hpp>` alone for exception-disabled decoding.
+Use the [step protocol](deflate.md) with `zlib::limits::max_output_bytes_`
+to limit total plaintext across blocks. Its default is `UINT64_MAX`. Zero
+permits only empty plaintext. The decoder rejects a stored block, match or
+literal exceeding the remaining allowance with `output_limit_exceeded`
+before delivering any part of that operation.
 
-A failed streaming call can leave a prefix in the destination. The decoder
-flushes all plaintext **before** checking the trailer and EOF. Use the
-vector API or stage output if publication depends on successful validation.
-Client and allocation exceptions propagate unchanged.
+`progress().input_bytes_` includes all framing bytes taken so far.
+`delivered_bytes_` counts bytes written to output spans. They remain
+provisional until both the trailer and EOF pass. At that point
+`verified_bytes_` advances to the full length. Stage output separately
+when publication depends on successful validation. Failures are returned
+by value with the offending field start or first missing bit when known.
 
 ## Wire layout and errors
 
 1. CMF and FLG are two bytes. The deterministic writer uses `78 9c` for
    method 8, CINFO 7 (32768 bytes), FLEVEL 2 and no dictionary. The reader
    checks that the big-endian header is divisible by 31 and CINFO is 0–7
-   (`invalid_archive`). Other methods and FDICT raise `unsupported_coder`
+   (`invalid_archive`). Other methods and FDICT return `unsupported_coder`
    before reading any dictionary ID. All four FLEVEL hints are accepted.
 2. Stored, fixed and dynamic blocks follow RFC 1951, with low-bit-first
    fields and most-significant-code-bit-first Huffman words. A distance
    must fit both the available history and the advertised window of
-   `2^(CINFO + 8)` bytes. Violations and malformed blocks raise
+   `2^(CINFO + 8)` bytes. Violations and malformed blocks return
    `invalid_payload`. The reader skips unused bits after the final block
    and continues at the next byte on the same input cursor.
 3. The four-byte big-endian Adler-32 covers all plaintext. Start with
    A = 1 and B = 0. For each unsigned byte x, add x to A and then add
    the updated A to B, reducing each sum modulo 65521. Store B in the high
    half and A in the low half. `Wikipedia` gives `11 e6 03 98`. A mismatch
-   raises `checksum_mismatch`. The reader then requires EOF. Suffixes,
-   including a second stream, raise `invalid_payload`.
+   returns `checksum_mismatch`. The reader then requires EOF. Suffixes,
+   including a second stream, return `invalid_payload`.
 
-A short field anywhere raises `truncated_input`. Empty plaintext encodes
+A short field anywhere returns `truncated_input`. Empty plaintext encodes
 as `78 9c 03 00 00 00 00 01`.
 
 ## Cost
@@ -83,8 +86,7 @@ lookahead, at most B tokens, W links and W map nodes. Dynamic coding adds
 up to 316 width runs, three Huffman tables and up to
 `32 × 286 × sizeof(package_item)` bytes of package scratch. Candidate
 streams are counted without staging their bytes. The decoder uses a
-32768-byte history even for smaller advertised windows, 4096 bytes of
-pending output, 258 bytes for a token, two dynamic trees, 337 unsigned
+32768-byte history even for smaller advertised windows, 258 bytes for a token, two dynamic trees, 337 unsigned
 widths and bounded header scratch. Framing adds only fixed stack state,
 including two 32-bit sums and a four-byte trailer. These bounds exclude
 allocator overhead, caller buffers and vector results.

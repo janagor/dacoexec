@@ -78,6 +78,6 @@ int main()
     return client::drive(decoder, pages, sink).has_value() && decoder.progress().complete_;
   });
   measure("deflate", plain, deflate::compress(plain), read_stream<deflate::decoder>);
-  measure("zlib", plain, zlib::compress(plain), native(zlib::decompress_stream<bytes &, bounded_sink &>));
+  measure("zlib", plain, zlib::compress(plain), read_stream<zlib::decoder>);
   measure("gzip", plain, gzip::compress(plain), native(gzip::decompress_stream<bytes &, bounded_sink &>));
 }

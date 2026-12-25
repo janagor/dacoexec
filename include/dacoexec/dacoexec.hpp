@@ -34,5 +34,6 @@
 #include <dacoexec/timeseries.hpp>// IWYU pragma: export
 #include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>// IWYU pragma: export
+#include <dacoexec/zlib_decoder.hpp>// IWYU pragma: export
 
 #endif// DACOEXEC_DACOEXEC_HPP

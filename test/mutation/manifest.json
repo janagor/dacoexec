@@ -40,5 +40,12 @@
     "pattern": "distance <= available_",
     "replacement": "distance <= window",
     "assertion": 33
+  },
+  {
+    "name": "zlib premature verification",
+    "header": "detail/zlib/input_stream.hpp",
+    "pattern": "if \\(expected_ != checksum_\\.value\\(\\)\\)",
+    "replacement": "progress.verified_bytes_=progress.decoded_bytes_; \\g<0>",
+    "assertion": 41
   }
 ]

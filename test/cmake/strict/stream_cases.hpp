@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/zlib_decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {
@@ -66,6 +67,28 @@ inline auto deflate_checks() noexcept -> int
     return 34;
   }
   if (!cancel_stream(decoder, wire, output) || decoder.progress().verified_bytes_ != 0) { return 35; }
+  return 0;
+}
+
+inline auto zlib_checks() noexcept -> int
+{
+  static_assert(zlib::decoder_revision == 1);
+  zlib::decoder decoder;
+  // Wikipedia with the final bit of Adler-32 flipped.
+  std::array<unsigned char, 17> data{
+    0x78, 0x9c, 0x0b, 0xcf, 0xcc, 0xce, 0x2c, 0x48, 0x4d, 0xc9, 0x4c, 4, 0, 0x11, 0xe6, 3, 0x99
+  };
+  auto const wire = std::as_bytes(std::span(data));
+  std::array<std::byte, 9> output{};
+  if (!decoder.reset().has_value()) { return 40; }
+  constexpr work_quota enough = 256;
+  auto const corrupt = decoder.step(wire, true, output, enough);
+  if (corrupt.has_value() || corrupt.error_if()->code_ != errc::checksum_mismatch
+      || decoder.progress().written_ != output.size() || decoder.progress().verified_bytes_ != 0) {
+    return 41;
+  }
+  data.back() ^= 1;
+  if (!cancel_stream(decoder, wire, output) || decoder.progress().verified_bytes_ != output.size()) { return 42; }
   return 0;
 }
 }// namespace dacoexec::test

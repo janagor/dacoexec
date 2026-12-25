@@ -99,6 +99,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/zlib.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/zlib_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/gzip.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bzip2.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/mtf.hpp"

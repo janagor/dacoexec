@@ -29,6 +29,10 @@
 
 namespace {
 namespace impl = dacoexec::detail::zlib;
+using decoder = dacoexec::zlib::decoder;
+using dacoexec::test::read_stream;
+using dacoexec::test::checked_stats;
+using dacoexec::test::stream_error;
 namespace raw = dacoexec::detail::deflate;
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::io::iterator_sink;
@@ -40,7 +44,7 @@ auto unpack(std::span<std::byte const> encoded) -> bytes
 {
   bytes plain;
   iterator_sink sink(std::back_inserter(plain));
-  auto const stats = impl::decode(encoded, sink, UINT64_MAX);
+  auto const stats = checked_stats(read_stream<decoder>(encoded, sink));
   CHECK(stats.input_bytes_ == encoded.size());
   CHECK(stats.output_bytes_ == plain.size());
   return plain;
@@ -70,19 +74,19 @@ TEST_CASE("zlib writes the RFC 1950 header and big-endian Adler-32", "[zlib]")
   CHECK(std::ranges::equal(suffix, std::span(encoded).last(suffix.size())));
   CHECK(std::ranges::equal(unpack(encoded), plain));
   for (std::size_t cut = 0; cut < encoded.size(); ++cut) {
-    CHECK_THROWS_MATCHES(unpack(std::span(encoded).first(cut)), exception, error_is(errc::truncated_input));
+    CHECK(stream_error<decoder>(std::span(encoded).first(cut)) == errc::truncated_input);
   }
   auto twice = encoded;
   twice.insert(twice.end(), encoded.begin(), encoded.end());
-  CHECK_THROWS_MATCHES(unpack(twice), exception, error_is(errc::invalid_payload));
+  CHECK(stream_error<decoder>(twice) == errc::invalid_payload);
   encoded.back() ^= std::byte{ 1 };
-  CHECK_THROWS_MATCHES(unpack(encoded), exception, error_is(errc::checksum_mismatch));
+  CHECK(stream_error<decoder>(encoded) == errc::checksum_mismatch);
 }
 
 TEST_CASE("zlib distinguishes malformed and unsupported headers from corrupt blocks", "[zlib]")
 {
   auto const reject = [](std::initializer_list<unsigned char> data, errc code) -> void {
-    CHECK_THROWS_MATCHES(unpack(std::as_bytes(std::span(data))), exception, error_is(code));
+    CHECK(stream_error<decoder>(std::as_bytes(std::span(data))) == code);
   };
   // Each test except the first has a correct FCHECK.
   // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Exact wire bytes.
@@ -116,7 +120,7 @@ TEST_CASE("zlib bounds matches by the advertised window across blocks", "[zlib]"
     if (distance == window) {
       CHECK(unpack(encoded) == expected);
     } else {
-      CHECK_THROWS_MATCHES(unpack(encoded), exception, error_is(errc::invalid_payload));
+      CHECK(stream_error<decoder>(encoded) == errc::invalid_payload);
     }
     std::ranges::copy(larger, encoded.begin());
     CHECK(unpack(encoded) == expected);
@@ -151,7 +155,7 @@ TEST_CASE("zlib sends the entire stream to sinks that deduce the span extent", "
   CHECK(wire.output_ == wrapped::compress(plain));
   CHECK(encoded.output_bytes_ == wire.output_.size());
   span_sink decoded;
-  auto const stats = wrapped::decompress_stream(wire.output_, decoded);
+  auto const stats = checked_stats(read_stream<decoder>(wire.output_, decoded));
   CHECK(std::ranges::equal(decoded.output_, std::as_bytes(std::span(plain))));
   CHECK(stats.output_bytes_ == plain.size());
 }
@@ -162,7 +166,7 @@ TEST_CASE("zlib reads Python's RFC 1950 fixture and preserves raw wire bytes", "
   REQUIRE(file.is_open());
   auto source = std::ranges::subrange(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>{});
   std::ostringstream stream;
-  auto const stats = wrapped::decompress_stream(source, stream);
+  auto const stats = checked_stats(read_stream<decoder>(source, stream));
   constexpr std::string_view expected = "Wikipedia";
   CHECK(stream.str() == expected);
   CHECK(stats.output_bytes_ == expected.size());
@@ -199,7 +203,8 @@ TEST_CASE("zlib counts complete streams and limits plaintext across blocks", "[z
       CHECK(std::ranges::equal(std::as_bytes(std::span(encoded)), wire));
       for (auto limit : { count, count + 1 }) {
         bytes decoded;
-        auto const read = wrapped::decompress_stream(wire, std::back_inserter(decoded), { .max_output_bytes_ = limit });
+        auto const read =
+          checked_stats(read_stream<decoder>(wire, std::back_inserter(decoded), { .max_output_bytes_ = limit }));
         CHECK(read.input_bytes_ == wire.size());
         CHECK(read.output_bytes_ == count);
         CHECK(read.blocks_ == stats.blocks_);
@@ -207,9 +212,7 @@ TEST_CASE("zlib counts complete streams and limits plaintext across blocks", "[z
       }
       if (count != 0) {
         for (auto limit : { std::size_t{ 0 }, count - 1 }) {
-          CHECK_THROWS_MATCHES(wrapped::decompress(wire, { .max_output_bytes_ = limit }),
-            exception,
-            error_is(errc::output_limit_exceeded));
+          CHECK(stream_error<decoder>(wire, { .max_output_bytes_ = limit }) == errc::output_limit_exceeded);
         }
       }
     }
@@ -227,13 +230,15 @@ TEST_CASE("zlib validates options before I/O, propagates client failures and pub
       error_is(errc::invalid_argument));
   }
   CHECK_THROWS_AS(wrapped::compress(broken), std::logic_error);
-  CHECK_THROWS_AS(wrapped::decompress(broken), std::logic_error);
+  CHECK_THROWS_AS(dacoexec::test::valid_stream<decoder>(broken), std::logic_error);
   CHECK_THROWS_AS(wrapped::compress_stream(plain, throwing_sink{}), std::logic_error);
   auto wire = wrapped::compress(plain);
-  CHECK_THROWS_AS(wrapped::decompress_stream(wire, throwing_sink{}), std::logic_error);
+  CHECK_THROWS_AS(read_stream<decoder>(wire, throwing_sink{}), std::logic_error);
   wire.back() ^= std::byte{ 1 };
   std::ostringstream output;
-  CHECK_THROWS_MATCHES(wrapped::decompress_stream(wire, output), exception, error_is(errc::checksum_mismatch));
+  auto const failure = read_stream<decoder>(wire, output);
+  REQUIRE_FALSE(failure.has_value());
+  CHECK(failure.error_if()->code_ == errc::checksum_mismatch);
   CHECK(output.str() == plain);
   constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
   constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };

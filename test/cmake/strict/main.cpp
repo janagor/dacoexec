@@ -60,6 +60,8 @@ auto main(int argc, char **argv) -> int
     auto const bytes = std::as_bytes(std::span(wire).first(static_cast<std::size_t>(file.gcount())));
     if (codec == "inflate") {
       if (!test::check_stream<dacoexec::deflate::decoder>(bytes)) { return schedule_failed; }
+    } else if (codec == "zlib") {
+      if (!test::check_stream<dacoexec::zlib::decoder>(bytes)) { return schedule_failed; }
     } else if (codec != "rle" || !test::check_rle_input(bytes)) {
       return schedule_failed;
     }
@@ -73,5 +75,6 @@ auto main(int argc, char **argv) -> int
   }
   if (auto const code = test::recovery_checks()) { return code; }
   if (auto const code = test::deflate_checks()) { return code; }
+  if (auto const code = test::zlib_checks()) { return code; }
   return test::fragmentation_checks();
 }
