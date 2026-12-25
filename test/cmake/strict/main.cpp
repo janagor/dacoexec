@@ -1,4 +1,4 @@
-#include "../../support/rle_schedules.hpp"
+#include "../../support/archive_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
 #include "rle_cases.hpp"
 #include "stream_cases.hpp"
@@ -11,6 +11,7 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/zlib_decoder.hpp>
 #include <fstream>
 #include <ios>
@@ -47,7 +48,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexce
   if (codec == "inflate") { return test::check_stream<dacoexec::deflate::decoder>(bytes); }
   if (codec == "zlib") { return test::check_stream<dacoexec::zlib::decoder>(bytes); }
   if (codec == "gzip") { return test::check_stream<dacoexec::gzip::decoder>(bytes); }
-  return codec == "rle" && test::check_rle_input(bytes);
+  return codec == "rle" && test::check_archive_input<dacoexec::rle::decoder>(bytes);
 }
 }// namespace
 

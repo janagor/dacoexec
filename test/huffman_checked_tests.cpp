@@ -1,8 +1,11 @@
+#include "cmake/strict/huffman_cases.hpp"
+#include "support/archive_schedules.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/huffman/canonical_impl.hpp>
+#include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/input_table.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/errc.hpp>
@@ -102,6 +105,42 @@ TEST_CASE("DHF1 prefix traversal resumes across the full width and checks unused
     REQUIRE(tree.expand(static_cast<std::byte>(value), 2216, remaining).has_value());
     CHECK(output.front() == static_cast<std::byte>(value));
     CHECK(remaining.size() == 1);
+  }
+}
+
+TEST_CASE("DHF1 verified frame schedules survive every short split, truncation and bit flip", "[dhf1]")
+{
+  using decoder = dhf::input_decoder;
+  namespace checks = dacoexec::test;
+  REQUIRE(checks::huffman_checks() == 0);
+  constexpr auto seed = 0x9fe50c4eU;
+  for (unsigned const flip : { 0U, 1U }) {
+    auto sample = checks::dhf_wire;
+    sample.at(277) ^= static_cast<unsigned char>(flip);
+    auto const wire = std::as_bytes(std::span(sample));
+    for (std::size_t split = 0; split <= wire.size(); ++split) {
+      REQUIRE(checks::compare_archive_schedules<decoder>(wire, seed, split, 4));
+      REQUIRE(checks::compare_archive_schedules<decoder>(wire, seed, split, 3));
+    }
+  }
+  auto const wire = std::as_bytes(std::span(checks::dhf_wire));
+  for (std::size_t size = 0; size < wire.size(); ++size) {
+    auto const prefix = wire.first(size);
+    REQUIRE(checks::check_archive_input<decoder>(prefix));
+    decoder checked;
+    std::array<std::byte, 4> scratch{};
+    std::array<std::byte, 4> output{};
+    REQUIRE(checked.reset({ .max_frame_size_ = 4 }, scratch).has_value());
+    auto const status = checked.step(prefix, true, output, 16);
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == dacoexec::errc::truncated_archive);
+    CHECK(status.error_if()->bit_offset_ == size * 8);
+    CHECK(checked.progress().written_ == (size < 278 ? 0U : 4U));
+  }
+  for (std::size_t bit = 0; bit < wire.size() * 8; ++bit) {
+    auto sample = checks::dhf_wire;
+    sample.at(bit / 8) ^= static_cast<unsigned char>(1U << (bit % 8));
+    REQUIRE(checks::check_archive_input<decoder>(std::as_bytes(std::span(sample))));
   }
 }
 

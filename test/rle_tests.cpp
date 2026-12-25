@@ -1,9 +1,9 @@
 #include "../src/decoder_driver.hpp"
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/archive_schedules.hpp"
 #include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
-#include "support/rle_schedules.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -357,12 +357,12 @@ TEST_CASE("DRL1 strict schedules agree on all fixture splits, truncations and bi
     auto wire = fixture(name);
     auto const splits = [&](std::span<std::byte const> input) -> void {
       for (std::size_t split = 0; split <= input.size(); ++split) {
-        REQUIRE(test::compare_rle_schedules(input, seed, split, test::schedule_limit));
+        REQUIRE(test::compare_archive_schedules<dacoexec::rle::decoder>(input, seed, split, test::schedule_limit));
       }
     };
     splits(wire);
     for (std::size_t size = 0; size < wire.size(); ++size) {
-      REQUIRE(test::check_rle_input(std::span(wire).first(size)));
+      REQUIRE(test::check_archive_input<dacoexec::rle::decoder>(std::span(wire).first(size)));
     }
     for (auto &value : wire) {
       for (unsigned bit = 0; bit != byte_bits; ++bit) {

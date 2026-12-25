@@ -1,3 +1,4 @@
+#include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
@@ -680,9 +681,9 @@ void check_rle_memory()
 {
   {
     peak_allocations const counter;
-    if (dacoexec::test::trace_checks() || dacoexec::test::deflate_checks() || dacoexec::test::gzip_checks()
-        || dacoexec::test::zlib_checks() || dacoexec::test::recovery_checks() || dacoexec::test::fragmentation_checks()
-        || counter.attempts() != 0) {
+    if (dacoexec::test::huffman_checks() || dacoexec::test::trace_checks() || dacoexec::test::deflate_checks()
+        || dacoexec::test::gzip_checks() || dacoexec::test::zlib_checks() || dacoexec::test::recovery_checks()
+        || dacoexec::test::fragmentation_checks() || counter.attempts() != 0) {
       throw std::logic_error("Strict decoder recovery allocated or failed");
     }
   }

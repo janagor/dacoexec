@@ -1,6 +1,6 @@
 // Differential strict driver used by libFuzzer, native tests and the installed consumer.
-#ifndef DACOEXEC_TEST_RLE_SCHEDULES_HPP
-#define DACOEXEC_TEST_RLE_SCHEDULES_HPP
+#ifndef DACOEXEC_TEST_ARCHIVE_SCHEDULES_HPP
+#define DACOEXEC_TEST_ARCHIVE_SCHEDULES_HPP
 
 #include <algorithm>
 #include <array>
@@ -9,34 +9,35 @@
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/rle_decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {
 inline constexpr std::size_t schedule_limit = 64U << 10U;
 
-inline auto expected_rle_failure(errc code) noexcept -> bool
+inline auto expected_archive_failure(errc code) noexcept -> bool
 {
   return code == errc::invalid_archive || code == errc::invalid_frame || code == errc::invalid_payload
          || code == errc::truncated_archive || code == errc::output_limit_exceeded || code == errc::checksum_mismatch;
 }
 
-inline auto compare_rle_schedules(std::span<std::byte const> wire,
+template<class Decoder, std::size_t output_limit = schedule_limit>
+auto compare_archive_schedules(std::span<std::byte const> wire,
   std::uint32_t seed,
   std::size_t split,
   std::size_t cap) noexcept -> bool
 {
-  if (wire.size() > schedule_limit || split > wire.size() || cap > schedule_limit) { return false; }
+  if (wire.size() > schedule_limit || split > wire.size() || cap > output_limit) { return false; }
   constexpr unsigned byte_bits = 8;
   std::array<std::byte, schedule_limit> scratch{};
-  std::array<std::byte, schedule_limit> expected{};
-  std::array<std::byte, schedule_limit> actual{};
-  rle::decoder decoder;
-  rle::limits const limits{ .max_frame_size_ = scratch.size(), .max_output_bytes_ = cap };
+  std::array<std::byte, output_limit> expected{};
+  std::array<std::byte, output_limit> actual{};
+  Decoder decoder;
+  typename Decoder::limits_type const limits{ .max_frame_size_ = scratch.size(), .max_output_bytes_ = cap };
   if (!decoder.reset(limits, scratch).has_value()) { return false; }
   auto const whole = decoder.step(wire, true, expected, 4 * schedule_limit);
   if (auto const *error = whole.error_if()) {
-    if (!expected_rle_failure(error->code_) || !error->has_offset_ || error->bit_offset_ > wire.size() * byte_bits) {
+    if (!expected_archive_failure(error->code_) || !error->has_offset_
+        || error->bit_offset_ > wire.size() * byte_bits) {
       return false;
     }
   } else if (*whole.value_if() != step_status::done) {
@@ -106,7 +107,8 @@ inline auto compare_rle_schedules(std::span<std::byte const> wire,
   return false;
 }
 
-inline auto check_rle_input(std::span<std::byte const> wire) noexcept -> bool
+template<class Decoder, std::size_t output_limit = schedule_limit>
+auto check_archive_input(std::span<std::byte const> wire) noexcept -> bool
 {
   // FNV-1a supplies a stable schedule without consuming any wire bytes.
   constexpr std::uint32_t basis = 2166136261U;
@@ -115,8 +117,9 @@ inline auto check_rle_input(std::span<std::byte const> wire) noexcept -> bool
   auto seed = basis;
   for (auto value : wire) { seed = (seed ^ std::to_integer<std::uint32_t>(value)) * prime; }
   auto const split = seed % (wire.size() + 1);
-  return compare_rle_schedules(wire, seed, split, schedule_limit)
-         && compare_rle_schedules(wire, seed ^ alternate_seed_mask, wire.size() - split, seed % (schedule_limit + 1));
+  return compare_archive_schedules<Decoder, output_limit>(wire, seed, split, output_limit)
+         && compare_archive_schedules<Decoder, output_limit>(
+           wire, seed ^ alternate_seed_mask, wire.size() - split, seed % (output_limit + 1));
 }
 }// namespace dacoexec::test
 #endif
