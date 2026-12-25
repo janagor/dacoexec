@@ -1,9 +1,11 @@
+#include "encode_cases.hpp"
 // Shared test and benchmark inventory, including C++-only DAC1 modes. Empty magic denotes an external stream.
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
 #include "../../src/decoder_driver.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
@@ -33,13 +35,20 @@
 #include <utility>
 
 namespace dacoexec::test {
+struct archive_counts
+{
+  std::uint64_t input_bytes_;
+  std::uint64_t output_bytes_;
+  std::uint64_t frames_;
+};
+
 // Fixture hosts own the workspace and the sink. Bad input remains a result
 // so negative tests can inspect the precise diagnostic.
 template<class Archive, class Sink>
 auto read_rle_with_scratch(Archive &wire, Sink &sink, rle::limits limits, std::span<std::byte> scratch)
-  -> result<rle::stream_statistics>
+  -> result<archive_counts>
 {
-  using outcome = result<rle::stream_statistics>;
+  using outcome = result<archive_counts>;
   rle::decoder decoder;
   auto const reset = decoder.reset(limits, scratch);
   if (auto const *error = reset.error_if()) { return outcome::fail(*error); }
@@ -52,7 +61,7 @@ auto read_rle_with_scratch(Archive &wire, Sink &sink, rle::limits limits, std::s
 }
 
 template<class Archive, class Sink>
-auto read_rle(Archive &wire, Sink &sink, rle::limits limits) -> result<rle::stream_statistics>
+auto read_rle(Archive &wire, Sink &sink, rle::limits limits) -> result<archive_counts>
 {
   std::vector<std::byte> scratch(limits.max_frame_size_);
   return read_rle_with_scratch(wire, sink, limits, scratch);
@@ -95,7 +104,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
       arithmetic::decompress_stream<Archive &, PlainSink &>,
       arithmetic::stream_options{ .coder_ = mode });
   }
-  visit("rle", "DRL1", rle::compress_stream<Source &, WireSink &>, read_rle<Archive, PlainSink>, rle::stream_options{});
+  visit("rle",
+    "DRL1",
+    encode_checked<rle::encode_options, Source, WireSink>,
+    read_rle<Archive, PlainSink>,
+    rle::encode_options{});
   visit("lz77",
     "D771",
     lz77::compress_stream<Source &, WireSink &>,

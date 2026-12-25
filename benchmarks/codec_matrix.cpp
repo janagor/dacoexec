@@ -164,7 +164,7 @@ void codec(benchmark::State &state,
     restored.data_.clear();
     view const wire(compressed.data_);
     auto stats = [&] {
-      if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
+      if constexpr (std::is_same_v<decltype(options), dacoexec::rle::encode_options>) {
         return dacoexec::test::checked_stats(decode(wire, restored, { options.block_size_, plain.size() }));
       } else {
         return dacoexec::test::checked_stats(decode(wire, restored, {}));

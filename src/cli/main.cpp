@@ -1,4 +1,5 @@
 #include "../decoder_driver.hpp"
+#include "../encoder_driver.hpp"
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
 #include <dacoexec/adaptive_huffman.hpp>
@@ -23,7 +24,7 @@
 #include <dacoexec/detail/lzw/archive_format.hpp>
 #include <dacoexec/detail/ppm/archive_format.hpp>
 #include <dacoexec/detail/ppm3/archive_format.hpp>
-#include <dacoexec/detail/rle/archive_format.hpp>
+#include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
@@ -167,13 +168,16 @@ auto ans_coder(std::string_view algorithm) -> std::optional<dacoexec::ans::entro
   return std::nullopt;
 }
 
-auto compress_file(process_options const &options, file_bytes &source, dacoexec::cli::temporary_output &output) -> void
+auto compress_file(process_options const &options, file_bytes &source, dacoexec::cli::temporary_output &output)
+  -> dacoexec::result<void>
 {
   if (auto const selected = ans_coder(options.algorithm_)) {
     static_cast<void>(dacoexec::ans::compress_stream(
       source, output, { .block_size_ = options.block_size_, .coder_ = *selected, .table_log_ = options.table_log_ }));
   } else if (options.algorithm_ == "rle") {
-    static_cast<void>(dacoexec::rle::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::rle::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz77") {
     static_cast<void>(dacoexec::lz77::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzss") {
@@ -222,6 +226,7 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else {
     static_cast<void>(dacoexec::huffman::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   }
+  return dacoexec::result<void>::success();
 }
 
 auto validate_destination(fs::path const &input_path, fs::path const &output_path, bool force) -> void
@@ -270,7 +275,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
   dacoexec::cli::temporary_output output(output_path);
   file_bytes source(input);
   if (options.compress_) {
-    compress_file(options, source, output);
+    auto const status = compress_file(options, source, output);
+    if (!status.has_value()) { return status; }
   } else if (options.format_ == "lz4") {
     static_cast<void>(dacoexec::lz4::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
   } else if (options.format_ == "snappy") {
@@ -292,7 +298,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const matches = read_magic(source);
     auto const is_ans = matches(dacoexec::detail::ans::archive_header_bytes);
     auto const is_arithmetic = matches(dacoexec::detail::arithmetic::archive_header_bytes);
-    auto const is_rle = matches(dacoexec::detail::rle::stream_format::archive_header_bytes);
+    auto const is_rle = matches(dacoexec::detail::rle::signature);
     auto const is_lz77 = matches(dacoexec::detail::lz77::stream_format::archive_header_bytes);
     auto const is_lzss = matches(dacoexec::detail::lzss::stream_format::archive_header_bytes);
     auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::stream_format::archive_header_bytes);

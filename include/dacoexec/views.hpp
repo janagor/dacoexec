@@ -28,7 +28,6 @@
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
-#include <dacoexec/rle.hpp>
 #include <limits>
 
 namespace dacoexec::views {
@@ -110,14 +109,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_ }
-    };
-  }
-
-  //! Produces a DRL1 archive with independent run-length packets.
-  [[nodiscard]] inline auto rle(::dacoexec::rle::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::rle::stream_format>{
-      { .block_size_ = options.block_size_ }
     };
   }
 

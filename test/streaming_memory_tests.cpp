@@ -1,6 +1,7 @@
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "support/codec_cases.hpp"
+#include "support/encode_cases.hpp"
 #include "support/peak_allocations.hpp"
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
@@ -278,7 +279,7 @@ void check_codec_memory(bool high_entropy)
       checking_sink<decltype(generate)> restored{ .expected_ = generate };
       peak_allocations const reader;
       auto const decoded = [&] {
-        if constexpr (std::is_same_v<decltype(options), dacoexec::rle::stream_options>) {
+        if constexpr (std::is_same_v<decltype(options), dacoexec::rle::encode_options>) {
           // The generic fixture host allocates its caller-owned frame scratch.
           // Keep this measurement confined to the decoder and preallocated pages.
           std::array<std::byte, release_block_size> scratch{};
@@ -647,7 +648,7 @@ void check_rle_memory()
   constexpr std::size_t capacity = 8192;
   for (auto frames : { 2U, 20U }) {
     std::vector<std::byte> const plain(frames * capacity, std::byte{ 0 });
-    auto const wire = dacoexec::rle::compress(plain, { .block_size_ = capacity });
+    auto const wire = dacoexec::test::encode_bytes<dacoexec::rle::encode_options>(plain, { .block_size_ = capacity });
     std::array<std::byte, capacity> scratch{};
     std::array<std::byte, 4096> output{};
     peak_allocations const counter;

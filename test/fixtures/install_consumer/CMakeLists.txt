@@ -311,6 +311,7 @@ foreach(
   ITEMS errc
         result
         decoder
+        encoder
         rle_decoder
         deflate_decoder
         zlib_decoder

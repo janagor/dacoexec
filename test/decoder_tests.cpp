@@ -31,7 +31,10 @@ TEST_CASE("A host read error and a partially accepted write stop delivery", "[de
   CHECK_THROWS_AS(source.read(page), page_source::read_failure);
   for (auto size : { 0U, 1U }) {
     bounded_sink sink{ .storage_ = std::span(page).first(size) };
-    CHECK_THROWS_AS(dacoexec::rle::compress_stream(input, sink), bounded_sink::short_write);
+    page_source reader{ .remaining_ = input };
+    auto const encoded = dacoexec::rle::encode(reader, sink);
+    REQUIRE(encoded.error_if());
+    CHECK(encoded.error_if()->code_ == dacoexec::errc::io_error);
     CHECK(sink.accepted_ == size);
     CHECK(sink.calls_ == 1);
     if (size != 0) { CHECK(page.front() == std::byte{ 'D' }); }

@@ -1,3 +1,4 @@
+#include "../test/support/encode_cases.hpp"
 // Standalone release measurement. See docs/strict-decoding.md.
 #include "../src/decoder_driver.hpp"
 #include "../test/support/host_io.hpp"
@@ -60,7 +61,7 @@ int main()
   bytes plain(1U << 20U);
   for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>((i / 32U) % 251U); }
   bytes scratch(plain.size());
-  measure("rle", plain, rle::compress(plain), [&](bytes &wire, bounded_sink &sink) {
+  measure("rle", plain, test::encode_bytes<rle::encode_options>(plain), [&](bytes &wire, bounded_sink &sink) {
     rle::decoder decoder;
     if (!decoder.reset({ scratch.size(), plain.size() }, scratch).has_value()) { std::abort(); }
     client::range_reader pages(wire);

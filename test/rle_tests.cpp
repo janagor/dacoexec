@@ -1,6 +1,7 @@
 #include "../src/decoder_driver.hpp"
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
 #include "support/rle_schedules.hpp"
 #include <algorithm>
@@ -11,15 +12,12 @@
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
-#include <dacoexec/detail/codec/stream.hpp>
-#include <dacoexec/detail/rle/archive_format.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
-#include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -36,7 +34,6 @@ using dacoexec::failure;
 using dacoexec::field;
 using dacoexec::step_status;
 namespace rle = dacoexec::rle;
-namespace views = dacoexec::views;
 namespace test = dacoexec::test;
 namespace client = dacoexec::client;
 using bytes = std::vector<std::byte>;
@@ -120,12 +117,10 @@ auto fixture(char const *name) -> bytes
 
 TEST_CASE("DRL1 counts the complete body and uses RAW on a tie", "[rle][archive]")
 {
-  using format = dacoexec::detail::rle::stream_format;
-  namespace codec = dacoexec::detail::codec;
   namespace contract = dacoexec::test::archive;
   auto const check_wire = [](bytes const &plain, bytes const &wire) -> void {
     contract::span_sink sink;
-    auto const stats = codec::compress_stream<format>(plain, sink, {});
+    auto const stats = test::encode_checked(plain, sink, rle::encode_options{});
     CHECK(sink.data_ == wire);
     CHECK(stats.output_bytes_ == wire.size());
   };
@@ -172,15 +167,14 @@ TEST_CASE("DRL1 distinguishes complete malformed payloads from truncated input",
   rejects({ run_four, byte_b }, dacoexec::errc::checksum_mismatch);
 }
 
-TEST_CASE("DRL1 archives and encode views preserve independent wire bytes", "[rle][archive]")
+TEST_CASE("DRL1 archives preserve independent wire bytes", "[rle][archive]")
 {
 
   for (auto const &[name, plain] : { std::pair{ "empty.drl", bytes{} },
          std::pair{ "raw.drl", bytes{ byte_b } },
          std::pair{ "repeat.drl", bytes(4, byte_a) } }) {
     auto const wire = fixture(name);
-    CHECK(rle::compress(plain) == wire);
-    CHECK(test::archive::collect(plain | views::encode::rle()) == wire);
+    CHECK(test::encode_bytes<rle::encode_options>(plain) == wire);
     rle::decoder decoder;
     std::array<std::byte, 4> scratch{};
     REQUIRE(decoder.reset({ 4, plain.size() }, scratch).has_value());
@@ -190,10 +184,12 @@ TEST_CASE("DRL1 archives and encode views preserve independent wire bytes", "[rl
     CHECK(sink.data_ == plain);
   }
   for (auto size : { std::size_t{ 0 }, test::archive::max_block + 1 }) {
-    CHECK_THROWS_MATCHES(
-      rle::compress(bytes{}, { .block_size_ = size }), exception, test::error_is(errc::invalid_argument));
-    CHECK_THROWS_MATCHES(
-      views::encode::rle({ .block_size_ = size }), exception, test::error_is(errc::invalid_argument));
+    test::page_source source{};
+    test::bounded_sink sink{};
+    auto const status = rle::encode(source, sink, { .block_size_ = size });
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == errc::invalid_argument);
+    CHECK(sink.calls_ == 0);
   }
 }
 
@@ -203,7 +199,7 @@ TEST_CASE("DRL1 resets packets at full block boundaries", "[rle][archive]")
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, byte_a);
     contract::span_sink encoded;
-    auto const stats = dacoexec::rle::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = test::encode_checked(plain, encoded, rle::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());
@@ -220,38 +216,23 @@ TEST_CASE("DRL1 resets packets at full block boundaries", "[rle][archive]")
   }
 }
 
-TEST_CASE("DRL1 views defer input and share a cursor across moves", "[rle][archive][views]")
+TEST_CASE("DRL1 never retries a partially accepted frame or END", "[rle][encoder]")
 {
-
-  std::size_t reads = 0;
-  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
-    ++reads;
-    return value;
-  });
-  auto encoded = bytes(4, byte_a) | counted | views::encode::rle();
-  auto cursor = encoded.begin();
-  CHECK(reads == 0);
-  CHECK(*cursor == std::byte{ 'D' });
-  auto copy = cursor;
-  auto owner = std::move(encoded);
-  ++copy;
-  CHECK(*cursor == std::byte{ 'R' });
-  CHECK(*owner.begin() == std::byte{ 'R' });
-  CHECK(reads == 0);
-}
-
-TEST_CASE("A failed DRL1 encode view stays empty", "[rle][archive][views]")
-{
-
-  auto wire = fixture("repeat.drl");
-  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
-    throw dacoexec::test::archive::source_failure{};
-  });
-  auto encoded = throws | views::encode::rle();
-  auto position = encoded.begin();
-  std::ranges::advance(position, dacoexec::test::archive::archive_header);
-  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
-  CHECK(encoded.begin() == encoded.end());
+  auto const wire = fixture("repeat.drl");
+  bytes const plain(4, byte_a);
+  for (std::size_t size = 0; size < wire.size(); ++size) {
+    bytes accepted(size);
+    test::page_source source{ .remaining_ = plain };
+    test::bounded_sink sink{ .storage_ = accepted };
+    auto const status = rle::encode(source, sink, { .block_size_ = 4 });
+    REQUIRE(status.error_if());
+    CHECK(*status.error_if() == failure{ errc::io_error, field::output });
+    CHECK(sink.accepted_ == size);
+    CHECK(std::ranges::equal(accepted, std::span(wire).first(size)));
+    CHECK(
+      sink.calls_
+      == 1U + static_cast<unsigned>(size >= 8) + static_cast<unsigned>(size >= 21) + static_cast<unsigned>(size >= 23));
+  }
 }
 
 TEST_CASE("DRL1 steps resume every split with bounded input and output", "[rle][decoder]")

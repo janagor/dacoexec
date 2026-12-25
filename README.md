@@ -21,7 +21,8 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
-| `<dacoexec/rle.hpp>` | Run-length archive compression and decoder |
+| `<dacoexec/encoder.hpp>` | [Native source, sink and completion contracts](docs/encoding.md) |
+| `<dacoexec/rle.hpp>` | Run-length archive encoding and decoder |
 | `<dacoexec/rle_decoder.hpp>` | Incremental DRL1 decoder with caller storage |
 | `<dacoexec/decoder.hpp>` | Step statuses and decoder progress |
 | `<dacoexec/result.hpp>`, `<dacoexec/errc.hpp>` | [Results and diagnostics](docs/strict-decoding.md) |
@@ -78,14 +79,15 @@ automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
 
-For repeated bytes use `dacoexec::rle::compress` and `dacoexec::rle::decoder`.
+For repeated bytes use `dacoexec::rle::encode` and `dacoexec::rle::decoder`.
 [DRL1](docs/rle.md) stores independent frames with a tag, original and stored
 lengths, and CRC32. For example, four ASCII A bytes encode to the packet
 `81 41` in hex. Frames use RAW whenever packets would tie or expand the input.
 The default block is 1 MiB and the maximum is 16 MiB. DRL1 requires a
 DRL1-aware reader. The decoder uses [span I/O](docs/rle.md) and returns
 failures directly. Only the narrow decoder and protocol headers support
-exception-disabled compilation. The DRL1 encode view is still available.
+exception-disabled compilation. The [native encoder](docs/encoding.md)
+accepts input and output callbacks and returns a checked result.
 
 For repeated sequences use `dacoexec::lz77::compress` and
 `dacoexec::lz77::decompress`. [D771](docs/lz77.md) resets its 32 KiB window
@@ -135,7 +137,7 @@ For DRL1, raw DEFLATE, zlib and gzip decoding, use the
 with input and output spans. The [step loop](docs/rle.md) shows how to
 supply new pages, handle failures and check completion.
 
-For incremental encoding use `compress_stream(input, destination, options)`.
+Throwing stream encoders use `compress_stream(input, destination, options)`.
 Codecs with throwing decoders, such as ANS, also provide
 `decompress_stream(archive, destination, options)`. These destinations can
 be output iterators accepting `std::byte`, `std::ostream` objects, or lvalue

@@ -1,3 +1,4 @@
+#include "../test/support/encode_cases.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -100,7 +101,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
-    [=](auto source) { return dacoexec::rle::compress(source, { .block_size_ = block_size }); },
+    [=](auto source) {
+      return dacoexec::test::encode_bytes<dacoexec::rle::encode_options>(source, { .block_size_ = block_size });
+    },
     [](auto const &archive) {
       constexpr std::size_t limit = 4096;
       std::vector<std::byte> scratch(limit);

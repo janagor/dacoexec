@@ -1,3 +1,4 @@
+#include "../encode.hpp"
 #include <dacoexec/bit.hpp>
 #include <dacoexec/dacoexec.hpp>
 
@@ -25,7 +26,9 @@ int main()
   std::vector<std::byte> restored(input.size());
   dacoexec::rle::decoder decoder;
   if (!decoder.reset({ input.size(), input.size() }, scratch).has_value()) { return 1; }
-  auto const decoded = decoder.step(dacoexec::rle::compress(input), true, restored, 64);
+  std::vector<std::byte> rle_wire;
+  if (!encode_fixture(input, rle_wire, dacoexec::rle::encode_options{}).has_value()) { return 1; }
+  auto const decoded = decoder.step(rle_wire, true, restored, 64);
   if (!decoded.has_value() || *decoded.value_if() != dacoexec::step_status::done || restored != input) { return 1; }
   if (dacoexec::lz77::decompress(dacoexec::lz77::compress(input)) != input) { return 1; }
   // Verify these APIs through the umbrella header.

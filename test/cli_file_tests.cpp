@@ -1,6 +1,8 @@
 #include "../src/cli/temporary_output.hpp"
 #include "error_test_utils.hpp"
+#include "support/host_io.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <dacoexec/rle.hpp>
 
 #include <dacoexec/error.hpp>
 
@@ -142,3 +144,23 @@ TEST_CASE("CLI writes retain the exclusive handle after temporary-path replaceme
   REQUIRE(read_file(victim) == "preserve me");
 }
 #endif
+
+TEST_CASE("A failed native encoder write cannot publish a CLI temporary file", "[cli][files][encoder]")
+{
+  temporary_directory const directory;
+  auto const destination = directory.path() / "output.drl";
+  write_file(destination, "preserve");
+  fs::path temporary;
+  {
+    dacoexec::cli::temporary_output output(destination);
+    temporary = output.path();
+    output.close();
+    dacoexec::test::page_source source{};
+    auto const result = dacoexec::rle::encode(source, output);
+    REQUIRE(result.error_if());
+    CHECK(result.error_if()->code_ == dacoexec::errc::io_error);
+    CHECK(source.calls_ == 0);
+  }
+  CHECK_FALSE(fs::exists(temporary));
+  CHECK(read_file(destination) == "preserve");
+}

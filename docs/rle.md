@@ -71,8 +71,12 @@ a partially accepted write. Source errors are distinct from EOF.
   host pointers, process-wide exhaustion and runtime initialization failure
   are outside this guarantee.
 
-Compression remains available through `rle::compress`, `rle::compress_stream`
-and `views::encode::rle()` in ordinary native builds.
+## Encoding
+
+Include `<dacoexec/rle.hpp>` for `rle::encode(source, sink, options, stop)`.
+The [native encoding contract](encoding.md) covers callback counts,
+cancellation and the full wire budget. A successful empty archive contains
+a signature and END with `frames_ == 0`.
 
 ## Wire layout
 
@@ -116,7 +120,7 @@ ff 00 00 00 00 00 00 00 00 00 00 00 00
 
 ## Bounds and memory
 
-`stream_options::block_size_` defaults to 1 MiB and
+`encode_options::block_size_` defaults to 1 MiB and
 `limits::max_frame_size_` to 16 MiB. Each option accepts 1 byte
 through 16 MiB. The decoder checks both N and P against that frame limit
 before reading any body bytes. It checks N against the remaining
@@ -124,7 +128,7 @@ before reading any body bytes. It checks N against the remaining
 frame capacity before expanding. The default total is `UINT64_MAX`.
 Zero permits only the empty 21-byte archive.
 
-For input block limit B and N ≤ B, the streaming encoder budgets
+For input block limit B and largest input block N ≤ B, the streaming encoder budgets
 **B + N + ceil(N / 128) + O(1)** bytes. The staged input and candidate
 are live together. Each repeat saves at least one byte, enough for a
 preceding partial literal control. Full literal packets add one control
