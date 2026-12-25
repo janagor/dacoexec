@@ -27,7 +27,29 @@ enum class field : std::uint8_t {
   checksum,
   packet,
   body,
-  end_of_stream
+  end_of_stream,
+  padding,
+  block_type,
+  stored_length,
+  stored_complement,
+  literal_tree,
+  distance_tree,
+  width_tree,
+  width_repeat,
+  literal_length,
+  match_length,
+  match_distance,
+  method,
+  flags,
+  window,
+  dictionary,
+  extra,
+  name,
+  comment,
+  header_checksum,
+  member_size,
+  member_count,
+  block_count
 };
 
 struct failure

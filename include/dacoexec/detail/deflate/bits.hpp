@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/concepts.hpp>
+#include <dacoexec/detail/deflate/input_bits.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
@@ -15,10 +16,6 @@
 #include <span>
 
 namespace dacoexec::detail::deflate {
-inline constexpr unsigned octet = support::bits_per_byte;
-inline constexpr unsigned max_field_bits = 16;// LEN and NLEN
-inline constexpr unsigned max_code_bits = 15;
-
 // At most seven buffered bits plus one field fit in the accumulator.
 [[nodiscard]] inline auto field_mask(unsigned width) -> std::uint32_t
 {
