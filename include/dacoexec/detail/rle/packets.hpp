@@ -3,16 +3,12 @@
 #define DACOEXEC_RLE_PACKETS_HPP
 
 #include <cstddef>
+#include <dacoexec/detail/rle/packet_reader.hpp>
 #include <dacoexec/error.hpp>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::rle {
-inline constexpr std::size_t max_literals = 128;
-inline constexpr std::size_t min_run = 3;
-inline constexpr std::size_t max_run = 130;
-inline constexpr std::size_t run_bias = max_literals - min_run;
-
 [[nodiscard]] inline auto starts_run(std::span<std::byte const> input) noexcept -> bool
 {
   return input.size() >= min_run && input.front() == input.subspan(1).front()
@@ -55,26 +51,18 @@ inline constexpr std::size_t run_bias = max_literals - min_run;
 // The caller limits the declared size before decoding. No packet may expand past it.
 [[nodiscard]] inline auto decode_packets(std::span<std::byte const> input, std::size_t size) -> std::vector<std::byte>
 {
-  std::vector<std::byte> output;
-  output.reserve(size);
+  std::vector<std::byte> output(size);
+  auto remaining = std::span(output);
+  packet_reader packet;
   while (!input.empty()) {
-    auto const control = std::to_integer<std::size_t>(input.front());
+    auto const status = packet.start(input.front(), input.size() - 1, remaining.size());
+    if (auto const *error = status.error_if()) { throw exception(error->code_, "Invalid RLE packet length"); }
     input = input.subspan(1);
-    auto const repeat = control >= max_literals;
-    auto const length = repeat ? control - run_bias : control + 1;
-    auto const consumed = repeat ? 1U : length;
-    if (consumed > input.size() || length > size - output.size()) {
-      throw exception(errc::invalid_payload, "Invalid RLE packet length");
-    }
-    if (repeat) {
-      output.insert(output.end(), length, input.front());
-    } else {
-      auto const literals = input.first(length);
-      output.insert(output.end(), literals.begin(), literals.end());
-    }
+    auto const consumed = packet.required(input.size());
+    remaining = remaining.subspan(packet.expand(input.first(consumed), remaining));
     input = input.subspan(consumed);
   }
-  if (output.size() != size) { throw exception(errc::invalid_payload, "Short RLE output"); }
+  if (!remaining.empty()) { throw exception(errc::invalid_payload, "Short RLE output"); }
   return output;
 }
 }// namespace dacoexec::detail::rle

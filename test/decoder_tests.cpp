@@ -6,6 +6,7 @@
 #include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/rle/packet_reader.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <limits>
@@ -141,5 +142,30 @@ TEST_CASE("Native fields enforce tag policy, size and output budget before bodie
     CHECK(checked_native_header<false>(frame, { 1, 0 }).has_value());
     frame.at(offset) = std::byte{ 1 };
     CHECK_FALSE(checked_native_header<false>(frame, { 1 }).has_value());
+  }
+}
+
+TEST_CASE("Packet controls respect the declared body and carry split literals", "[decoder]")
+{
+  using namespace dacoexec::detail::rle;
+  packet_reader packet;
+  std::array<std::byte, max_run> output{};
+  constexpr std::array value{ std::byte{ 'X' } };
+  for (auto control : { 0U, 127U, 128U, 255U }) {
+    auto const count = control < max_literals ? control + 1 : control - run_bias;
+    auto const body = control < max_literals ? count : 1;
+    auto const tag = static_cast<std::byte>(control);
+    CHECK_FALSE(packet.start(tag, body - 1, count).has_value());
+    CHECK_FALSE(packet.start(tag, body, count - 1).has_value());
+    REQUIRE(packet.start(tag, body, count).has_value());
+    CHECK(packet.required(0) == 0);
+    std::size_t written = 0;
+    for (std::size_t i = 0; i < body; ++i) {
+      CHECK(packet.required(1) == 1);
+      written += packet.expand(value, std::span(output).subspan(written));
+    }
+    CHECK(packet.pending_ == 0);
+    CHECK(written == count);
+    CHECK(std::ranges::count(output, value.front()) >= static_cast<std::ptrdiff_t>(count));
   }
 }
