@@ -27,15 +27,16 @@ inline auto compare_rle_schedules(std::span<std::byte const> wire,
   std::size_t cap) noexcept -> bool
 {
   if (wire.size() > schedule_limit || split > wire.size() || cap > schedule_limit) { return false; }
-  std::array<std::byte, schedule_limit> scratch;
-  std::array<std::byte, schedule_limit> expected;
-  std::array<std::byte, schedule_limit> actual;
+  constexpr unsigned byte_bits = 8;
+  std::array<std::byte, schedule_limit> scratch{};
+  std::array<std::byte, schedule_limit> expected{};
+  std::array<std::byte, schedule_limit> actual{};
   rle::decoder decoder;
   rle::limits const limits{ .max_frame_size_ = scratch.size(), .max_output_bytes_ = cap };
   if (!decoder.reset(limits, scratch).has_value()) { return false; }
   auto const whole = decoder.step(wire, true, expected, 4 * schedule_limit);
   if (auto const *error = whole.error_if()) {
-    if (!expected_rle_failure(error->code_) || !error->has_offset_ || error->bit_offset_ > wire.size() * 8) {
+    if (!expected_rle_failure(error->code_) || !error->has_offset_ || error->bit_offset_ > wire.size() * byte_bits) {
       return false;
     }
   } else if (*whole.value_if() != step_status::done) {
@@ -56,9 +57,9 @@ inline auto compare_rle_schedules(std::span<std::byte const> wire,
   auto const initial = decoder.step(wire.first(split), false, {}, 1U + (seed % 7U));
   if (initial.has_value()) {
     auto const cancelled = decoder.cancel();
-    if (!cancelled.value_if() || *cancelled.value_if() != step_status::cancelled) { return false; }
+    if (!cancelled.has_value() || *cancelled.value_if() != step_status::cancelled) { return false; }
     auto const repeated = decoder.step({}, false, {}, 1);
-    if (!repeated.error_if() || repeated.error_if()->code_ != errc::invalid_state) { return false; }
+    if (repeated.has_value() || repeated.error_if()->code_ != errc::invalid_state) { return false; }
   }
   if (!decoder.reset(limits, scratch).has_value()) { return false; }
   std::size_t end = split;
@@ -68,8 +69,11 @@ inline auto compare_rle_schedules(std::span<std::byte const> wire,
   // Every nonempty input byte, output byte, CRC slice and transition fits
   // this bound even with an empty output page on every fourth call.
   auto const maximum = 16 * (wire.size() + cap + 1);
+  constexpr std::uint32_t multiplier = 1664525U;
+  constexpr std::uint32_t increment = 1013904223U;
+  constexpr auto max_page = 97U;
   for (std::size_t call = 0; call < maximum; ++call) {
-    seed = 1664525U * seed + 1013904223U;
+    seed = (multiplier * seed) + increment;
     auto const size = std::min<std::size_t>(actual.size() - written, call % 4 == 0 ? 0U : 1U + (seed % 257U));
     auto const status = decoder.step(
       wire.subspan(offset, end - offset), final, std::span(actual).subspan(written, size), 1U + (seed % 17U));
@@ -85,13 +89,13 @@ inline auto compare_rle_schedules(std::span<std::byte const> wire,
     if (auto const *value = status.value_if()) {
       if (*value == step_status::need_input) {
         if (final || offset != end) { return false; }
-        end += std::min<std::size_t>(wire.size() - end, 1U + ((seed >> 8U) % 97U));
+        end += std::min<std::size_t>(wire.size() - end, 1U + ((seed >> byte_bits) % max_page));
         final = end == wire.size();
         continue;
       }
       if (*value == step_status::yielded || *value == step_status::need_output) { continue; }
       if (*value != step_status::done || !whole.has_value()) { return false; }
-    } else if (!whole.error_if() || *whole.error_if() != *status.error_if()) {
+    } else if (whole.has_value() || *whole.error_if() != *status.error_if()) {
       return false;
     }
     current.consumed_ = 0;
@@ -105,11 +109,14 @@ inline auto compare_rle_schedules(std::span<std::byte const> wire,
 inline auto check_rle_input(std::span<std::byte const> wire) noexcept -> bool
 {
   // FNV-1a supplies a stable schedule without consuming any wire bytes.
-  std::uint32_t seed = 2166136261U;
-  for (auto value : wire) { seed = (seed ^ std::to_integer<std::uint32_t>(value)) * 16777619U; }
+  constexpr std::uint32_t basis = 2166136261U;
+  constexpr std::uint32_t prime = 16777619U;
+  constexpr std::uint32_t alternate_seed_mask = 0x9e3779b9U;
+  auto seed = basis;
+  for (auto value : wire) { seed = (seed ^ std::to_integer<std::uint32_t>(value)) * prime; }
   auto const split = seed % (wire.size() + 1);
   return compare_rle_schedules(wire, seed, split, schedule_limit)
-         && compare_rle_schedules(wire, seed ^ 0x9e3779b9U, wire.size() - split, seed % (schedule_limit + 1));
+         && compare_rle_schedules(wire, seed ^ alternate_seed_mask, wire.size() - split, seed % (schedule_limit + 1));
 }
 }// namespace dacoexec::test
 #endif

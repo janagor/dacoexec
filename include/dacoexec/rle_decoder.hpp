@@ -174,6 +174,8 @@ public:
     return status;
   }
 
+  // A snapshot must remain stable if the caller steps or resets the decoder.
+  // cppcheck-suppress returnByReference
   [[nodiscard]] auto progress() const noexcept -> decode_progress { return state_.progress_; }
 
   auto cancel() noexcept -> outcome

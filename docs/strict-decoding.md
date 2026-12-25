@@ -135,3 +135,13 @@ more than half its measured throughput. Repeating the release comparison
 with both binaries pinned to CPU 5 gave 274 versus 269 MiB/s on valid
 DRL1 and 272 versus 271 MiB/s after truncation. Both differences were
 below 5%. The new decode loop made zero allocations for either workload.
+
+## Local source mutations
+
+Run `CXX=clang++ python3 test/mutation/run.py` from the Clang shell. This
+host-only tool runs the exception-disabled probe against a clean copy of
+the headers and each [single-site mutation](../test/mutation/manifest.json)
+in a fresh temporary directory. The manifest names the exit code of the
+specific [assertion](../test/cmake/strict/rle_cases.hpp) that must catch
+each defect. A crash or unrelated failure never counts as a kill. Both
+campaigns must agree and the source and fixture hashes must stay unchanged.

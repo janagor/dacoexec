@@ -1,4 +1,5 @@
 """Check the annotated byte boundaries independently of the library."""
+
 import struct
 import zlib
 from pathlib import Path
@@ -25,7 +26,7 @@ for data, bits, end in [(wrapped, 15, 13), (member, 31, 21)]:
     decoder = zlib.decompressobj(bits)
     assert decoder.decompress(data[:end]) == plain and not decoder.eof
     try:
-        decoder.decompress(bytes([data[end] ^ 1]) + data[end + 1:])
+        decoder.decompress(bytes([data[end] ^ 1]) + data[end + 1 :])
     except zlib.error:
         pass
     else:
