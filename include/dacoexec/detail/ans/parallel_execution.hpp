@@ -104,7 +104,7 @@ template<stdexec::scheduler Scheduler, std::ranges::viewable_range R, io::byte_o
   return execution::ordered_parallel_on(std::move(scheduler),
     codec::parallel_decode_source<std::views::all_t<R>, S, stream_format>{
       std::views::all(std::forward<R>(source)), &sink, limits },
-    codec::frame_decoder<stream_format>{ limits },
+    codec::frame_worker<stream_format>{ limits },
     options.max_in_flight_);
 }
 

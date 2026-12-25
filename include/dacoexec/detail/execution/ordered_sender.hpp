@@ -3,6 +3,7 @@
 #define DACOEXEC_EXECUTION_DETAIL_ORDERED_PARALLEL_HPP
 
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <stdexec/execution.hpp>
 
 #include <algorithm>
@@ -45,9 +46,17 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
 {
   using sender_concept = stdexec::sender_tag;
   using value_type = decltype(std::declval<Source &>().finish());
-  using completion_signatures = stdexec::completion_signatures<stdexec::set_value_t(value_type),
-    stdexec::set_error_t(std::exception_ptr),
-    stdexec::set_stopped_t()>;
+  // Checked sources and their worker results carry an optional failure.
+  // Host exceptions remain separate from codec errors and stopped completion.
+  static constexpr bool checked = requires(Source &source) { source.diagnostic_; };
+  using completion_signatures = std::conditional_t<checked,
+    stdexec::completion_signatures<stdexec::set_value_t(value_type),
+      stdexec::set_error_t(failure),
+      stdexec::set_error_t(std::exception_ptr),
+      stdexec::set_stopped_t()>,
+    stdexec::completion_signatures<stdexec::set_value_t(value_type),
+      stdexec::set_error_t(std::exception_ptr),
+      stdexec::set_stopped_t()>>;
 
   Scheduler scheduler_;
   Source source_;
@@ -140,9 +149,14 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
       try {
         if (!stop_requested()) {
           if (capacity_ == 0) {
-            throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid parallel batch capacity");
+            if constexpr (checked) {
+              source_.diagnostic_ = failure{ errc::invalid_argument, field::limits };
+            } else {
+              throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid parallel batch capacity");
+            }
+          } else {
+            source_.initialize();
           }
-          source_.initialize();
         }
       } catch (...) {
         error_ = std::current_exception();
@@ -173,11 +187,17 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
     auto commit_batch() -> void
     {
       // Slot order is acquisition order. A failed or stopped batch is never committed.
-      auto const failed =
-        std::ranges::find_if(slots_, [](auto const &slot) -> bool { return static_cast<bool>(slot.error_); });
-      if (failed != slots_.end()) {
-        error_ = failed->error_;
-        return;
+      for (auto const &slot : slots_) {
+        if (slot.error_) {
+          error_ = slot.error_;
+          return;
+        }
+        if constexpr (checked) {
+          if (slot.value_ && slot.value_->diagnostic_) {
+            source_.diagnostic_ = slot.value_->diagnostic_;
+            return;
+          }
+        }
       }
       if (error_ || stop_requested()) { return; }
       if (std::ranges::any_of(slots_, [](auto const &slot) -> bool { return slot.stopped_; })) {
@@ -190,6 +210,7 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
           throw ::dacoexec::exception(::dacoexec::errc::invalid_state, "Completed worker has no result");
         }
         source_.commit(std::move(*slot.value_));
+        if (diagnosed()) { return; }
       }
     }
 
@@ -232,9 +253,9 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
           slots_.clear();
           batch_active_ = false;
         }
-        if (error_ || stop_requested()) { return complete(); }
+        if (error_ || diagnosed() || stop_requested()) { return complete(); }
         auto inputs = acquire_inputs();
-        if (stop_requested()) {
+        if (diagnosed() || stop_requested()) {
           inputs.clear();
           return complete();
         }
@@ -247,12 +268,24 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
       }
     }
 
+    [[nodiscard]] auto diagnosed() const noexcept -> bool
+    {
+      if constexpr (checked) { return source_.diagnostic_.has_value(); }
+      return false;
+    }
+
     auto complete() noexcept -> bool
     {
       // All paths here have either not dispatched or fully drained a batch.
       batch_.reset();
       inputs_.clear();
       slots_.clear();
+      if constexpr (checked) {
+        if (source_.diagnostic_) {
+          stdexec::set_error(std::move(receiver_), failure(*source_.diagnostic_));
+          return true;
+        }
+      }
       if (error_) {
         stdexec::set_error(std::move(receiver_), std::move(error_));
       } else if (stop_requested()) {
@@ -266,6 +299,12 @@ template<class Scheduler, class Source, class Process> struct ordered_sender
             return std::nullopt;
           }
         }();
+        if constexpr (checked) {
+          if (source_.diagnostic_) {
+            stdexec::set_error(std::move(receiver_), failure(*source_.diagnostic_));
+            return true;
+          }
+        }
         if (value) {
           stdexec::set_value(std::move(receiver_), std::move(*value));
         } else {

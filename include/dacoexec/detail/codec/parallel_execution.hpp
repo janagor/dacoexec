@@ -143,7 +143,7 @@ template<std::ranges::view V, io::byte_output_sink Sink, class Format> struct pa
   auto finish() -> stream_statistics { return statistics_; }
 };
 
-template<class Format> struct frame_decoder
+template<class Format> struct frame_worker
 {
   typename Format::decode_options_type options_;
 

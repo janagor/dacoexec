@@ -1,3 +1,4 @@
+#include "cmake/strict/huffman_cases.hpp"
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -7,15 +8,18 @@
 #include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
 #include <dacoexec/detail/huffman/format.hpp>
+#include <dacoexec/detail/huffman/parallel_decoder.hpp>
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
 #include <dacoexec/detail/huffman/stream.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/views/ans_frames.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/execution.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/result.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
 
@@ -1428,7 +1432,7 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
     timed_gate entered(capacity);
     timed_gate release(1);
     std::atomic<std::size_t> finished{ 0 };
-    dacoexec::detail::codec::frame_decoder<Format> decode{ {} };
+    dacoexec::detail::codec::frame_worker<Format> decode{ {} };
     auto worker = [&](typename Format::frame_type frame) -> dacoexec::detail::byte_block {
       entered.arrive();
       if (!release.wait()) { throw std::runtime_error("Decode gate timed out"); }
@@ -1478,4 +1482,49 @@ TEST_CASE("Parallel decompression stopped before start reads and writes nothing"
   check(dacoexec::ans::decompress_parallel_on(stdexec::inline_scheduler{}, source, std::back_inserter(output)));
   REQUIRE(reads == 0);
   REQUIRE(output.empty());
+}
+
+TEST_CASE("DHF1 ordered acquisition and verification send typed diagnostics before publication", "[execution][dhf1]")
+{
+  using dacoexec::failure;
+  using dacoexec::errc;
+  using dacoexec::field;
+  auto probe = [](auto wire, std::size_t capacity, std::size_t cap) -> std::optional<failure> {
+    auto input = std::as_bytes(std::span(wire));
+    vector_sink output;
+    using source = dacoexec::detail::huffman::batch_source<decltype(input), vector_sink>;
+    auto sender = dacoexec::detail::execution::ordered_parallel_on(stdexec::inline_scheduler{},
+      source{ input, &output, { .max_frame_size_ = 4, .max_output_bytes_ = cap } },
+      dacoexec::detail::huffman::batch_worker{},
+      capacity);
+    std::optional<failure> seen;
+    auto handle = [&seen](auto const &error) -> dacoexec::detail::codec::stream_statistics {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(error)>, failure>) {
+        seen = error;
+      } else {
+        std::rethrow_exception(error);
+      }
+      return {};
+    };
+    auto const done = stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle));
+    REQUIRE(done.has_value());
+    if (seen) {
+      CHECK(output.bytes_.empty());
+    } else {
+      auto const stats = std::get<0>(*done);
+      CHECK(stats.frames_ == 1);
+      CHECK(stats.input_bytes_ == wire.size());
+      CHECK(stats.output_bytes_ == 4);
+      CHECK(output.bytes_ == bytes{ std::byte{ 'A' }, std::byte{ 'B' }, std::byte{ 'A' }, std::byte{ 'B' } });
+    }
+    return seen;
+  };
+  auto wire = dacoexec::test::dhf_wire;
+  CHECK_FALSE(probe(wire, 2, 4));
+  CHECK(probe(wire, 0, 4) == failure{ errc::invalid_argument, field::limits });
+  constexpr std::size_t plain_offset = 72;
+  CHECK(probe(wire, 2, 3) == failure{ errc::output_limit_exceeded, field::plain_size, plain_offset });
+  constexpr std::size_t checksum_offset = 136;
+  wire.at(checksum_offset / std::numeric_limits<unsigned char>::digits) ^= 1U;
+  CHECK(probe(wire, 2, 4) == failure{ errc::checksum_mismatch, field::checksum, checksum_offset });
 }
