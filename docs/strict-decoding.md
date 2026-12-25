@@ -257,6 +257,21 @@ reset and synthetic absolute offsets beyond 2³² and 2⁵³. The allocation
 test supplies the DRL1 frame workspace before measuring the decoder.
 This excludes the host vector allocation used by the generic fixture.
 
+With Python available, the host fuzz suite runs
+[`fuzz.inflate_reference`, `fuzz.zlib_reference` and `fuzz.gzip_reference`](../fuzz_test/stream_reference.py)
+after their decoder campaigns. Each replays the committed and writable
+corpora against Python zlib with a 64 KiB input and plaintext cap. These
+tests compare acceptance and exact output, require complete framing and
+walk every gzip member. They also reuse each input as plaintext for an
+independently encoded case. A local replay checked 1356 corpus inputs and
+1356 generated streams with both Clang and GCC.
+
+Python zlib can accept length 258 via symbol 284 and permit distances
+outside an advertised zlib window. The replay checks the offending extra
+bits or widens the header and compares the resulting plaintext. Default
+zlib also rejects dynamic tree counts above 30 distance symbols. A strict
+success on this reference limitation is counted separately.
+
 The Clang fuzz build used `-O2 -g -DNDEBUG` with private libFuzzer,
 AddressSanitizer and UndefinedBehaviorSanitizer instrumentation. It
 ran the primitive, raw, zlib and gzip decoder harnesses plus all three

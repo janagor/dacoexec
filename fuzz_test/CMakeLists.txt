@@ -205,3 +205,27 @@ dacoexec_add_corpus_replay(lz4_round_trip lz4_round_trip 4096)
 dacoexec_add_corpus_replay(snappy_round_trip snappy_round_trip 4096)
 dacoexec_add_corpus_replay(lz4_frame_round_trip lz4_frame_round_trip 4096)
 dacoexec_add_corpus_replay(snappy_frame_round_trip snappy_frame_round_trip 4096)
+
+# Replay both committed and newly discovered inputs against an independent decoder.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
+  add_executable(dacoexec_stream_reference stream_reference.cpp)
+  dacoexec_configure_linker(dacoexec_stream_reference)
+  target_link_libraries(dacoexec_stream_reference PRIVATE dacoexec::dacoexec dacoexec_warnings)
+  foreach(codec IN ITEMS inflate zlib gzip)
+    add_test(
+      NAME fuzz.${codec}_reference
+      COMMAND
+        Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/stream_reference.py" $<TARGET_FILE:dacoexec_stream_reference>
+        ${codec} "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${codec}_decoder"
+        "${CMAKE_CURRENT_BINARY_DIR}/corpus/${codec}_decoder")
+    set_tests_properties(
+      fuzz.${codec}_reference
+      PROPERTIES LABELS
+                 fuzz
+                 DEPENDS
+                 fuzz.${codec}_decoder
+                 TIMEOUT
+                 120)
+  endforeach()
+endif()
