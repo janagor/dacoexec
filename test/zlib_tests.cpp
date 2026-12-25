@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/stream_cases.hpp"
 #include <algorithm>
 #include <array>
@@ -179,7 +180,8 @@ TEST_CASE("zlib reads Python's RFC 1950 fixture and preserves raw wire bytes", "
   CHECK(std::ranges::equal(wire, std::as_bytes(std::span(data))));
   REQUIRE(wire.size() > impl::overhead);
   auto const payload = std::span(wire).subspan(impl::header.size());
-  CHECK(std::ranges::equal(payload.first(payload.size() - impl::trailer_size), dacoexec::deflate::compress(expected)));
+  CHECK(std::ranges::equal(payload.first(payload.size() - impl::trailer_size),
+    dacoexec::test::encode_bytes<dacoexec::deflate::encode_options>(expected)));
   CHECK(dacoexec::test::stream_error<dacoexec::deflate::decoder>(payload) == errc::invalid_payload);
 }
 

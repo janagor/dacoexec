@@ -7,12 +7,10 @@ decoded data separately.
 
 ## Encoding
 
-`dacoexec::deflate::compress(source, options)` returns a byte vector.
-`compress_stream(source, destination, options)` writes incrementally to a
-byte output iterator, ostream or sink with `write(std::span<std::byte const>)`.
-Both accept a single-pass source of bytes and optional `stream_options`.
-The encoder checks `block_size_` before reading or writing and throws
-`invalid_argument` outside 1–65535. The default is 65535 source bytes.
+`dacoexec::deflate::encode(source, sink, options, stop)` uses the
+[native encoding contract](encoding.md). Set `encode_options::block_size_`
+in the range 1–65535. Invalid sizes fail with `invalid_argument` before
+the first callback. The default is 65535 source bytes.
 
 The encoder holds a full block until it sees another byte or reaches EOF.
 This sets BFINAL on the last block even at exact size boundaries. Empty

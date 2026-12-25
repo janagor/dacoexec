@@ -1,12 +1,10 @@
 #include "error_test_utils.hpp"
-#include "support/stream_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <concepts>
 #include <cstddef>
-#include <dacoexec/deflate.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/views.hpp>
@@ -173,47 +171,4 @@ TEST_CASE("Transform views propagate source failures and stop permanently", "[tr
   auto encoded = std::move(failing) | dv::encode::mtf();
   CHECK_THROWS_AS(collect(encoded), std::runtime_error);
   CHECK(encoded.begin() == encoded.end());
-}
-
-TEST_CASE("Raw DEFLATE views match the codec across partial and exact blocks", "[transform-views][deflate]")
-{
-  static_assert(!std::invocable<decltype(dv::encode::deflate()), std::vector<int>>);
-  constexpr std::size_t oversized = 65536;
-  CHECK_THROWS_MATCHES(dv::encode::deflate({ .block_size_ = 0 }), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(dv::encode::deflate({ .block_size_ = oversized }), exception, error_is(errc::invalid_argument));
-  CHECK(collect(bytes{} | dv::encode::deflate()) == bytes{ std::byte{ 3 }, std::byte{} });
-  CHECK(dacoexec::test::valid_stream<dacoexec::deflate::decoder>(
-    bytes{} | dv::encode::deflate(), { .max_output_bytes_ = 0 })
-      .empty());
-  constexpr std::size_t block_size = 4096;
-  std::string const plain(block_size * 2, 'a');
-  for (auto size : { block_size, block_size + 1, oversized - 1 }) {
-    dacoexec::deflate::stream_options const options{ .block_size_ = size };
-    auto const encoded = collect(dv::encode::deflate(options)(plain));
-    CHECK(encoded == dacoexec::deflate::compress(plain, options));
-    CHECK(dacoexec::test::valid_stream<dacoexec::deflate::decoder>(encoded, { .max_output_bytes_ = plain.size() })
-          == collect(plain | dv::bytes()));
-  }
-  std::istringstream input("single-pass");
-  auto stream = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
-  CHECK(dacoexec::test::valid_stream<dacoexec::deflate::decoder>(stream | dv::encode::deflate({ .block_size_ = 1 }))
-        == collect(std::string("single-pass") | dv::bytes()));
-}
-
-TEST_CASE("Raw DEFLATE encoding suspends at block boundaries", "[transform-views][deflate]")
-{
-  std::size_t reads = 0;
-  auto source = std::string("abcdef") | std::views::transform([&reads](char value) -> char {
-    ++reads;
-    return value;
-  });
-  auto encoded = std::move(source) | dv::encode::deflate({ .block_size_ = 3 });
-  auto cursor = encoded.begin();
-  CHECK(reads == 0);
-  auto const first = *cursor;
-  CHECK(reads == 3);
-  auto owner = std::move(encoded);
-  CHECK(*owner.begin() == first);
-  CHECK(collect(owner) == dacoexec::deflate::compress(std::string("abcdef"), { .block_size_ = 3 }));
-  CHECK(cursor == owner.end());
 }

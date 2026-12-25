@@ -1,7 +1,9 @@
+#include "../encode.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/views.hpp>
 #include <iterator>
@@ -24,10 +26,12 @@
   std::ranges::copy(huffman, std::back_inserter(first));
   std::ranges::copy(ans, std::back_inserter(second));
   namespace dv = dacoexec::views;
-  auto encoded = text | dv::bytes() | dv::blocks(3) | dv::encode::bwt() | dv::decode::bwt() | std::views::join
-                 | dv::encode::mtf() | dv::encode::deflate();
+  auto encoded =
+    text | dv::bytes() | dv::blocks(3) | dv::encode::bwt() | dv::decode::bwt() | std::views::join | dv::encode::mtf();
   std::vector<std::byte> wire;
-  std::ranges::copy(encoded, std::back_inserter(wire));
+  std::vector<std::byte> ranks;
+  std::ranges::copy(encoded, std::back_inserter(ranks));
+  if (!encode_fixture(ranks, wire, dacoexec::deflate::encode_options{}).has_value()) { return false; }
   std::array<std::byte, 5> plain{};
   dacoexec::deflate::decoder decoder;
   if (!decoder.reset({ .max_output_bytes_ = plain.size() }).has_value()) { return false; }

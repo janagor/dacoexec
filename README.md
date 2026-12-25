@@ -376,11 +376,6 @@ auto restored = input | dv::blocks(6)
 bool same = std::ranges::equal(restored, input | dv::bytes());
 ```
 
-### Raw DEFLATE views
-
-`views::encode::deflate(options)` stages one block at a time. Feed
-the encoded bytes to the [raw DEFLATE step API](docs/deflate.md).
-
 ### Integer and bit views
 
 Integer adaptors include `encode::gamma()`, `encode::delta()`,
@@ -504,7 +499,7 @@ only after successful validation.
 ## Raw DEFLATE
 
 Use `<dacoexec/deflate.hpp>` for one [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
-stream. The encoder compares fixed, stored and dynamic blocks at each
+stream. The [native encoder](docs/encoding.md) compares fixed, stored and dynamic blocks at each
 block boundary and breaks ties in that order. Both directions use raw bytes
 without a zlib or gzip wrapper, preset dictionary or concatenated stream.
 See [DEFLATE](docs/deflate.md) for block selection, memory bounds and zlib
@@ -517,7 +512,7 @@ interoperability.
 
 int main()
 {
-  auto encoded = dacoexec::deflate::compress(std::array{'A'});
+  constexpr std::array encoded{std::byte{0x73}, std::byte{4}, std::byte{0}};
   dacoexec::deflate::decoder decoder;
   std::array<std::byte, 1> output{};
   if (!decoder.reset({.max_output_bytes_ = output.size()}).has_value()) { return 1; }

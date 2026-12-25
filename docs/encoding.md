@@ -8,6 +8,7 @@ only during its callback.
 | Namespace | Header | Default block bytes | Maximum | Completed units |
 | --- | --- | ---: | ---: | --- |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
+| `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |
 
 ```cpp
 #include <algorithm>

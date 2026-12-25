@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
@@ -20,6 +21,7 @@
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <limits>
 #include <span>
@@ -241,7 +243,7 @@ TEST_CASE("Checked block construction rejects oversized blocks and invalid match
 
 TEST_CASE("Native DEFLATE handles separate EOF, one-byte reads and failed output", "[encoder]")
 {
-  namespace raw = dacoexec::detail::deflate;
+  namespace raw = dacoexec::deflate;
   std::array<std::byte, 4> input{};
   std::array<std::byte, 32> archive{};
   auto remaining = std::span<std::byte const>(input);
@@ -251,7 +253,9 @@ TEST_CASE("Native DEFLATE handles separate EOF, one-byte reads and failed output
     remaining = remaining.subspan(1);
     return { .count_ = 1 };
   };
-  options const limits{ .block_size_ = 2, .max_input_bytes_ = input.size(), .max_output_bytes_ = archive.size() };
+  dacoexec::deflate::encode_options const limits{
+    .block_size_ = 2, .max_input_bytes_ = input.size(), .max_output_bytes_ = archive.size()
+  };
   dacoexec::test::bounded_sink sink{ .storage_ = archive };
   auto const encoded = raw::encode(source, sink, limits, {});
   REQUIRE(encoded.value_if());
@@ -274,4 +278,78 @@ TEST_CASE("Native DEFLATE handles separate EOF, one-byte reads and failed output
     CHECK(partial.accepted_ == size);
     CHECK(partial.calls_ == size + 1);
   }
+}
+
+namespace {
+template<class Options> void check_native_contract(Options settings)
+{
+  using dacoexec::test::page_source;
+  using dacoexec::test::bounded_sink;
+  constexpr std::array input{ std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
+  std::array<std::byte, 128> wire{};
+  settings.block_size_ = 3;
+  settings.max_input_bytes_ = input.size();
+  page_source source{ .remaining_ = input };
+  bounded_sink full{ .storage_ = wire };
+  auto const complete = encode(source, full, settings);
+  REQUIRE(complete.value_if());
+  REQUIRE(complete.value_if()->status_ == encode_status::complete);
+  REQUIRE(complete.value_if()->output_bytes_ == full.accepted_);
+  auto const size = full.accepted_;
+  REQUIRE(size != 0);
+  for (std::size_t cut = 0; cut < size; ++cut) {
+    CAPTURE(cut);
+    page_source reader{ .remaining_ = input };
+    bounded_sink short_sink{ .storage_ = std::span(wire).first(cut) };
+    auto const failed = encode(reader, short_sink, settings);
+    REQUIRE(failed.error_if());
+    CHECK(*failed.error_if() == failure{ errc::io_error, field::output });
+    CHECK(short_sink.accepted_ == cut);
+  }
+  for (auto limit : { std::size_t{ 0 }, size - 1, size }) {
+    CAPTURE(limit);
+    page_source reader{ .remaining_ = input };
+    bounded_sink sink{ .storage_ = wire };
+    settings.max_output_bytes_ = limit;
+    auto const status = encode(reader, sink, settings);
+    CHECK(sink.accepted_ <= limit);
+    if (limit == size) {
+      REQUIRE(status.value_if());
+      CHECK(status.value_if()->status_ == encode_status::complete);
+      CHECK(sink.accepted_ == size);
+    } else {
+      REQUIRE(status.error_if());
+      CHECK(*status.error_if() == failure{ errc::output_limit_exceeded, field::output });
+    }
+  }
+  page_source broken{ .remaining_ = input, .fail_ = true };
+  bounded_sink sink{ .storage_ = wire };
+  auto const failed = encode(broken, sink, settings);
+  REQUIRE(failed.error_if());
+  CHECK(*failed.error_if() == failure{ errc::io_error, field::input });
+  std::stop_source stop;
+  page_source reader{ .remaining_ = input };
+  auto cancel = [&](auto page) -> read_result {
+    static_cast<void>(stop.request_stop());
+    return reader(page);
+  };
+  bounded_sink partial{ .storage_ = wire };
+  auto const cancelled = encode(cancel, partial, settings, stop.get_token());
+  REQUIRE(cancelled.value_if());
+  CHECK(cancelled.value_if()->status_ == encode_status::cancelled);
+  CHECK(cancelled.value_if()->output_bytes_ == partial.accepted_);
+  CHECK(partial.accepted_ < size);
+  settings.max_input_bytes_ = input.size() - 1;
+  page_source limited{ .remaining_ = input };
+  bounded_sink output{ .storage_ = wire };
+  auto const exceeded = encode(limited, output, settings);
+  REQUIRE(exceeded.error_if());
+  CHECK(*exceeded.error_if() == failure{ errc::input_limit_exceeded, field::input });
+}
+}// namespace
+
+TEST_CASE("Public native calls stop on short writes, cancellation and framing limits", "[encoder]")
+{
+  check_native_contract(dacoexec::rle::encode_options{});
+  check_native_contract(dacoexec::deflate::encode_options{});
 }

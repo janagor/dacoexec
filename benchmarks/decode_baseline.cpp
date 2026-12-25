@@ -67,7 +67,7 @@ int main()
     client::range_reader pages(wire);
     return client::drive(decoder, pages, sink).has_value() && decoder.progress().complete_;
   });
-  measure("deflate", plain, deflate::compress(plain), read_stream<deflate::decoder>);
+  measure("deflate", plain, test::encode_bytes<deflate::encode_options>(plain), read_stream<deflate::decoder>);
   measure("zlib", plain, zlib::compress(plain), read_stream<zlib::decoder>);
   measure("gzip", plain, gzip::compress(plain), read_stream<gzip::decoder>);
 }

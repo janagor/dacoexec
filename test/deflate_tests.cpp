@@ -1,21 +1,27 @@
-#include "error_test_utils.hpp"
+#include "support/deflate_fields.hpp"
+#include "support/encode_cases.hpp"
 #include "support/field_checks.hpp"
 #include "support/stream_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate.hpp>
+#include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/deflate/codes.hpp>
+#include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/dynamic.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/deflate/huffman.hpp>
+#include <dacoexec/detail/deflate/input_bits.hpp>
+#include <dacoexec/detail/deflate/matches.hpp>
 #include <dacoexec/detail/deflate/payload.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <iterator>
 #include <random>
@@ -34,17 +40,19 @@ namespace host = dacoexec::test;
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::io::iterator_sink;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 
 auto stored(bytes const &plain, std::size_t block_size) -> bytes
 {
   bytes result;
   iterator_sink sink(std::back_inserter(result));
-  auto const stats = impl::encode(plain, sink, block_size, impl::write_stored<decltype(sink)>);
-  CHECK(stats.input_bytes_ == plain.size());
-  CHECK(stats.output_bytes_ == result.size());
-  CHECK(stats.blocks_ == std::max(std::size_t{ 1 }, (plain.size() + block_size - 1) / block_size));
+  impl::bit_writer output(sink);
+  auto remaining = std::span(plain);
+  do {
+    auto block = remaining.first(std::min(block_size, remaining.size()));
+    remaining = remaining.subspan(block.size());
+    REQUIRE(impl::write_stored(output, block, remaining.empty()).has_value());
+  } while (!remaining.empty());
+  CHECK(output.position() == result.size() * impl::octet);
   CHECK(host::valid_stream<raw::decoder>(result) == plain);
   return result;
 }
@@ -83,7 +91,7 @@ auto automatic(bytes const &plain, std::size_t block_size) -> bytes
 {
   bytes result;
   iterator_sink sink(std::back_inserter(result));
-  auto const stats = impl::encode(plain, sink, block_size, impl::block_encoder{});
+  auto const stats = host::encode_checked(plain, sink, raw::encode_options{ .block_size_ = block_size });
   CHECK(stats.output_bytes_ == result.size());
   CHECK(host::valid_stream<raw::decoder>(result) == plain);
   return result;
@@ -181,11 +189,11 @@ struct throwing_sink
   static void write([[maybe_unused]] std::span<std::byte const> chunk) { throw std::runtime_error("sink"); }
 };
 
-void round_trip(bytes const &plain, raw::stream_options options = {})
+void round_trip(bytes const &plain, raw::encode_options options = {})
 {
-  auto const encoded = raw::compress(plain, options);
+  auto const encoded = host::encode_bytes<raw::encode_options>(plain, options);
   collecting_sink sink;
-  auto const stats = raw::compress_stream(plain, sink, options);
+  auto const stats = host::encode_checked(plain, sink, options);
   CHECK(sink.output_ == encoded);
   CHECK(stats.input_bytes_ == plain.size());
   CHECK(stats.output_bytes_ == encoded.size());
@@ -207,8 +215,8 @@ TEST_CASE("Raw DEFLATE round trips boundaries and counts empty and partial block
   constexpr std::size_t maximum = 65535;
   constexpr std::size_t zero = 0;
   constexpr std::size_t one = 1;
-  CHECK(raw::stream_options{}.block_size_ == maximum);
-  CHECK(raw::compress(bytes{}) == bytes{ std::byte{ 3 }, std::byte{} });
+  CHECK(raw::encode_options{}.block_size_ == maximum);
+  CHECK(host::encode_bytes<raw::encode_options>(bytes{}) == bytes{ std::byte{ 3 }, std::byte{} });
   for (auto size : { zero, one, window, maximum - 1, maximum, maximum + 1, (maximum * 2) + 1 }) {
     CAPTURE(size);
     round_trip(bytes(size, std::byte{ 'R' }));
@@ -232,12 +240,13 @@ TEST_CASE("Raw DEFLATE selects stored, dynamic and fixed blocks in a single stre
   bytes noise(count);
   std::ranges::generate(noise, [&]() -> std::byte { return static_cast<std::byte>(engine()); });
   round_trip(noise);
-  CHECK((raw::compress(noise).front() & std::byte{ 7 }) == std::byte{ 1 });
+  CHECK((host::encode_bytes<raw::encode_options>(noise).front() & std::byte{ 7 }) == std::byte{ 1 });
   constexpr std::size_t short_size = 64;
   constexpr std::byte final_dynamic{ 5 };
   bytes const skewed(count, std::byte{ 'A' });
-  CHECK((raw::compress(bytes(short_size, skewed.front())).front() & std::byte{ 7 }) == std::byte{ 3 });
-  CHECK((raw::compress(skewed).front() & std::byte{ 7 }) == final_dynamic);
+  CHECK((host::encode_bytes<raw::encode_options>(bytes(short_size, skewed.front())).front() & std::byte{ 7 })
+        == std::byte{ 3 });
+  CHECK((host::encode_bytes<raw::encode_options>(skewed).front() & std::byte{ 7 }) == final_dynamic);
 
   bytes mixed = noise;
   mixed.insert(mixed.end(), skewed.begin(), skewed.end());
@@ -250,7 +259,8 @@ TEST_CASE("Raw DEFLATE selects stored, dynamic and fixed blocks in a single stre
   auto remaining = std::span(output);
   constexpr std::array expected{ 0U, 4U, 3U };
   std::size_t blocks = 0;
-  for (std::size_t calls = 0; calls < 128 * (mixed.size() + encoded.size()); ++calls) {
+  constexpr std::size_t transitions_per_byte = 128;
+  for (std::size_t calls = 0; calls < transitions_per_byte * (mixed.size() + encoded.size()); ++calls) {
     auto const step = decoder.step(wire, true, remaining, 1);
     REQUIRE(step.has_value());
     auto const progress = decoder.progress();
@@ -261,7 +271,7 @@ TEST_CASE("Raw DEFLATE selects stored, dynamic and fixed blocks in a single stre
       unsigned header = 0;
       for (unsigned bit = 0; bit < 3; ++bit) {
         auto const index = start + bit;
-        header |= ((std::to_integer<unsigned>(encoded.at(index / 8)) >> (index % 8)) & 1U) << bit;
+        header |= ((std::to_integer<unsigned>(encoded.at(index / impl::octet)) >> (index % impl::octet)) & 1U) << bit;
       }
       REQUIRE(header == expected.at(blocks));
       ++blocks;
@@ -275,21 +285,21 @@ TEST_CASE("Raw DEFLATE selects stored, dynamic and fixed blocks in a single stre
 
 TEST_CASE("Raw DEFLATE accepts byte sources and incremental destinations", "[deflate]")
 {
-  auto const encoded = raw::compress(std::array<signed char, 3>{ -1, 0, 1 });
-  CHECK(encoded == raw::compress(std::array<unsigned char, 3>{ 255, 0, 1 }));
-  CHECK(encoded == raw::compress(std::array<char8_t, 3>{ 255, 0, 1 }));
-  CHECK(encoded == raw::compress(bytes{ std::byte{ 255 }, std::byte{}, std::byte{ 1 } }));
+  auto const encoded = host::encode_bytes<raw::encode_options>(std::array<signed char, 3>{ -1, 0, 1 });
+  CHECK(encoded == host::encode_bytes<raw::encode_options>(std::array<unsigned char, 3>{ 255, 0, 1 }));
+  CHECK(encoded == host::encode_bytes<raw::encode_options>(std::array<char8_t, 3>{ 255, 0, 1 }));
+  CHECK(encoded == host::encode_bytes<raw::encode_options>(bytes{ std::byte{ 255 }, std::byte{}, std::byte{ 1 } }));
   std::string const plain = "one pass over the source";
-  constexpr raw::stream_options options{ .block_size_ = 3 };
+  constexpr raw::encode_options options{ .block_size_ = 3 };
   std::istringstream input(plain);
   auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
   bytes from_iterator;
-  auto const stats = raw::compress_stream(source, std::back_inserter(from_iterator), options);
+  auto const stats = host::checked_stats(host::write_stream(source, std::back_inserter(from_iterator), options));
   CHECK(stats.input_bytes_ == plain.size());
   CHECK(stats.output_bytes_ == from_iterator.size());
-  CHECK(from_iterator == raw::compress(plain, options));
+  CHECK(from_iterator == host::encode_bytes<raw::encode_options>(plain, options));
   std::ostringstream stream;
-  auto const second = raw::compress_stream(plain, stream, options);
+  auto const second = host::encode_checked(plain, stream, options);
   auto const output = stream.str();
   CHECK(second.blocks_ == stats.blocks_);
   CHECK(std::ranges::equal(std::as_bytes(std::span(output)), from_iterator));
@@ -301,12 +311,11 @@ TEST_CASE("Raw DEFLATE checks block sizes before I/O and propagates failures", "
   std::string const text = "input";
   auto broken = text | std::views::transform([](char) -> char { throw std::runtime_error("source"); });
   for (auto size : { std::size_t{ 0 }, impl::max_block_size + 1 }) {
-    CHECK_THROWS_MATCHES(raw::compress_stream(broken, throwing_sink{}, { .block_size_ = size }),
-      exception,
-      error_is(errc::invalid_argument));
+    CHECK(host::field_error(host::write_stream(broken, throwing_sink{}, raw::encode_options{ .block_size_ = size }))
+          == errc::invalid_argument);
   }
-  CHECK_THROWS_AS(raw::compress(broken), std::runtime_error);
-  CHECK_THROWS_AS(raw::compress_stream(text, throwing_sink{}), std::runtime_error);
+  CHECK_THROWS_AS(host::encode_bytes<raw::encode_options>(broken), std::runtime_error);
+  CHECK_THROWS_AS(host::write_stream(text, throwing_sink{}, raw::encode_options{}), std::runtime_error);
 }
 
 TEST_CASE("Dynamic DEFLATE package-merge bounds skewed trees and breaks ties by symbol", "[deflate]")
@@ -447,19 +456,21 @@ TEST_CASE("Embedded DEFLATE preserves the next byte", "[deflate]")
 {
   constexpr std::byte trailer{ 0xa5 };
   std::string const plain = "abcabcabc";
-  auto wire = raw::compress(plain);
+  auto wire = host::encode_bytes<raw::encode_options>(plain);
   auto const size = wire.size();
   wire.push_back(trailer);
   CHECK(host::stream_error<raw::decoder>(wire) == errc::invalid_payload);
   impl::payload payload;
-  payload.reset(plain.size(), { .bytes_ = 256 });
+  constexpr auto window = 256;
+  constexpr dacoexec::work_quota quota = 1024;
+  payload.reset(plain.size(), { .bytes_ = window });
   impl::unchecked_stream checksum;
   dacoexec::detail::codec::session session;
   session.reset();
-  REQUIRE(session.begin(wire.size(), true, 1024).has_value());
+  REQUIRE(session.begin(wire.size(), true, quota).has_value());
   bytes output(plain.size());
-  dacoexec::detail::codec::step_io pages{ session, wire, output };
-  dacoexec::work_quota work = 1024;
+  dacoexec::detail::codec::step_io pages{ .state_ = session, .input_ = wire, .output_ = output };
+  dacoexec::work_quota work = quota;
   auto const status = payload.run(pages, work, checksum);
   REQUIRE(status.value_if());
   CHECK(*status.value_if() == dacoexec::step_status::done);

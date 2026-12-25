@@ -171,9 +171,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     fse::stream_options{});
   visit("deflate",
     "",
-    deflate::compress_stream<Source &, WireSink &>,
+    encode_checked<deflate::encode_options, Source, WireSink>,
     read_stream<deflate::decoder, Archive &, PlainSink &>,
-    deflate::stream_options{});
+    deflate::encode_options{});
   visit("zlib",
     "",
     zlib::compress_stream<Source &, WireSink &>,

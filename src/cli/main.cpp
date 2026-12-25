@@ -220,7 +220,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else if (options.algorithm_ == "zlib") {
     static_cast<void>(dacoexec::zlib::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "deflate") {
-    static_cast<void>(dacoexec::deflate::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::deflate::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "arithmetic") {
     static_cast<void>(dacoexec::arithmetic::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else {
@@ -465,7 +467,7 @@ try {
     static_cast<void>(dacoexec::detail::lz4::block_id(block_size));
   }
   if (algorithm == "deflate" || algorithm == "zlib" || algorithm == "gzip") {
-    if (block_size_option->count() == 0) { block_size = dacoexec::deflate::stream_options{}.block_size_; }
+    if (block_size_option->count() == 0) { block_size = dacoexec::deflate::encode_options{}.block_size_; }
     dacoexec::detail::deflate::validate_block_size(block_size);
   }
   auto const status = process({ .input_name_ = input,
