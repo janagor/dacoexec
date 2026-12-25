@@ -44,6 +44,7 @@ namespace probe_error {
   inline constexpr int crc_slice = 26;
   inline constexpr int crc_cancellation = 27;
   inline constexpr int crc_retry = 28;
+  inline constexpr int invalid_frame_limit = 29;
 }// namespace probe_error
 
 inline auto recovery_checks() noexcept -> int
@@ -56,18 +57,23 @@ inline auto recovery_checks() noexcept -> int
   constexpr std::size_t checksum_offset = 17;
   constexpr auto bits_per_byte = 8U;
   constexpr auto spare = 5U;
+  constexpr std::size_t max_frame = 16U << 20U;
+  for (auto bound : { std::size_t{ 0 }, max_frame + 1 }) {
+    // An invalid reset must also invalidate an already active session.
+    if (!decoder.reset({ .max_frame_size_ = scratch.size() }, scratch).has_value()) { return probe_error::limit_reset; }
+    auto const invalid = decoder.reset({ .max_frame_size_ = bound }, scratch);
+    if (invalid.has_value() || invalid.error_if()->code_ != errc::invalid_argument) {
+      return probe_error::invalid_frame_limit;
+    }
+    auto const stopped = decoder.step(input, true, output, 1);
+    if (stopped.has_value() || stopped.error_if()->code_ != errc::invalid_state || decoder.progress().consumed_ != 0) {
+      return probe_error::inactive;
+    }
+  }
   auto const capacity = decoder.reset({ .max_frame_size_ = scratch.size() + 1, .max_output_bytes_ = 4 }, scratch);
   if (capacity.has_value() || capacity.error_if()->code_ != errc::capacity_exceeded) { return probe_error::workspace; }
   auto const inactive = decoder.step({}, false, {}, 1);
   if (inactive.has_value() || inactive.error_if()->code_ != errc::invalid_state) { return probe_error::inactive; }
-  if (!decoder.reset({ .max_frame_size_ = scratch.size(), .max_output_bytes_ = 3 }, scratch).has_value()) {
-    return probe_error::limit_reset;
-  }
-  auto const limited = decoder.step(input, true, output, 64);
-  if (limited.has_value() || limited.error_if()->code_ != errc::output_limit_exceeded
-      || decoder.progress().written_ != 0) {
-    return probe_error::limit;
-  }
   if (!decoder.reset({ .max_frame_size_ = scratch.size(), .max_output_bytes_ = spare }, scratch).has_value()) {
     return probe_error::truncated_reset;
   }
@@ -86,6 +92,21 @@ inline auto recovery_checks() noexcept -> int
       || decoder.progress().verified_bytes_ != 0) {
     return probe_error::checksum;
   }
+  constexpr std::size_t body_start = 21;
+  for (auto budget : { 3U, 0U }) {
+    if (!decoder.reset({ .max_frame_size_ = scratch.size(), .max_output_bytes_ = budget }, scratch).has_value()) {
+      return probe_error::limit_reset;
+    }
+    auto const limited = decoder.step(input, true, output, 64);
+    auto const progress = decoder.progress();
+    if (limited.has_value() || limited.error_if()->code_ != errc::output_limit_exceeded
+        || progress.consumed_ != body_start || progress.input_bytes_ != body_start || progress.reserved_bytes_ != 0
+        || progress.decoded_bytes_ != 0 || progress.verified_bytes_ != 0 || progress.written_ != 0
+        || progress.delivered_bytes_ != 0) {
+      return probe_error::limit;
+    }
+  }
+  // Recover from the zero budget by decoding the same input at its exact cap.
   if (!decoder.reset({ .max_frame_size_ = scratch.size(), .max_output_bytes_ = 4 }, scratch).has_value()) {
     return probe_error::exact_reset;
   }
