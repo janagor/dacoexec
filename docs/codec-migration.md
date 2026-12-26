@@ -2,7 +2,7 @@
 
 ## Available operations
 
-The 21 stream codec namespaces expose the [bounded decoder](strict-decoding.md)
+The 22 stream codec namespaces expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. Call `encode` from `<dacoexec/<name>.hpp>`.
@@ -33,6 +33,7 @@ propagate as host exceptions outside that profile.
 | `gzip` | Each member after CRC32 and ISIZE | None |
 | [`bzip2`](bzip2.md) | Each block after CRC32. Member CRC checked at the trailer | None |
 | [`lzf`](lzf.md) | No checksum in the raw format | None |
+| [`zstd`](zstd.md) | Optional frame XXH64, low 32 bits | None |
 | [`lz4`](lz4.md) | Optional block or frame XXH32. Raw blocks have no checksum | None |
 | [`snappy`](snappy.md) | Each data chunk after CRC32C. Raw blocks have no checksum | None |
 
@@ -62,7 +63,7 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 39 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 40 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -76,7 +77,7 @@ the caller. Header inclusion alone gives no resource guarantee.
 | `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
 | [`tar_decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |
 | `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
-| [21 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 21 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
+| [22 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 22 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
 | `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |
 | `bwt.hpp`, `mtf.hpp` | BWT inverse with caller scratch and MTF in both directions |
 | `numeric.hpp` | Second differences and reconstruction on 8-bit words, byte and bit shuffles and inverses |

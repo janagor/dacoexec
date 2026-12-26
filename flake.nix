@@ -68,6 +68,15 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # Independent Zstandard frame and checksum reference tools.
+          zstd-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              pkgs.python3
+              pkgs.zstd.bin
+              pkgs.xxhash
+            ];
+          };
           # Optional independent GIF animation reader and writer.
           gif-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
             packages = modernTools ++ [

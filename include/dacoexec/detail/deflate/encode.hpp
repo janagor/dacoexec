@@ -325,7 +325,7 @@ auto encode_framed(encode_source auto &source,
     sink,
     options,
     stop,
-    { .maximum_ = max_block_size, .deflate_ = true },
+    { .maximum_ = max_block_size, .last_block_ = true },
     [framing, observer](auto output) -> auto { return stream_writer(output, framing, observer); });
 }
 

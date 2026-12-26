@@ -52,6 +52,13 @@ struct input_block
   bool final_ = false;
   std::uint64_t limit_ = 0;
 
+  // Only streams with an explicit last-block flag may have a lookahead byte.
+  void retain(std::span<std::byte> page, std::size_t used) noexcept
+  {
+    size_ -= used;
+    if (size_ != 0) { page.front() = page.back(); }
+  }
+
   // At the exact input limit a one-byte probe can still distinguish EOF
   // from excess data. Never forward a failing read or an excess byte.
   // Reads advance a mutable source, including single-pass iterators.
@@ -81,8 +88,15 @@ struct input_block
 struct block_policy
 {
   std::size_t maximum_;
-  bool deflate_ = false;
+  bool last_block_ = false;
 };
+
+// A choice callback can decline the block before its first bit.
+inline auto block_cancelled(auto &encoder) -> bool
+{
+  if constexpr (requires { encoder.cancelled(); }) { return encoder.cancelled(); }
+  return false;
+}
 
 template<encode_source Source, encode_sink Sink>
 auto encode_stream(Source &source,
@@ -101,31 +115,27 @@ auto encode_stream(Source &source,
   auto const header = encoder.start();
   if (auto const *error = header.error_if()) { return encode_result::fail(*error); }
 
-  // DEFLATE needs BFINAL before the first block bit. Retain at most one
+  // A DEFLATE or Zstandard block header includes a final flag. Retain one
   // extra byte so even a separate EOF report never forces an extra block.
-  std::vector<std::byte> storage(size + static_cast<std::size_t>(policy.deflate_));
+  std::vector<std::byte> storage(size + static_cast<std::size_t>(policy.last_block_));
   input_block block{ .limit_ = options.max_input_bytes_ };
-  auto &completed = policy.deflate_ ? stats.blocks_ : stats.frames_;
+  auto &completed = policy.last_block_ ? stats.blocks_ : stats.frames_;
   for (;;) {
     auto const read = block.fill(source, storage, stats.input_bytes_, stop);
     if (auto const *error = read.error_if()) { return encode_result::fail(*error); }
     if (stop.stop_requested()) { return encode_result::success(stats); }
     auto const final = block.final_ && block.size_ <= size;
-    if (block.size_ != 0 || policy.deflate_) {
+    if (block.size_ != 0 || policy.last_block_) {
       auto const body = encoder.write(std::span<std::byte const>(storage).first(std::min(block.size_, size)), final);
       if (auto const *error = body.error_if()) { return encode_result::fail(*error); }
-      if constexpr (requires { encoder.cancelled(); }) {
-        // A choice callback can decline the block before its first bit.
-        if (encoder.cancelled()) { return encode_result::success(stats); }
-      }
-      // A frame consumes at least one byte. Only an empty DEFLATE
-      // stream can emit a block without input.
+      if (block_cancelled(encoder)) { return encode_result::success(stats); }
+      // A frame consumes at least one byte. Streams with a final flag
+      // also need a last block for empty input.
       ++completed;
     }
     if (stop.stop_requested()) { return encode_result::success(stats); }
     if (final) { break; }
-    block.size_ -= size;
-    if (block.size_ != 0) { storage.front() = storage.back(); }
+    block.retain(storage, size);
   }
   auto const trailer = encoder.finish(stats);
   if (auto const *error = trailer.error_if()) { return encode_result::fail(*error); }

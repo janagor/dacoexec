@@ -32,13 +32,17 @@ Snappy writer emits no bytes on empty input, so that one framed case
 runs from C++ to Go only. Each external decoder has specific rejection
 examples. Bare formats may accept overlapping sets of byte strings.
 
+Redistribution terms for the test fixtures and fuzz seeds are unconfirmed.
+Check with the owner before redistributing them. See the
+[provenance notes](../../docs/strict-decoding.md#provenance).
+
 ## ZIP
 
 Run `python3 test/interop/zip_archive.py path/to/dacoexec path/to/dacoexec_zip_interop` or CTest
 `interop.zip`. Python 3.13.13 `zipfile` creates the independent fixtures,
 including a sparse file with a local offset above 4 GiB. Info-ZIP Zip
 3.0 and UnZip 6.00 also cross-read when available. The archive payloads
-and fuzz seeds are original test data, redistributable with this project.
+and fuzz seeds are original test data.
 No reference tool code is shipped. To regenerate the hand-checked seed
 from the repository root, run
 
@@ -103,8 +107,8 @@ compiles [a small adapter](qoi_reference.c) in a temporary directory.
 It compares the reference decoder's sample bytes and the reference
 writer's dimensions, channel count, colorspace and decoded samples.
 The reference header is MIT-licensed by Dominic Szablewski and stays
-outside the installed library. The test data are original vectors
-redistributable with this project. The random sample seed is 0x67BD0D8A.
+outside the installed library. The test data are original vectors.
+The random sample seed is 0x67BD0D8A.
 
 Regenerate the seeds with
 
@@ -140,8 +144,8 @@ available. Tests include 0, 1, 511, 512 and 513-byte members, long pax
 paths, duplicate names, directories, concatenated compressed members
 and corrupted outer trailers after the selected data.
 
-The seed archives contain original synthetic bytes under the repository
-license. No third-party implementation or sample files are redistributed.
+The seed archives contain original synthetic bytes. No third-party
+implementation or sample files are included.
 To regenerate the two small seeds, remove tarfile's optional blocking
 zeros after the two required zero records.
 
@@ -193,8 +197,8 @@ frames, delays, disposal values and loop count independently.
 nix develop .#gif-reference --command python3 test/interop/gif_image.py path/to/dacoexec
 ```
 
-All seeds are original synthetic data under the project license. Pillow
-is used only on the host. To regenerate the independent fixtures from
+All seeds are original synthetic data. Pillow runs only on the host.
+To regenerate the independent fixtures from
 the repository root in `nix develop .#gif-reference`, run
 
 ```sh
@@ -232,3 +236,56 @@ GCC 16.2.0 and Clang 22.1.5 exception-disabled consumers replayed the
 GIF and DLW1 decoder corpora, the GIF writer inputs and DLW1 round
 trips over the cross-codec corpus. The broader cross-codec host harness
 uses throwing test helpers.
+
+## Zstandard
+
+CTest `interop.zstd` always exercises independent committed frames and
+verifies the native writer's wire fields. With the upstream `zstd` CLI
+available it also compares decoded bytes both ways, including known
+and unknown sizes, optional checksums and multi-block history. The
+reference tools run only on the host.
+
+```sh
+nix develop .#zstd-reference --command python3 test/interop/zstd_stream.py path/to/dacoexec
+```
+
+The five compressed seeds are original synthetic data.
+The first three encode empty input, `abc`, and 130 repetitions
+of `ABCD`. The other two use Python's deterministic random generator with
+seeds 371 and 429. Generate them in the flake shell with zstd 1.5.7 and
+Python 3.13. The checksums use xxhsum 0.8.3.
+
+```sh
+python3 -B - <<'PY'
+import pathlib, runpy
+for name, data in runpy.run_path("test/interop/zstd_stream.py")["seeds"]("zstd"):
+    pathlib.Path("fuzz_test/corpus/zstd_decoder", name).write_bytes(data)
+PY
+printf 'abcabcabcabcabcabcabcabcabcabcabcabcabcabcabc' >fuzz_test/corpus/zstd_round_trip/repeated
+printf abc | xxhsum -H1
+python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(256)))' | xxhsum -H1
+```
+
+The strict consumer checks the 25-byte `sequence` fixture. It contains
+the single-segment size 520 at byte 5, a compressed block header at
+byte 7, four raw literals at byte 11, one sequence at byte 15 and the
+content checksum at byte 21. Tests cover each truncation and every split
+of the valid frame and a damaged checksum. Separate hand-built blocks
+exercise repeated one-symbol FSE tables and a repeated Huffman tree.
+
+Clang 22.1.5 ran each ASan/UBSan campaign for 900 seconds with a
+512 MiB RSS limit and leak detection disabled. The DEFLATE family
+shares the writer's final-block lookahead.
+
+| Target | Seed | Executions |
+| --- | ---: | ---: |
+| `zstd_decoder` | 1942067163 | 2,028,452 |
+| `zstd_round_trip` | 1187162370 | 329,279 |
+| `deflate_round_trip` | 1188174656 | 27,159 |
+| `zlib_round_trip` | 1188320831 | 72,086 |
+| `gzip_round_trip` | 1191296562 | 133,493 |
+
+Each target ran another 1,000 inputs after cleanup. GCC 16.2.0 and
+Clang 22.1.5 replayed the generated inputs with exceptions disabled.
+The DEFLATE, zlib and gzip replays paired native encoder schedules
+with their strict decoders to avoid throwing host test helpers.

@@ -57,9 +57,11 @@ foreach(
   png.hpp
   png_decoder.hpp
   tar.hpp
+  zstd.hpp
   gif.hpp
   qoi.hpp
   tar_decoder.hpp
+  zstd_decoder.hpp
   gif_decoder.hpp
   qoi_decoder.hpp
   zlib_decoder.hpp

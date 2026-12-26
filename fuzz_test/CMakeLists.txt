@@ -40,9 +40,11 @@ foreach(
         png_decoder
         qoi_decoder
         gif_decoder
+        zstd_decoder
         tar_decoder
         qoi_round_trip
         gif_round_trip
+        zstd_round_trip
         tar_round_trip
         png_round_trip
         zip_round_trip
@@ -110,6 +112,7 @@ foreach(
      OR harness STREQUAL "png_round_trip"
      OR harness STREQUAL "qoi_round_trip"
      OR harness STREQUAL "gif_round_trip"
+     OR harness STREQUAL "zstd_round_trip"
      OR harness STREQUAL "tar_round_trip"
      OR harness STREQUAL "models_round_trip"
      OR harness STREQUAL "deflate_round_trip"

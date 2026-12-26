@@ -32,11 +32,15 @@ def main():
         # The larger RAW payload exceeds both stdio buffering and the limit.
         for copies in (8, 1024):
             (work / "plain.bin").write_bytes(bytes(range(256)) * copies)
-            for algorithm in ("rle", "huffman"):
-                encode = ["compress", "--algorithm", algorithm, "--force", "plain.bin"]
+            # The repeating byte sequence compresses below the limit with Zstandard.
+            (work / "noise.bin").write_bytes(random.Random(334).randbytes(256 * copies))
+            for algorithm in ("rle", "huffman", "zstd"):
+                source = "noise.bin" if algorithm == "zstd" else "plain.bin"
+                encode = ["compress", "--algorithm", algorithm, "--force", source]
                 subprocess.run([cli, *encode, "wire.bin"], cwd=work, check=True)
                 before = set(work.iterdir())
-                for operation in (encode, ["decompress", "--force", "wire.bin"]):
+                format_args = ["--format", "zstd"] if algorithm == "zstd" else []
+                for operation in (encode, ["decompress", *format_args, "--force", "wire.bin"]):
                     failure = subprocess.run(
                         [cli, *operation, destination.name],
                         cwd=work,

@@ -648,5 +648,26 @@
     "pattern": "state_\\.progress_\\.verified_bytes_ = state_\\.progress_\\.delivered_bytes_;",
     "replacement": "state_.progress_.verified_bytes_ = 0;",
     "assertion": 107
+  },
+  {
+    "name": "Zstandard exact workspace",
+    "header": "zstd_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < size",
+    "replacement": "workspace.size() <= size",
+    "assertion": 109
+  },
+  {
+    "name": "Zstandard frame content checksum",
+    "header": "zstd_decoder.hpp",
+    "pattern": "little\\(data\\) != static_cast<std::uint32_t>\\(hash_\\.digest\\(\\)\\)",
+    "replacement": "false",
+    "assertion": 111
+  },
+  {
+    "name": "Zstandard verified frame prefix",
+    "header": "zstd_decoder.hpp",
+    "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
+    "replacement": "progress.verified_bytes_ = 0;",
+    "assertion": 113
   }
 ]

@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, bzip2, gzip, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, Zstandard, bzip2, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -43,6 +43,7 @@ directly and supply caller-owned storage.
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
 | `<dacoexec/snappy_decoder.hpp>` | [Strict Snappy decoding](docs/snappy.md) |
 | `<dacoexec/snappy.hpp>` | [Snappy framed streams and raw blocks](docs/snappy.md) |
+| `<dacoexec/zstd.hpp>`, `<dacoexec/zstd_decoder.hpp>` | [Zstandard frames](docs/zstd.md) |
 | `<dacoexec/lz4_decoder.hpp>` | [Strict LZ4 decoding](docs/lz4.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
 | `<dacoexec/lz78.hpp>` | [D781 LZ78 archives](docs/lz78.md) |
@@ -160,7 +161,7 @@ operations](docs/checked-utilities.md) accept caller storage and return
 a checked result.
 
 For DHF1, DAH1, DAC1, DAN1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
-raw DEFLATE, zlib, gzip, LZF, LZ4, Snappy and bzip2,
+raw DEFLATE, zlib, gzip, LZF, LZ4, Snappy, Zstandard and bzip2,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
@@ -169,7 +170,7 @@ with input and output spans. The [step loop](docs/rle.md) shows how to
 supply new pages, handle failures and check completion. For native
 archives, supply `decoder::workspace_size(max_frame_size_)` bytes.
 Choose a limit that accommodates both plaintext and payload sizes in
-each frame. For LZF, LZ4, Snappy and bzip2 pass the complete limits object
+each frame. For LZF, LZ4, Snappy, Zstandard and bzip2 pass the complete limits object
 to the workspace query. Use `block_decoder` and `encode_block` for raw
 LZ4 and Snappy blocks. LZF uses `decoder` and `encode` for its raw format.
 
@@ -495,6 +496,8 @@ dacoexec compress --algorithm fse input.bin output.dfe
 dacoexec decompress output.dfe restored-fse.bin
 dacoexec compress --algorithm snappy input.bin stream.sz
 dacoexec decompress --format snappy --max-output-size 1048576 stream.sz restored-snappy.bin
+dacoexec compress --algorithm zstd input.bin stream.zst
+dacoexec decompress --format zstd --max-output-size 1048576 stream.zst restored-zstd.bin
 dacoexec compress --algorithm lz4 --block-size 65536 input.bin stream.lz4
 dacoexec decompress --format lz4 --max-output-size 1048576 stream.lz4 restored-lz4.bin
 dacoexec compress --algorithm bzip2 --level 9 input.bin stream.bz2
@@ -511,6 +514,8 @@ The CLI detects native archives by magic. The `arithmetic` selector writes
 static range frames. Raw DEFLATE requires explicit selection and carries
 no checksum. Native blocks default to 1 MiB and accept sizes from 1 byte
 through 16 MiB. DEFLATE, zlib and gzip default to 65535 bytes and accept 1 through 65535.
+Zstandard accepts 1 through 131072 bytes per block (default 131072).
+Use `--format zstd` explicitly. The output cap applies across all frames.
 LZ4 accepts 65536 (default), 262144, 1048576 or 4194304 bytes. Use
 `--format lz4` explicitly. The output cap applies across all frames.
 Snappy accepts 1 through 65536 plaintext bytes per chunk (default 65536).

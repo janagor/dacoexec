@@ -92,7 +92,7 @@ public:
   bounded_matcher(std::span<std::byte const> input, std::span<std::byte const> prefix)
     : history_(prefix.last(std::min(prefix.size(), window))), input_(input), end_(input.size())
   {
-    // Only DEFLATE supplies a prefix. Its caller checks block + window
+    // DEFLATE and Zstandard bound the block and prefix sizes
     // before constructing the matcher. Other formats start at position zero.
     end_ += history_.size();
     previous_.resize(std::min(end_, window));

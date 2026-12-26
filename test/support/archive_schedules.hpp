@@ -37,7 +37,8 @@ auto compare_schedules(std::span<std::byte const> wire,
   typename Decoder::limits_type limits,
   std::span<std::byte> scratch,
   auto accepts,
-  bool verified = true) -> bool
+  bool verified = true,
+  bool require_offset = true) -> bool
 {
   if (wire.size() > schedule_limit || split > wire.size() || cap > output_limit) { return false; }
   constexpr unsigned byte_bits = 8;
@@ -49,7 +50,10 @@ auto compare_schedules(std::span<std::byte const> wire,
   // BZh can use one step per wire bit and two passes over the run records.
   auto const whole = decoder.step(wire, true, expected, (10 * schedule_limit) + (5 * output_limit));
   if (auto const *error = whole.error_if()) {
-    if (!accepts(error->code_) || !error->has_offset_ || error->bit_offset_ > wire.size() * byte_bits) { return false; }
+    if (!accepts(error->code_) || (require_offset && !error->has_offset_)
+        || error->bit_offset_ > wire.size() * byte_bits) {
+      return false;
+    }
   } else if (*whole.value_if() != step_status::done) {
     return false;
   }

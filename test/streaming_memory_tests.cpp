@@ -13,6 +13,7 @@
 #include "cmake/strict/trace_cases.hpp"
 #include "cmake/strict/utility_cases.hpp"
 #include "cmake/strict/zip_cases.hpp"
+#include "cmake/strict/zstd_cases.hpp"
 #include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
@@ -889,6 +890,9 @@ auto main(int argc, char **argv) -> int
         }
         if (dacoexec::test::tar_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict TAR allocation or reuse failure");
+        }
+        if (dacoexec::test::zstd_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict Zstandard allocation or reuse failure");
         }
         if (dacoexec::test::gif_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict GIF allocation or reuse failure");
