@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
 #include <dacoexec/detail/context_range/model.hpp>
+#include <dacoexec/detail/model/contexts.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/error.hpp>
@@ -228,4 +229,33 @@ TEST_CASE("DPC1 freezes only new triples at capacity", "[models]")
   REQUIRE(seen.size() > third::row_limit);
   check_trace<third::probabilities<ppm::method::c>>(input, ppm_reference(input, false));
   check_trace<third::probabilities<ppm::method::d>>(input, ppm_reference(input, true));
+}
+
+TEST_CASE("Byte context storage covers every pair and forgets rows on frame reset", "[models]")
+{
+  using rows = dacoexec::detail::model::contexts<std::uint64_t>;
+  constexpr std::size_t count = alphabet * alphabet;
+  constexpr std::byte guard{ 0xff };
+  std::vector<std::byte> bytes(rows::bytes(count) + 2, guard);
+  auto const storage = std::span(bytes).subspan(1, bytes.size() - 2);
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    rows table;
+    for (unsigned i = 0; i < alphabet; ++i) {
+      auto &single = table.single(storage, static_cast<symbol>(i));
+      REQUIRE(single == 0);
+      single = i + 1;
+    }
+    for (std::size_t key = 0; key < count; ++key) {
+      auto &pair = table.pair(storage, count, static_cast<symbol>(key / alphabet), static_cast<symbol>(key));
+      REQUIRE(pair == 0);
+      pair = key + 1;
+    }
+    for (std::size_t end = count; end != 0; --end) {
+      auto const key = end - 1;
+      REQUIRE(table.pair(storage, count, static_cast<symbol>(key / alphabet), static_cast<symbol>(key)) == end);
+    }
+    for (unsigned i = 0; i < alphabet; ++i) { REQUIRE(table.single(storage, static_cast<symbol>(i)) == i + 1); }
+    CHECK(bytes.front() == guard);
+    CHECK(bytes.back() == guard);
+  }
 }
