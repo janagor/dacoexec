@@ -267,3 +267,23 @@ sum. LZF, D771 and DSS1 start each parse with no preceding bytes.
 Check exact packet bytes, liblzf compatibility, callback counts and
 errors, fragmented reads, limits, cancellation and all decoder clients
 listed above that also encode.
+
+## LZ4 decoder inventory
+
+Raw sequences require a caller-supplied output ceiling, 16 MiB by
+default. Reserve each literal or match before expanding into the same
+scratch used for history. Check continuations, the two offset bytes,
+overlap and both tail rules. Publish only at the block boundary.
+The framed reader can share that parser with a 65535-byte linked
+history ring and one plaintext block up to the configured BD maximum
+(4 MiB by default). Stream XXH32 over the consumed wire and withhold
+each block until its optional checksum passes. This permits detecting
+a malformed sequence before a later wire checksum failure. Content size
+and hash failures can follow published blocks. Skip metadata in bounded
+slices. Check concatenation, dictionary rejection, stored blocks,
+including empty ones, all BD values and short final fields.
+
+Migrate the CLI, matrix, memory and fixture adapters, installed and
+subproject clients, both liblz4 comparisons and raw and framed fuzz
+harnesses. Preserve fixture coverage for reference blocks and frames.
+There is no execution sender for this family.
