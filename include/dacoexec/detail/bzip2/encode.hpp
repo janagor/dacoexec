@@ -101,7 +101,9 @@ template<class S> void write_body(writer<S> &output, symbols const &data, unsign
   if (auto const *error = built.error_if()) { throw exception(error->code_, "Invalid bzip2 code widths"); }
   auto const active = std::span(widths).first(size);
   for (unsigned i = 0; i < min_tables; ++i) { write_table(output, active); }
-  auto next = canonical(active).first_;
+  canonical codes;
+  if (!codes.build(active).has_value()) { throw exception(errc::invalid_payload, "Invalid bzip2 tree"); }
+  auto next = codes.first_;
   std::array<unsigned, max_symbols> words{};
   for (unsigned symbol = 0; symbol < size; ++symbol) { words.at(symbol) = next.at(widths.at(symbol))++; }
   for (auto symbol : data) { output.write(words.at(symbol), widths.at(symbol)); }

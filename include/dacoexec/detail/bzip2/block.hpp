@@ -4,67 +4,25 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/bzip2/common.hpp>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
-#include <limits>
 #include <ranges>
 #include <span>
 #include <utility>
 #include <vector>
 
 namespace dacoexec::detail::bzip2 {
-inline constexpr std::size_t level_unit = 100000;
-inline constexpr std::size_t max_level = 9;
-inline constexpr std::size_t byte_values = 256;
-inline constexpr std::size_t run_prefix = 4;
-inline constexpr std::size_t max_run = byte_values - 1;
-
 [[nodiscard]] inline auto block_limit(std::size_t level) -> std::size_t
 {
   if (level == 0 || level > max_level) { throw exception(errc::invalid_argument, "bzip2 level must be 1 through 9"); }
   return level * level_unit;
 }
-
-inline constexpr unsigned top_byte_shift = 24;
-inline constexpr auto crc_table = []() -> std::array<std::uint32_t, byte_values> {
-  constexpr std::uint32_t polynomial = 0x04c11db7;
-  constexpr std::uint32_t high_bit = 0x80000000;
-  std::array<std::uint32_t, byte_values> table{};
-  for (std::size_t i = 0; i < table.size(); ++i) {
-    auto value = static_cast<std::uint32_t>(i) << top_byte_shift;
-    for (unsigned bit = 0; bit < support::bits_per_byte; ++bit) {
-      value = (value << 1U) ^ ((value & high_bit) == 0 ? 0 : polynomial);
-    }
-    table.at(i) = value;
-  }
-  return table;
-}();
-
-class block_crc
-{
-public:
-  void append(std::byte value, std::size_t count)
-  {
-    for (std::size_t i = 0; i < count; ++i) {
-      auto const index = (state_ >> top_byte_shift) ^ std::to_integer<unsigned>(value);
-      state_ = (state_ << support::bits_per_byte) ^ crc_table.at(index);
-    }
-  }
-
-  [[nodiscard]] auto value() const noexcept -> std::uint32_t { return ~state_; }
-
-private:
-  std::uint32_t state_ = std::numeric_limits<std::uint32_t>::max();
-};
-
-[[nodiscard]] constexpr auto combine(std::uint32_t previous, std::uint32_t checksum) noexcept -> std::uint32_t
-{ return std::rotl(previous, 1) ^ checksum; }
 
 // Keep one pending run across arbitrary source boundaries. Only commit the
 // checksum to a block after checking that the entire record fits there.

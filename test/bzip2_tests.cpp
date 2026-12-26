@@ -10,6 +10,7 @@
 #include <dacoexec/detail/bzip2/decode.hpp>
 #include <dacoexec/detail/bzip2/encode.hpp>
 #include <dacoexec/detail/bzip2/input_bits.hpp>
+#include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
@@ -254,12 +255,43 @@ TEST_CASE("bzip2 reads the maximum 20-bit Huffman codes and bounds every delta",
   output.write(0xfffff, 20);
   static_cast<void>(output.finish());
   impl::reader input(wire);
-  auto const table = impl::read_table(input, 21);
-  CHECK(table.decode(input) == 19);
-  CHECK(table.decode(input) == 20);
+  auto const original = impl::read_table(input, 21);
+  CHECK(original.decode(input) == 19);
+  CHECK(original.decode(input) == 20);
+  auto const checked = [](bytes const &encoded, unsigned count) -> dacoexec::result<void> {
+    using namespace dacoexec;
+    impl::input_table table;
+    detail::codec::session state;
+    state.reset();
+    REQUIRE(state.begin(encoded.size(), true, 1).has_value());
+    detail::codec::step_io pages{ .state_ = state, .input_ = encoded, .output_ = {} };
+    impl::input_bits bits;
+    impl::table_reader reader;
+    for (;;) {
+      REQUIRE(bits.take(pages, reader.wanted()).has_value());
+      auto const parsed = reader.accept(bits, count, table);
+      if (auto const *error = parsed.error_if()) { return result<void>::fail(*error); }
+      if (*parsed.value_if()) { break; }
+    }
+    impl::code_reader code;
+    for (auto expected : { 19U, 20U }) {
+      for (unsigned i = 0; i < 20; ++i) {
+        REQUIRE(bits.take(pages, { 1, field::body }).has_value());
+        auto const symbol = code.accept(bits, table);
+        REQUIRE(symbol.value_if());
+        REQUIRE(*symbol.value_if() == (i == 19 ? expected : impl::max_symbols));
+      }
+    }
+    return result<void>::success();
+  };
+  CHECK(checked(wire, 21).has_value());
   for (auto value : { 0x0eU, 0xa4U, 0xa8U }) {// 1 down to 0, 20 up to 21, initial 21
     bytes const invalid{ static_cast<std::byte>(value) };
     impl::reader bad(invalid);
+    auto const failed = checked(invalid, 3);
+    REQUIRE(failed.error_if());
+    CHECK(failed.error_if()->code_ == errc::invalid_payload);
+    CHECK(failed.error_if()->bit_offset_ == (value == 0xa8U ? 0 : 5));
     CHECK_THROWS_MATCHES(impl::read_table(bad, 3), exception, error_is(errc::invalid_payload));
   }
 }

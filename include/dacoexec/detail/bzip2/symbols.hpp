@@ -2,44 +2,15 @@
 #ifndef DACOEXEC_DETAIL_BZIP2_SYMBOLS_HPP
 #define DACOEXEC_DETAIL_BZIP2_SYMBOLS_HPP
 
-#include <array>
-#include <bitset>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/bzip2/block.hpp>
+#include <dacoexec/detail/bzip2/common.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/error.hpp>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::bzip2 {
-using byte_map = std::bitset<byte_values>;
-inline constexpr auto max_symbols = byte_values + 2;
-inline constexpr unsigned run_a = 0;
-inline constexpr unsigned run_b = 1;
-
-// Use the ordinary byte MTF list on dense indices. All unused indices
-// stay at the back and never affect a rank.
-struct alphabet
-{
-  explicit alphabet(byte_map const &used)
-  {
-    for (std::size_t i = 0; i < used.size(); ++i) {
-      if (used.test(i)) {
-        index_.at(i) = static_cast<std::byte>(size_);
-        bytes_.at(size_++) = static_cast<std::byte>(i);
-      }
-    }
-    if (size_ == 0) { throw exception(errc::invalid_payload, "Empty bzip2 alphabet"); }
-  }
-
-  [[nodiscard]] auto eob() const noexcept -> unsigned { return size_ + 1; }
-
-  std::array<std::byte, byte_values> index_{};
-  std::array<std::byte, byte_values> bytes_{};
-  unsigned size_ = 0;
-};
-
 using symbols = std::vector<std::uint16_t>;
 
 [[nodiscard]] inline auto encode_symbols(std::span<std::byte const> last, alphabet const &map) -> symbols

@@ -5,8 +5,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/bzip2/symbols.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/detail/bzip2/common.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 
 namespace dacoexec::detail::bzip2 {
@@ -32,9 +32,15 @@ using intervals = std::array<unsigned, max_length + 1>;
 // first code and the corresponding index in length-then-symbol order.
 struct canonical
 {
-  explicit canonical(std::span<unsigned const> widths)
+  auto build(std::span<unsigned const> widths) noexcept -> result<void>
   {
-    for (auto width : widths) { ++count_.at(width); }
+    auto const invalid = result<void>::fail({ errc::invalid_payload, field::code_length });
+    *this = {};
+    if (widths.size() > max_symbols) { return invalid; }
+    for (auto width : widths) {
+      if (width == 0 || width > max_length) { return invalid; }
+      ++count_.at(width);
+    }
     unsigned offset = 0;
     unsigned next = 0;
     for (unsigned width = 1; width <= max_length; ++width) {
@@ -43,9 +49,10 @@ struct canonical
       offset_.at(width) = offset;
       next += count_.at(width);
       offset += count_.at(width);
-      if (next > (1U << width)) { throw exception(errc::invalid_payload, "Oversubscribed bzip2 code"); }
+      if (next > (1U << width)) { return invalid; }
     }
-    if (next != (1U << max_length)) { throw exception(errc::invalid_payload, "Incomplete bzip2 code"); }
+    if (next != (1U << max_length)) { return invalid; }
+    return result<void>::success();
   }
 
   intervals first_{};

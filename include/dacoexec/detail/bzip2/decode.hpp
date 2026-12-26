@@ -81,6 +81,7 @@ template<class R> [[nodiscard]] auto read_map(reader<R> &input) -> alphabet
     }
     if (!any) { throw exception(errc::invalid_payload, "Empty bzip2 byte group"); }
   }
+  if (used.none()) { throw exception(errc::invalid_payload, "Empty bzip2 alphabet"); }
   return alphabet(used);
 }
 
@@ -107,8 +108,9 @@ template<class R>
 class decode_table
 {
 public:
-  explicit decode_table(std::span<unsigned const> widths) : codes_(widths)
+  explicit decode_table(std::span<unsigned const> widths)
   {
+    if (!codes_.build(widths).has_value()) { throw exception(errc::invalid_payload, "Invalid bzip2 tree"); }
     auto cursor = codes_.offset_;
     unsigned symbol = 0;
     for (auto width : widths) { symbols_.at(cursor.at(width)++) = symbol++; }
