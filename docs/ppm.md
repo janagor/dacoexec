@@ -98,3 +98,19 @@ two normalization shifts. Thus the logical candidate length is at most
 without a second payload copy. Budget overlapping vector capacities during
 growth, previous view buffers and any caller-owned result separately as
 described in the [memory guide](archive-formats.md#sequential-working-memory).
+
+## Checked decoding design
+
+The current vector, stream and view readers use range exceptions and
+throw on an impossible escape at order −1. Reuse DCR1 byte normalization,
+native frame verification and dense byte/pair storage. Keep a cursor,
+exclusions and the active history across page boundaries. Each transition
+must either take one range byte or select one interval, scanning at most
+four suffixes of 256 symbols each.
+
+For frame limit B budget B bytes of plaintext, a two-byte index for
+each of 65536 byte pairs, alignment and min(B, 256) + min(B, 65536)
+context slots. The root and pair bitmap have fixed size. Check the
+independent [escape trace](../test/fixtures/ppm/escape.trace), threshold
+crossing and expanded frames. DPC1 shares these counts, exclusions and
+suffix rules.
