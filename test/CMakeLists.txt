@@ -145,6 +145,14 @@ set(dacoexec_infrastructure_arguments
     "-DLINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
     -DCONFIG=$<CONFIG>)
 
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
+   AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU"
+   AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME decoder.dictionary_initialization
+           COMMAND ${CMAKE_COMMAND} ${dacoexec_infrastructure_arguments} -P
+                   ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_dictionary_initialization.cmake)
+endif()
+
 add_test(NAME configure.core_only COMMAND ${CMAKE_COMMAND} ${dacoexec_infrastructure_arguments} -P
                                           ${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_core_only_configure.cmake)
 set_tests_properties(

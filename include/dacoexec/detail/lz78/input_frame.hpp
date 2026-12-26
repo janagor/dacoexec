@@ -19,6 +19,11 @@
 namespace dacoexec::detail::lz78 {
 struct packed_body
 {
+  // The frame's optional value-initializes this object. A user-provided
+  // constructor lets the dictionary initialize only its live entries.
+  // NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default)
+  packed_body() noexcept {}
+
   input_dictionary dictionary_;
   std::array<std::byte, sizeof(std::uint16_t)> index_{};
   std::size_t filled_ = 0;

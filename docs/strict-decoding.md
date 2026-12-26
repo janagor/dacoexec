@@ -227,6 +227,12 @@ RAW frames copy and verify their plaintext without initializing a dictionary,
 probability model or entropy table. Each subsequent compressed frame
 constructs fresh state, including when switching between profile tags.
 
+D781 initializes a root entry and DLW1 starts with implicit literals.
+Both populate dictionary slots on demand. On native Clang builds with
+the GNU driver, the [dictionary initialization check](../test/cmake/check_dictionary_initialization.cmake)
+compiles both public step functions with `-O3 -fno-exceptions`. It rejects
+fixed-size bulk memory operations larger than a 4096-byte work slice.
+
 | Decoder | Object bytes | Caller scratch | Output policy |
 | --- | ---: | --- | --- |
 | DRL1 | 264 | One frame, up to 16 MiB | Cumulative plaintext |

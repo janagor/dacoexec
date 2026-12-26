@@ -40,7 +40,7 @@ class input_dictionary
 
 public:
   // Only live slots are initialized. Clearing every entry would charge
-  // a table-sized operation on every frame, including a one-byte RAW frame.
+  // a table-sized operation on every compressed frame, even a single literal.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
   input_dictionary() noexcept { nodes_.front() = {}; }
 
