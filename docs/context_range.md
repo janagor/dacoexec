@@ -56,3 +56,15 @@ selects one symbol from the active model. The range code persists across
 page boundaries. Errors in the leading byte report its position. A missing
 normalization byte, surplus data or a nonzero terminal code reports the
 cursor at the failed transition. See the [independent fixtures](../test/fixtures/models/README.md).
+
+## Encoder workspace
+
+The current stream writer selects order one or two before reading and
+uses a throwing profile check. Move that check before the first callback.
+The checked model can reserve only the rows for the selected order.
+With input block limit B, budget two B-byte buffers for staged data and
+the candidate. Once B or the actual frame length is reached, equal cost
+already selects RAW. The carry cache needs one byte and a pending count.
+For order one add min(B, 256) rows and alignment. For order two add
+the same index and row storage as the decoder. Compare exact candidates
+against the independent range traces, including normalization and carry.
