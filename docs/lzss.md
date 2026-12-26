@@ -78,3 +78,14 @@ result and may briefly hold both allocations during growth.
 
 [Independent fixtures](../test/fixtures/lzss/README.md) include a cross-frame
 reference that must fail after the first frame has been written.
+
+## DSS1 reader migration
+
+Replace the vector and range facades with the D771 grouped decoder
+using DSS1 polarity, a two-byte match and a 4096-byte window. The
+decoder stores the partial group and a match in fixed space. The caller
+provides N bytes of frame scratch (at most 16 MiB) including the history.
+The decoder will consume one body byte and reconstruct at most 18 bytes
+per work unit. Invalid distance, excessive length and unused flags are
+reported separately. Verify before publication and test the independent
+cross-frame reference, padding and RAW tie cases.
