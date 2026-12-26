@@ -129,3 +129,19 @@ signed LEB128, VarInt and ZigZag-ULEB128. Replace fallible decoding views
 with explicit scalar and sequence operations. Test every hand-coded short
 prefix, unary boundaries, overlong fields and pinned Python streams. Retain
 infallible ZigZag mapping and use a checked inverse positive mapping.
+
+## Bit and integer output
+
+Expose the same one-byte writer used by time-series encoding for spans and
+native output iterators. A span reports exhaustion as `capacity_exceeded`.
+A throwing host cursor propagates its exception and retires the writer.
+Validate widths before writing, preserve idempotent padding and the move
+contract, and replace the bool assignment adaptor with explicit writes.
+
+Return results from scalar integer writes and sequence loops. Support
+single-pass sources with no staging, including ZigZag transforms. Check
+the shift, divisor or order even for empty ranges. Keep at most four
+Omega segments or 92 Fibonacci digits. Limit unary output on bounded sinks
+by actual span capacity. Check the positive mapping at UINT64_MAX. Compare
+with the bit packer, independent integer fixtures, short buffers and host
+failure tests.
