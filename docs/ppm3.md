@@ -78,3 +78,15 @@ give at most 10N + 5 logical candidate bytes. Budget overlapping vector
 capacities during growth. The candidate transfers without a second copy.
 Caller storage and collecting results are additional.
 See the [independent fixtures](../test/fixtures/models/README.md).
+
+## Checked decoding design
+
+The current vector and stream readers add an allocating map to the
+throwing PPM suffix and range machinery. Reuse DPP1's checked suffix cursor
+and add a compressed binary radix tree for order-three histories. Reserve
+min(B, 16384) extra contexts and twice as many tree slots in caller storage,
+plus alignment. A branch tests one history bit, giving a depth bound of
+24 and at most two passes per insertion. Freeze only unseen keys at
+capacity. Exercise both frame tags and mixed profiles against the
+[independent fixtures](../test/fixtures/models/README.md), the existing
+reference traces, rescaling and the capacity transition.
