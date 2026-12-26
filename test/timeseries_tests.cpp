@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/detail/timeseries/value.hpp>
 #include <dacoexec/error.hpp>
@@ -30,6 +31,31 @@ constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
 }// namespace
 
 // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers) Wire boundary examples.
+TEST_CASE("Shared bit input keeps split fields atomic", "[timeseries]")
+{
+  bytes const wire(9, std::byte{ 0xa5 });
+  dacoexec::detail::bit::input reader;
+  CHECK_FALSE(reader.read_bits(0).has_value());
+  for (std::size_t cut = 1; cut < 65; ++cut) {
+    REQUIRE(reader.reset(wire, cut).has_value());
+    auto const first = reader.read_bit();
+    REQUIRE(first.value_if());
+    CHECK(*first.value_if());
+    auto const missing = reader.read_bits(64);
+    REQUIRE(missing.error_if());
+    CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::input, cut });
+    CHECK(reader.bit_offset() == 1);
+    CHECK(reader.remaining_bits() == cut - 1);
+  }
+  REQUIRE(reader.reset(wire, 65).has_value());
+  REQUIRE(reader.read_bit().has_value());
+  auto const complete = reader.read_bits(64);
+  REQUIRE(complete.value_if());
+  CHECK(*complete.value_if() == 0x4b4b4b4b4b4b4b4bULL);
+  CHECK_FALSE(reader.reset(wire, 73).has_value());
+  CHECK_FALSE(reader.read_bit().has_value());
+}
+
 TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
 {
   for (auto const width : { 7U, 9U, 12U, 64U }) {
