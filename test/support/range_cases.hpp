@@ -1,10 +1,10 @@
 // Test and benchmark drivers for arbitrary byte-range intervals and model choices.
 #ifndef DACOEXEC_TEST_RANGE_CASES_HPP
 #define DACOEXEC_TEST_RANGE_CASES_HPP
+#include "entropy_cases.hpp"
 #include <dacoexec/detail/arithmetic/range/adaptive/model.hpp>
 #include <dacoexec/detail/arithmetic/range/code.hpp>
 #include <dacoexec/detail/arithmetic/range/writer.hpp>
-#include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/model/entropy_output.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <ranges>
@@ -13,14 +13,13 @@
 
 namespace dacoexec::test::intervals {
 namespace impl = detail::arithmetic;
-using static_model = detail::model::entropy_table;
-using bytes = std::vector<std::byte>;
-
-template<class T> auto valid(result<T> status) -> T
-{
-  if (!status.has_value()) { throw std::logic_error("Expected a valid range fixture"); }
-  if constexpr (!std::is_void_v<T>) { return *status.value_if(); }
-}
+using entropy::bytes;
+using entropy::count;
+using entropy::fixed;
+using entropy::from_counts;
+using entropy::metadata;
+using entropy::static_model;
+using entropy::valid;
 
 struct reader
 {
@@ -68,36 +67,6 @@ inline auto collect(impl::range_writer &writer) -> bytes
   bytes output;
   valid(writer.finish(output));
   return output;
-}
-
-inline auto count(auto &&source) -> detail::model::frequency_table
-{
-  detail::model::frequency_table counts{};
-  for (auto &&value : source) {
-    auto const byte = detail::support::to_byte(static_cast<std::ranges::range_value_t<decltype(source)>>(value));
-    ++counts.at(std::to_integer<unsigned>(byte));
-  }
-  return counts;
-}
-
-inline auto from_counts(detail::model::frequency_table const &counts,
-  unsigned precision = detail::model::wire_precision) -> static_model
-{
-  static_model table;
-  valid(detail::model::normalize_frequencies(counts, precision, table.frequencies_));
-  table.precision_ = precision;
-  table.accumulate();
-  return table;
-}
-
-inline auto fixed(auto &&source, unsigned precision = detail::model::wire_precision) -> static_model
-{ return from_counts(count(source), precision); }
-
-inline auto metadata(static_model const &table) -> bytes
-{
-  detail::model::entropy_output storage;
-  storage.sparse(table);
-  return { storage.bytes().begin(), storage.bytes().end() };
 }
 
 inline auto restore(std::span<std::byte const> input) -> static_model

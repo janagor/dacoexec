@@ -1,3 +1,4 @@
+#include "../test/support/ans_cases.hpp"
 #include "../test/support/ans_frames.hpp"
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
@@ -6,7 +7,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/ans.hpp>
-#include <dacoexec/detail/ans/tans/codec.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -18,6 +18,8 @@
 #include <vector>
 
 namespace {
+namespace payload_test = dacoexec::test::ans_payload;
+
 auto corpus(std::size_t size, unsigned alphabet) -> std::vector<std::byte>
 {
   std::mt19937 random(42);
@@ -109,10 +111,11 @@ void table_setup(benchmark::State &state)
   auto const alphabet = static_cast<unsigned>(state.range(1));
   bool const skewed = state.range(2) != 0;
   for (unsigned symbol = 0; symbol < alphabet; ++symbol) { counts.at(symbol) = skewed && symbol == 0 ? 1000000U : 1U; }
-  auto model = dacoexec::detail::model::make_model(counts, table_log);
+  auto model = dacoexec::test::entropy::from_counts(counts, table_log);
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    dacoexec::detail::ans::tans::tables table(model);
+    dacoexec::detail::ans::tans::inverse table;
+    payload_test::valid(table.build(model));
     benchmark::DoNotOptimize(table);
   }
 }
@@ -141,7 +144,7 @@ void frequency_count(benchmark::State &state)
   auto input = corpus(static_cast<std::size_t>(state.range(0)), 17);
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto counts = dacoexec::detail::model::count_frequencies(input);
+    auto counts = dacoexec::test::entropy::count(input);
     benchmark::DoNotOptimize(counts);
   }
 }
@@ -149,10 +152,10 @@ void frequency_count(benchmark::State &state)
 void normalization(benchmark::State &state)
 {
   auto input = corpus(static_cast<std::size_t>(state.range(0)), 17);
-  auto counts = dacoexec::detail::model::count_frequencies(input);
+  auto counts = dacoexec::test::entropy::count(input);
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto model = dacoexec::detail::model::make_model(counts, 10);
+    auto model = dacoexec::test::entropy::from_counts(counts, 10);
     benchmark::DoNotOptimize(model);
   }
 }
@@ -161,11 +164,12 @@ void normalization(benchmark::State &state)
 void symbol_encode(benchmark::State &state)
 {
   auto input = corpus(static_cast<std::size_t>(state.range(0)), static_cast<unsigned>(state.range(1)));
-  auto model = dacoexec::detail::model::make_model(dacoexec::detail::model::count_frequencies(input), 10);
-  dacoexec::detail::ans::tans::tables table(model);
+  auto model = dacoexec::test::entropy::from_counts(dacoexec::test::entropy::count(input), 10);
+  dacoexec::detail::ans::tans::inverse table;
+  payload_test::valid(table.build(model));
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto payload = dacoexec::detail::ans::tans::encode_block(input, table);
+    auto payload = payload_test::pack_table(input, table);
     benchmark::DoNotOptimize(payload.data());
   }
   state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(input.size()));
@@ -174,12 +178,15 @@ void symbol_encode(benchmark::State &state)
 void symbol_decode(benchmark::State &state)
 {
   auto input = corpus(static_cast<std::size_t>(state.range(0)), static_cast<unsigned>(state.range(1)));
-  auto model = dacoexec::detail::model::make_model(dacoexec::detail::model::count_frequencies(input), 10);
-  dacoexec::detail::ans::tans::tables table(model);
-  auto payload = dacoexec::detail::ans::tans::encode_block(input, table);
+  auto model = dacoexec::test::entropy::from_counts(dacoexec::test::entropy::count(input), 10);
+  dacoexec::detail::ans::tans::inverse table;
+  payload_test::valid(table.build(model));
+  auto payload = payload_test::pack_table(input, table);
+  dacoexec::detail::ans::tans::transitions rows;
+  payload_test::valid(rows.build(model, 0));
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto decoded = dacoexec::detail::ans::tans::decode_block(payload, table, input.size());
+    auto decoded = payload_test::decode_table(payload, rows, model.total(), input.size());
     benchmark::DoNotOptimize(decoded.data());
   }
   state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(input.size()));
