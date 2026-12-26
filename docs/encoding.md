@@ -25,6 +25,7 @@ only during its callback.
 | `zlib` | `<dacoexec/zlib.hpp>` | 65535 | 65535 | `blocks_` |
 | `lzf` | `<dacoexec/lzf.hpp>` | One block, 16777216 input cap | Caller cap and container capacity | `blocks_` |
 | [`zstd`](zstd.md) | `<dacoexec/zstd.hpp>` | 131072 | 131072 | `blocks_` and `frames_` |
+| [`lzma`](lzma.md) | `<dacoexec/lzma.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
 | `lz4` | `<dacoexec/lz4.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
 | `snappy` | `<dacoexec/snappy.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
 | `bzip2` | `<dacoexec/bzip2.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
@@ -83,7 +84,7 @@ accepted prefix is replayed. A count larger than the offered span gives
 `invalid_argument`. Unexpected callback exceptions and allocation failures
 propagate to the host. Native encoding can allocate.
 
-The native archive, LZ4, Snappy, Zstandard and DEFLATE-family encoders accept a positive `block_size_`
+The native archive, LZ4, Snappy, Zstandard, LZMA and DEFLATE-family encoders accept a positive `block_size_`
 within the table bounds. Invalid sizes fail before any callback. For these
 encoders, `max_input_bytes_` and `max_output_bytes_` default to `UINT64_MAX`.
 The output budget includes all framing. Exceeding either cap gives
@@ -98,10 +99,11 @@ read. Output counts include only bytes accepted by the sink. Only
 `encode_status::complete` certifies the encoded stream. Publish a file
 only after successful completion, flush and close.
 
-Raw DEFLATE, zlib, gzip and Zstandard read up to one byte beyond a block to decide
+Raw DEFLATE, zlib, gzip, Zstandard and LZMA read up to one byte beyond a block to decide
 whether it is final. Even an empty stream has one final block. A complete
 gzip run writes a single member. A cancelled run can have an incomplete
-block or trailer on the wire. Discard that output.
+block or trailer on the wire. Discard that output. LZMA counts input
+pages in `blocks_` and emits one continuous stream across all pages.
 
 Raw DEFLATE, zlib and gzip can also [report block choices](tracing.md#native-encoder-decisions)
 before writing each block. This optional callback can suppress later choices

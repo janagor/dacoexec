@@ -669,5 +669,26 @@
     "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 113
+  },
+  {
+    "name": "LZMA exact workspace",
+    "header": "lzma_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < size",
+    "replacement": "workspace.size() <= size",
+    "assertion": 114
+  },
+  {
+    "name": "LZMA terminal range invariant",
+    "header": "lzma_decoder.hpp",
+    "pattern": "if \\(!range_\\.finished\\(\\)\\)",
+    "replacement": "if (false)",
+    "assertion": 115
+  },
+  {
+    "name": "LZMA complete frame publication",
+    "header": "lzma_decoder.hpp",
+    "pattern": "progress_\\.frames_ = 1;",
+    "replacement": "progress_.frames_ = 0;",
+    "assertion": 116
   }
 ]

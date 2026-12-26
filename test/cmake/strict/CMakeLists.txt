@@ -15,6 +15,7 @@ foreach(
         png_decoder
         tar_decoder
         zstd_decoder
+        lzma_decoder
         gif_decoder
         qoi_decoder
         bwt
@@ -74,6 +75,7 @@ function(add_decoder_consumer name)
           png
           tar
           zstd
+          lzma
           gif
           qoi
           huffman

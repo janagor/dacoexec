@@ -4,6 +4,7 @@
 #include "cmake/strict/gif_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/lz_cases.hpp"
+#include "cmake/strict/lzma_cases.hpp"
 #include "cmake/strict/native_probes.hpp"
 #include "cmake/strict/png_cases.hpp"
 #include "cmake/strict/qoi_cases.hpp"
@@ -45,6 +46,7 @@
 #include <dacoexec/integer.hpp>
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
+#include <dacoexec/lzma.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
 #include <dacoexec/ppm.hpp>
@@ -674,6 +676,45 @@ void check_range_memory(auto options)
   }
 }
 
+void check_lzma_memory()
+{
+  namespace lzma = dacoexec::lzma;
+  constexpr std::size_t dictionary = 4096;
+  constexpr lzma::limits limits{ .max_dictionary_bytes_ = dictionary };
+  std::array<std::byte, lzma::decoder::workspace_size(limits)> scratch{};
+  std::array<std::byte, 97> page{};
+  lzma::decoder decoder;
+  for (auto size : { dictionary, 32 * dictionary }) {
+    auto remaining = size;
+    auto read = [&](std::span<std::byte> input) -> dacoexec::read_result {
+      auto const count = std::min(input.size(), remaining);
+      std::ranges::fill(input.first(count), std::byte{ 'A' });
+      remaining -= count;
+      return { .count_ = count, .final_ = remaining == 0 };
+    };
+    std::vector<std::byte> file;
+    auto write = [&](std::span<std::byte const> bytes) -> dacoexec::write_result {
+      file.insert(file.end(), bytes.begin(), bytes.end());
+      return { .accepted_ = bytes.size() };
+    };
+    auto const encoded =
+      lzma::encode(read, write, { .block_size_ = dictionary, .properties_ = { .dictionary_size_ = dictionary } });
+    if (!encoded.has_value()) { throw std::logic_error("LZMA fixture encoding failed"); }
+    auto input = std::span<std::byte const>(file);
+    scratch.fill(std::byte{ 0xcd });
+    peak_allocations const counter;
+    if (!decoder.reset(limits, scratch).has_value()) { throw std::logic_error("LZMA reset failed"); }
+    while (!decoder.progress().complete_) {
+      auto const step = decoder.step(input, true, page, 64);
+      if (!step.has_value()) { throw std::logic_error("LZMA memory probe decode failed"); }
+      input = input.subspan(decoder.progress().consumed_);
+    }
+    if (counter.attempts() != 0 || !input.empty() || decoder.progress().delivered_bytes_ != size) {
+      throw std::logic_error("LZMA allocation or history wrap failure");
+    }
+  }
+}
+
 void check_trace_memory()
 {
   {
@@ -894,6 +935,9 @@ auto main(int argc, char **argv) -> int
         if (dacoexec::test::zstd_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict Zstandard allocation or reuse failure");
         }
+        if (dacoexec::test::lzma_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict LZMA allocation or reuse failure");
+        }
         if (dacoexec::test::gif_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict GIF allocation or reuse failure");
         }
@@ -904,6 +948,7 @@ auto main(int argc, char **argv) -> int
           throw std::logic_error("Strict ZIP allocation or reuse failure");
         }
       }
+      check_lzma_memory();
       check_trace_memory();
       check_rle_memory();
       check_huffman_worker_memory();

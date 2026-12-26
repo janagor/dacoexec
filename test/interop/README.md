@@ -289,3 +289,44 @@ Each target ran another 1,000 inputs after cleanup. GCC 16.2.0 and
 Clang 22.1.5 replayed the generated inputs with exceptions disabled.
 The DEFLATE, zlib and gzip replays paired native encoder schedules
 with their strict decoders to avoid throwing host test helpers.
+
+## LZMA
+
+CTest `interop.lzma` uses Python's `lzma` module to exchange raw LZMA1
+and .lzma files in both directions. If `7zz` is available, the 7-Zip
+decoder also reads the native .lzma output. The reference environment
+uses Python 3.13.13, XZ Utils 5.8.3 and 7-Zip 26.01.
+
+```sh
+nix develop .#lzma-reference --command python3 test/interop/lzma_stream.py path/to/dacoexec
+```
+
+Generate the synthetic input corpus in that shell with
+
+```sh
+python3 -B - <<'PY'
+import pathlib, runpy
+for name, data in runpy.run_path("test/interop/lzma_stream.py")["seeds"]():
+    pathlib.Path("fuzz_test/corpus/lzma_decoder", name).write_bytes(data)
+PY
+printf 'abcabcabcabcabcabcabcabcabcabcabcabcabcabcabc' >fuzz_test/corpus/lzma_round_trip/repeated
+```
+
+The independent `repeat` fixture represents 130 copies of `ABCD`. Its
+31 bytes start with 0x5d for lc/lp/pb of 3/0/2. Offsets 1 and 5 hold
+the 4096-byte dictionary size and unknown output size. The range coder
+starts with zero at byte 13 and initial code 0x20908476 at byte 14.
+The first literal is A. Four literals are followed by two overlapping
+matches at distance four and an end marker. The `raw` fixture omits the
+header. Additional tests use dictionary distances of 4097, verify a
+markerless known-length stream and reject incomplete normalization.
+
+Clang 22.1.5 ran both ASan/UBSan campaigns for 900 seconds with a
+512 MiB RSS limit and leak detection disabled. Both targets ran a
+further 1,000 inputs after cleanup. GCC 16.2.0 and Clang 22.1.5
+replayed each generated corpus with exceptions disabled.
+
+| Target | Seed | Executions |
+| --- | ---: | ---: |
+| `lzma_decoder` | 2974184114 | 461,323 |
+| `lzma_round_trip` | 421434594 | 299,581 |

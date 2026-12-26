@@ -27,7 +27,6 @@
 #include <dacoexec/detail/arithmetic/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
-#include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/lz4/output_stream.hpp>
 #include <dacoexec/detail/lz77/input_frame.hpp>
@@ -37,7 +36,6 @@
 #include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
-#include <dacoexec/detail/snappy/frame_format.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -51,6 +49,7 @@
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lz78_decoder.hpp>
+#include <dacoexec/lzma.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
@@ -66,6 +65,7 @@
 #include <dacoexec/zlib.hpp>
 #include <dacoexec/zlib_decoder.hpp>
 #include <dacoexec/zstd.hpp>
+#include <functional>
 #include <span>
 
 #include <algorithm>
@@ -238,6 +238,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else if (options.algorithm_ == "fse") {
     return dacoexec::client::require_complete(
       dacoexec::fse::encode(reader, output, { .block_size_ = options.block_size_ }));
+  } else if (options.algorithm_ == "lzma" || options.algorithm_ == "lzma-raw") {
+    return dacoexec::client::require_complete(dacoexec::lzma::encode(
+      reader, output, { .block_size_ = options.block_size_, .raw_ = options.algorithm_ == "lzma-raw" }));
   } else if (options.algorithm_ == "zstd") {
     return dacoexec::client::require_complete(
       dacoexec::zstd::encode(reader, output, { .block_size_ = options.block_size_ }));
@@ -288,9 +291,11 @@ auto read_magic(file_bytes &source) -> auto
   };
 }
 
-template<class Decoder>
-auto decode_stream(file_bytes &source, dacoexec::cli::temporary_output &output, std::uint64_t limit)
-  -> dacoexec::result<void>
+template<class Decoder, class Configure = std::identity>
+auto decode_stream(file_bytes &source,
+  dacoexec::cli::temporary_output &output,
+  std::uint64_t limit,
+  Configure configure = {}) -> dacoexec::result<void>
 {
   auto const read = [&](Decoder &decoder, dacoexec::result<void> reset) -> dacoexec::result<void> {
     if (!reset.has_value()) { return reset; }
@@ -311,7 +316,7 @@ auto decode_stream(file_bytes &source, dacoexec::cli::temporary_output &output, 
     Decoder decoder;
     return read(decoder, decoder.reset(limits, scratch));
   } else if constexpr (requires { Decoder::workspace_size(); }) {
-    typename Decoder::limits_type const limits{ .max_output_bytes_ = limit };
+    auto const limits = configure(typename Decoder::limits_type{ .max_output_bytes_ = limit });
     dacoexec::client::decoder_storage storage;
     Decoder decoder;
     return read(decoder, decoder.reset(limits, storage.acquire(Decoder::workspace_size(limits))));
@@ -371,6 +376,13 @@ auto decompress_file(process_options const &options, file_bytes &source, dacoexe
   -> dacoexec::result<void>
 {
   auto const limit = options.output_limit_;
+  if (options.format_ == "lzma" || options.format_ == "lzma-raw") {
+    return decode_stream<dacoexec::lzma::decoder>(
+      source, output, limit, [&](dacoexec::lzma::limits settings) -> dacoexec::lzma::limits {
+        if (options.format_ == "lzma-raw") { settings.raw_ = dacoexec::lzma::raw_stream{}; }
+        return settings;
+      });
+  }
   if (options.format_ == "zstd") { return decode_stream<dacoexec::zstd::decoder>(source, output, limit); }
   if (options.format_ == "lz4") { return decode_stream<dacoexec::lz4::decoder>(source, output, limit); }
   if (options.format_ == "snappy") { return decode_stream<dacoexec::snappy::decoder>(source, output, limit); }
@@ -383,22 +395,26 @@ auto decompress_file(process_options const &options, file_bytes &source, dacoexe
 
 auto configure_block_size(std::string_view algorithm, bool supplied, std::size_t &block_size) -> std::string_view
 {
+  auto const bounded = [&](std::size_t maximum, std::string_view message) -> std::string_view {
+    if (!supplied) { block_size = maximum; }
+    if (block_size == 0 || block_size > maximum) { return message; }
+    return {};
+  };
   if (algorithm == "snappy") {
-    if (!supplied) { block_size = dacoexec::snappy::encode_options{}.block_size_; }
-    if (block_size == 0 || block_size > dacoexec::detail::snappy::chunk_limit) { return "Invalid Snappy chunk size"; }
+    return bounded(dacoexec::snappy::encode_options{}.block_size_, "Invalid Snappy chunk size");
+  }
+  if (algorithm == "lzma" || algorithm == "lzma-raw") {
+    return bounded(dacoexec::lzma::encode_options{}.block_size_, "LZMA block size must be in [1, 65536]");
   }
   if (algorithm == "zstd") {
-    constexpr auto maximum = dacoexec::zstd::encode_options{}.block_size_;
-    if (!supplied) { block_size = maximum; }
-    if (block_size > maximum) { return "Zstandard block size must be in [1, 131072]"; }
+    return bounded(dacoexec::zstd::encode_options{}.block_size_, "Zstandard block size must be in [1, 131072]");
   }
   if (algorithm == "lz4") {
     if (!supplied) { block_size = dacoexec::lz4::encode_options{}.block_size_; }
     if (!dacoexec::detail::lz4::checked_id(block_size).has_value()) { return "Invalid LZ4 frame block maximum"; }
   }
   if (algorithm == "deflate" || algorithm == "zlib" || algorithm == "gzip") {
-    if (!supplied) { block_size = dacoexec::deflate::encode_options{}.block_size_; }
-    if (block_size > dacoexec::detail::deflate::max_block_size) { return "DEFLATE block size must be in [1, 65535]"; }
+    return bounded(dacoexec::deflate::encode_options{}.block_size_, "DEFLATE block size must be in [1, 65535]");
   }
   return {};
 }
@@ -420,6 +436,9 @@ auto process(process_options const &options) -> int
   auto const status =
     options.compress_ ? compress_file(options, source, output) : decompress_file(options, source, output);
   if (auto const *error = status.error_if()) {
+    if (options.format_ == "lzma" && error->code_ == dacoexec::errc::capacity_exceeded) {
+      return report(*error, "LZMA exceeds the CLI dictionary or literal context limit");
+    }
     if (options.format_ == "zstd" && error->code_ == dacoexec::errc::unsupported_coder) {
       return report(*error, "Zstandard external dictionaries are unsupported");
     }
@@ -447,7 +466,7 @@ auto main(int argc, char **argv) -> int
 try {
   CLI::App app{
     "Sequential Huffman, adaptive Huffman, ANS, arithmetic, RLE, LZ77, LZSS, LZ78, LZW, BWT-RLE, PPM, FSE, LZ4, "
-    "Snappy, Zstandard, bzip2, gzip, zlib and "
+    "Snappy, Zstandard, LZMA, bzip2, gzip, zlib and "
     "raw "
     "DEFLATE file compression"
   };
@@ -468,7 +487,7 @@ try {
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
     "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DPC1, DCR1, DFE1, LZ4, "
-    "Snappy, Zstandard, bzip2, gzip, "
+    "Snappy, Zstandard, LZMA, bzip2, gzip, "
     "zlib or "
     "raw "
     "DEFLATE");
@@ -497,6 +516,8 @@ try {
       "bzip2",
       "gzip",
       "zstd",
+      "lzma",
+      "lzma-raw",
       "lz4",
       "snappy" }));
   auto *level_option =
@@ -510,7 +531,7 @@ try {
         block_size,
         "Source bytes per block (native 1-16777216, default 1048576, DEFLATE/zlib/gzip 1-65535, default 65535, LZ4 "
         "65536 (default), 262144, 1048576 or 4194304, Snappy 1-65536, default 65536, Zstandard 1-131072, default "
-        "131072)")
+        "131072), LZMA 1-65536 (default 65536)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::limits{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
@@ -520,8 +541,9 @@ try {
     ->add_option("--format",
       format,
       "Detect native archives by default. Select deflate for raw RFC 1951, zlib for RFC 1950, gzip for RFC 1952, lz4 "
-      "for LZ4 frames, zstd for Zstandard, bzip2 for BZh or snappy for framed Snappy")
-    ->check(CLI::IsMember({ "deflate", "zlib", "gzip", "bzip2", "zstd", "lz4", "snappy" }));
+      "for LZ4 frames, zstd for Zstandard, lzma for .lzma, lzma-raw for LZMA1 (8 MiB dictionary, lc=3 lp=0 pb=2), "
+      "bzip2 for BZh or snappy for framed Snappy")
+    ->check(CLI::IsMember({ "deflate", "zlib", "gzip", "bzip2", "zstd", "lzma", "lzma-raw", "lz4", "snappy" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();

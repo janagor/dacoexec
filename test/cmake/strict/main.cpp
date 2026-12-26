@@ -1,6 +1,7 @@
 #include "../../support/archive_schedules.hpp"
 #include "../../support/gif_schedules.hpp"
 #include "../../support/lz_schedules.hpp"
+#include "../../support/lzma_schedules.hpp"
 #include "../../support/png_schedules.hpp"
 #include "../../support/qoi_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
@@ -12,6 +13,7 @@
 #include "gif_cases.hpp"
 #include "huffman_cases.hpp"
 #include "lz_cases.hpp"
+#include "lzma_cases.hpp"
 #include "native_probes.hpp"
 #include "png_cases.hpp"
 #include "qoi_cases.hpp"
@@ -107,6 +109,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> boo
   if (codec == "png") { return test::check_png_input(bytes); }
   if (codec == "tar") { return test::check_tar_input(bytes); }
   if (codec == "zstd") { return test::check_zstd_input(bytes); }
+  if (codec == "lzma") { return test::check_lzma_input(bytes); }
   if (codec == "gif") { return test::check_gif_input(bytes); }
   if (codec == "qoi") { return test::check_qoi_input(bytes); }
   if (codec == "zip") { return test::check_zip_input(bytes); }
@@ -157,6 +160,7 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::png_checks()) { return code; }
   if (auto const code = test::tar_checks()) { return code; }
   if (auto const code = test::zstd_checks()) { return code; }
+  if (auto const code = test::lzma_checks()) { return code; }
   if (auto const code = test::gif_checks()) { return code; }
   if (auto const code = test::qoi_checks()) { return code; }
   if (auto const code = test::zip_checks()) { return code; }

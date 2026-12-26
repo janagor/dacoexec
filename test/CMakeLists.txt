@@ -80,6 +80,7 @@ add_executable(
   png_tests.cpp
   tar_tests.cpp
   zstd_tests.cpp
+  lzma_tests.cpp
   gif_tests.cpp
   qoi_tests.cpp
   gzip_tests.cpp
@@ -268,6 +269,8 @@ if(dacoexec_BUILD_CLI)
     add_test(NAME interop.tar COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/tar_archive.py"
                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.zstd COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/zstd_stream.py"
+                                       $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.lzma COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/lzma_stream.py"
                                        $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.gif COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/gif_image.py"
                                       $<TARGET_FILE:dacoexec_cli>)

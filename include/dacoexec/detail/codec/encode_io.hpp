@@ -52,7 +52,7 @@ struct input_block
   bool final_ = false;
   std::uint64_t limit_ = 0;
 
-  // Only streams with an explicit last-block flag may have a lookahead byte.
+  // Only writers that need the final page identified use lookahead.
   void retain(std::span<std::byte> page, std::size_t used) noexcept
   {
     size_ -= used;
@@ -115,8 +115,8 @@ auto encode_stream(Source &source,
   auto const header = encoder.start();
   if (auto const *error = header.error_if()) { return encode_result::fail(*error); }
 
-  // A DEFLATE or Zstandard block header includes a final flag. Retain one
-  // extra byte so even a separate EOF report never forces an extra block.
+  // Identify the final page for DEFLATE and Zstandard flags and LZMA size
+  // validation. One extra byte avoids an empty page on a separate EOF report.
   std::vector<std::byte> storage(size + static_cast<std::size_t>(policy.last_block_));
   input_block block{ .limit_ = options.max_input_bytes_ };
   auto &completed = policy.last_block_ ? stats.blocks_ : stats.frames_;
@@ -129,7 +129,7 @@ auto encode_stream(Source &source,
       auto const body = encoder.write(std::span<std::byte const>(storage).first(std::min(block.size_, size)), final);
       if (auto const *error = body.error_if()) { return encode_result::fail(*error); }
       if (block_cancelled(encoder)) { return encode_result::success(stats); }
-      // A frame consumes at least one byte. Streams with a final flag
+      // A frame consumes at least one byte. Streams with a final page
       // also need a last block for empty input.
       ++completed;
     }

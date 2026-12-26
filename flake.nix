@@ -68,6 +68,15 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # Python liblzma and independent 7-Zip LZMA decoding.
+          lzma-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              pkgs.python3
+              pkgs.xz
+              pkgs._7zz
+            ];
+          };
           # Independent Zstandard frame and checksum reference tools.
           zstd-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
             packages = modernTools ++ [

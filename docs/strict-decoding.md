@@ -138,6 +138,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/bzip2_decoder.hpp>`](bzip2.md) | `bzip2::decoder_revision == 1` | Each block after CRC, before member CRC |
 | [`<dacoexec/lzf_decoder.hpp>`](lzf.md) | `lzf::decoder_revision == 1` | Raw block, no checksum |
 | [`<dacoexec/zstd_decoder.hpp>`](zstd.md) | `zstd::decoder_revision == 1` | Optional low 32 bits of frame XXH64 |
+| [`<dacoexec/lzma_decoder.hpp>`](lzma.md) | `lzma::decoder_revision == 1` | No checksum in .lzma or raw LZMA1 |
 | [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::decoder_revision == 1` | Optional block or content XXH32 |
 | [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::block_decoder_revision == 1` | Raw block, no checksum |
 | [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
@@ -151,14 +152,15 @@ stream and needs twice the limit. The three context models also reserve
 their row and index storage in caller scratch. Use the workspace query
 for the exact amount, including any alignment padding.
 
-bzip2, LZF, LZ4, Snappy and Zstandard take their entire limits structure in
+bzip2, LZF, LZ4, Snappy, Zstandard and LZMA take their entire limits structure in
 `decoder::workspace_size(limits)`. For raw LZ4 and Snappy use
 `block_decoder::workspace_size(block_limits)`. Pass the same options to
 `reset`. Raw blocks stay private until valid EOF. An LZ4 stream can
 deliver a block before the frame's final content hash. Its contiguous
 verified prefix cannot advance over a frame with unchecked plaintext.
 Zstandard follows the same prefix rule and uses the window cap to size
-the history ring and both block pages.
+the history ring and both block pages. LZMA takes dictionary and
+literal context limits for its history ring and probability tables.
 
 A package reporting version 0.0.2 can predate these declarations. Require
 the selected revision and compile real calls with the same options as the

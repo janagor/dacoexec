@@ -26,6 +26,7 @@
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzf.hpp>
+#include <dacoexec/lzma.hpp>// IWYU pragma: export
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/mtf.hpp>
