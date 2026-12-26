@@ -10,6 +10,26 @@
 #include <span>
 
 namespace dacoexec::test {
+// The selected body diagnostic and the already decoded prefix must
+// survive a terminal error. No bytes have passed frame verification.
+template<class Decoder, std::size_t count, std::size_t size>
+auto check_bad_native(std::array<unsigned char, size> wire,
+  std::size_t index,
+  unsigned char value,
+  failure expected,
+  std::size_t decoded) noexcept -> bool
+{
+  wire.at(index) = value;
+  std::array<std::byte, count> scratch{};
+  std::array<std::byte, count> output{};
+  Decoder decoder;
+  if (!decoder.reset({ .max_frame_size_ = count, .max_output_bytes_ = count }, scratch).has_value()) { return false; }
+  auto const rejected = decoder.step(std::as_bytes(std::span(wire)), true, output, size * 4U);
+  auto const progress = decoder.progress();
+  return rejected.error_if() && *rejected.error_if() == expected && progress.decoded_bytes_ == decoded
+         && progress.verified_bytes_ == 0 && progress.delivered_bytes_ == 0;
+}
+
 template<class Decoder, std::size_t count, std::size_t size>
 auto check_native(std::array<unsigned char, size> wire) noexcept -> bool
 {

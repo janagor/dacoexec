@@ -6,6 +6,6 @@
 #include <dacoexec/detail/lzw/codes.hpp>
 
 namespace dacoexec::detail::lzw {
-using stream_format = codec::native_archive<std::array{ 'D', 'L', 'W', '1' }, encode_codes, decode_codes>;
+using stream_format = codec::native_archive<std::array{ 'D', 'L', 'W', '1' }, encode_codes, nullptr>;
 }// namespace dacoexec::detail::lzw
 #endif// DACOEXEC_LZW_ARCHIVE_FORMAT_HPP

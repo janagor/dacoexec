@@ -22,7 +22,7 @@
 #include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz78/input_frame.hpp>
 #include <dacoexec/detail/lzss/input_frame.hpp>
-#include <dacoexec/detail/lzw/archive_format.hpp>
+#include <dacoexec/detail/lzw/input_frame.hpp>
 #include <dacoexec/detail/ppm/archive_format.hpp>
 #include <dacoexec/detail/ppm3/archive_format.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
@@ -42,6 +42,7 @@
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
+#include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>
@@ -337,7 +338,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     };
     auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::signature);
     auto const is_lz78 = matches(dacoexec::detail::lz78::signature);
-    auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
+    auto const is_lzw = matches(dacoexec::detail::lzw::signature);
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
     auto const is_ppm = matches(dacoexec::detail::ppm::stream_format::archive_header_bytes);
     auto const is_ppm3 = matches(dacoexec::detail::ppm3::stream_format::archive_header_bytes);
@@ -356,8 +357,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       auto const status = read_archive.template operator()<dacoexec::lz78::decoder>();
       if (!status.has_value()) { return status; }
     } else if (is_lzw) {
-      static_cast<void>(
-        dacoexec::lzw::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::lzw::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_bwt_rle) {
       static_cast<void>(
         dacoexec::bwt_rle::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));

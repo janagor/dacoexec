@@ -30,6 +30,7 @@
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
+#include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
@@ -157,9 +158,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check(
     input,
     [=](auto source) { return dacoexec::lzw::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) {
-      return dacoexec::lzw::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::lzw::decoder>(archive); },
     1U);
   check(
     input,
@@ -201,7 +200,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     std::abort();
   }
   auto const codes = dacoexec::detail::lzw::encode_codes(input);
-  if (!std::ranges::equal(input, dacoexec::detail::lzw::decode_codes(codes, input.size()))) { std::abort(); }
+  if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::lzw::packed_body>(codes, input.size()))) {
+    std::abort();
+  }
   if (!input.empty()) {
     auto const body = dacoexec::detail::bwt_rle::encode_payload(input);
     if (!std::ranges::equal(input, dacoexec::detail::bwt_rle::decode_payload(body, input.size()))) { std::abort(); }

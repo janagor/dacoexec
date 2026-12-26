@@ -14,6 +14,7 @@ foreach(
         trace
         rle_decoder
         huffman_decoder
+        lzw_decoder
         lz78_decoder
         lzss_decoder
         lz77_decoder
@@ -44,6 +45,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          lzw
           lz78
           lzss
           lz77

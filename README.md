@@ -113,7 +113,7 @@ dictionary, which resets after insertion 65535. D781 requires a matching
 reader and uses the same block limits as DRL1.
 
 For fixed-width LZW use `dacoexec::lzw::compress` and
-`dacoexec::lzw::decompress`. [DLW1](docs/lzw.md) packs 12-bit codes MSB
+`dacoexec::lzw::decoder`. [DLW1](docs/lzw.md) packs 12-bit codes MSB
 first. The candidate for `AAA` is `04 11 00`, a tie that selects RAW.
 Each frame starts with 256 literals and freezes at 4096 entries.
 DLW1 uses the same block limits as DRL1 and requires a DLW1 reader.

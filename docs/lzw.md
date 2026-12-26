@@ -9,28 +9,10 @@ dacoexec compress --algorithm lzw --block-size 65536 input.bin output.dlw
 dacoexec decompress --max-output-size 1048576 output.dlw restored.bin
 ```
 
-The vector API materializes a complete archive or its verified bytes.
-The sequential views do the same work on demand.
-
-```cpp
-#include <dacoexec/lzw.hpp>
-#include <dacoexec/views.hpp>
-#include <string>
-
-std::string input = "AAAAAAZ";
-auto archive = dacoexec::lzw::compress(input, { .block_size_ = 6 });
-auto plain = dacoexec::lzw::decompress(archive, { .max_output_bytes_ = 7 });
-auto lazy = input | dacoexec::views::encode::lzw()
-                  | dacoexec::views::decode::lzw();
-```
-
-For incremental output, `lzw::compress_stream` and `lzw::decompress_stream`
-take a byte range, a destination and optional settings. Pass a byte
-output iterator, an output stream or a sink with
-`void write(std::span<std::byte const>)`. Both return input bytes, output
-bytes and the data frame count. A decoder verifies a frame before writing
-it. Earlier output may survive a later failure. Exhaust the decode view
-to check END and exact EOF.
+For streaming encoding use `lzw::compress_stream`. The reader is
+`lzw::decoder` in `<dacoexec/lzw_decoder.hpp>`. See the
+[strict incremental protocol](strict-decoding.md). A frame is verified
+before publication. Earlier frames survive a later failure.
 
 ## Wire layout
 
@@ -79,8 +61,8 @@ ff 00 00 00 00 00 00 00 00 00 00 00 00
 ## Bounds and memory
 
 `stream_options::block_size_` defaults to 1 MiB and
-`decode_options::max_frame_size_` to 16 MiB. Both accept 1 byte through
-16 MiB. The decoder checks N and P before staging a frame and checks N
+`lzw::limits::max_frame_size_` to 16 MiB. Both accept 1 byte through
+16 MiB. The decoder checks N and P before reading a body and checks N
 against the remaining `max_output_bytes_` before decoding. The default
 total is `UINT64_MAX`. Zero permits only an empty archive.
 
@@ -90,26 +72,18 @@ streaming encoding uses **B + ceil(3N / 2) + min(N − 1, 3840) × M + O(1)**
 bytes for a data frame. The input block, candidate and dictionary coexist.
 Each code consumes at least one source byte.
 
-Streaming decode uses **P + N + 4096 × sizeof(phrase) + O(1)** bytes
-for the staged body, verified output and parent table. Each entry holds
-a 16-bit parent, a 16-bit length and a byte suffix. The longest possible
-phrase has 3841 bytes. The decoder checks the entire expansion against
-the remaining output before following parent links iteratively and
-writing backwards into the output buffer.
+These formulas exclude spare capacity and allocator overhead.
 
-These formulas exclude caller storage, spare capacity and allocator
-overhead. Views may also retain a serialized frame or previous decoded
-block. Vector APIs retain the full result.
+## DLW1 reader
 
-## DLW1 reader migration
-
-Replace the vector, range and decode view entry points with an incremental
-frame reader. Keep the 256 literal entries implicit. Store the remaining
+The incremental reader replaces the vector, range and decode view entry points.
+The 256 literal entries are implicit. The reader stores the remaining
 3840 entries as two 32-bit slice coordinates each in the decoder. A
 dictionary phrase spans the previous plaintext phrase and the first byte
 of its successor. At most 30720 bytes of table storage on conventional
 ABIs, fixed protocol state and one caller-owned plaintext frame of up
 to 16 MiB suffice. One input byte can finish at most one 3841-byte
-expansion. Validate missing and forward codes, expansion capacity and
-the last nibble before publication. Test the independent literal, RAW,
-tie and repeat fixtures, string dictionary and saturation chain.
+expansion. The reader checks missing and forward codes, expansion
+capacity and the last nibble before publication. Tests cover independent
+literal, RAW, tie and repeat fixtures, a string dictionary and a saturation
+chain.

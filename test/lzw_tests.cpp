@@ -1,17 +1,17 @@
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/native_body.hpp"
+#include "support/native_contract.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/lzw/codes.hpp>
 #include <dacoexec/detail/lzw/dictionary.hpp>
 #include <dacoexec/detail/lzw/input_dictionary.hpp>
 #include <dacoexec/detail/lzw/input_frame.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/lzw.hpp>
+#include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
@@ -116,16 +116,11 @@ auto pack(codes const &values) -> bytes
 auto check_codes(bytes const &plain, bytes const &body) -> void
 {
   CHECK(payload::encode_codes(plain) == body);
-  CHECK(payload::decode_codes(body, plain.size()) == plain);
   CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
 }
 
 auto rejects(bytes const &body, std::size_t size) -> void
-{
-  CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size));
-  CHECK_THROWS_MATCHES(
-    payload::decode_codes(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
-}
+{ CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size)); }
 }// namespace
 
 TEST_CASE("LZW packs 12-bit codes MSB first, including next-index references", "[lzw]")
@@ -172,7 +167,6 @@ TEST_CASE("LZW expands a maximal chain and continues using code 4095 after satur
   values.insert(values.end(), { last_index, last_index });
   auto const body = pack(values);
   auto const size = ((depth * (depth + 1)) / 2) + (2 * depth);
-  CHECK(payload::decode_codes(body, size) == bytes(size, byte_a));
   CHECK(dacoexec::test::valid_body<payload::packed_body>(body, size) == bytes(size, byte_a));
   rejects(body, size - 1);
 }
@@ -201,14 +195,12 @@ TEST_CASE("DLW1 favors RAW on a tie and accepts a larger compressed body", "[lzw
   CHECK(payload::encode_codes(tie).size() == tie.size());
   CHECK(lzw::compress(tie) == fixture("tie.dlw"));
   auto expanded = fixture("expanded.dlw");
-  CHECK(lzw::decompress(expanded, { .max_frame_size_ = 2 }) == bytes{ byte_a });
+  CHECK(dacoexec::test::valid_archive<lzw::decoder>(expanded, { .max_frame_size_ = 2 }) == bytes{ byte_a });
   auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
-  CHECK_THROWS_MATCHES(lzw::decompress(header, { .max_frame_size_ = 1 }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  CHECK(dacoexec::test::archive_error<lzw::decoder>(header, { .max_frame_size_ = 1 })
+        == dacoexec::errc::output_limit_exceeded);
   expanded.at(contract::archive_header + contract::frame_header + 1) |= std::byte{ 1 };
-  CHECK_THROWS_MATCHES(
-    lzw::decompress(expanded), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK(dacoexec::test::archive_error<lzw::decoder>(expanded) == dacoexec::errc::invalid_payload);
 }
 
 TEST_CASE("DLW1 rejects a reference to a preceding frame before publication", "[lzw][archive]")
@@ -222,34 +214,22 @@ TEST_CASE("DLW1 rejects a reference to a preceding frame before publication", "[
   wire.insert(wire.end(), frame.begin() + contract::archive_header, frame.end());
   wire.at(second + contract::frame_header + 2) = std::byte{ 1 };
   contract::span_sink sink;
-  CHECK_THROWS_MATCHES(
-    lzw::decompress_stream(wire, sink), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  auto const bad = dacoexec::test::read_archive<lzw::decoder>(wire, sink, {});
+  REQUIRE(bad.error_if());
+  CHECK(bad.error_if()->code_ == dacoexec::errc::invalid_payload);
   CHECK(sink.data_ == bytes(sample_size, byte_a));
-  CHECK_THROWS_MATCHES(lzw::decompress(wire, { .max_output_bytes_ = sample_size }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  CHECK(dacoexec::test::archive_error<lzw::decoder>(wire, { .max_output_bytes_ = sample_size })
+        == dacoexec::errc::output_limit_exceeded);
 }
 
 TEST_CASE("DLW1 follows the archive contract", "[lzw][archive]")
 {
-  namespace views = dacoexec::views;
-  contract::check_contract(
-    contract::facade{ .options_ = lzw::stream_options{},
-      .limits_ = lzw::decode_options{},
-      .compress_ = [](auto &source, auto options) -> auto { return lzw::compress(source, options); },
-      .decompress_ = [](auto &source, auto options) -> auto { return lzw::decompress(source, options); },
-      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return lzw::compress_stream(source, sink, options);
-      },
-      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return lzw::decompress_stream(source, sink, options);
-      },
-      .encode_ = views::encode::lzw,
-      .decode_ = views::decode::lzw },
-    { .empty_ = fixture("empty.dlw"),
-      .raw_ = fixture("raw.dlw"),
-      .compressed_ = fixture("repeat.dlw"),
-      .plain_ = bytes(sample_size, byte_a) });
+  contract::known_archives const known{ .empty_ = fixture("empty.dlw"),
+    .raw_ = fixture("raw.dlw"),
+    .compressed_ = fixture("repeat.dlw"),
+    .plain_ = bytes(sample_size, byte_a) };
+  dacoexec::test::check_native_contract<lzw::decoder>(known);
+  CHECK(lzw::compress(known.plain_) == known.compressed_);
 }
 
 TEST_CASE("DLW1 resets the dictionary at full block boundaries", "[lzw][archive]")
@@ -264,7 +244,7 @@ TEST_CASE("DLW1 resets the dictionary at full block boundaries", "[lzw][archive]
     REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
     auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
     CHECK(encoded.data_.at(last) == std::byte{ 0 });
-    CHECK(dacoexec::lzw::decompress(encoded.data_) == plain);
+    CHECK(dacoexec::test::valid_archive<lzw::decoder>(encoded.data_) == plain);
   }
 }
 
@@ -286,34 +266,12 @@ TEST_CASE("DLW1 views defer input and share a cursor across moves", "[lzw][archi
   CHECK(*cursor == std::byte{ 'L' });
   CHECK(*owner.begin() == std::byte{ 'L' });
   CHECK(reads == 0);
-  auto decoded = fixture("repeat.dlw") | counted | views::decode::lzw();
-  auto first = decoded.begin();
-  CHECK(reads == 0);
-  CHECK(*first == byte_a);
-  auto moved = std::move(decoded);
-  auto shared = first;
-  std::ranges::advance(shared, sample_size - 1);
-  CHECK(*first == byte_a);
-  CHECK(*moved.begin() == byte_a);
-  ++first;
-  CHECK(shared == moved.end());
 }
 
-TEST_CASE("DLW1 checks exact EOF on demand and a failed view stays empty", "[lzw][archive][views]")
+TEST_CASE("DLW1 failed encode view stays empty", "[lzw][archive][views]")
 {
   namespace views = dacoexec::views;
   auto wire = fixture("repeat.dlw");
-  wire.push_back(byte_a);
-  auto decoded = wire | views::decode::lzw();
-  auto cursor = decoded.begin();
-  for (std::size_t index = 0; index < sample_size; ++index) {
-    CHECK(*cursor == byte_a);
-    ++cursor;
-  }
-  CHECK_THROWS_MATCHES(
-    cursor == decoded.end(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
-  CHECK(decoded.begin() == decoded.end());
-
   auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
     throw dacoexec::test::archive::source_failure{};
   });

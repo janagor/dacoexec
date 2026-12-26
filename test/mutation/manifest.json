@@ -197,5 +197,12 @@
     "replacement": "if (terminal == 0)",
     "probe": "encoder",
     "assertion": 103
+  },
+  {
+    "name": "DLW1 first code",
+    "header": "detail/lzw/input_frame.hpp",
+    "pattern": "code_\\ <<\\ 1U",
+    "replacement": "code_ << 0U",
+    "assertion": 94
   }
 ]
