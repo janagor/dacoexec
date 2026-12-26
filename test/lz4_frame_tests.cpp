@@ -9,6 +9,7 @@
 #include <dacoexec/detail/lz4/descriptor.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/input_descriptor.hpp>
+#include <dacoexec/detail/lz4/input_stream.hpp>
 #include <dacoexec/detail/lz4/stream.hpp>
 #include <dacoexec/detail/lz4/xxh32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -385,3 +386,23 @@ TEST_CASE("LZ4 rejects damaged blocks before publishing and streams history acro
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+TEST_CASE("LZ4 checked frames retain bounded history across every split", "[lz4]")
+{
+  auto const wire = linked(impl::version, 13);
+  impl::stream_decoder decoder;
+  bytes scratch(decoder.workspace_size({ .max_block_size_ = impl::maxima.front() }), std::byte{ 1 });
+  bytes output(13);
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    REQUIRE(decoder.reset({ .max_output_bytes_ = 13, .max_block_size_ = impl::maxima.front() }, scratch).has_value());
+    auto const first = decoder.step(std::span(wire).first(split), false, output, 128);
+    REQUIRE(first.value_if());
+    REQUIRE(*first.value_if() == dacoexec::step_status::need_input);
+    auto const last =
+      decoder.step(std::span(wire).subspan(split), true, std::span(output).subspan(decoder.progress().written_), 128);
+    REQUIRE(last.value_if());
+    REQUIRE(*last.value_if() == dacoexec::step_status::done);
+    CHECK(decoder.progress().verified_bytes_ == 13);
+    CHECK(output == unpack(wire, 3));
+  }
+}
