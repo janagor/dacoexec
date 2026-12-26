@@ -1,10 +1,10 @@
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/binary_cases.hpp"
 #include "support/encode_cases.hpp"
+#include "support/native_body.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/detail/arithmetic/binary/context/codec.hpp>
 
 #include <algorithm>
 #include <array>
@@ -21,7 +21,6 @@ namespace {
 namespace impl = dacoexec::detail::arithmetic;
 namespace api = dacoexec::arithmetic;
 using bytes = std::vector<std::byte>;
-using dacoexec::test::error_is;
 constexpr auto context_binary = api::entropy_coder::context_binary;
 }// namespace
 
@@ -160,29 +159,24 @@ TEST_CASE("Context binary adapter synchronizes initial history and rescaling", "
     CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == source);
     for (auto size : { 0U, 1U, 257U, 32767U, 32768U, 80000U }) {
       auto const input = std::span(source).first(size);
-      auto const payload = impl::encode_context_binary_block(input);
-      CHECK(impl::decode_context_binary_block(payload, size, size) == bytes(input.begin(), input.end()));
-      CHECK(impl::encode_context_binary_block(input) == payload);
-      if (size != 0) {
-        CHECK_THROWS_MATCHES(impl::decode_context_binary_block(payload, size, size - 1),
-          dacoexec::exception,
-          error_is(dacoexec::errc::output_limit_exceeded));
-      }
+      auto const payload = dacoexec::test::binary::context_payload(input);
+      bytes output(size);
+      auto const unpack = [&](auto const &data) {
+        return dacoexec::test::unpack_body<impl::packed_body>(
+          data, output, dacoexec::detail::codec::native_kind::fourth);
+      };
+      REQUIRE(unpack(payload).has_value());
+      CHECK(std::ranges::equal(output, input));
+      CHECK(dacoexec::test::binary::context_payload(input) == payload);
       auto trailing = payload;
-      trailing.push_back(std::byte{ 0 });
-      CHECK_THROWS_MATCHES(impl::decode_context_binary_block(trailing, size, size),
-        dacoexec::exception,
-        error_is(dacoexec::errc::invalid_payload));
+      trailing.push_back(std::byte{});
+      CHECK(unpack(trailing).error_if()->code_ == dacoexec::errc::invalid_payload);
     }
   }
   bytes const source{ std::byte{ 0x69 }, std::byte{ 0x69 } };
   CHECK(
-    impl::encode_context_binary_block(source)
+    dacoexec::test::binary::context_payload(source)
     == bytes{ std::byte{ 0x69 }, std::byte{ 0x62 }, std::byte{ 0 }, std::byte{ 0 }, std::byte{ 0 }, std::byte{ 0 } });
-  std::istringstream input("ii");
-  CHECK(impl::encode_context_binary_block(
-          std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()))
-        == impl::encode_context_binary_block(source));
 }
 
 TEST_CASE("Context binary frames reset probabilities history and coding state", "[arithmetic][context][archive]")
@@ -201,7 +195,7 @@ TEST_CASE("Context binary frames reset probabilities history and coding state", 
   CHECK(std::ranges::equal(std::span(one).subspan(8, frame_size), std::span(two).subspan(8, frame_size)));
   CHECK(std::ranges::equal(std::span(two).subspan(8, frame_size), std::span(two).subspan(8 + frame_size, frame_size)));
   CHECK(dacoexec::test::valid_archive<dac_reader>(two) == doubled);
-  CHECK(frame_size == 13 + impl::encode_context_binary_block(block).size());
+  CHECK(frame_size == 13 + dacoexec::test::binary::context_payload(block).size());
   std::string text;
   for (auto value : doubled) { text.push_back(static_cast<char>(std::to_integer<unsigned char>(value))); }
   std::istringstream input(text);
@@ -295,25 +289,25 @@ TEST_CASE("Context binary validates termination padding trailing bytes and CRC s
   "[arithmetic][context][archive]")
 {
   bytes const source{ std::byte{ 0x69 }, std::byte{ 0x69 } };
-  auto const payload = impl::encode_context_binary_block(source);
+  auto const payload = dacoexec::test::binary::context_payload(source);
   for (bool padding : { false, true }) {
     auto corrupt = payload;
     // The final byte has three unused padding bits for this golden payload.
     // The preceding byte is part of the terminal code's zero guard bits.
     corrupt.at(corrupt.size() - (padding ? 1U : 2U)) ^= std::byte{ 1 };
-    impl::binary_arithmetic_decoder decoder(corrupt);
+    dacoexec::test::binary::reader decoder{ corrupt };
     impl::context_model model;
     for (auto expected : source) {
       unsigned byte = 0;
       for (unsigned position = 0; position < 8; ++position) {
-        auto const bit = decoder.decode(model.probabilities());
+        auto const bit = decoder.bit(model.probabilities());
         model.update(bit);
         byte = (byte << 1U) | static_cast<unsigned>(bit);
       }
       CHECK(static_cast<std::byte>(byte) == expected);
     }
     // Identical decoded bytes cannot detect these changes via CRC32.
-    CHECK_THROWS_MATCHES(decoder.finish(), dacoexec::exception, error_is(dacoexec::errc::invalid_payload));
+    CHECK(decoder.finish().error_if()->code_ == dacoexec::errc::invalid_payload);
   }
 
   auto const archive = dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(

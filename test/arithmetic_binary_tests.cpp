@@ -1,10 +1,8 @@
-#include "error_test_utils.hpp"
+#include "support/binary_cases.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/arithmetic/binary/decoder.hpp>
-#include <dacoexec/detail/arithmetic/binary/encoder.hpp>
 #include <dacoexec/detail/arithmetic/binary/writer.hpp>
 #include <initializer_list>
 #include <iterator>
@@ -31,23 +29,27 @@ auto bytes(std::initializer_list<unsigned> values) -> std::vector<std::byte>
 
 auto encode(std::span<unsigned const> bits, binary_model probabilities) -> std::vector<std::byte>
 {
-  arithmetic::binary_arithmetic_encoder encoder;
-  for (auto bit : bits) { encoder.encode(bit != 0, probabilities); }
-  return encoder.finish();
+  arithmetic::binary_writer encoder;
+  for (auto bit : bits) { REQUIRE(encoder.encode(bit != 0, probabilities).has_value()); }
+  return dacoexec::test::binary::collect(encoder);
 }
 
 void check(std::span<unsigned const> bits, binary_model probabilities, std::span<std::byte const> payload)
 {
-  arithmetic::binary_arithmetic_decoder decoder(payload);
-  for (auto bit : bits) { REQUIRE(decoder.decode(probabilities) == (bit != 0)); }
-  decoder.finish();
+  dacoexec::test::binary::reader decoder{ payload };
+  for (auto bit : bits) { REQUIRE(decoder.bit(probabilities) == (bit != 0)); }
+  REQUIRE(decoder.finish().has_value());
 }
 
-void consume(std::size_t bit_count, binary_model probabilities, std::span<std::byte const> payload)
+auto consume(std::size_t bit_count, binary_model probabilities, std::span<std::byte const> payload)
+  -> dacoexec::result<void>
 {
-  arithmetic::binary_arithmetic_decoder decoder(payload);
-  for (std::size_t index = 0; index < bit_count; ++index) { static_cast<void>(decoder.decode(probabilities)); }
-  decoder.finish();
+  dacoexec::test::binary::reader decoder{ payload };
+  for (std::size_t index = 0; index < bit_count; ++index) {
+    auto const bit = decoder.next(probabilities);
+    if (auto const *error = bit.error_if()) { return dacoexec::result<void>::fail(*error); }
+  }
+  return decoder.finish();
 }
 }// namespace
 
@@ -102,162 +104,122 @@ TEST_CASE("Binary arithmetic emits long pending runs and accepts changing models
   // Each pair maps the full interval into its middle half, restoring the full
   // interval via E3 without emitting anything. The final E1/E2 flushes the run.
   for (bool flush_bit : { false, true }) {
-    arithmetic::binary_arithmetic_encoder encoder;
+    arithmetic::binary_writer encoder;
     for (unsigned index = 0; index < 4096; ++index) {
-      encoder.encode(true, { 1, 3 });
-      encoder.encode(false, { 2, 1 });
+      REQUIRE(encoder.encode(true, { 1, 3 }).has_value());
+      REQUIRE(encoder.encode(false, { 2, 1 }).has_value());
     }
-    encoder.encode(flush_bit, { 1, 1 });
-    auto const payload = encoder.finish();
+    REQUIRE(encoder.encode(flush_bit, { 1, 1 }).has_value());
+    auto const payload = dacoexec::test::binary::collect(encoder);
     REQUIRE(payload.front() == (flush_bit ? std::byte{ 0x80 } : std::byte{ 0x7f }));
-    arithmetic::binary_arithmetic_decoder decoder(payload);
+    dacoexec::test::binary::reader decoder{ payload };
     for (unsigned index = 0; index < 4096; ++index) {
-      REQUIRE(decoder.decode({ 1, 3 }));
-      REQUIRE_FALSE(decoder.decode({ 2, 1 }));
+      REQUIRE(decoder.bit({ 1, 3 }));
+      REQUIRE_FALSE(decoder.bit({ 2, 1 }));
     }
-    REQUIRE(decoder.decode({ 1, 1 }) == flush_bit);
-    decoder.finish();
+    REQUIRE(decoder.bit({ 1, 1 }) == flush_bit);
+    REQUIRE(decoder.finish().has_value());
   }
 
   std::mt19937 random(182);
   std::vector<binary_model> models;
   std::vector<bool> bits;
-  arithmetic::binary_arithmetic_encoder encoder;
+  arithmetic::binary_writer encoder;
   for (unsigned index = 0; index < 20000; ++index) {
     auto const zero = 1U + static_cast<std::uint32_t>(random() % 65535);
     models.push_back({ zero, 65536 - zero });
     bits.push_back((random() & 1U) != 0);
-    encoder.encode(bits.back(), models.back());
+    REQUIRE(encoder.encode(bits.back(), models.back()).has_value());
   }
-  auto const payload = encoder.finish();
-  arithmetic::binary_arithmetic_decoder decoder(payload);
+  auto const payload = dacoexec::test::binary::collect(encoder);
+  dacoexec::test::binary::reader decoder{ payload };
   for (std::size_t index = 0; index < bits.size(); ++index) {
-    REQUIRE(decoder.decode(models.at(index)) == bits.at(index));
+    REQUIRE(decoder.bit(models.at(index)) == bits.at(index));
   }
-  decoder.finish();
+  REQUIRE(decoder.finish().has_value());
 }
 
 TEST_CASE("Binary model counts bits and byte helpers preserve MSB-first order", "[arithmetic][binary]")
 {
-  auto const uniform = arithmetic::make_binary_model(std::vector<std::byte>{});
+  auto const uniform = dacoexec::test::binary::fixed(std::vector<std::byte>{});
   REQUIRE(uniform.zero_frequency_ == 2048);
   REQUIRE(uniform.one_frequency_ == 2048);
-  auto const zeros = arithmetic::make_binary_model(bytes({ 0 }));
+  auto const zeros = dacoexec::test::binary::fixed(bytes({ 0 }));
   REQUIRE(zeros.zero_frequency_ == 3686);
   REQUIRE(zeros.one_frequency_ == 410);
-  auto const ones = arithmetic::make_binary_model(bytes({ 255 }));
+  auto const ones = dacoexec::test::binary::fixed(bytes({ 255 }));
   REQUIRE(ones.zero_frequency_ == zeros.one_frequency_);
   REQUIRE(ones.one_frequency_ == zeros.zero_frequency_);
   std::vector<signed char> const signed_bytes{ -128, -1, 0 };
-  auto const signed_model = arithmetic::make_binary_model(signed_bytes);
-  auto const byte_model = arithmetic::make_binary_model(bytes({ 128, 255, 0 }));
+  auto const signed_model = dacoexec::test::binary::fixed(std::as_bytes(std::span(signed_bytes)));
+  auto const byte_model = dacoexec::test::binary::fixed(bytes({ 128, 255, 0 }));
   REQUIRE(signed_model.zero_frequency_ == byte_model.zero_frequency_);
   REQUIRE(signed_model.one_frequency_ == byte_model.one_frequency_);
   for (unsigned precision : { 1U, 12U, 16U }) {
-    auto const probabilities = arithmetic::make_binary_model(bytes({ 0, 0, 255 }), precision);
+    auto const probabilities = dacoexec::test::binary::fixed(bytes({ 0, 0, 255 }), precision);
     REQUIRE(probabilities.total() == (1U << precision));
     REQUIRE(probabilities.zero_frequency_ >= probabilities.one_frequency_);
     REQUIRE(probabilities.one_frequency_ != 0);
   }
 
-  arithmetic::binary_arithmetic_encoder golden;
-  golden.encode_byte(std::byte{ 0x69 }, { 1, 1 });
-  REQUIRE(golden.finish() == bytes({ 0x69, 0x40, 0, 0, 0 }));
+  REQUIRE(dacoexec::test::binary::pack(bytes({ 0x69 }), { 1, 1 }) == bytes({ 0x69, 0x40, 0, 0, 0 }));
   std::mt19937 random(63);
   std::vector<std::byte> input;
   for (unsigned index = 0; index < 20000; ++index) { input.push_back(static_cast<std::byte>(random() & 255U)); }
   for (unsigned index = 0; index < 256; ++index) { input.push_back(static_cast<std::byte>(index)); }
-  auto const probabilities = arithmetic::make_binary_model(input);
-  arithmetic::binary_arithmetic_encoder encoder;
-  for (auto byte : input) { encoder.encode_byte(byte, probabilities); }
-  auto const payload = encoder.finish();
-  arithmetic::binary_arithmetic_decoder decoder(payload);
-  for (auto byte : input) { REQUIRE(decoder.decode_byte(probabilities) == byte); }
-  decoder.finish();
-}
-
-TEST_CASE("Binary model consumes single-pass stream input", "[arithmetic][binary]")
-{
-  for (auto const &input : { std::string{}, std::string{ "single pass model" }, std::string{ '\0', '\x80', '\xff' } }) {
-    std::istringstream stream(input);
-    auto source = std::ranges::subrange(std::istreambuf_iterator<char>{ stream }, std::istreambuf_iterator<char>{});
-    static_assert(std::ranges::input_range<decltype(source)>);
-    static_assert(!std::ranges::forward_range<decltype(source)>);
-    auto const actual = arithmetic::make_binary_model(source);
-    auto const expected = arithmetic::make_binary_model(input);
-    REQUIRE(actual.zero_frequency_ == expected.zero_frequency_);
-    REQUIRE(actual.one_frequency_ == expected.one_frequency_);
-    REQUIRE(std::istreambuf_iterator<char>{ stream } == std::istreambuf_iterator<char>{});
-  }
-}
-
-TEST_CASE("Binary model rejects invalid precision before consuming stream input", "[arithmetic][binary]")
-{
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
-  std::string const input{ '\0', '\x80', 'A', '\xff' };
-  for (unsigned precision : { 0U, 17U, std::numeric_limits<unsigned>::max() }) {
-    std::istringstream stream(input);
-    auto source = std::ranges::subrange(std::istreambuf_iterator<char>{ stream }, std::istreambuf_iterator<char>{});
-    REQUIRE_THROWS_MATCHES(arithmetic::make_binary_model(source, precision), dacoexec::exception, invalid);
-    REQUIRE(stream.tellg() == std::streampos{ 0 });
-    std::string remaining;
-    std::getline(stream, remaining);
-    REQUIRE(remaining == input);
-  }
+  auto const probabilities = dacoexec::test::binary::fixed(input);
+  auto const payload = dacoexec::test::binary::pack(input, probabilities);
+  std::vector<std::byte> restored(input.size());
+  REQUIRE(dacoexec::test::binary::unpack(payload, restored, probabilities).has_value());
+  REQUIRE(restored == input);
 }
 
 TEST_CASE("Binary arithmetic validates models and finalized use", "[arithmetic][binary]")
 {
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
-  auto const finished = dacoexec::test::error_is(dacoexec::errc::invalid_state);
   auto const payload = bytes({ 0x40, 0, 0, 0 });
-  arithmetic::binary_arithmetic_encoder encoder;
-  arithmetic::binary_arithmetic_decoder decoder(payload);
+  arithmetic::binary_writer encoder;
+  dacoexec::test::binary::reader decoder{ payload };
   for (auto probabilities : { binary_model{ 0, 1 },
          binary_model{ 1, 0 },
          binary_model{ 65536, 1 },
          binary_model{ 1, 65536 },
          binary_model{ std::numeric_limits<std::uint32_t>::max(), 1 } }) {
-    REQUIRE_THROWS_MATCHES(encoder.encode(false, probabilities), dacoexec::exception, invalid);
-    REQUIRE_THROWS_MATCHES(decoder.decode(probabilities), dacoexec::exception, invalid);
+    REQUIRE(encoder.encode(false, probabilities).error_if()->code_ == dacoexec::errc::invalid_argument);
+    REQUIRE(decoder.next(probabilities).error_if()->code_ == dacoexec::errc::invalid_argument);
   }
-  for (unsigned precision : { 0U, 17U }) {
-    REQUIRE_THROWS_MATCHES(arithmetic::make_binary_model(bytes({ 0 }), precision), dacoexec::exception, invalid);
+  for (auto precision : { 0U, 17U, std::numeric_limits<unsigned>::max() }) {
+    REQUIRE(
+      arithmetic::binary_probabilities(bytes({ 0 }), precision).error_if()->code_ == dacoexec::errc::invalid_argument);
   }
-  REQUIRE(encoder.finish() == payload);
-  decoder.finish();
-  REQUIRE_THROWS_MATCHES(encoder.finish(), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(encoder.encode(false, {}), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(encoder.encode_byte(std::byte{ 0 }, {}), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(decoder.finish(), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(decoder.decode({}), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(decoder.decode_byte({}), dacoexec::exception, finished);
+  REQUIRE(dacoexec::test::binary::collect(encoder) == payload);
+  REQUIRE(decoder.finish().has_value());
+  REQUIRE(decoder.finish().error_if()->code_ == dacoexec::errc::invalid_state);
+  REQUIRE(decoder.next({}).error_if()->code_ == dacoexec::errc::invalid_state);
 }
 
 TEST_CASE("Binary arithmetic checks exact termination and rejects truncation", "[arithmetic][binary]")
 {
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_payload);
   for (unsigned length = 0; length < 40; ++length) {
     std::vector<unsigned> bits;
     for (unsigned index = 0; index < length; ++index) { bits.push_back(index % 2); }
     auto const payload = encode(bits, { 3, 5 });
     for (std::size_t size = 0; size < payload.size(); ++size) {
-      REQUIRE_THROWS_MATCHES(
-        consume(bits.size(), { 3, 5 }, std::span(payload).first(size)), dacoexec::exception, invalid);
+      REQUIRE(consume(bits.size(), { 3, 5 }, std::span(payload).first(size)).error_if()->code_
+              == dacoexec::errc::invalid_payload);
     }
     auto trailing = payload;
     trailing.push_back(std::byte{ 0 });
-    REQUIRE_THROWS_MATCHES(consume(bits.size(), { 3, 5 }, trailing), dacoexec::exception, invalid);
+    REQUIRE(consume(bits.size(), { 3, 5 }, trailing).error_if()->code_ == dacoexec::errc::invalid_payload);
     auto bad_terminal = payload;
     bad_terminal.back() ^= std::byte{ 1 };
-    REQUIRE_THROWS_MATCHES(consume(bits.size(), { 3, 5 }, bad_terminal), dacoexec::exception, invalid);
+    REQUIRE(consume(bits.size(), { 3, 5 }, bad_terminal).error_if()->code_ == dacoexec::errc::invalid_payload);
   }
   auto const payload = encode(std::array{ 0U, 1U, 0U }, { 1, 1 });
-  arithmetic::binary_arithmetic_decoder early(payload);
-  REQUIRE_THROWS_MATCHES(early.finish(), dacoexec::exception, invalid);
-  arithmetic::binary_arithmetic_decoder late(payload);
-  for (unsigned index = 0; index < 4; ++index) { static_cast<void>(late.decode({ 1, 1 })); }
-  REQUIRE_THROWS_MATCHES(late.finish(), dacoexec::exception, invalid);
+  dacoexec::test::binary::reader early{ payload };
+  REQUIRE(early.finish().error_if()->code_ == dacoexec::errc::invalid_payload);
+  dacoexec::test::binary::reader late{ payload };
+  for (unsigned index = 0; index < 4; ++index) { static_cast<void>(late.bit({ 1, 1 })); }
+  REQUIRE(late.finish().error_if()->code_ == dacoexec::errc::invalid_payload);
 }
 
 TEST_CASE("DAC1 binary writer preserves E1 E2 E3 bytes up to the RAW threshold", "[arithmetic][binary]")

@@ -1,6 +1,7 @@
+#include "../test/support/binary_cases.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/arithmetic/binary/decoder.hpp>
+#include <cstdlib>
 #include <span>
 
 namespace {
@@ -23,14 +24,15 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const zero = 1U + read_u16(bytes.subspan(2, 2)) % (arithmetic::binary_max_total - 1);
   auto const one = 1U + read_u16(bytes.subspan(4, 2)) % (arithmetic::binary_max_total - zero);
   arithmetic::binary_model const probabilities{ zero, one };
-  try {
-    arithmetic::binary_arithmetic_decoder decoder(bytes.subspan(envelope_size));
-    for (std::uint32_t index = 0; index < bit_count; ++index) { static_cast<void>(decoder.decode(probabilities)); }
-    decoder.finish();
-  } catch (dacoexec::exception const &error) {
-    // The harness always supplies a valid model and active decoder. Only a
-    // malformed or truncated payload is an expected rejection.
-    if (error.code() != dacoexec::errc::invalid_payload) { throw; }
+  dacoexec::test::binary::reader reader{ bytes.subspan(envelope_size) };
+  for (std::uint32_t index = 0; index < bit_count; ++index) {
+    auto const bit = reader.next(probabilities);
+    if (auto const *error = bit.error_if()) {
+      if (error->code_ != dacoexec::errc::invalid_payload) { std::abort(); }
+      return 0;
+    }
   }
+  auto const status = reader.finish();
+  if (auto const *error = status.error_if(); error && error->code_ != dacoexec::errc::invalid_payload) { std::abort(); }
   return 0;
 }

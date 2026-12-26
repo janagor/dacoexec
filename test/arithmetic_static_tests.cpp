@@ -1,6 +1,5 @@
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
-#include <dacoexec/detail/arithmetic/binary/codec.hpp>
 #include <dacoexec/detail/arithmetic/binary/probabilities.hpp>
 #include <dacoexec/detail/arithmetic/range/static/codec.hpp>
 #include <dacoexec/detail/model/entropy_output.hpp>
@@ -316,8 +315,11 @@ TEST_CASE("DAC1 normalized metadata matches independent block helpers", "[arithm
       auto const fixed = arithmetic::binary_probabilities(source, precision);
       REQUIRE(fixed.value_if());
       REQUIRE(arithmetic::binary_metadata(*fixed.value_if(), output).has_value());
-      CHECK(std::ranges::equal(
-        output.bytes(), arithmetic::serialize_binary_model(arithmetic::make_binary_model(source, precision))));
+      auto const zero = dacoexec::detail::support::read_u16_le(output.bytes().first<2>()) + 1U;
+      auto const one = dacoexec::detail::support::read_u16_le(output.bytes().last<2>()) + 1U;
+      CHECK(zero + one == (1U << precision));
+      CHECK(zero == fixed.value_if()->zero_frequency_);
+      CHECK(one == fixed.value_if()->one_frequency_);
     }
   }
   CHECK_FALSE(arithmetic::binary_probabilities({}, 0).has_value());

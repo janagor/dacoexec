@@ -1,8 +1,6 @@
+#include "support/binary_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
-#include <dacoexec/detail/arithmetic/binary/context/model.hpp>
-#include <dacoexec/detail/arithmetic/binary/decoder.hpp>
-#include <dacoexec/detail/arithmetic/binary/encoder.hpp>
 
 #include <array>
 #include <cstddef>
@@ -34,15 +32,15 @@ void check_uniform(arithmetic::context_model const &model)
 
 auto encode(std::span<std::byte const> input, arithmetic::context_model &model) -> std::vector<std::byte>
 {
-  arithmetic::binary_arithmetic_encoder encoder;
+  arithmetic::binary_writer encoder;
   for (auto byte : input) {
     for (unsigned remaining = 8; remaining != 0; --remaining) {
       auto const bit = ((std::to_integer<unsigned>(byte) >> (remaining - 1)) & 1U) != 0;
-      encoder.encode(bit, model.probabilities());
+      REQUIRE(encoder.encode(bit, model.probabilities()).has_value());
       model.update(bit);
     }
   }
-  return encoder.finish();
+  return dacoexec::test::binary::collect(encoder);
 }
 }// namespace
 
@@ -54,17 +52,17 @@ TEST_CASE("Binary contexts have independent nonempty golden payloads", "[arithme
     arithmetic::context_model encoding;
     REQUIRE(encode(input, encoding) == payload);
     arithmetic::context_model decoding;
-    arithmetic::binary_arithmetic_decoder decoder(payload);
+    dacoexec::test::binary::reader decoder{ payload };
     for (auto expected : input) {
       unsigned byte = 0;
       for (unsigned index = 0; index < 8; ++index) {
-        auto const bit = decoder.decode(decoding.probabilities());
+        auto const bit = decoder.bit(decoding.probabilities());
         decoding.update(bit);
         byte = byte * 2 + static_cast<unsigned>(bit);
       }
       REQUIRE(static_cast<std::byte>(byte) == expected);
     }
-    decoder.finish();
+    REQUIRE(decoder.finish().has_value());
   };
   golden(bytes({ 0x00 }), bytes({ 0x00, 0x40, 0, 0, 0 }));
   golden(bytes({ 0xff }), bytes({ 0xff, 0x40, 0, 0, 0 }));
@@ -190,17 +188,17 @@ TEST_CASE("Binary contexts synchronize with the existing arithmetic engine", "[a
   arithmetic::context_model encoding;
   auto const payload = encode(input, encoding);
   arithmetic::context_model decoding;
-  arithmetic::binary_arithmetic_decoder decoder(payload);
+  dacoexec::test::binary::reader decoder{ payload };
   for (auto expected : input) {
     unsigned byte = 0;
     for (unsigned index = 0; index < 8; ++index) {
-      auto const bit = decoder.decode(decoding.probabilities());
+      auto const bit = decoder.bit(decoding.probabilities());
       decoding.update(bit);
       byte = (byte << 1U) | static_cast<unsigned>(bit);
     }
     REQUIRE(static_cast<std::byte>(byte) == expected);
   }
-  decoder.finish();
+  REQUIRE(decoder.finish().has_value());
   REQUIRE(decoding.context_index() == encoding.context_index());
   for (std::size_t index = 0; index < encoding.contexts().size(); ++index) {
     REQUIRE(decoding.contexts().at(index).zero_frequency_ == encoding.contexts().at(index).zero_frequency_);

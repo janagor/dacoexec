@@ -1,12 +1,11 @@
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/binary_cases.hpp"
 #include "support/encode_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/detail/arithmetic/binary/codec.hpp>
 #include <iterator>
 #include <limits>
 #include <random>
@@ -20,7 +19,6 @@ namespace {
 namespace impl = dacoexec::detail::arithmetic;
 namespace api = dacoexec::arithmetic;
 using bytes = std::vector<std::byte>;
-using dacoexec::test::error_is;
 constexpr auto binary = api::entropy_coder::binary;
 }// namespace
 
@@ -85,35 +83,33 @@ TEST_CASE("Binary block adapter preserves byte order and extreme probabilities",
          impl::binary_model{ 1, 65535 },
          impl::binary_model{ 65535, 1 },
          impl::binary_model{ 3, 5 } }) {
-    auto const metadata = impl::serialize_binary_model(probabilities);
-    auto const restored = impl::deserialize_binary_model(metadata);
+    auto const metadata = dacoexec::test::binary::metadata(probabilities);
+    impl::binary_model const restored{ 1U + dacoexec::detail::support::read_u16_le(std::span(metadata).first<2>()),
+      1U + dacoexec::detail::support::read_u16_le(std::span(metadata).last<2>()) };
     CHECK(restored.zero_frequency_ == probabilities.zero_frequency_);
     CHECK(restored.one_frequency_ == probabilities.one_frequency_);
     for (unsigned size : { 0U, 1U, 257U, 4096U }) {
       bytes input;
       for (unsigned i = 0; i < size; ++i) { input.push_back(static_cast<std::byte>(i % 256)); }
-      auto const payload = impl::encode_binary_block(input, probabilities);
-      CHECK(impl::decode_binary_block(payload, probabilities, input.size(), input.size()) == input);
+      auto const payload = dacoexec::test::binary::pack(input, probabilities);
+      bytes output(size);
+      REQUIRE(dacoexec::test::binary::unpack(payload, output, probabilities).has_value());
+      CHECK(output == input);
       auto trailing = payload;
-      trailing.push_back(std::byte{ 0 });
-      CHECK_THROWS_MATCHES(impl::decode_binary_block(trailing, probabilities, size, size),
-        dacoexec::exception,
-        error_is(dacoexec::errc::invalid_payload));
-      if (size != 0) {
-        CHECK_THROWS_MATCHES(impl::decode_binary_block(payload, probabilities, size, size - 1),
-          dacoexec::exception,
-          error_is(dacoexec::errc::output_limit_exceeded));
-      }
+      trailing.push_back(std::byte{});
+      CHECK(dacoexec::test::binary::unpack(trailing, output, probabilities).error_if()->code_
+            == dacoexec::errc::invalid_payload);
     }
   }
   bytes const source{ std::byte{ 0x69 } };
-  CHECK(impl::encode_binary_block(source, { 1, 1 })
+  CHECK(dacoexec::test::binary::pack(source, { 1, 1 })
         == bytes{ std::byte{ 0x69 }, std::byte{ 0x40 }, std::byte{ 0 }, std::byte{ 0 }, std::byte{ 0 } });
   std::istringstream input("single pass adapter");
-  auto const payload = impl::encode_binary_block(
+  auto const payload = dacoexec::test::binary::pack(
     std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()), { 3, 5 });
   std::string const expected = "single pass adapter";
-  auto const output = impl::decode_binary_block(payload, { 3, 5 }, expected.size(), expected.size());
+  bytes output(expected.size());
+  REQUIRE(dacoexec::test::binary::unpack(payload, output, { 3, 5 }).has_value());
   CHECK(std::ranges::equal(output, expected | std::views::transform([](char c) { return static_cast<std::byte>(c); })));
 }
 
@@ -128,7 +124,7 @@ TEST_CASE("Binary archives reset models per frame and include metadata in statis
     doubled, { .block_size_ = block.size(), .coder_ = binary });
   auto const frame_size = one.size() - 8 - 13;
   CHECK(std::ranges::equal(std::span(two).subspan(8, frame_size), std::span(two).subspan(8 + frame_size, frame_size)));
-  CHECK(frame_size == 13 + 4 + impl::encode_binary_block(block, impl::make_binary_model(block)).size());
+  CHECK(frame_size == 13 + 4 + dacoexec::test::binary::pack(block, dacoexec::test::binary::fixed(block)).size());
   std::istringstream input(std::string(2048, '\0'));
   auto single_pass = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
   bytes wire;
@@ -236,8 +232,8 @@ TEST_CASE("Binary archives reject valid but incorrect model metadata before outp
   for (auto probabilities : { impl::binary_model{ 9, 4087 }, impl::binary_model{ 2048, 2048 } }) {
     auto corrupt = archive;
     // Change only the probabilities, preserving a valid model and total 4096.
-    auto const metadata = impl::serialize_binary_model(probabilities);
-    REQUIRE(impl::deserialize_binary_model(metadata).total() == 4096);
+    auto const metadata = dacoexec::test::binary::metadata(probabilities);
+    REQUIRE(probabilities.total() == 4096);
     std::ranges::copy(metadata, corrupt.begin() + 21);
     bytes output;
     auto const rejected = dacoexec::test::read_plain<dac_reader>(corrupt, output);

@@ -1,12 +1,12 @@
 # Binary arithmetic engine
 
-The internal `dacoexec::detail::arithmetic::binary_arithmetic_encoder` and
-`binary_arithmetic_decoder` use a 32-bit inclusive interval with conventional
+The internal `dacoexec::detail::arithmetic::binary_writer` and
+`binary_code` use a 32-bit inclusive interval with conventional
 E1/E2/E3 normalization. They accept caller-supplied binary frequencies. Each
-fresh object starts an independent stream. The decoder borrows its payload.
+fresh object starts an independent stream. The driver supplies bits incrementally.
 
-`encode(bit, probabilities)` and `decode(probabilities)` process one bit.
-`encode_byte` and `decode_byte` process bits 7 through 0, in that order.
+`encode(bit, probabilities)` and `select(probabilities, position)` process one bit.
+DAC1 byte adapters process bits 7 through 0, in that order.
 Models can change between calls if both sides supply identical frequencies;
 the engine neither counts symbols nor updates probabilities.
 
@@ -14,13 +14,12 @@ the engine neither counts symbols nor updates probabilities.
 
 `binary_model` stores `zero_frequency_` and `one_frequency_`. Both must be
 positive and their sum must not exceed 65536. Totals need not be powers of two.
-`make_binary_model(input, precision)` counts all bits in the supplied byte
+`binary_probabilities(input, precision)` counts all bits in the supplied byte
 range, adds one pseudocount to each outcome, and uses the shared integer
 normalizer. The default precision is 12 (total 4096); supported precisions
 are 1 through 16. Empty input gives equal frequencies. Both outcomes retain
 nonzero probabilities even for an all-zero or all-one source. Counting uses
-checked 64-bit counters and accepts the usual byte input ranges.
-Invalid precision is rejected before reading input, preserving single-pass sources.
+64-bit counters over one bounded frame.
 
 Construct the fixed model once over the complete frame and use it for every
 bit in that frame. Model serialization, archive tags, framing, and public codec
@@ -37,11 +36,7 @@ only the selected outcome in the selected context, then advances the two-bit
 history and byte position. History starts at zero and persists across byte
 boundaries; the position wraps after eight bits.
 
-Use the engine's single-bit `encode` and `decode` methods with this policy,
-selecting probabilities and updating the model after every bit. Do not pass
-`model.probabilities()` to `encode_byte` or `decode_byte`: those fixed-model
-helpers use the same probabilities for all eight bits and never update the
-context policy.
+The adapter updates the model after every bit, including inside each byte.
 
 Like the adaptive byte model, a context rescales only when its total exceeds
 32768, replacing each count with `(count + 1) / 2`. This threshold is a fixed
@@ -49,7 +44,7 @@ binary-context convention independent of range-coder settings. Other contexts
 remain unchanged. Both outcomes retain positive width. Construct a fresh model or call
 `reset()` at every frame boundary to restore all counts, history, and position.
 The engine's interval and finalization rules remain unchanged. The
-`binary/context/codec.hpp` adapter combines this policy with the shared engine. Public archives select it with `entropy_coder::context_binary`, using
+`input_frame.hpp` adapter combines this policy with the shared engine. Public archives select it with `entropy_coder::context_binary`, using
 DAC1 tag `04` without model metadata. See [DAC1 framing](dac1.md).
 
 ## Interval and normalization
@@ -99,21 +94,20 @@ and its `R` shifts. Empty input produces `40 00 00 00`. Under a uniform model,
 encoding the byte `69` produces `69 40 00 00 00`.
 
 The source bit count is external; there is no end symbol. After decoding that
-many bits, call `finish()`. The terminal code must equal `Q` when `low < Q`,
+many bits, check `terminal()`. The terminal code must equal `Q` when `low < Q`,
 otherwise `H`. All that may remain is at most seven zero byte-padding bits.
 This rejects truncated input, trailing bytes, and noncanonical termination;
 it is not a checksum and cannot authenticate a supplied model or bit count.
 
 A changed payload can be another canonically terminated stream representing
 different output. A DAC1 adapter must preserve frame CRC32 verification and
-decode exactly the externally declared number of bits before calling `finish()`.
+decode exactly the externally declared number of bits before checking `terminal()`.
 Canonical termination and frame integrity are separate checks.
 
-Both engines allow finalization exactly once. Subsequent operations report
+The writer allows finalization exactly once. Subsequent operations report
 `errc::invalid_state`. Invalid frequencies or precision report
 `errc::invalid_argument`; malformed, truncated, or trailing payloads report
-`errc::invalid_payload`. Discard an engine after an exception other than an
-argument validation failure.
+`errc::invalid_payload`. On error, reset the archive decoder before reuse.
 
 Golden payloads in `test/arithmetic_binary_tests.cpp` freeze interval rounding,
 bit order, E1/E2/E3 handling, and finalization. Tests also exhaust short bit
@@ -123,7 +117,7 @@ and check changes of model between bits.
 ## DAC1 binary frames
 
 Select `dacoexec::arithmetic::entropy_coder::binary` through `encode_options::coder_`
-for owning, streaming, lazy view, or parallel compression. Decoding selects the
+for sequential or parallel compression. Decoding selects the
 codec from each frame tag, allowing mixed static range, adaptive range, binary,
 and RAW frames. The CLI automatically recognizes these archives on decompression.
 
