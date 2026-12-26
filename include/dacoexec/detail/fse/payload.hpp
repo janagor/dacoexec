@@ -14,11 +14,14 @@
 #include <vector>
 
 namespace dacoexec::detail::fse {
-inline constexpr std::size_t lanes = 2;
 inline constexpr unsigned encoder_size = 1U << encoder_log;
 
-[[nodiscard]] inline auto floor_log(unsigned value) -> unsigned
-{ return static_cast<unsigned>(std::bit_width(value)) - 1; }
+[[nodiscard]] inline auto spread(distribution const &freq) -> std::vector<std::byte>
+{
+  std::vector<std::byte> symbols(freq.size());
+  if (!spread_into(freq, symbols, 0).has_value()) { invalid(); }
+  return symbols;
+}
 
 // For frequency f, spread rows are indexed by ranks f through 2f - 1.
 // Encoding finds the unique rank by dropping low state bits. The initial

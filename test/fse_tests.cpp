@@ -57,6 +57,21 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
     CHECK(header.size() + stream.size() == block.size());
     CHECK(std::ranges::equal(header, std::span(block).first(header.size())));
     auto const symbols = payload::spread(freq);
+    payload::transitions bounded;
+    REQUIRE(bounded.build(freq, origin).has_value());
+    auto const reference = payload::decoder_table(freq);
+    for (std::size_t i = 0; i < reference.size(); ++i) {
+      auto const expected = reference.at(i);
+      auto const active = bounded.rows_.at(i);
+      CHECK(active.base_ == expected.base_);
+      CHECK(active.bits_ == expected.bits_);
+      CHECK(active.symbol_ == expected.symbol_);
+      CHECK(active.initial_ == expected.initial_);
+    }
+    bytes short_table(freq.size() - 1);
+    auto const refused = payload::spread_into(freq, short_table, origin);
+    REQUIRE(refused.error_if());
+    CHECK(refused.error_if()->code_ == dacoexec::errc::capacity_exceeded);
     REQUIRE(symbols.size() == 1U << log);
     auto limit = symbols.size();
     for (std::size_t index = 0; index < freq.counts_.size(); ++index) {
