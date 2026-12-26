@@ -2,6 +2,7 @@
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -9,6 +10,7 @@
 #include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
 #include <dacoexec/detail/fse/input_frame.hpp>
+#include <dacoexec/detail/fse/normalize.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
@@ -366,4 +368,48 @@ TEST_CASE("DFE1 separates physical input from logical reverse progress", "[fse][
     *truncated.error_if()
     == dacoexec::failure{ dacoexec::errc::truncated_archive, dacoexec::field::body, partial.size() * payload::octet });
   CHECK(decoder.progress().decoded_bytes_ == 0);
+}
+
+TEST_CASE("FSE normalization preserves support and gives tied remainders to lower symbols", "[fse]")
+{
+  payload::distribution freq;
+  for (auto const &raw : { bytes{}, binary(2), bytes(sample_size, std::byte{ 1 }) }) {
+    auto const status = payload::normalize_block(raw, freq);
+    REQUIRE(status.value_if());
+    CHECK_FALSE(*status.value_if());
+  }
+  for (unsigned log = payload::min_log; log <= payload::max_log; ++log) {
+    auto const plain = sample(log);
+    auto const status = payload::normalize_block(plain, freq);
+    REQUIRE(status.value_if());
+    REQUIRE(*status.value_if());
+    REQUIRE(freq.valid());
+    // Independent direct multiplication and stable ranking for these small frames.
+    std::array<std::size_t, dacoexec::detail::model::alphabet_size> histogram{};
+    for (auto byte : plain) { ++histogram.at(std::to_integer<unsigned>(byte)); }
+    std::vector<std::size_t> active;
+    for (std::size_t i = 0; i < histogram.size(); ++i) {
+      if (histogram.at(i) != 0) { active.push_back(i); }
+    }
+    auto const slots = freq.size() - active.size();
+    std::ranges::stable_sort(active, [&](auto a, auto b) {
+      return (histogram.at(a) * slots) % plain.size() > (histogram.at(b) * slots) % plain.size();
+    });
+    auto remaining = slots;
+    decltype(freq.counts_) expected{};
+    for (auto i : active) {
+      auto const share = histogram.at(i) * slots / plain.size();
+      expected.at(i) = 1 + static_cast<int>(share);
+      remaining -= share;
+    }
+    for (auto i : std::span(active).first(remaining)) { ++expected.at(i); }
+    CHECK(freq.counts_ == expected);
+  }
+  bytes const tied{ std::byte{ 2 }, std::byte{ 1 }, std::byte{ 0 } };
+  REQUIRE(payload::normalize_block(tied, freq).has_value());
+  constexpr auto share = (1 << payload::encoder_log) / 3;
+  CHECK(freq.counts_.at(0) == share + 1);
+  CHECK(freq.counts_.at(1) == share);
+  CHECK(freq.counts_.at(2) == share);
+  CHECK(freq.counts_.at(3) == 0);
 }
