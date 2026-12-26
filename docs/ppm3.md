@@ -5,20 +5,9 @@ and update rules with an additional order-three context. PPM-D here
 means a particular escape weighting rule. PPMd streams are outside this
 format. DPP1 remains a separate order-two archive.
 
-```cpp
-#include <algorithm>
-#include <dacoexec/ppm3.hpp>
-#include <span>
-#include <string_view>
-
-int main()
-{
-  namespace codec = dacoexec::ppm3;
-  constexpr std::string_view input = "ABXCBYABZABYABXABZ";
-  auto wire = codec::compress(input, { .coder_ = codec::entropy_coder::ppm_d });
-  return std::ranges::equal(codec::decompress(wire), std::as_bytes(std::span(input))) ? 0 : 1;
-}
-```
+For [verified incremental decoding](strict-decoding.md), include
+`<dacoexec/ppm3_decoder.hpp>` and use `ppm3::decoder`. The decoder
+chooses the model from each frame tag.
 
 ## Intervals
 
@@ -52,41 +41,22 @@ code without bit padding. Writers use RAW (00) for ties or expansion.
 Readers accept expanded frames within limits. END (ff and three zero
 fields) must be followed by EOF.
 
-The stream functions, statistics, size limits and verified publication
+The size limits and verified publication
 rules match [DCR1](context_range.md#limits-and-publication). Impossible
-escapes, short range data within P or surplus range bytes raise
-`invalid_payload`. A physical short read raises `truncated_archive`.
-CRC failure raises `checksum_mismatch` before the frame reaches the sink.
+escapes, short range data within P or surplus range bytes report
+`invalid_payload`. A physical short read reports `truncated_archive`.
+CRC failure reports `checksum_mismatch` before the frame reaches the sink.
 Earlier verified frames can already have been delivered.
 
-## Cost
+## Decoder workspace
 
-Let R ≤ 65793 count the occupied rows of orders 0 through 2 and
-H ≤ min(N, 16384) the occupied triples. Each row has 256 u16 counts,
-two u32 totals and two size_t scan bounds. The index includes 512
-pointers and up to 256 groups of 256 pointers plus H ordered map nodes
-each holding a u32 key and a triple row. Budget alignment, map links and
-allocator overhead separately. The root, 512 pointers, three-byte
-history, exclusion bitsets and range state use fixed stack space.
-Allow O(log(H + 1)) stack for map operations. Time per frame is
-O(N × (5 × 256 + log(H + 1))).
+For frame limit B use `decoder::workspace_size(B)` bytes of caller
+storage. This adds min(B, 16384) contexts and twice as many tree
+slots, plus alignment, to the [DPP1 workspace](ppm.md#decoder-workspace).
+Each tree slot holds a key, a 32-bit mask and two 16-bit indices.
+Each branch tests one history bit, giving a depth bound of 24 and at
+most two passes per insertion. An interval step scans at most five
+suffixes of 256 symbols each.
 
-Add staged input capacity B and candidate buffer C to model storage for
-encoding, or P + N bytes for decoding. A total of at most 65536 requires
-at most two normalization shifts per interval. Five intervals per byte
-give at most 10N + 5 logical candidate bytes. Budget overlapping vector
-capacities during growth. The candidate transfers without a second copy.
-Caller storage and collecting results are additional.
-See the [independent fixtures](../test/fixtures/models/README.md).
-
-## Checked decoding design
-
-The current vector and stream readers add an allocating map to the
-throwing PPM suffix and range machinery. Reuse DPP1's checked suffix cursor
-and add a compressed binary radix tree for order-three histories. Reserve
-min(B, 16384) extra contexts and twice as many tree slots in caller storage,
-plus alignment. A branch tests one history bit, giving a depth bound of
-24 and at most two passes per insertion. Freeze only unseen keys at
-capacity. Exercise both frame tags and mixed profiles against the
-[independent fixtures](../test/fixtures/models/README.md), the existing
-reference traces, rescaling and the capacity transition.
+See the [independent reference fixtures](../test/fixtures/models/README.md)
+for both profiles and mixed frames.

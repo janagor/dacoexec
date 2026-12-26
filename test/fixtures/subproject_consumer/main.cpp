@@ -59,7 +59,7 @@ int main()
   if (dacoexec::snappy::decompress(dacoexec::snappy::compress(input)) != input) { return 1; }
   if (dacoexec::lz4::decompress_block(dacoexec::lz4::compress_block(input)) != input) { return 1; }
   if (dacoexec::snappy::decompress_block(dacoexec::snappy::compress_block(input)) != input) { return 1; }
-  if (dacoexec::ppm3::decompress(dacoexec::ppm3::compress(input)) != input) { return 1; }
+  if (!decode_fixture<dacoexec::ppm3::decoder>(dacoexec::ppm3::compress(input), input)) { return 1; }
   {
     std::vector<std::byte> wire;
     if (!encode_fixture(input, wire, dacoexec::context_range::encode_options{}).has_value()

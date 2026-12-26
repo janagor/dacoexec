@@ -9,6 +9,7 @@
 #include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw_decoder.hpp>
+#include <dacoexec/ppm3_decoder.hpp>
 #include <dacoexec/ppm_decoder.hpp>
 
 namespace dacoexec::test {
@@ -148,6 +149,30 @@ inline auto native_checks() noexcept -> int
   }
   if (!check_bad_native<ppm::decoder, 16>(ppm_repeat, 26, 1, { errc::invalid_payload, field::body, 216 }, 16)) {
     return 112;
+  }
+  // 32 ASCII A bytes, calculated by test/fixtures/models/generate.py. The END fields are zero.
+  static_assert(ppm3::decoder_revision == 1);
+  // clang-format off
+  constexpr std::array<unsigned char, 40> ppm3_repeat{
+    0x44, 0x50, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00,
+    0x00, 0x06, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x40, 0xff,
+    0xff, 0xbf, 0x00, 0xff
+  };
+  // clang-format on
+  if (!check_native<ppm3::decoder, 32>(ppm3_repeat)) { return 108; }
+  // clang-format off
+  constexpr std::array<unsigned char, 40> ppm3_second{
+    0x44, 0x50, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x02, 0x20, 0x00, 0x00,
+    0x00, 0x06, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x40, 0xff,
+    0xff, 0xbf, 0x00, 0xff
+  };
+  // clang-format on
+  if (!check_native<ppm3::decoder, 32>(ppm3_second)) { return 108; }
+  if (!check_bad_native<ppm3::decoder, 32>(ppm3_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
+    return 113;
+  }
+  if (!check_bad_native<ppm3::decoder, 32>(ppm3_second, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
+    return 113;
   }
   return 0;
 }

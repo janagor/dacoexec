@@ -257,5 +257,12 @@
     "replacement": "values.for_symbol(symbol ^ 1U)",
     "assertion": 117,
     "probe": "encoder"
+  },
+  {
+    "name": "DPC1 escape policy",
+    "header": "detail/ppm/input_frame.hpp",
+    "pattern": "\\?\\ method::d\\ :\\ method::c",
+    "replacement": "? method::c : method::c",
+    "assertion": 108
   }
 ]

@@ -10,9 +10,9 @@
 namespace dacoexec::detail::ppm3 {
 using stream_format = codec::native_archive<std::array{ 'D', 'P', 'C', '1' },
   arithmetic::encode_model<probabilities<ppm::method::c>>,
-  arithmetic::decode_model<probabilities<ppm::method::c>>,
+  nullptr,
   arithmetic::encode_model<probabilities<ppm::method::d>>,
-  arithmetic::decode_model<probabilities<ppm::method::d>>>;
+  nullptr>;
 }// namespace dacoexec::detail::ppm3
 
 #endif// DACOEXEC_PPM3_ARCHIVE_FORMAT_HPP

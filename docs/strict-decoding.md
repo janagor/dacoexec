@@ -127,6 +127,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/bwt_rle_decoder.hpp>`](bwt_rle.md) | `bwt_rle::decoder_revision == 1` | Each DBR1 frame |
 | `<dacoexec/context_range_decoder.hpp>` | `context_range::decoder_revision == 1` | Each DCR1 frame |
 | `<dacoexec/ppm_decoder.hpp>` | `ppm::decoder_revision == 1` | Each DPP1 frame |
+| `<dacoexec/ppm3_decoder.hpp>` | `ppm3::decoder_revision == 1` | Each DPC1 frame |
 | [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |

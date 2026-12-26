@@ -14,6 +14,7 @@
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/ppm3_decoder.hpp>
 #include <span>
 #include <vector>
 
@@ -68,7 +69,8 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
             .coder_ = policy == detail::ppm::method::c ? ppm3::entropy_coder::ppm_c : ppm3::entropy_coder::ppm_d });
       },
       [](auto const &wire) -> auto {
-        return ppm3::decompress(wire, { .max_frame_size_ = frame_limit, .max_output_bytes_ = limit });
+        return dacoexec::test::valid_archive<ppm3::decoder>(
+          wire, { .max_frame_size_ = frame_limit, .max_output_bytes_ = limit });
       });
   };
   ppm_profile.operator()<detail::ppm::method::c>();

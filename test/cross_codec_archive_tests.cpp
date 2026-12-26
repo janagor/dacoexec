@@ -30,6 +30,7 @@
 #include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/ppm3_decoder.hpp>
 #include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
@@ -55,10 +56,10 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
   using arithmetic = dacoexec::arithmetic::entropy_coder;
   check(dacoexec::ppm3::compress(input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }),
     2U,
-    [](auto const &archive) -> auto { return dacoexec::ppm3::decompress(archive); });
+    [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ppm3::decoder>(archive); });
   check(dacoexec::ppm3::compress(input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }),
     1U,
-    [](auto const &archive) -> auto { return dacoexec::ppm3::decompress(archive); });
+    [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ppm3::decoder>(archive); });
   check(dacoexec::test::encode_bytes<dacoexec::context_range::encode_options>(
           input, { .block_size_ = block_size, .coder_ = dacoexec::context_range::entropy_coder::range2 }),
     2U,

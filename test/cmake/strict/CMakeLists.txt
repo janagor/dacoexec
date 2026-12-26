@@ -14,6 +14,7 @@ foreach(
         trace
         rle_decoder
         huffman_decoder
+        ppm3_decoder
         ppm_decoder
         context_range_decoder
         bwt_rle_decoder
@@ -48,6 +49,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          ppm3
           ppm
           context_range
           bwt_rle

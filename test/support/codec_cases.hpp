@@ -30,6 +30,7 @@
 #include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/ppm3_decoder.hpp>
 #include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
@@ -132,12 +133,12 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("ppm-d",
     "DPC1",
     ppm3::compress_stream<Source &, WireSink &>,
-    ppm3::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<ppm3::decoder>{},
     ppm3::stream_options{ .coder_ = ppm3::entropy_coder::ppm_d });
   visit("ppm-c",
     "DPC1",
     ppm3::compress_stream<Source &, WireSink &>,
-    ppm3::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<ppm3::decoder>{},
     ppm3::stream_options{ .coder_ = ppm3::entropy_coder::ppm_c });
   visit("range2",
     "DCR1",
