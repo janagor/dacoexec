@@ -72,10 +72,11 @@ inline constexpr std::size_t lanes = 8;
 }
 
 template<bool inverse>
-[[nodiscard]] auto bit_planes(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+[[nodiscard]] auto bit_planes(std::span<std::byte const> input, std::size_t width, std::span<std::byte> output) noexcept
+  -> result<void>
 {
-  check_layout(input.size(), width);
-  std::vector<std::byte> output(input.size());
+  auto const checked = layout(input.size(), width, output.size());
+  if (!checked.has_value()) { return checked; }
   auto const group_size = lanes * width;
   std::size_t base = 0;
   for (; input.size() - base >= group_size; base += group_size) {
@@ -84,15 +85,25 @@ template<bool inverse>
       auto const planes = base + (position * lanes);
       for (std::size_t i = 0; i < lanes; ++i) {
         if constexpr (inverse) {
-          output.at(column + (i * width)) = gather(input.subspan(planes), 1, i);
+          output.subspan(column + (i * width)).front() = gather(input.subspan(planes), 1, i);
         } else {
-          output.at(planes + i) = gather(input.subspan(column), width, i);
+          output.subspan(planes + i).front() = gather(input.subspan(column), width, i);
         }
       }
     }
   }
   std::ranges::copy(input.subspan(base), std::span(output).subspan(base).begin());
+  return checked;
+}
+
+template<bool inverse>
+[[nodiscard]] auto bit_planes(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+{
+  check_layout(input.size(), width);
+  std::vector<std::byte> output(input.size());
+  static_cast<void>(bit_planes<inverse>(input, width, output));
   return output;
 }
+
 }// namespace dacoexec::detail::numeric
 #endif// DACOEXEC_NUMERIC_SHUFFLE_HPP
