@@ -118,3 +118,22 @@ first missing or extra position. Nonzero binary padding names the first
 padding bit, after the last normalization step. The parallel decoder uses
 the same checks and reports `failure` through `set_error`, host exceptions
 as `std::exception_ptr`, and cancellation through `set_stopped`.
+
+## Encoder migration inventory
+
+The DAC1 range, stream, view, CLI and ordered sender writers share four
+profiles and the exact archive fixtures in `test/fixtures/dac1`. All use
+blocks in 1 through 16 MiB. Select the profile and check limits before
+source access. Preserve tag values, normalized counts, canonical flush,
+RAW on ties, CRC32 and END, including the empty archive. Keep model
+metadata outside the payload length and wire output accounting inclusive.
+
+For block bound B the shared checked archive writer needs B source bytes
+plus one byte of lookahead, at most B bytes of candidate payload and a
+fixed 771-byte metadata slot. Stop the candidate once the compressed cost
+including metadata reaches the original length. Normalization uses fixed
+256-entry arrays. The binary writer needs just its interval, a partial
+output byte and deferred complement count. Each ordered worker owns at
+most one source block, candidate and fixed model workspace. The ordered
+sink must propagate declared codec failures separately from host I/O
+exceptions and cancellation.
