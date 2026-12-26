@@ -33,3 +33,13 @@ bytes of indices. Allocation can throw. The BZh and DBR1 writers keep
 their existing lifetime split between sorting and allocating the column.
 Compare explicit rotation orders, banana, the limit and short outputs.
 Switch the block, view, matrix and consumer clients together.
+
+## Move-to-front decoding
+
+Every rank is valid. Recover N bytes in N caller bytes with one local
+256-byte permutation. Allow identical input and destination or disjoint
+storage. Check capacity before changing either. The block starts with
+the identity permutation. Keep the infallible rank mapping view and
+the DBR1 and BZh permutation implementation. Exercise every rank,
+a linked-list oracle, shared views, both orders of the round trip, the
+matrix benchmark, installed clients and one-short storage.
