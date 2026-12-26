@@ -10,8 +10,10 @@
 #include <dacoexec/detail/ans/input_frame.hpp>
 #include <dacoexec/detail/ans/metadata.hpp>
 #include <dacoexec/detail/ans/parallel_decoder.hpp>
+#include <dacoexec/detail/ans/payload.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
+#include <dacoexec/detail/codec/checked_encode_source.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/support/byte.hpp>
@@ -597,5 +599,143 @@ TEST_CASE("DAN1 ordered workers preflight entropy headers before allocating plai
       }
       CHECK(output.bytes_ == (offset == 0 ? plain : std::vector<std::byte>{}));
     }
+  }
+}
+
+TEST_CASE("DAN1 capped candidates reproduce complete legacy frame bytes", "[ans][compatibility]")
+{
+  using coder = dacoexec::ans::entropy_coder;
+
+  // CRCs over concatenated legacy archives for each profile and alphabet, captured before cutover.
+  constexpr std::array expected{
+    2721708694U,
+    3832177758U,
+    2971151655U,
+    2183330997U,
+    2531954898U,
+    3710673107U,
+    3326737182U,
+    1906301581U,
+    1458687408U,
+    2963381665U,
+    3161743578U,
+    3795824325U,
+    2241330039U,
+    3130269881U,
+    2916801410U,
+    3336815118U,
+    4159928970U,
+    3138436029U,
+    3220510866U,
+    1299458046U,
+    1010298862U,
+    2332704700U,
+    1103337691U,
+    252138148U,
+    1081180573U,
+    600979448U,
+    99174508U,
+    1304500592U,
+  };
+  std::size_t next = 0;
+  std::mt19937 random{ 69 };
+  for (unsigned index = 0; index < 7; ++index) {
+    auto const selected = index == 0 ? coder::rans : index == 1 ? coder::rans4 : coder::tans;
+
+    for (auto alphabet : { 1U, 3U, 17U, 256U }) {
+      std::vector<std::byte> combined;
+      for (auto size : { 1U, 4U, 5U, 7U, 8U, 9U, 10U, 11U, 12U, 14U, 15U, 16U, 22U, 23U, 256U, 4096U, 33000U }) {
+        CAPTURE(selected, alphabet, size);
+        std::vector<std::byte> source(size);
+        for (auto &value : source) { value = static_cast<std::byte>(random() % alphabet); }
+        dacoexec::detail::ans::packed_candidate candidate;
+        candidate.coder_ = selected;
+        candidate.table_log_ = 6U + index;
+        auto const chosen = candidate.build(source);
+        REQUIRE(chosen.value_if());
+        auto const archive = dacoexec::ans::compress(source, { .coder_ = selected, .table_log_ = 6U + index });
+        REQUIRE(archive.at(8) == static_cast<std::byte>(*chosen.value_if()));
+        if (*chosen.value_if() != dacoexec::detail::codec::native_kind::raw) {
+          auto const body = std::span(archive).subspan(21, archive.size() - 34);
+          CHECK(std::ranges::equal(body.first(candidate.metadata().size()), candidate.metadata()));
+          CHECK(std::ranges::equal(body.subspan(candidate.metadata().size()), candidate.payload_));
+        }
+        combined.insert(combined.end(), archive.begin(), archive.end());
+      }
+      CHECK(dacoexec::detail::support::crc32(combined) == expected.at(next++));
+    }
+  }
+}
+
+TEST_CASE("DAN1 staged writes and workers share profile checks before the header", "[ans][compatibility]")
+{
+  namespace impl = dacoexec::detail::ans;
+  namespace codec = dacoexec::detail::codec;
+  using coder = dacoexec::ans::entropy_coder;
+
+  struct options
+  {
+    std::size_t block_size_ = 1024;
+    coder coder_ = coder::rans;
+    unsigned table_log_ = 10;
+    std::uint64_t max_input_bytes_ = 4096;
+    std::uint64_t max_output_bytes_ = 8192;
+  };
+
+  struct sink
+  {
+    std::vector<std::byte> bytes_;
+
+    void write(std::span<std::byte const> page) { bytes_.insert(bytes_.end(), page.begin(), page.end()); }
+  };
+
+  std::vector<std::byte> const plain(2200);
+  for (options opts : { options{ .coder_ = coder::rans },
+         options{ .coder_ = coder::rans4 },
+         options{ .coder_ = coder::tans },
+         options{ .coder_ = coder::tans, .table_log_ = 7 },
+         options{ .coder_ = static_cast<coder>(255) } }) {
+    auto const selected = opts.coder_;
+    auto page = std::span(plain);
+    auto read = [&](std::span<std::byte> target) -> dacoexec::read_result {
+      auto const part = page.first(std::min(page.size(), std::min(target.size(), std::size_t{ 19 })));
+      std::ranges::copy(part, target.begin());
+      page = page.subspan(part.size());
+      return { .count_ = part.size(), .final_ = part.empty() };
+    };
+    sink direct;
+    auto write = [&](std::span<std::byte const> part) -> dacoexec::write_result {
+      direct.write(part);
+      return { .accepted_ = part.size() };
+    };
+    auto const encoded = codec::encode_archive<impl::packed_candidate, impl::signature>(read, write, opts, {});
+    sink batch;
+    codec::checked_encode_source<decltype(page), sink, impl::packed_candidate, impl::signature, options> source{
+      std::span(plain), &batch, opts
+    };
+    source.initialize();
+    if (selected > coder::rans4 || opts.table_log_ < 8) {
+      REQUIRE(source.diagnostic_);
+      REQUIRE(encoded.error_if());
+      CHECK(*source.diagnostic_ == *encoded.error_if());
+      CHECK(source.diagnostic_->code_
+            == (selected > coder::rans4 ? dacoexec::errc::unsupported_coder : dacoexec::errc::invalid_argument));
+      CHECK(page.size() == plain.size());
+      CHECK(batch.bytes_.empty());
+      CHECK(direct.bytes_.empty());
+      continue;
+    }
+    REQUIRE(encoded.has_value());
+    REQUIRE_FALSE(source.diagnostic_);
+    while (auto block = source.next()) {
+      auto staged = codec::prepare_frame<impl::packed_candidate, options>{ opts }(std::move(*block));
+      REQUIRE_FALSE(staged.diagnostic_);
+      source.commit(std::move(staged));
+    }
+    auto const stats = source.finish();
+    REQUIRE_FALSE(source.diagnostic_);
+    CHECK(stats.frames_ == 3);
+    CHECK(batch.bytes_ == direct.bytes_);
+    CHECK(batch.bytes_ == dacoexec::ans::compress(plain, { .block_size_ = opts.block_size_, .coder_ = selected }));
   }
 }
