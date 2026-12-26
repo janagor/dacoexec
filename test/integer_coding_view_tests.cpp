@@ -434,3 +434,13 @@ TEST_CASE("Checked Omega fields honor each bit boundary", "[integer]")
 {
   check_integer_prefix("1111010", 13, [](auto &reader) { return ic::read_omega(reader); });
 }
+
+TEST_CASE("Checked ULEB128 fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("111001011000111000100110", 624485, [](auto &reader) { return ic::read_leb128<false>(reader); });
+}
+
+TEST_CASE("Checked SLEB128 fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("01111111", UINT64_MAX, [](auto &reader) { return ic::read_leb128<true>(reader); });
+}

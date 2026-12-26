@@ -160,5 +160,28 @@ struct golomb_parts
   }
 }
 
+template<bool signed_code> [[nodiscard]] constexpr auto read_leb128(bit::input &reader) noexcept -> number
+{
+  std::uint64_t value = 0;
+  bool previous_sign = false;
+  for (unsigned shift = 0;; shift += group_bits) {
+    auto const start = reader.bit_offset();
+    auto const next = reader.read_bits(octet_bits);
+    if (!next.has_value()) { return next; }
+    auto const octet = *next.value_if();
+    auto const group = octet & group_mask;
+    if (shift == last_shift && octet != 0 && octet != (signed_code ? group_mask : 1U)) { return overflow(start); }
+    value |= group << shift;
+    if ((octet & continuation) == 0) {
+      if (shift != 0 && group == (signed_code && previous_sign ? group_mask : 0U)) {
+        return number::fail({ errc::invalid_payload, field::integer, start });
+      }
+      if (signed_code && shift < last_shift && (group & group_sign) != 0) { value |= ones << (shift + group_bits); }
+      return number::success(value);
+    }
+    previous_sign = (group & group_sign) != 0;
+  }
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

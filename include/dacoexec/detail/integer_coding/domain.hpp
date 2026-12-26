@@ -24,5 +24,13 @@ inline constexpr auto weights = []() -> std::array<std::uint64_t, weight_count> 
 }();
 static_assert(UINT64_MAX - weights.back() < weights.at(weights.size() - 2));
 
+inline constexpr unsigned octet_bits = 8;
+inline constexpr unsigned group_bits = 7;
+inline constexpr unsigned group_mask = 127;
+inline constexpr unsigned continuation = 128;
+inline constexpr unsigned group_sign = 64;
+inline constexpr unsigned last_shift = 63;
+inline constexpr auto ones = UINT64_MAX;
+
 }// namespace dacoexec::detail::integer_coding
 #endif
