@@ -300,3 +300,18 @@ at most. Select stored data on ties and cover the entire plaintext
 with one XXH32. Test all callers in the decoder inventory, including
 the CLI's early block-size validation, exact and short callback
 budgets, concatenated frames and liblz4 cross-decoding.
+
+## Snappy decoder inventory
+
+Share the LZ raw driver and framed payload boundary. Decode a one- to
+five-byte size prefix with redundant groups allowed, all literal length
+widths and one-, two- and four-byte offsets. Reject trailing bytes and
+overruns of the prefix. Raw workspace is the configured plaintext
+bound. A framed chunk needs at most 65536 plaintext bytes, including
+history. Consume the wire incrementally, apply the existing compressed
+chunk ceiling, check masked CRC32C before publishing and preserve earlier
+chunks after a failure. Require the initial identifier, recognize
+subsequent identifiers and distinguish skippable and unsupported types.
+Retain Go wire fixtures and the live filter, malformed vectors, both
+consumers, CLI, memory and matrix calls and all four fuzz harnesses.
+There is no Snappy execution sender.
