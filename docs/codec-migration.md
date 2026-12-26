@@ -441,42 +441,76 @@ ran with ASan, UBSan and `dacoexec_FUZZ_SECONDS=900`.
 | `snappy_decoder` | 2531729879 | 17541803 | 263 |
 | `snappy_frame_decoder` | 2527069724 | 17118417 | 265 |
 
+## Checked utilities
+
+[Storage bounds and operation contracts](checked-utilities.md) cover
+BWT, MTF, numeric transforms, packing, time-series blocks, bit I/O,
+integer codes and host views. The standalone utility headers build in
+the exception-disabled consumer. Its allocation checks use caller-owned
+spans, including 4N scratch bytes for BWT inversion. BWT sorting,
+iterators and lazy block views are host operations and can allocate or
+propagate host exceptions.
+
+Independent checks include explicit cyclic rotations, scalar MTF,
+predictors and bit planes, the sixteen Simple-8b selectors and 88
+time-series blocks. Python checked 70,404 mixed integer records.
+The [installed clients](../test/fixtures/install_consumer/) and
+[embedded example](../test/fixtures/subproject_consumer/main.cpp)
+show the checked calls and error handling.
+
+GCC 16.2.0 passed 678 native tests and Clang 22.1.5 passed 727,
+including optional execution. After adding sinks that accept only rvalues,
+both compilers passed 111 utility cases and a separate set of 41 bit and
+time-series cases. The final allocation
+checks passed, and eight examples compiled and ran against the relocated
+installation. MSVC and Apple Clang were unavailable. Benchmark targets
+built without performance runs.
+
+The broader sanitizer suite passed all 110 tests. Both exception-disabled
+consumers passed 524 generated corpus replays each, including repeat
+runs for integer and time-series inputs. Two complete [mutation
+passes](../test/mutation/manifest.json) caught all 74 changes at their
+designated assertions. A further two passes over 45 changes, including
+all 16 utility cases, passed with the final headers. The Clang 22.1.5
+campaigns used ASan, UBSan and `dacoexec_FUZZ_SECONDS=900`. The table
+lists the last run per target.
+The MTF campaign also checks byte block boundaries.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `bwt_rle_decoder` | 1095907272 | 1458048 | 258 |
+| `bwt_round_trip` | 1095876778 | 3249946 | 270 |
+| `bwt_inverse` | 1094994452 | 260592001 | 279 |
+| `bzip2_round_trip` | 1096867946 | 367478 | 145 |
+| `cross_codec_round_trip` | 1336240104 | 9276 | 280 |
+| `mtf_round_trip` | 1728837896 | 7519402 | 275 |
+| `numeric_layout` | 2332399049 | 205161051 | 284 |
+| `numeric_round_trip` | 2330083237 | 6145952 | 271 |
+| `packing_decoder` | 1940918029 | 137061501 | 283 |
+| `packing_round_trip` | 1942005163 | 12785527 | 258 |
+| `timeseries_round_trip` | 1751207165 | 2686008 | 296 |
+| `timeseries_decoder` | 1739221181 | 21995680 | 265 |
+| `integer_round_trip` | 1735541014 | 524858 | 258 |
+| `integer_decoder` | 1741205414 | 50928413 | 269 |
+
 ## Remaining work
 
-The remaining operations cover integer coding, packing, numeric and
-time-series data and their transforms. The [decoder corpora](../fuzz_test/corpus)
-contain four integer, seven packing and eight time-series seeds.
-Migrate their shared bit, block, shuffle and view primitives with the
-remaining callers. Check each direction against independent vectors,
-workspace bounds and installed probes.
-
-### Exception users after bzip2
-
-A source search finds direct references in 25 library headers, 2 CLI
-sources, 18 test files and 5 fuzz sources. These counts
-include declarations and header comments. The benchmark sources have no
-direct references. Recheck with the following command and follow the
-include paths to account for indirect callers.
+The codec and utility operations now return diagnostics directly. Remove
+the remaining host-side uses of `dacoexec::exception` with its declaration.
+Keep the error category and standard error-code formatting. This search
+finds two library headers, two CLI files and seven test files. There are
+no direct references in benchmarks or fuzz sources.
 
 ```sh
 rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src test fuzz_test benchmarks
 ```
 
-* Integer coding, packing, numeric and time-series
-  operations still use exceptions for codec failures. Public references
-  remain in `bit.hpp`, `packing.hpp` and
-  `timeseries.hpp`.
-* Shared users include the BWT transform wrappers,
-  buffered byte, integer and block views and the output sink. The BWT
-  helpers also serve migrated callers through checked operations. Keep
-  their regression suites active. The old LZ history and frame reader
-  have been removed. The matcher and the statistics shared by the ordered
-  senders no longer throw codec exceptions.
-* The ordered sender carries `failure` in all six pipelines. The stream sink adapter
-  can still raise a host-side I/O exception. Synthetic workers and the scheduling benchmark
-  use the same typed protocol as the codecs.
-* The CLI's file and command handlers, fixture clients, malformed-input
-  matchers, allocation probes, fuzz rejection policies and user examples
-  need a final audit. Keep host exceptions distinct from codec failures.
-  Remove the type in `error.hpp` only with the last actual user and retain
-  `errc`, category and standard error-code formatting.
+* `error.hpp` declares the type. The stream adapter in
+  `detail/io/output_sink.hpp` raises it when an output stream reports a
+  write failure. Preserve host error reporting in the six ordered senders.
+* The CLI reports file, temporary output and option errors at its host
+  boundary. Keep temporary-file cleanup and failure exit codes covered.
+* Update the category, installed, stream, CLI and execution tests, the
+  temporary-file memory probe and the obsolete exception branch in the
+  cross-archive test. Check the remaining exception matchers for unused
+  code and keep the host exception cases.
