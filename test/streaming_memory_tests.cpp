@@ -8,6 +8,7 @@
 #include "cmake/strict/qoi_cases.hpp"
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
+#include "cmake/strict/tar_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
 #include "cmake/strict/utility_cases.hpp"
 #include "cmake/strict/zip_cases.hpp"
@@ -874,9 +875,19 @@ auto main(int argc, char **argv) -> int
       check_range_memory(dacoexec::ppm3::encode_options{});
       check_range_memory(dacoexec::ppm3::encode_options{ .coder_ = dacoexec::ppm3::entropy_coder::ppm_d });
       {
+        std::vector<std::byte> scratch(dacoexec::tar::bzip2_decoder::workspace_size());
+        peak_allocations const counter;
+        if (!dacoexec::test::compressed_tar_checks(scratch) || counter.attempts() != 0) {
+          throw std::logic_error("Strict compressed TAR allocation or reuse failure");
+        }
+      }
+      {
         peak_allocations const counter;
         if (dacoexec::test::png_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict PNG allocation or reuse failure");
+        }
+        if (dacoexec::test::tar_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict TAR allocation or reuse failure");
         }
         if (dacoexec::test::qoi_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict QOI allocation or reuse failure");

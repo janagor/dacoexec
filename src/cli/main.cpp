@@ -3,6 +3,7 @@
 #include "../encoder_driver.hpp"
 #include "png.hpp"
 #include "qoi.hpp"
+#include "tar.hpp"
 #include "temporary_output.hpp"
 #include "zip.hpp"
 #include <CLI/CLI.hpp>
@@ -438,6 +439,7 @@ try {
   dacoexec::cli::zip_command const zip(app);
   dacoexec::cli::png_command const png(app);
   dacoexec::cli::qoi_command const qoi(app);
+  dacoexec::cli::tar_command const tar(app);
   std::string input;
   std::string output;
   std::string algorithm;
@@ -507,6 +509,9 @@ try {
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
   if (qoi.parsed()) { return report_command(qoi.run(), "QOI"); }
+  if (tar.parsed()) {
+    return report_command(tar.run(), "TAR", "TAR supports POSIX ustar and pax regular files and directories");
+  }
   if (png.parsed()) {
     return report_command(png.run(), "PNG", "PNG requires a static image with supported critical chunks");
   }

@@ -606,5 +606,26 @@
     "pattern": "cache_\\.fill\\(pixel\\{ \\.alpha_ = 0 \\}\\);",
     "replacement": "cache_.fill(pixel{});",
     "assertion": 89
+  },
+  {
+    "name": "TAR exact entry budget",
+    "header": "detail/tar/reader.hpp",
+    "pattern": "remaining_ > limits_\\.max_output_bytes_",
+    "replacement": "remaining_ >= limits_.max_output_bytes_",
+    "assertion": 96
+  },
+  {
+    "name": "TAR header checksum",
+    "header": "detail/tar/wire.hpp",
+    "pattern": "\\*sum != checksum\\(header\\)",
+    "replacement": "false",
+    "assertion": 95
+  },
+  {
+    "name": "TAR publication after termination",
+    "header": "detail/tar/reader.hpp",
+    "pattern": "progress\\.verified_bytes_ = progress\\.delivered_bytes_;",
+    "replacement": "progress.verified_bytes_ = 0;",
+    "assertion": 98
   }
 ]

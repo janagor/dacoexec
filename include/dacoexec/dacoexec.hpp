@@ -37,6 +37,7 @@
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/snappy.hpp>
+#include <dacoexec/tar.hpp>// IWYU pragma: export
 #include <dacoexec/timeseries.hpp>// IWYU pragma: export
 #include <dacoexec/views.hpp>
 #include <dacoexec/zip.hpp>// IWYU pragma: export

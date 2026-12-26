@@ -13,6 +13,7 @@ foreach(
         zip_decoder
         image
         png_decoder
+        tar_decoder
         qoi_decoder
         bwt
         mtf
@@ -69,6 +70,7 @@ function(add_decoder_consumer name)
     ITEMS rle
           zip
           png
+          tar
           qoi
           huffman
           packing

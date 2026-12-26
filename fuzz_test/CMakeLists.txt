@@ -39,7 +39,9 @@ foreach(
         zip_decoder
         png_decoder
         qoi_decoder
+        tar_decoder
         qoi_round_trip
+        tar_round_trip
         png_round_trip
         zip_round_trip
         frame_parser
@@ -105,6 +107,7 @@ foreach(
      OR harness STREQUAL "zip_round_trip"
      OR harness STREQUAL "png_round_trip"
      OR harness STREQUAL "qoi_round_trip"
+     OR harness STREQUAL "tar_round_trip"
      OR harness STREQUAL "models_round_trip"
      OR harness STREQUAL "deflate_round_trip"
      OR harness STREQUAL "lz4_frame_round_trip"

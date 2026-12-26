@@ -63,6 +63,7 @@ directly and supply caller-owned storage.
 | `<dacoexec/image.hpp>` | [Checked raster dimensions, channel order, depth and stride](docs/png.md#samples-and-layout) |
 | `<dacoexec/qoi.hpp>`, `<dacoexec/qoi_decoder.hpp>` | [QOI RGB8 and RGBA8 images](docs/qoi.md) |
 | `<dacoexec/png.hpp>`, `<dacoexec/png_decoder.hpp>` | [Static PNG with all five filters and Adam7](docs/png.md) |
+| `<dacoexec/tar.hpp>`, `<dacoexec/tar_decoder.hpp>` | [Streaming ustar and pax, with optional gzip or bzip2](docs/tar.md) |
 | `<dacoexec/zip_decoder.hpp>` | [ZIP32 and ZIP64 listing and selected-entry verification](docs/zip.md) |
 | `<dacoexec/zip.hpp>` | [ZIP creation with Store and Deflate](docs/zip.md#writing) |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
@@ -447,7 +448,7 @@ including EOF.
 ## CLI
 
 Use [PNG](docs/png.md#cli) or [QOI](docs/qoi.md#cli) image commands for packed raster rows.
-Use [ZIP archive commands](docs/zip.md#cli) for listing, creating or reading a single member by index.
+Use [ZIP](docs/zip.md#cli) or [TAR](docs/tar.md#cli) commands to create archives, list entries or read a single member by index.
 
 The [format registry](docs/archive-formats.md#registry) maps each selector to
 its archive magic and C++ namespace. The [phase-two measurements](docs/codec-matrix-v2.md)

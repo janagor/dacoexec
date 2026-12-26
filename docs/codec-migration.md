@@ -49,6 +49,7 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 | Name | Read | Write | Integrity |
 | --- | --- | --- | --- |
 | [ZIP](zip.md) | Seekable ZIP32 and ZIP64, single disk, Store and Deflate | Nonseekable ZIP32 or explicit ZIP64 with signed descriptors | Entry CRC32 and sizes at completion |
+| [TAR](tar.md) | Sequential ustar and pax regular files and directories | Known sizes, nonseekable ustar and optional pax | Header checksum, padding, termination and optional gzip or bzip2 integrity |
 
 ### Images
 
@@ -60,7 +61,7 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 37 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 38 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -71,6 +72,7 @@ the caller. Header inclusion alone gives no resource guarantee.
 | `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
 | [`qoi_decoder.hpp`](qoi.md) | Header inspection and incremental QOI decoding in fixed storage, including RGB and RGBA output |
 | `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
+| [`tar_decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |
 | `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
 | [21 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 21 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
 | `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |

@@ -129,3 +129,53 @@ detection disabled. `qoi_decoder` used seed 3552410354 and a 65,536-byte
 cap for 14,051,939 executions. `qoi_round_trip` used seed 2416578847 and
 a 4,096-byte cap for 10,174,083 executions. The generated inputs were
 replayed without exceptions on GCC 16.2.0 and Clang 22.1.5.
+
+## TAR
+
+Run `python3 test/interop/tar_archive.py path/to/dacoexec` or CTest
+`interop.tar` inside the locked flake environment. Python 3.13.13
+`tarfile`, `gzip` and `bz2` and GNU tar 1.35 independently read and
+write the test archives. The GNU checks run when the executable is
+available. Tests include 0, 1, 511, 512 and 513-byte members, long pax
+paths, duplicate names, directories, concatenated compressed members
+and corrupted outer trailers after the selected data.
+
+The seed archives contain original synthetic bytes under the repository
+license. No third-party implementation or sample files are redistributed.
+To regenerate the two small seeds, remove tarfile's optional blocking
+zeros after the two required zero records.
+
+```sh
+python3 - <<'PY'
+import bz2, io, pathlib, tarfile
+for sample, name, profile, length in [
+    ("simple", "file", tarfile.USTAR_FORMAT, 2048),
+    ("pax", "A"*101, tarfile.PAX_FORMAT, 3072),
+]:
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w", format=profile) as writer:
+        info = tarfile.TarInfo(name)
+        info.size = 3
+        writer.addfile(info, io.BytesIO(b"abc"))
+    seed = data.getvalue()[:length]
+    pathlib.Path("fuzz_test/corpus/tar_decoder", sample).write_bytes(seed)
+    if sample == "simple":
+        print(list(bz2.compress(seed)))
+PY
+printf 'abc' >fuzz_test/corpus/tar_round_trip/plain
+```
+
+In `simple`, bytes 148 through 155 hold the octal sum 006600, a NUL and
+a space. Byte 156 is the regular-file tag. Bytes 512 through 514 hold
+`abc`, followed by 509 padding bytes and two end records. The strict
+consumer reconstructs those fields and the allocation test uses the
+printed bzip2 bytes with dirty scratch. The pax seed places an extended
+header and its padded path record before the file header. The nested
+reader schedule in `tar_tests.cpp` uses xorshift32 seed `0x9327551`.
+
+Both Clang 22.1.5 ASan/UBSan campaigns ran for 900 seconds with leak
+detection disabled. `tar_decoder` used seed 2138736529 and a 65,536-byte
+cap for 13,557,438 executions. `tar_round_trip` used seed 2502017638 and
+a 4,096-byte cap for 9,011,420 executions. After final refactoring both
+harnesses ran another 1,000 sanitizer inputs. The generated inputs were
+replayed without exceptions on GCC 16.2.0 and Clang 22.1.5.

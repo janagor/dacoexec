@@ -123,6 +123,7 @@ add_executable(
   fse_header.cpp
   deflate_header.cpp
   png_header.cpp
+  tar_header.cpp
   qoi_header.cpp
   zip_header.cpp
   zlib_header.cpp
@@ -318,7 +319,9 @@ foreach(
         image
         png
         png_decoder
+        tar
         qoi
+        tar_decoder
         qoi_decoder
         result
         decoder
