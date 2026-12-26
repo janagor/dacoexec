@@ -3,10 +3,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/lz77/checked_match.hpp>
 #include <dacoexec/detail/lz77/history.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/views.hpp>
@@ -357,4 +360,36 @@ TEST_CASE("D771 checks exact EOF on demand and a failed view stays empty", "[lz7
   std::ranges::advance(position, dacoexec::test::archive::archive_header);
   CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
   CHECK(encoded.begin() == encoded.end());
+}
+
+TEST_CASE("D771 reconstructs overlapping matches from plaintext and checks both fields before writing", "[lz77]")
+{
+  using dacoexec::detail::lz77::expand_match;
+  constexpr std::uint64_t distance_bit = 184;
+  constexpr std::uint64_t length_bit = 200;
+  bytes scratch(window + longest, byte_a);
+  for (auto distance : { std::size_t{ 1 }, std::size_t{ 2 }, longest - 1, window }) {
+    std::size_t count = window;
+    for (std::size_t i = 0; i < window; ++i) { scratch.at(i) = static_cast<std::byte>(i); }
+    auto const status = expand_match<window, longest>(scratch, count, { distance, longest, distance_bit, length_bit });
+    REQUIRE(status.has_value());
+    CHECK(count == scratch.size());
+    for (std::size_t i = 0; i < longest; ++i) {
+      CHECK(scratch.at(window + i) == static_cast<std::byte>(window - distance + (i % distance)));
+    }
+  }
+  auto const before = scratch;
+  std::size_t count = window;
+  auto const bad_distance =
+    expand_match<window, longest>(scratch, count, { window + 1, longest, distance_bit, length_bit });
+  REQUIRE(bad_distance.error_if());
+  CHECK(*bad_distance.error_if()
+        == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::match_distance, distance_bit });
+  auto const bad_length = expand_match<window, longest>(
+    std::span(scratch).first(scratch.size() - 1), count, { 1, longest, distance_bit, length_bit });
+  REQUIRE(bad_length.error_if());
+  CHECK(*bad_length.error_if()
+        == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::match_length, length_bit });
+  CHECK(count == window);
+  CHECK(scratch == before);
 }
