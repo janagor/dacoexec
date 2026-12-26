@@ -9,7 +9,9 @@
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
+#include <dacoexec/detail/bwt_rle/pack.hpp>
 #include <dacoexec/detail/bwt_rle/payload.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -34,6 +36,11 @@ auto check_stages(std::span<std::byte const> plain) -> void
   auto const block = dacoexec::bwt::transform(plain);
   auto const ranks = dacoexec::mtf::encode(block.last_column_);
   auto const body = payload::encode_payload(plain);
+  payload::candidate candidate;
+  auto const selected = candidate.build(plain);
+  REQUIRE(selected.value_if());
+  REQUIRE(candidate.payload_ == body);
+  CHECK((*selected.value_if() == dacoexec::detail::codec::native_kind::compressed) == (body.size() < plain.size()));
   REQUIRE(body.size() > row_size);
   auto const wire = std::span(body);
   CHECK(dacoexec::detail::support::read_u32_le(wire.first<row_size>()) == block.primary_index_);

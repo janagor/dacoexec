@@ -33,9 +33,9 @@ inline auto sort_offsets(indices const &ranks, indices &order, indices &counts, 
   for (std::uint32_t i = 0; i < ranks.size(); ++i) { order.at(counts.at(ranks.at(i))++) = i; }
 }
 
+// Internal sorter. Callers validate size against block_limit before narrowing.
 [[nodiscard]] inline auto rotation_order(std::span<std::byte const> input) -> indices
 {
-  check_size(input.size());
   if (input.empty()) { return {}; }
 
   auto const size = static_cast<std::uint32_t>(input.size());
@@ -87,7 +87,7 @@ struct block
   std::uint32_t primary_index_{};
 };
 
-[[nodiscard]] inline auto transform(std::span<std::byte const> input) -> block
+[[nodiscard]] inline auto transform_block(std::span<std::byte const> input) -> block
 {
   auto const order = rotation_order(input);
   block result;
@@ -97,6 +97,12 @@ struct block
     result.last_column_.push_back(offset == 0 ? input.back() : input.subspan(offset - 1).front());
   }
   return result;
+}
+
+[[nodiscard]] inline auto transform(std::span<std::byte const> input) -> block
+{
+  check_size(input.size());
+  return transform_block(input);
 }
 
 [[nodiscard]] inline auto inverse(std::span<std::byte const> last_column, std::uint32_t primary_index)
