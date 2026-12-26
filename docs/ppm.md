@@ -75,3 +75,14 @@ alignment and min(B, 256) + min(B, 65536) context slots. Each row has
 256 u16 counts, two u32 totals and two size_t scan bounds. The root and
 pair bitmap have fixed size. See the [independent escape trace](../test/fixtures/ppm/escape.trace).
 DPC1 shares these counts, exclusions and suffix rules.
+
+## Encoder workspace
+
+The current vector, stream and view writers build a complete unbounded
+range candidate after staging one block. The checked writer can stop at
+the RAW tie and carry only one pending byte and a count. Add up to B
+bytes of candidate storage to the decoder budget, replacing plaintext
+scratch with the staged input. Four intervals per symbol and at most
+two normalization shifts per interval bound the complete candidate at
+8N + 5. Check every escape against the map trace and compare complete
+bodies before applying the tie rule.
