@@ -12,6 +12,7 @@
 #include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/fse/normalize.hpp>
 #include <dacoexec/detail/fse/output_table.hpp>
+#include <dacoexec/detail/fse/pack.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
@@ -462,4 +463,27 @@ TEST_CASE("FSE inverse rows preserve all log-10 states including low-probability
   }
   freq.log_ = payload::min_log;
   CHECK_FALSE(encoder.build(freq).has_value());
+}
+
+TEST_CASE("FSE candidate prefixes agree at every capacity, including the RAW tie", "[fse]")
+{
+  using kind = dacoexec::detail::codec::native_kind;
+  payload::candidate frame;
+  constexpr std::size_t tie = 7;
+  for (auto size : { std::size_t{ 3 }, tie, tie + 1, sample_size - 1, sample_size }) {
+    auto const plain = binary(size);
+    auto const full = payload::encode_payload(plain);
+    for (std::size_t capacity = 0; capacity <= full.size(); ++capacity) {
+      REQUIRE(frame.pack(plain, capacity).has_value());
+      CHECK(std::ranges::equal(frame.payload_, std::span(full).first(capacity)));
+    }
+    auto const selected = frame.build(plain);
+    REQUIRE(selected.value_if());
+    CHECK(*selected.value_if() == (full.size() < size ? kind::compressed : kind::raw));
+  }
+  auto const singleton = frame.build(bytes(sample_size, std::byte{ 1 }));
+  REQUIRE(singleton.value_if());
+  CHECK(*singleton.value_if() == kind::raw);
+  CHECK(frame.payload_.empty());
+  CHECK_FALSE(frame.build({}).has_value());
 }
