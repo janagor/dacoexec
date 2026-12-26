@@ -247,5 +247,11 @@ constexpr auto
     reader, count, output, [=](bit::input &cursor) noexcept { return read_golomb(cursor, divisor, limits); });
 }
 
+[[nodiscard]] constexpr auto from_positive(std::uint64_t value) noexcept -> number
+{
+  if (value == 0) { return number::fail({ errc::invalid_argument, field::input }); }
+  return number::success(value - 1);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

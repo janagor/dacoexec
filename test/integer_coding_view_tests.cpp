@@ -458,3 +458,13 @@ TEST_CASE("Checked sequences preflight storage and preserve complete values", "[
   CHECK(*missing.error_if() == dacoexec::failure{ dacoexec::errc::truncated_input, dacoexec::field::input, 7 });
   CHECK(output == std::array<std::uint64_t, 4>{ 1, 2, 3, 0 });
 }
+
+TEST_CASE("Checked positive decoding covers both boundaries", "[integer]")
+{
+  auto const bad = ic::from_positive(0);
+  REQUIRE(bad.error_if());
+  CHECK(*bad.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::input });
+  auto const good = ic::from_positive(UINT64_MAX);
+  REQUIRE(good.value_if());
+  CHECK(*good.value_if() == UINT64_MAX - 1);
+}
