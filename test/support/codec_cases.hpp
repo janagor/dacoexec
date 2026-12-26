@@ -90,9 +90,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     rle::encode_options{});
   visit("lz77",
     "D771",
-    lz77::compress_stream<Source &, WireSink &>,
+    encode_checked<lz77::encode_options, Source, WireSink>,
     archive_reader<lz77::decoder>{},
-    lz77::stream_options{});
+    lz77::encode_options{});
   visit("lzss",
     "DSS1",
     lzss::compress_stream<Source &, WireSink &>,

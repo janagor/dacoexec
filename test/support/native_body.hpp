@@ -15,6 +15,19 @@
 #include <vector>
 
 namespace dacoexec::test {
+// Expose even expanded candidates in tests. The widest grouping is
+// the D781 three-byte pair, which consumes at least one source byte.
+template<auto Pack> auto pack_body(std::span<std::byte const> input) -> std::vector<std::byte>
+{
+  constexpr auto width = 3U;
+  if (input.size() > detail::codec::native_max_frame) { throw std::logic_error("Fixture frame too large"); }
+  std::vector<std::byte> packed(input.size() * width);
+  auto const count = Pack(input, packed);
+  if (!input.empty() && count == 0) { throw std::logic_error("Expected a complete candidate"); }
+  packed.resize(count);
+  return packed;
+}
+
 template<class Payload> auto unpack_body(std::span<std::byte const> input, std::span<std::byte> plain) -> result<void>
 {
   namespace codec = detail::codec;

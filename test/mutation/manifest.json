@@ -159,5 +159,13 @@
     "pattern": "literal_flag\\ =\\ false",
     "replacement": "literal_flag = true",
     "assertion": 91
+  },
+  {
+    "name": "D771 distance byte order",
+    "header": "detail/lz77/pack.hpp",
+    "pattern": "bytes\\.front\\(\\),\\ bytes\\.back\\(\\)",
+    "replacement": "bytes.back(), bytes.front()",
+    "probe": "encoder",
+    "assertion": 101
   }
 ]

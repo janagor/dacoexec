@@ -99,7 +99,7 @@ failures directly. Only the narrow decoder and protocol headers support
 exception-disabled compilation. The [native encoder](docs/encoding.md)
 accepts input and output callbacks and returns a checked result.
 
-For repeated sequences use `dacoexec::lz77::compress` and
+For repeated sequences use `dacoexec::lz77::encode` and
 `dacoexec::lz77::decoder`. [D771](docs/lz77.md) resets its 32 KiB window
 per frame and uses RAW on ties. Six ASCII A bytes encode to the body
 `02 41 01 00 02` in hex. This sequential format requires a D771 reader
@@ -293,7 +293,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer
-`ans(options)`, `arithmetic(options)`, `lz77(options)`, `lz78(options)`,
+`ans(options)`, `arithmetic(options)`, `lz78(options)`,
 `lzw(options)`, `bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.

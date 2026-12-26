@@ -86,9 +86,9 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
         dacoexec::test::read_archive<dacoexec::rle::decoder>(archive, sink, { block_size, input.size() }).has_value());
       return sink.data_;
     });
-  check(dacoexec::lz77::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::test::valid_archive<dacoexec::lz77::decoder>(archive);
-  });
+  check(dacoexec::test::encode_bytes<dacoexec::lz77::encode_options>(input, { .block_size_ = block_size }),
+    0x01U,
+    [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::lz77::decoder>(archive); });
   check(dacoexec::lzss::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::lzss::decompress(archive);
   });

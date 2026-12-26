@@ -12,7 +12,7 @@
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/bwt_rle/payload.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
-#include <dacoexec/detail/lz77/tokens.hpp>
+#include <dacoexec/detail/lz77/pack.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/detail/lzss/tokens.hpp>
 #include <dacoexec/detail/lzw/codes.hpp>
@@ -125,7 +125,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
-    [=](auto source) { return dacoexec::lz77::compress(source, { .block_size_ = block_size }); },
+    [=](auto source) {
+      return dacoexec::test::encode_schedules(source, dacoexec::lz77::encode_options{ .block_size_ = block_size });
+    },
     [&](auto const &archive) { return strict.template operator()<dacoexec::lz77::decoder>(archive); },
     1U);
   check(
@@ -182,7 +184,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   // RAW fallback can hide errors in packets that are larger than their source.
   auto const packets = dacoexec::detail::rle::encode_packets(input);
   if (!std::ranges::equal(input, dacoexec::detail::rle::decode_packets(packets, input.size()))) { std::abort(); }
-  auto const tokens = dacoexec::detail::lz77::encode_tokens(input);
+  auto const tokens = dacoexec::test::pack_body<dacoexec::detail::lz77::pack>(input);
   if (!std::ranges::equal(
         input, dacoexec::test::valid_body<dacoexec::detail::lz77::packed_body>(tokens, input.size()))) {
     std::abort();

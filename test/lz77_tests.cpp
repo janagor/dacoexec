@@ -2,6 +2,7 @@
 #include "error_test_utils.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
@@ -12,18 +13,15 @@
 #include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lz77/pack.hpp>
-#include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz77_decoder.hpp>
-#include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <random>
-#include <ranges>
 #include <span>
 #include <utility>
 #include <vector>
@@ -118,7 +116,8 @@ TEST_CASE("LZ77 searches exactly the newest 64 matching prefixes", "[lz77]")
 }
 
 namespace {
-using dacoexec::detail::lz77::encode_tokens;
+auto encode_tokens(std::span<std::byte const> input) -> bytes
+{ return dacoexec::test::pack_body<dacoexec::detail::lz77::pack>(input); }
 
 auto check_tokens(bytes const &plain, bytes const &body) -> void
 {
@@ -239,7 +238,7 @@ TEST_CASE("D771 favors RAW on a tie and accepts a larger compressed body", "[lz7
   bytes tie(sample_size, byte_a);
   tie.back() = byte_b;
   check_tokens(tie, { std::byte{ 2 }, byte_a, std::byte{ 1 }, std::byte{}, std::byte{ 1 }, byte_b });
-  CHECK(lz77::compress(tie) == fixture("tie.d77"));
+  CHECK(dacoexec::test::encode_bytes<lz77::encode_options>(tie) == fixture("tie.d77"));
   auto const expanded = fixture("expanded.d77");
   CHECK(dacoexec::test::valid_archive<lz77::decoder>(expanded, { .max_frame_size_ = 2 }) == bytes{ byte_a });
   auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
@@ -276,7 +275,7 @@ TEST_CASE("D771 follows the archive contract", "[lz77][archive]")
     .compressed_ = fixture("repeat.d77"),
     .plain_ = bytes(sample_size, byte_a) };
   dacoexec::test::check_native_contract<lz77::decoder>(known);
-  CHECK(lz77::compress(known.plain_) == known.compressed_);
+  dacoexec::test::check_native_writer<lz77::decoder, lz77::encode_options>(known);
 }
 
 TEST_CASE("D771 resets history at full block boundaries", "[lz77][archive]")
@@ -284,7 +283,7 @@ TEST_CASE("D771 resets history at full block boundaries", "[lz77][archive]")
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, byte_a);
     contract::span_sink encoded;
-    auto const stats = dacoexec::lz77::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, lz77::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());
@@ -293,40 +292,6 @@ TEST_CASE("D771 resets history at full block boundaries", "[lz77][archive]")
     CHECK(encoded.data_.at(last) == std::byte{ 0 });
     CHECK(dacoexec::test::valid_archive<lz77::decoder>(encoded.data_) == plain);
   }
-}
-
-TEST_CASE("D771 views defer input and share a cursor across moves", "[lz77][archive][views]")
-{
-  namespace views = dacoexec::views;
-  std::size_t reads = 0;
-  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
-    ++reads;
-    return value;
-  });
-  auto encoded = bytes(sample_size, byte_a) | counted | views::encode::lz77();
-  auto cursor = encoded.begin();
-  CHECK(reads == 0);
-  CHECK(*cursor == std::byte{ 'D' });
-  auto copy = cursor;
-  auto owner = std::move(encoded);
-  ++copy;
-  CHECK(*cursor == std::byte{ '7' });
-  CHECK(*owner.begin() == std::byte{ '7' });
-  CHECK(reads == 0);
-}
-
-TEST_CASE("D771 failed encode view stays empty", "[lz77][archive][views]")
-{
-  namespace views = dacoexec::views;
-  auto wire = fixture("repeat.d77");
-  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
-    throw dacoexec::test::archive::source_failure{};
-  });
-  auto encoded = throws | views::encode::lz77();
-  auto position = encoded.begin();
-  std::ranges::advance(position, dacoexec::test::archive::archive_header);
-  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
-  CHECK(encoded.begin() == encoded.end());
 }
 
 TEST_CASE("D771 reconstructs overlapping matches from plaintext and checks both fields before writing", "[lz77]")
@@ -361,13 +326,13 @@ TEST_CASE("D771 reconstructs overlapping matches from plaintext and checks both 
   CHECK(scratch == before);
 }
 
-TEST_CASE("lz77 packs exact and undersized candidate buffers against independent byte layouts", "[lz77]")
+TEST_CASE("lz77 packs exact and undersized candidate buffers", "[lz77]")
 {
   constexpr std::size_t trials = 65;
   for (std::size_t i = 1; i < trials; ++i) {
     bytes plain(i);
     for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
-    auto const expected = dacoexec::detail::lz77::encode_tokens(plain);
+    auto const expected = encode_tokens(plain);
     bytes actual(expected.size(), std::byte{ 0xff });
     REQUIRE(dacoexec::detail::lz77::pack(plain, actual) == expected.size());
     REQUIRE(actual == expected);

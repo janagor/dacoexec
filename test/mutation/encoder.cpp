@@ -1,5 +1,6 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/lz77.hpp>
 // Native encoder decisions and wire bytes for targeted single-site mutations.
 #include "../fixtures/encode.hpp"
 #include <algorithm>
@@ -103,6 +104,44 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::adaptive_huffman::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_adaptive_huffman;
+    }
+  }
+  {
+    // Independent D771 repeat frame, including a zero-filled END.
+    constexpr int incorrect_lz77 = 101;
+    constexpr std::array<unsigned char, 39> expected{ 0x44,
+      0x37,
+      0x37,
+      0x31,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x06,
+      0x00,
+      0x00,
+      0x00,
+      0x05,
+      0x00,
+      0x00,
+      0x00,
+      0x7e,
+      0xde,
+      0x1c,
+      0xaa,
+      0x02,
+      0x41,
+      0x01,
+      0x00,
+      0x02,
+      0xff };
+    std::array<std::byte, 6> plain{};
+    plain.fill(repeat);
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::lz77::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_lz77;
     }
   }
   return 0;
