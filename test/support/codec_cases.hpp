@@ -14,6 +14,7 @@
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
+#include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/gzip.hpp>
@@ -140,12 +141,12 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("range2",
     "DCR1",
     context_range::compress_stream<Source &, WireSink &>,
-    context_range::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<context_range::decoder>{},
     context_range::stream_options{ .coder_ = context_range::entropy_coder::range2 });
   visit("range1",
     "DCR1",
     context_range::compress_stream<Source &, WireSink &>,
-    context_range::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<context_range::decoder>{},
     context_range::stream_options{ .coder_ = context_range::entropy_coder::range1 });
   visit("fse",
     "DFE1",

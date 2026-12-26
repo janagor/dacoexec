@@ -10,9 +10,9 @@
 namespace dacoexec::detail::context_range {
 using stream_format = codec::native_archive<std::array{ 'D', 'C', 'R', '1' },
   arithmetic::encode_model<probabilities<1>>,
-  arithmetic::decode_model<probabilities<1>>,
+  nullptr,
   arithmetic::encode_model<probabilities<2>>,
-  arithmetic::decode_model<probabilities<2>>>;
+  nullptr>;
 }// namespace dacoexec::detail::context_range
 
 #endif// DACOEXEC_CONTEXT_RANGE_ARCHIVE_FORMAT_HPP

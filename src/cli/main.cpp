@@ -10,13 +10,14 @@
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
+#include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
-#include <dacoexec/detail/context_range/archive_format.hpp>
+#include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/archive_format.hpp>
 #include <dacoexec/detail/lz4/descriptor.hpp>
@@ -347,7 +348,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::signature);
     auto const is_ppm = matches(dacoexec::detail::ppm::stream_format::archive_header_bytes);
     auto const is_ppm3 = matches(dacoexec::detail::ppm3::stream_format::archive_header_bytes);
-    auto const is_context_range = matches(dacoexec::detail::context_range::stream_format::archive_header_bytes);
+    auto const is_context_range = matches(dacoexec::detail::context_range::signature);
     auto const is_fse = matches(dacoexec::detail::fse::stream_format::archive_header_bytes);
     if (is_lz77) {
       auto const status = read_archive.template operator()<dacoexec::lz77::decoder>();
@@ -374,8 +375,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       static_cast<void>(
         dacoexec::ppm3::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_context_range) {
-      static_cast<void>(
-        dacoexec::context_range::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::context_range::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_fse) {
       static_cast<void>(
         dacoexec::fse::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));

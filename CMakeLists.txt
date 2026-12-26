@@ -102,6 +102,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm3.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/context_range.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/context_range_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/fse.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate_decoder.hpp"

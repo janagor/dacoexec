@@ -227,5 +227,12 @@
     "replacement": "write_u32_le(block.primary_index_+1)",
     "assertion": 115,
     "probe": "encoder"
+  },
+  {
+    "name": "DCR1 row weight",
+    "header": "detail/context_range/row.hpp",
+    "pattern": "\\+\\+counts_\\.at\\(symbol\\);",
+    "replacement": "counts_.at(symbol)+=2;",
+    "assertion": 106
   }
 ]

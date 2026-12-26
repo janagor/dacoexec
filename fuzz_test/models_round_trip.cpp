@@ -1,8 +1,10 @@
+#include "../test/support/archive_cases.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/context_range.hpp>
+#include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
 #include <dacoexec/detail/context_range/model.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
@@ -39,7 +41,8 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
           source, { .block_size_ = frame_limit, .coder_ = static_cast<context_range::entropy_coder>(order) });
       },
       [](auto const &wire) -> auto {
-        return context_range::decompress(wire, { .max_frame_size_ = frame_limit, .max_output_bytes_ = limit });
+        return dacoexec::test::valid_archive<context_range::decoder>(
+          wire, { .max_frame_size_ = frame_limit, .max_output_bytes_ = limit });
       });
   };
   range.operator()<1>();

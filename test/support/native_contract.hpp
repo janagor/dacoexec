@@ -50,7 +50,7 @@ void check_native_rejection(archive::bytes const &wire, rejected_archive expecte
   CHECK(output == want);
 }
 
-template<class Decoder> void check_native_headers(archive::known_archives const &known)
+template<class Decoder, bool alternate> void check_native_headers(archive::known_archives const &known)
 {
   constexpr auto first = archive::archive_header;
   constexpr auto body = first + archive::frame_header;
@@ -67,8 +67,9 @@ template<class Decoder> void check_native_headers(archive::known_archives const 
   rejected_archive const bad_frame{ .code_ = errc::invalid_frame, .consumed_ = body, .prefix_ = {} };
   reject(known.raw_, 0, std::byte{}, bad_archive);
   for (auto index = magic_size; index < first; ++index) { reject(known.raw_, index, std::byte{ 1 }, bad_archive); }
-  // These single-profile formats accept neither an alternate coder nor an unknown tag.
-  for (auto tag : { std::byte{ 2 }, std::byte{ 0xfe } }) { reject(known.raw_, first, tag, bad_frame); }
+  for (auto tag : { alternate ? std::byte{ 3 } : std::byte{ 2 }, std::byte{ 0xfe } }) {
+    reject(known.raw_, first, tag, bad_frame);
+  }
   for (auto offset : { plain_size, payload_size, archive::crc_offset }) {
     reject(known.empty_, first + offset, std::byte{ 1 }, bad_frame);
   }
@@ -136,14 +137,14 @@ template<class Decoder> void check_native_publication(archive::known_archives co
   }
 }
 
-template<class Decoder> void check_native_contract(archive::known_archives const &known)
+template<class Decoder, bool alternate = false> void check_native_contract(archive::known_archives const &known)
 {
   constexpr std::uint32_t seed = 0x7ca1fa49U;
   constexpr auto bits = 8U;
-  check_native_headers<Decoder>(known);
+  check_native_headers<Decoder, alternate>(known);
   check_native_publication<Decoder>(known);
-  auto const limits =
-    typename Decoder::limits_type{ .max_frame_size_ = schedule_limit, .max_output_bytes_ = schedule_limit };
+  auto const limits = typename Decoder::limits_type{ .max_frame_size_ = known.compressed_.size() + known.plain_.size(),
+    .max_output_bytes_ = schedule_limit };
   CHECK(valid_archive<Decoder>(known.empty_, { .max_frame_size_ = schedule_limit, .max_output_bytes_ = 0 }).empty());
   CHECK(valid_archive<Decoder>(known.raw_, limits)
         == archive::bytes{ known.raw_.at(archive::archive_header + archive::frame_header) });

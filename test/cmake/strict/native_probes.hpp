@@ -4,6 +4,7 @@
 #include <array>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
+#include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss_decoder.hpp>
@@ -102,6 +103,34 @@ inline auto native_checks() noexcept -> int
   if (!check_bad_native<bwt_rle::decoder, 9>(
         bwt_rle_repeat, 25, 0xff, { errc::invalid_payload, field::packet, 200 }, 0)) {
     return 110;
+  }
+  // 32 ASCII A bytes, calculated by test/fixtures/models/generate.py. The END fields are zero.
+  static_assert(context_range::decoder_revision == 1);
+  // clang-format off
+  constexpr std::array<unsigned char, 57> context_range_repeat{
+    0x44, 0x43, 0x52, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00,
+    0x00, 0x17, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x41, 0x41,
+    0x40, 0xff, 0xff, 0xc5, 0xce, 0x2c, 0x96, 0xf2, 0x60, 0x99, 0xff, 0x4b,
+    0x7f, 0x73, 0xd6, 0xa9, 0xe1, 0x7b, 0xff, 0x00, 0xff
+  };
+  // clang-format on
+  if (!check_native<context_range::decoder, 32>(context_range_repeat)) { return 106; }
+  // clang-format off
+  constexpr std::array<unsigned char, 57> context_range_second{
+    0x44, 0x43, 0x52, 0x31, 0x00, 0x00, 0x00, 0x00, 0x02, 0x20, 0x00, 0x00,
+    0x00, 0x17, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x41, 0x41,
+    0x40, 0xff, 0xff, 0xff, 0xc5, 0xce, 0x2c, 0x96, 0xf2, 0x60, 0x99, 0xff,
+    0x4b, 0x7f, 0x73, 0xd6, 0xa9, 0x4d, 0x84, 0x7c, 0xff
+  };
+  // clang-format on
+  if (!check_native<context_range::decoder, 32>(context_range_second)) { return 106; }
+  if (!check_bad_native<context_range::decoder, 32>(
+        context_range_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
+    return 111;
+  }
+  if (!check_bad_native<context_range::decoder, 32>(
+        context_range_repeat, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
+    return 111;
   }
   return 0;
 }

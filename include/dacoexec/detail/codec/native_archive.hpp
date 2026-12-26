@@ -76,7 +76,8 @@ struct native_archive
 
   // The shared stream and view entry points already check block size.
   static constexpr bool has_alternate = !std::is_null_pointer_v<decltype(encode_alternate)>;
-  static_assert(has_alternate == !std::is_null_pointer_v<decltype(decode_alternate)>);
+  static_assert((has_alternate && !std::is_null_pointer_v<decltype(decode_payload)>)
+                == !std::is_null_pointer_v<decltype(decode_alternate)>);
 
   [[nodiscard]] static constexpr auto compressed(native_kind kind) noexcept -> bool
   { return kind == native_kind::compressed || (has_alternate && kind == native_kind::alternate); }

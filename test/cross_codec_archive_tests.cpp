@@ -15,6 +15,7 @@
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range.hpp>
+#include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
@@ -60,11 +61,15 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
   check(dacoexec::context_range::compress(
           input, { .block_size_ = block_size, .coder_ = dacoexec::context_range::entropy_coder::range2 }),
     2U,
-    [](auto const &archive) -> auto { return dacoexec::context_range::decompress(archive); });
+    [](auto const &archive) -> auto {
+      return dacoexec::test::valid_archive<dacoexec::context_range::decoder>(archive);
+    });
   check(dacoexec::context_range::compress(
           input, { .block_size_ = block_size, .coder_ = dacoexec::context_range::entropy_coder::range1 }),
     1U,
-    [](auto const &archive) -> auto { return dacoexec::context_range::decompress(archive); });
+    [](auto const &archive) -> auto {
+      return dacoexec::test::valid_archive<dacoexec::context_range::decoder>(archive);
+    });
   for (auto const &[coder, tag] : { std::pair{ arithmetic::static_range, 0x01U },
          std::pair{ arithmetic::adaptive_range, 0x02U },
          std::pair{ arithmetic::binary, 0x03U },
