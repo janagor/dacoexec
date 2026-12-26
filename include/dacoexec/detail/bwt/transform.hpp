@@ -3,33 +3,19 @@
 #define DACOEXEC_BWT_TRANSFORM_HPP
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/bwt/inverse.hpp>
 #include <dacoexec/error.hpp>
-#include <ranges>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::bwt {
-inline constexpr std::size_t block_limit = std::size_t{ 16 } * 1024U * 1024U;
-inline constexpr std::uint32_t alphabet_size = 256;
 using indices = std::vector<std::uint32_t>;
 
 inline auto check_size(std::size_t size) -> void
 {
   if (size > block_limit) { throw exception(errc::invalid_argument, "BWT block exceeds 16 MiB"); }
-}
-
-// Convert bucket sizes to insertion cursors.
-inline auto cumulative_starts(std::span<std::uint32_t> buckets) -> void
-{
-  std::uint32_t sum = 0;
-  for (auto &count : buckets) {
-    auto const size = count;
-    count = sum;
-    sum += size;
-  }
 }
 
 inline auto prepare_buckets(indices const &ranks, indices &counts, std::uint32_t classes) -> void
@@ -117,24 +103,21 @@ struct block
   -> std::vector<std::byte>
 {
   check_size(last_column.size());
-  if (last_column.empty() ? primary_index != 0 : primary_index >= last_column.size()) {
+  if (!reverse_walk::valid(last_column.size(), primary_index)) {
     throw exception(errc::invalid_argument, "BWT primary row out of range");
   }
 
-  std::array<std::uint32_t, alphabet_size> starts{};
-  indices occurrences;
-  occurrences.reserve(last_column.size());
-  for (auto symbol : last_column) { occurrences.push_back(starts.at(std::to_integer<std::size_t>(symbol))++); }
-  cumulative_starts(starts);
-
-  std::vector<std::byte> output(last_column.size());
-  // Match equal bytes in occurrence order. Periodic inputs may return to
-  // the primary row early, so use the output length to end the walk.
-  auto row = primary_index;
-  for (auto &symbol : output | std::views::reverse) {
-    symbol = last_column.subspan(row).front();
-    row = starts.at(std::to_integer<std::size_t>(symbol)) + occurrences.at(row);
+  reverse_walk walk;
+  constexpr auto width = sizeof(std::uint32_t);
+  std::vector<std::byte> entries(width * last_column.size());
+  auto remaining = std::span(entries);
+  for (auto symbol : last_column) {
+    walk.record(symbol, remaining.first<width>());
+    remaining = remaining.subspan(width);
   }
+  walk.begin(primary_index);
+  std::vector<std::byte> output(last_column.size());
+  walk.restore(last_column, entries, output);
   return output;
 }
 }// namespace dacoexec::detail::bwt
