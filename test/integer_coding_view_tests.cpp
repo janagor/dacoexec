@@ -414,3 +414,8 @@ TEST_CASE("Checked Rice fields honor each bit boundary", "[integer]")
   CHECK(
     *capped.error_if() == dacoexec::failure{ dacoexec::errc::codeword_limit_exceeded, dacoexec::field::integer, 2 });
 }
+
+TEST_CASE("Checked Golomb fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("110110", 13, [](auto &reader) { return ic::read_golomb(reader, 5, { 2 }); });
+}

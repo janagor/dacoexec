@@ -69,5 +69,41 @@ using number = result<std::uint64_t>;
   return number::success((*quotient.value_if() << shift) | *suffix.value_if());
 }
 
+struct golomb_parts
+{
+  std::uint64_t quotient_;
+  std::uint64_t remainder_;
+};
+
+[[nodiscard]] constexpr auto golomb_value(golomb_parts parts, std::uint32_t divisor, std::size_t start) noexcept
+  -> number
+{
+  if (divisor == 0) { return invalid_parameter(); }
+  auto const [quotient, remainder] = parts;
+  if (quotient > (UINT64_MAX - remainder) / divisor) { return overflow(start); }
+  return number::success((quotient * divisor) + remainder);
+}
+
+[[nodiscard]] constexpr auto read_golomb(bit::input &reader, std::uint32_t divisor, decode_limits limits = {}) noexcept
+  -> number
+{
+  if (divisor == 0) { return invalid_parameter(); }
+  auto const start = reader.bit_offset();
+  auto const quotient = prefix(reader, true, UINT64_MAX / divisor, limits);
+  if (!quotient.has_value()) { return quotient; }
+  auto const width = static_cast<unsigned>(std::bit_width(divisor - 1U));
+  if (width == 0) { return quotient; }
+  auto const cutoff = (std::uint64_t{ 1 } << width) - divisor;
+  auto const first = reader.read_bits(width - 1U);
+  if (!first.has_value()) { return first; }
+  auto remainder = *first.value_if();
+  if (remainder >= cutoff) {
+    auto const last = reader.read_bits(1);
+    if (!last.has_value()) { return last; }
+    remainder = ((remainder << 1U) | *last.value_if()) - cutoff;
+  }
+  return golomb_value({ *quotient.value_if(), remainder }, divisor, start);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
