@@ -10,6 +10,7 @@
 #include <dacoexec/detail/bzip2/decode.hpp>
 #include <dacoexec/detail/bzip2/encode.hpp>
 #include <dacoexec/detail/bzip2/input_bits.hpp>
+#include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
@@ -503,4 +504,35 @@ TEST_CASE("bzip2 MSB fields preserve partial values and exact missing positions"
     REQUIRE(missing.error_if());
     CHECK(*missing.error_if() == failure{ errc::truncated_input, field::checksum, 80 });
   }
+}
+
+TEST_CASE("bzip2 RUNA and RUNB expand within a block in bounded slices", "[bzip2]")
+{
+  impl::byte_map used;
+  used.set('A').set('Z');
+  impl::alphabet const table(used);
+  bytes column(10);
+  impl::input_symbols reader;
+  for (auto value : { 0U, 1U, 2U, 1U, 2U, 0U }) { REQUIRE(reader.accept(value, table, column, 0).has_value()); }
+  constexpr std::string_view expected = "AAAAAZZZAA";
+  CHECK(std::ranges::equal(column, std::as_bytes(std::span(expected))));
+  auto const full = reader.accept(2, table, column, 13);
+  REQUIRE(full.error_if());
+  CHECK(*full.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::body, 13 });
+
+  // Fourteen RUNA symbols contribute 1 + 2 + ... + 8192 bytes.
+  column.resize(16383);
+  reader = {};
+  for (unsigned index = 0; index < 14; ++index) {
+    auto const before = reader.count();
+    REQUIRE(reader.accept(0, table, column, index).has_value());
+    REQUIRE(reader.count() - before <= dacoexec::detail::codec::step_slice);
+    CHECK(reader.pending() == (index == 13));
+  }
+  reader.expand(column);
+  CHECK(reader.count() == column.size());
+  CHECK(std::ranges::all_of(column, [](std::byte value) -> bool { return value == std::byte{ 'A' }; }));
+  auto const extra = reader.accept(1, table, column, 14);
+  REQUIRE(extra.error_if());
+  CHECK(extra.error_if()->bit_offset_ == 14);
 }
