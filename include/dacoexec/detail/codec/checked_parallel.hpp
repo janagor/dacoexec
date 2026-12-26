@@ -54,7 +54,7 @@ template<class Format> struct verify_body
       auto const ready = Format::preflight(frame, pages);
       if (auto const *error = ready.error_if()) { return { .bytes_ = {}, .diagnostic_ = *error }; }
       plain.resize(body.header_.uncompressed_size_);
-      while (!pages.input_.empty()) {
+      while (!pages.input_.empty() || frame.pending()) {
         auto const status = frame.expand(pages, plain);
         if (auto const *error = status.error_if()) { return { .bytes_ = {}, .diagnostic_ = *error }; }
       }
@@ -159,13 +159,8 @@ template<std::ranges::view V, io::byte_output_sink Sink, class Format> struct ch
       diagnostic_ = *error;
       return std::nullopt;
     }
-    auto const metadata = Format::metadata_size(value.kind_);
     owned_body frame{ .header_ = value, .start_ = bits_, .bytes_ = {} };
-    frame.bytes_.resize(metadata + value.payload_size_);
-    if (!read(std::span(frame.bytes_).first(metadata), field::literal_tree)
-        || !read(std::span(frame.bytes_).subspan(metadata), field::body)) {
-      return std::nullopt;
-    }
+    if (!Format::acquire(*this, frame)) { return std::nullopt; }
     return frame;
   }
 

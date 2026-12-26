@@ -11,6 +11,7 @@
 #include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/result.hpp>
+#include <span>
 
 namespace dacoexec::detail::huffman {
 struct batch_format
@@ -22,6 +23,14 @@ struct batch_format
 
   static constexpr auto metadata_size(codec::native_kind kind) noexcept -> std::size_t
   { return kind == codec::native_kind::compressed ? model::alphabet_size : 0U; }
+
+  static auto acquire(auto &source, codec::owned_body &frame) -> bool
+  {
+    auto const metadata = metadata_size(frame.header_.kind_);
+    frame.bytes_.resize(metadata + frame.header_.payload_size_);
+    return source.read(std::span(frame.bytes_).first(metadata), field::literal_tree)
+           && source.read(std::span(frame.bytes_).subspan(metadata), field::body);
+  }
 
   // The source has already acquired the entire table and payload. Validate
   // the table once, then retain it for expansion after allocation.

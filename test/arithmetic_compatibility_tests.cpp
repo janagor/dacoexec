@@ -4,11 +4,13 @@
 #include <cstddef>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/detail/arithmetic/input_frame.hpp>
+#include <dacoexec/detail/arithmetic/parallel_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -100,4 +102,44 @@ TEST_CASE("DAC1 mixed profiles dispatch and verify independently at every split"
   CHECK(*done.value_if() == dacoexec::step_status::done);
   CHECK(decoder.progress().frames_ == 7);
   CHECK(std::ranges::equal(output, std::as_bytes(std::span(plain))));
+}
+
+TEST_CASE("DAC1 acquired batches finish pending symbols and diagnose malformed models", "[arithmetic][compatibility]")
+{
+  namespace impl = dacoexec::detail::arithmetic;
+  auto const directory = std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "dac1";
+
+  struct sink
+  {
+    std::vector<std::byte> bytes_;
+
+    void write(std::span<std::byte const> &page) { bytes_.insert(bytes_.end(), page.begin(), page.end()); }
+  };
+
+  for (auto const *name : { "static-golden", "raw", "adaptive-repeated", "context-zeros", "binary-uniform", "empty" }) {
+    auto const archive = read(directory / (std::string(name) + ".dac"));
+    auto const expected = read(directory / (std::string(name) + ".bin"));
+    auto bytes = std::as_bytes(std::span(archive));
+    sink output;
+    impl::batch_source<decltype(bytes), sink> source{ bytes, &output, {} };
+    source.initialize();
+    while (auto frame = source.next()) {
+      auto verified = impl::batch_worker{}(std::move(*frame));
+      REQUIRE_FALSE(verified.diagnostic_);
+      source.commit(std::move(verified));
+    }
+    REQUIRE_FALSE(source.diagnostic_);
+    CHECK(std::ranges::equal(output.bytes_, std::as_bytes(std::span(expected))));
+    CHECK(source.finish().input_bytes_ == bytes.size());
+  }
+  auto archive = read(directory / "static-golden.dac");
+  archive.at(22) = 0;
+  auto bytes = std::as_bytes(std::span(archive));
+  sink output;
+  impl::batch_source<decltype(bytes), sink> source{ bytes, &output, {} };
+  source.initialize();
+  CHECK_FALSE(source.next());
+  REQUIRE(source.diagnostic_);
+  CHECK(
+    *source.diagnostic_ == dacoexec::failure{ dacoexec::errc::invalid_frame, dacoexec::field::normalized_counts, 176 });
 }
