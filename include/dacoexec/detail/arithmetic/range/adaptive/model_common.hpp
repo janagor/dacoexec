@@ -3,9 +3,9 @@
 #ifndef DACOEXEC_ARITHMETIC_ADAPTIVE_MODEL_COMMON_HPP
 #define DACOEXEC_ARITHMETIC_ADAPTIVE_MODEL_COMMON_HPP
 
-#include <dacoexec/detail/arithmetic/range/common.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/detail/arithmetic/range/parameters.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
+#include <dacoexec/result.hpp>
 
 #include <array>
 #include <cstdint>
@@ -22,16 +22,16 @@ struct adaptive_interval
   std::uint32_t total_;
 };
 
-inline void rescale_adaptive_frequencies(adaptive_frequency_table &frequencies)
+inline void rescale_adaptive_frequencies(adaptive_frequency_table &frequencies) noexcept
 {
   for (auto &frequency : frequencies) { frequency = (frequency + 1U) / 2U; }
 }
 
-inline void validate_adaptive_slot(std::uint32_t slot, std::uint32_t total)
+inline auto adaptive_symbol(auto const &probabilities, std::uint32_t slot) noexcept -> result<std::uint8_t>
 {
-  if (slot >= total) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Cumulative slot outside adaptive model");
-  }
+  using outcome = result<std::uint8_t>;
+  if (slot >= probabilities.total()) { return outcome::fail({ errc::invalid_argument, field::normalized_counts }); }
+  return outcome::success(probabilities.find_symbol(slot));
 }
 }// namespace dacoexec::detail::arithmetic
 #endif// DACOEXEC_ARITHMETIC_ADAPTIVE_MODEL_COMMON_HPP

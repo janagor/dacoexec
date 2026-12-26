@@ -16,7 +16,7 @@ public:
   using table_type = adaptive_frequency_table;
   static constexpr std::uint32_t rescale_threshold = adaptive_rescale_threshold;
 
-  fenwick_adaptive_model()
+  fenwick_adaptive_model() noexcept
   {
     frequencies_.fill(1);
     rebuild_tree();
@@ -26,7 +26,7 @@ public:
 
   [[nodiscard]] auto total() const noexcept -> std::uint32_t { return total_; }
 
-  [[nodiscard]] auto interval_for(std::uint8_t symbol) const -> adaptive_interval
+  [[nodiscard]] auto interval_for(std::uint8_t symbol) const noexcept -> adaptive_interval
   {
     std::uint32_t cumulative = 0;
     // One-based tree: prefix(symbol) excludes the symbol's own frequency.
@@ -34,9 +34,9 @@ public:
     return { cumulative, frequencies_.at(symbol), total_ };
   }
 
-  [[nodiscard]] auto find_symbol(std::uint32_t slot) const -> std::uint8_t
+  // The range engine checked slot < total() before selecting this interval.
+  [[nodiscard]] auto find_symbol(std::uint32_t slot) const noexcept -> std::uint8_t
   {
-    validate_adaptive_slot(slot, total_);
     std::size_t index = 0;
     // Binary lifting finds the largest prefix sum <= slot in O(log 256).
     // The alphabet is a power of two; slot < total keeps index below 256.
@@ -51,7 +51,7 @@ public:
   }
 
   //! Use the current interval before updating, exactly as for adaptive_model.
-  void update(std::uint8_t symbol)
+  void update(std::uint8_t symbol) noexcept
   {
     ++frequencies_.at(symbol);
     ++total_;
@@ -64,7 +64,7 @@ public:
     }
   }
 
-  void rescale()
+  void rescale() noexcept
   {
     rescale_adaptive_frequencies(frequencies_);
     rebuild_tree();
@@ -74,7 +74,7 @@ private:
   [[nodiscard]] static constexpr auto low_bit(std::size_t index) noexcept -> std::size_t
   { return index & (~index + 1U); }
 
-  void rebuild_tree()
+  void rebuild_tree() noexcept
   {
     tree_.fill(0);
     total_ = 0;
@@ -92,8 +92,5 @@ private:
   std::array<std::uint32_t, model::alphabet_size + 1> tree_{};
   std::uint32_t total_ = 0;
 };
-
-[[nodiscard]] inline auto find_symbol(fenwick_adaptive_model const &probabilities, std::uint32_t slot) -> std::uint8_t
-{ return probabilities.find_symbol(slot); }
 }// namespace dacoexec::detail::arithmetic
-#endif// DACOEXEC_ARITHMETIC_FENWICK_ADAPTIVE_MODEL_HPP
+#endif

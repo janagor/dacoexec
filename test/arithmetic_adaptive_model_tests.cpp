@@ -1,4 +1,3 @@
-#include "error_test_utils.hpp"
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
@@ -25,8 +24,8 @@ template<class Model> void check_intervals(Model const &probabilities)
     REQUIRE(interval.cumulative_ == sum);
     REQUIRE(interval.frequency_ == frequency);
     REQUIRE(interval.total_ == probabilities.total());
-    REQUIRE(arithmetic::find_symbol(probabilities, sum) == symbol);
-    REQUIRE(arithmetic::find_symbol(probabilities, sum + frequency - 1) == symbol);
+    REQUIRE(*arithmetic::adaptive_symbol(probabilities, sum).value_if() == symbol);
+    REQUIRE(*arithmetic::adaptive_symbol(probabilities, sum + frequency - 1).value_if() == symbol);
     sum += frequency;
   }
   REQUIRE(probabilities.total() == sum);
@@ -64,9 +63,8 @@ TEMPLATE_TEST_CASE("Adaptive byte model starts uniform and updates after each sy
     check_intervals(probabilities);
   }
   REQUIRE(probabilities.total() == 260);
-  REQUIRE_THROWS_MATCHES(arithmetic::find_symbol(probabilities, probabilities.total()),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_argument));
+  REQUIRE(arithmetic::adaptive_symbol(probabilities, probabilities.total()).error_if()->code_
+          == dacoexec::errc::invalid_argument);
 }
 
 TEMPLATE_TEST_CASE("Adaptive rescaling occurs strictly above the fixed threshold",
@@ -154,7 +152,8 @@ TEMPLATE_TEST_CASE("Adaptive models synchronize through the existing range engin
   TestType probabilities;
   arithmetic::range_decoder decoder(payload);
   for (auto expected : input) {
-    auto const symbol = arithmetic::find_symbol(probabilities, decoder.cumulative(probabilities.total()));
+    auto const symbol =
+      *arithmetic::adaptive_symbol(probabilities, decoder.cumulative(probabilities.total())).value_if();
     REQUIRE(symbol == expected);
     auto const interval = probabilities.interval_for(symbol);
     decoder.decode(interval.cumulative_, interval.frequency_, interval.total_);

@@ -17,7 +17,7 @@ public:
   static constexpr std::uint32_t rescale_threshold = adaptive_rescale_threshold;
 
   //! Construct a fresh frame model; every byte starts with frequency one.
-  adaptive_model()
+  adaptive_model() noexcept
   {
     frequencies_.fill(1);
     rebuild_cumulative();
@@ -29,19 +29,19 @@ public:
 
   [[nodiscard]] auto total() const noexcept -> std::uint32_t { return total_; }
 
-  [[nodiscard]] auto interval_for(std::uint8_t symbol) const -> adaptive_interval
+  [[nodiscard]] auto interval_for(std::uint8_t symbol) const noexcept -> adaptive_interval
   { return { cumulative_.at(symbol), frequencies_.at(symbol), total_ }; }
 
-  [[nodiscard]] auto find_symbol(std::uint32_t slot) const -> std::uint8_t
+  // The range engine checked slot < total() before selecting this interval.
+  [[nodiscard]] auto find_symbol(std::uint32_t slot) const noexcept -> std::uint8_t
   {
-    validate_adaptive_slot(slot, total_);
     return static_cast<std::uint8_t>(
       std::upper_bound(cumulative_.begin(), cumulative_.end(), slot) - cumulative_.begin() - 1);
   }
 
   //! Call exactly once AFTER encoding or decoding with the current interval.
   //! Equality does not rescale: only a total above the threshold triggers it.
-  void update(std::uint8_t symbol)
+  void update(std::uint8_t symbol) noexcept
   {
     ++frequencies_.at(symbol);
     ++total_;
@@ -55,14 +55,14 @@ public:
   }
 
   //! Round each positive frequency upward when halving, preserving unseen bytes.
-  void rescale()
+  void rescale() noexcept
   {
     rescale_adaptive_frequencies(frequencies_);
     rebuild_cumulative();
   }
 
 private:
-  void rebuild_cumulative()
+  void rebuild_cumulative() noexcept
   {
     total_ = 0;
     for (std::size_t symbol = 0; symbol < model::alphabet_size; ++symbol) {
@@ -75,9 +75,5 @@ private:
   table_type cumulative_{};
   std::uint32_t total_ = 0;
 };
-
-//! Find the positive-width interval containing slot in the current model.
-[[nodiscard]] inline auto find_symbol(adaptive_model const &probabilities, std::uint32_t slot) -> std::uint8_t
-{ return probabilities.find_symbol(slot); }
 }// namespace dacoexec::detail::arithmetic
-#endif// DACOEXEC_ARITHMETIC_ADAPTIVE_MODEL_HPP
+#endif
