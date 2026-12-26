@@ -71,5 +71,24 @@ inline constexpr std::size_t header_size = sizeof(std::uint64_t) + 1;
   }
   return result<void>::success();
 }
+
+[[nodiscard]] inline auto write_frames(words input, std::span<std::byte> output) noexcept -> result<std::size_t>
+{
+  auto const capacity = output.size();
+  while (!input.empty()) {
+    if (output.size() < header_size) { return result<std::size_t>::fail({ errc::capacity_exceeded, field::output }); }
+    auto const block = input.first(std::min(block_words, input.size()));
+    auto const [low, high] = std::ranges::minmax_element(block);
+    auto const width = static_cast<std::uint8_t>(std::bit_width(*high - *low));
+    write_word(output, *low);
+    output.first(header_size).back() = static_cast<std::byte>(width);
+    output = output.subspan(header_size);
+    auto const written = write_block(block, width, output, *low);
+    if (!written.has_value()) { return written; }
+    output = output.subspan(*written.value_if());
+    input = input.subspan(block.size());
+  }
+  return result<std::size_t>::success(capacity - output.size());
+}
 }// namespace dacoexec::detail::packing
 #endif

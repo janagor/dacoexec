@@ -148,6 +148,12 @@ TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 w
       expected.insert(expected.end(), 8, std::byte{ 255 });
       expected.emplace_back();
     }
+    bytes buffer(expected.size());
+    auto const written = dacoexec::detail::packing::write_frames(values, buffer);
+    REQUIRE(written.value_if());
+    CHECK(*written.value_if() == expected.size());
+    CHECK(buffer == expected);
+    reject(dacoexec::detail::packing::write_frames(values, std::span(buffer).subspan(1)), errc::capacity_exceeded);
     CHECK(packing::encode_for(values) == expected);
     words restored(count);
     REQUIRE(packing::decode_for(expected, count, restored).has_value());
