@@ -1,17 +1,16 @@
-#include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_contract.hpp"
 #include "support/lz_schedules.hpp"
+#include "support/lz_writer.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/frame_format.hpp>
 #include <dacoexec/detail/snappy/input_stream.hpp>
 #include <dacoexec/detail/snappy/output_stream.hpp>
-#include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/snappy.hpp>
 #include <filesystem>
@@ -32,8 +31,6 @@ namespace codec = dacoexec::snappy;
 namespace impl = dacoexec::detail::snappy;
 using bytes = std::vector<std::byte>;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 
 auto read_chunk(auto &wire, auto &sink, std::size_t count) -> dacoexec::test::stream_counts
 {
@@ -71,8 +68,7 @@ struct consuming_sink
 TEST_CASE("Snappy checksum, identifier and chunk boundaries", "[snappy]")
 {
   constexpr std::string_view reference = "123456789";
-  CHECK(impl::masked_crc32c(std::as_bytes(std::span(reference))) == 0xc78ab0e5U);
-  CHECK(impl::masked_crc32c({}) == 0xa282ead8U);
+  CHECK(impl::chunk_crc{}.masked() == 0xa282ead8U);
   auto const known = std::as_bytes(std::span(reference));
   for (std::size_t split = 0; split <= known.size(); ++split) {
     impl::chunk_crc checksum;
@@ -82,8 +78,8 @@ TEST_CASE("Snappy checksum, identifier and chunk boundaries", "[snappy]")
   }
   bytes const plain(65537, std::byte{ 1 });
   consuming_sink encoded;
-  auto const stats = impl::encode_stream(plain, encoded, 65536);
-  CHECK(stats.frames_ == 2);
+  auto const stats = dacoexec::test::encode_checked(plain, encoded, codec::encode_options{});
+  CHECK(stats.blocks_ == 2);
   CHECK(stats.output_bytes_ == encoded.output_.size());
   CHECK(encoded.output_.at(10) == std::byte{ 0 });
   CHECK(encoded.output_.at(encoded.output_.size() - 9) == std::byte{ 1 });
@@ -103,7 +99,7 @@ TEST_CASE("Snappy validates identifiers, mandatory chunks, padding and size boun
 {
   consuming_sink empty;
   bytes const plain;
-  static_cast<void>(impl::encode_stream(plain, empty, 1));
+  static_cast<void>(dacoexec::test::encode_checked(plain, empty, codec::encode_options{ .block_size_ = 1 }));
   CHECK(empty.output_.size() == 10);
   auto const reject = [&](std::initializer_list<unsigned> suffix, errc code) -> void {
     auto data = empty.output_;
@@ -187,18 +183,19 @@ TEST_CASE("Snappy exact statistics and output limits across single-pass chunks",
     std::istringstream input(plain);
     auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
     std::ostringstream stream;
-    auto const stats = codec::compress_stream(source, stream);
+    auto const stats = dacoexec::test::encode_checked(source, stream, codec::encode_options{});
     auto const wire = stream.str();
     CHECK(stats.input_bytes_ == count);
     CHECK(stats.output_bytes_ == wire.size());
-    CHECK(stats.chunks_ == (count + 65535U) / 65536U);
-    CHECK(std::ranges::equal(codec::compress(plain), std::as_bytes(std::span(wire))));
+    CHECK(stats.blocks_ == (count + 65535U) / 65536U);
+    CHECK(
+      std::ranges::equal(dacoexec::test::encode_bytes<codec::encode_options>(plain), std::as_bytes(std::span(wire))));
     for (auto limit : { count, count + 1 }) {
       std::istringstream encoded(wire);
       auto data = std::ranges::subrange(std::istreambuf_iterator<char>(encoded), std::istreambuf_iterator<char>{});
       std::ostringstream output;
       auto const read = read_chunk(data, output, limit);
-      CHECK(read.blocks_ == stats.chunks_);
+      CHECK(read.blocks_ == stats.blocks_);
       CHECK(read.input_bytes_ == stats.output_bytes_);
       CHECK(read.output_bytes_ == count);
       CHECK(output.str() == plain);
@@ -222,33 +219,42 @@ TEST_CASE("Snappy validates options before touching clients and propagates failu
   constexpr std::string_view text = "AAAAA";
   auto broken = text | std::views::transform([](char) -> char { throw std::logic_error("source"); });
   for (auto size : { 0U, 65537U }) {
-    CHECK_THROWS_MATCHES(codec::compress_stream(broken, failing_sink{}, { .block_size_ = size }),
-      exception,
-      error_is(errc::invalid_argument));
+    auto const invalid =
+      dacoexec::test::write_stream(broken, failing_sink{}, codec::encode_options{ .block_size_ = size });
+    REQUIRE(invalid.error_if());
+    CHECK(invalid.error_if()->code_ == errc::invalid_argument);
   }
-  CHECK_THROWS_AS(codec::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(dacoexec::test::encode_bytes<codec::encode_options>(broken), std::logic_error);
   CHECK_THROWS_AS(dacoexec::test::valid_lz<codec::decoder>(broken), std::logic_error);
-  CHECK_THROWS_AS(codec::compress_stream(text, failing_sink{}), std::logic_error);
-  CHECK_THROWS_AS(dacoexec::test::read_lz<codec::decoder>(codec::compress(text), failing_sink{}), std::logic_error);
+  CHECK_THROWS_AS(dacoexec::test::write_stream(text, failing_sink{}, codec::encode_options{}), std::logic_error);
+  CHECK_THROWS_AS(
+    dacoexec::test::read_lz<codec::decoder>(dacoexec::test::encode_bytes<codec::encode_options>(text), failing_sink{}),
+    std::logic_error);
   auto const plain = std::as_bytes(std::span(text));
-  REQUIRE(codec::compress_block(plain).size() == plain.size());
-  CHECK(codec::compress(text).at(10) == std::byte{ 1 });
-  CHECK(codec::compress(text, { .block_size_ = 1 }).size() == 55);
-  CHECK_THROWS_MATCHES(codec::compress_block(plain, 4), exception, error_is(errc::capacity_exceeded));
-  CHECK(dacoexec::test::lz_error<codec::block_decoder>(codec::compress_block(plain), { .max_input_bytes_ = 4 })
+  REQUIRE(dacoexec::test::encode_bytes<codec::block_encode_options>(plain).size() == plain.size());
+  CHECK(dacoexec::test::encode_bytes<codec::encode_options>(text).at(10) == std::byte{ 1 });
+  CHECK(dacoexec::test::encode_bytes<codec::encode_options>(text, { .block_size_ = 1 }).size() == 55);
+  dacoexec::test::check_lz_writer<codec::block_encode_options>(
+    plain, dacoexec::test::encode_bytes<codec::block_encode_options>(plain));
+  dacoexec::test::check_lz_writer<codec::encode_options>(
+    plain, dacoexec::test::encode_bytes<codec::encode_options>(text));
+  CHECK(dacoexec::test::lz_error<codec::block_decoder>(
+          dacoexec::test::encode_bytes<codec::block_encode_options>(plain), { .max_input_bytes_ = 4 })
         == errc::capacity_exceeded);
   constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
   constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
   constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
-  CHECK(codec::compress(signed_bytes) == codec::compress(unsigned_bytes));
-  CHECK(codec::compress(utf8_bytes) == codec::compress(unsigned_bytes));
+  CHECK(dacoexec::test::encode_bytes<codec::encode_options>(signed_bytes)
+        == dacoexec::test::encode_bytes<codec::encode_options>(unsigned_bytes));
+  CHECK(dacoexec::test::encode_bytes<codec::encode_options>(utf8_bytes)
+        == dacoexec::test::encode_bytes<codec::encode_options>(unsigned_bytes));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 TEST_CASE("Snappy incremental chunks preserve the first verified prefix", "[snappy]")
 {
   bytes const input(7, std::byte{ 1 });
-  auto const wire = codec::compress(input, { .block_size_ = 5 });
+  auto const wire = dacoexec::test::encode_bytes<codec::encode_options>(input, { .block_size_ = 5 });
   codec::decoder decoder;
   bytes output(input.size()), scratch(input.size());
   for (std::size_t split = 0; split <= wire.size(); ++split) {
@@ -270,8 +276,12 @@ TEST_CASE("Snappy corrupted packets and checksums are independent of page splits
 {
   using namespace dacoexec::test;
   bytes const input(24, std::byte{ 1 });
-  check_lz_splits<codec::block_decoder>(codec::compress_block(input), { .max_output_bytes_ = input.size() }, raw_error);
-  check_lz_splits<codec::decoder>(codec::compress(input), { .max_output_bytes_ = input.size() }, framed_error, true);
+  check_lz_splits<codec::block_decoder>(
+    dacoexec::test::encode_bytes<codec::block_encode_options>(input), { .max_output_bytes_ = input.size() }, raw_error);
+  check_lz_splits<codec::decoder>(dacoexec::test::encode_bytes<codec::encode_options>(input),
+    { .max_output_bytes_ = input.size() },
+    framed_error,
+    true);
 }
 
 TEST_CASE("Snappy checked frame writer agrees on storage and checksums", "[snappy]")
@@ -286,7 +296,7 @@ TEST_CASE("Snappy checked frame writer agrees on storage and checksums", "[snapp
   constexpr std::size_t maximum = impl::chunk_limit;
   for (auto size : { std::size_t{ 0 }, std::size_t{ 1 }, maximum, maximum + 1 }) {
     bytes const input(size, std::byte{ 1 });
-    auto const expected = codec::compress(input);
+    auto const expected = dacoexec::test::encode_bytes<codec::encode_options>(input);
     bytes actual(expected.size());
     dacoexec::test::page_source read{ .remaining_ = input };
     dacoexec::test::bounded_sink write{ .storage_ = actual };

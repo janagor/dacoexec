@@ -27,8 +27,9 @@ int main()
 
 ## Raw blocks
 
-`compress_block` accepts a const byte span and an optional maximum input
-size (default 16 MiB). The input must fit in a uint32. `block_decoder`
+Include `<dacoexec/snappy.hpp>` for [native encoding](encoding.md).
+`encode_block` consumes one block through EOF. Its
+`block_encode_options` cap plaintext at 16 MiB by default. The input must fit in a uint32. `block_decoder`
 accepts one block through EOF. Its `block_limits` cap compressed input
 via `max_input_bytes_` (default 32 MiB) and plaintext via
 `max_output_bytes_` and `max_block_size_` (default 16 MiB each).
@@ -61,6 +62,9 @@ for distant matches) and splits copies at 64 bytes.
 
 ## Framing
 
+Use `encode` with `encode_options` to emit the identifier and independently
+checksummed data chunks. Completed streams report one frame. Each
+completed chunk increments `blocks_`.
 The framed `decoder` checks each chunk before publication. Its
 `blocks_` counter includes empty data chunks and `frames_` counts
 valid stream identifiers. `verified_bytes_` advances after each
@@ -69,7 +73,7 @@ header, transition or at most 4096 bytes of expansion, skipping,
 checksum calculation or output.
 
 Select `compress --algorithm snappy` and `decompress --format snappy`.
-`--block-size` or `stream_options::block_size_` sets the plaintext chunk
+`--block-size` or `encode_options::block_size_` sets the plaintext chunk
 limit from 1 through 65536 bytes (default 65536). `--max-output-size` or
 `limits::max_output_bytes_` limits cumulative output including
 across repeated identifiers, default UINT64_MAX. The CLI accepts framed
@@ -94,7 +98,7 @@ remain visible to the sink if a later chunk fails.
 
 ## Errors
 
-Invalid block settings fail before I/O with `invalid_argument`. Raw input
+Invalid block settings fail before I/O with `invalid_argument`. Raw decoder input
 caps and short workspaces use `capacity_exceeded`. A missing field
 returns `truncated_input` at EOF. A wrong identifier returns
 `invalid_archive` and an unknown mandatory chunk returns
@@ -115,15 +119,16 @@ storage and sinks. Stack use is constant. The CRC table occupies 1 KiB
 of static storage. No model or history persists across chunks.
 
 * Raw encoding of N bytes requests C(N) = N + floor(N/6) + 32 bytes
-  for the result plus four bytes per hash slot. For N > 4 the slot count
+  for the candidate plus four bytes per hash slot. Source staging
+  adds N bytes, excluding spare vector capacity. For N > 4 the slot count
   is the next power of two at least min(N,65536), otherwise zero.
   Each match saves at least one byte, paying for a short literal header.
   Longer literal runs amortize their extra header bytes over at least
   61 bytes. The final literal and prefix need at most ten header bytes.
 * Raw decoding uses the smaller plaintext limit as its caller workspace.
   The decoder does not allocate.
-* Streaming encoding adds a plaintext buffer of the configured maximum B
-  to the raw encoder bound at N = B. The encoded candidate remains live
+* Streaming encoding stages B plaintext bytes and uses the raw
+  candidate and hash bounds at N = B. The encoded candidate remains live
   until the selected representation has been written.
 * Framed decoding requires caller workspace of min(65536, output limit)
   bytes. Each byte produced costs at most six wire bytes (a five-byte

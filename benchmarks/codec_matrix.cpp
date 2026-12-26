@@ -180,7 +180,7 @@ void codec(benchmark::State &state,
   if constexpr (std::is_same_v<decltype(options), dacoexec::lz4::encode_options>) {
     state.counters["raw_rate"] = stored_rate(compressed.data_, true);
   }
-  if constexpr (std::is_same_v<decltype(options), dacoexec::snappy::stream_options>) {
+  if constexpr (std::is_same_v<decltype(options), dacoexec::snappy::encode_options>) {
     state.counters["raw_rate"] = stored_rate(compressed.data_, false);
   }
   if (!magic.empty()) { state.counters["raw_rate"] = raw_rate(compressed.data_, magic); }
@@ -282,7 +282,7 @@ void register_matrix()
         });
       add(
         "snappy",
-        [](view data) -> bytes { return dacoexec::snappy::compress_block(data); },
+        [](view data) -> bytes { return dacoexec::test::encode_bytes<dacoexec::snappy::block_encode_options>(data); },
         [](view data) -> bytes {
           return dacoexec::test::valid_lz<dacoexec::snappy::block_decoder>(data, { .max_output_bytes_ = block_size });
         });

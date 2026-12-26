@@ -23,7 +23,16 @@ only during its callback.
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |
 | `zlib` | `<dacoexec/zlib.hpp>` | 65535 | 65535 | `blocks_` |
+| `lz4` | `<dacoexec/lz4.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
+| `snappy` | `<dacoexec/snappy.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
 | `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
+
+[LZ4](lz4.md) permits the four standard block maxima. LZ4 and
+[Snappy](snappy.md) also provide `encode_block` with
+`block_encode_options` for one raw block. [LZF](lzf.md) supplies only
+the raw operation, named `encode`. These raw operations collect input
+through EOF, subject to a 16 MiB default input cap. They report one
+block even for empty input. Their limits apply to the entire block.
 
 ```cpp
 #include <algorithm>

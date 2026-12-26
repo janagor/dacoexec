@@ -537,9 +537,9 @@ auto check_raw_memory() -> void
     (count * (2 + sizeof(std::size_t))) + overhead);
   check_block_memory(
     "snappy-raw",
-    [](auto const &data) -> auto { return dacoexec::snappy::compress_block(data); },
+    [](auto const &data) -> auto { return dacoexec::test::encode_bytes<dacoexec::snappy::block_encode_options>(data); },
     [](auto const &data) -> auto { return check_raw_decoder<dacoexec::snappy::block_decoder>(data); },
-    (count * (1 + sizeof(std::uint32_t))) + (count / divisor) + overhead);
+    (count * (2 + sizeof(std::uint32_t))) + (count / divisor) + overhead);
 }
 
 auto check_timeseries_memory() -> void

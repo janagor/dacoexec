@@ -75,9 +75,12 @@ int main()
       return 1;
     }
   }
-  if (!decode_lz_fixture<dacoexec::snappy::decoder>(
-        dacoexec::snappy::compress(input), input, { .max_output_bytes_ = input.size() })) {
-    return 1;
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::snappy::encode_options{}).has_value()
+        || !decode_lz_fixture<dacoexec::snappy::decoder>(wire, input, { .max_output_bytes_ = input.size() })) {
+      return 1;
+    }
   }
   {
     std::vector<std::byte> wire;
@@ -86,9 +89,12 @@ int main()
       return 1;
     }
   }
-  if (!decode_lz_fixture<dacoexec::snappy::block_decoder>(
-        dacoexec::snappy::compress_block(input), input, { .max_output_bytes_ = input.size() })) {
-    return 1;
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::snappy::block_encode_options{}).has_value()
+        || !decode_lz_fixture<dacoexec::snappy::block_decoder>(wire, input, { .max_output_bytes_ = input.size() })) {
+      return 1;
+    }
   }
   {
     std::vector<std::byte> wire;

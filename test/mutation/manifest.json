@@ -376,5 +376,21 @@
     "pattern": "crc_\\.masked\\(\\)\\ !=\\ expected_",
     "replacement": "false",
     "assertion": 119
+  },
+  {
+    "name": "Snappy literal tag",
+    "header": "detail/snappy/block.hpp",
+    "pattern": "last\\ <<\\ tag_bits",
+    "replacement": "(last+1) << tag_bits",
+    "assertion": 82,
+    "probe": "encoder"
+  },
+  {
+    "name": "Snappy stream identifier",
+    "header": "detail/snappy/output_stream.hpp",
+    "pattern": "header\\(identifier,\\ magic\\.size\\(\\)\\)",
+    "replacement": "header(stored,magic.size())",
+    "assertion": 83,
+    "probe": "encoder"
   }
 ]

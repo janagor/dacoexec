@@ -13,6 +13,7 @@
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/snappy.hpp>
 // Native encoder decisions and wire bytes for targeted single-site mutations.
 #include "../fixtures/encode.hpp"
 #include <algorithm>
@@ -52,6 +53,16 @@ try {
     if (!encode_fixture({}, bytes, dacoexec::lz4::encode_options{}).has_value()
         || !std::ranges::equal(bytes, std::as_bytes(std::span(empty)))) {
       return 81;
+    }
+  }
+  constexpr std::array<unsigned char, 3> snappy_raw{ 1, 0, 0x41 };
+  if (!matches(dacoexec::snappy::block_encode_options{}, snappy_raw)) { return 82; }
+  {
+    constexpr std::array<unsigned char, 10> empty{ 0xff, 6, 0, 0, 0x73, 0x4e, 0x61, 0x50, 0x70, 0x59 };
+    std::vector<std::byte> bytes;
+    if (!encode_fixture({}, bytes, dacoexec::snappy::encode_options{}).has_value()
+        || !std::ranges::equal(bytes, std::as_bytes(std::span(empty)))) {
+      return 83;
     }
   }
   constexpr int exact_limit_failure = 61;

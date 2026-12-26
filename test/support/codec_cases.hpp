@@ -186,9 +186,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     "lz4", "", encode_checked<lz4::encode_options, Source, WireSink>, lz_reader<lz4::decoder>{}, lz4::encode_options{});
   visit("snappy",
     "",
-    snappy::compress_stream<Source &, WireSink &>,
+    encode_checked<snappy::encode_options, Source, WireSink>,
     lz_reader<snappy::decoder>{},
-    snappy::stream_options{});
+    snappy::encode_options{});
   visit("bzip2",
     "",
     bzip2::compress_stream<Source &, WireSink &>,

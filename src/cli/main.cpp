@@ -30,7 +30,7 @@
 #include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
-#include <dacoexec/detail/snappy/stream.hpp>
+#include <dacoexec/detail/snappy/output_stream.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -247,7 +247,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(
       dacoexec::lz4::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "snappy") {
-    static_cast<void>(dacoexec::snappy::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::snappy::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "bzip2") {
     static_cast<void>(dacoexec::bzip2::compress_stream(source, output, { .level_ = options.level_ }));
   } else if (options.algorithm_ == "gzip") {
@@ -502,8 +504,10 @@ try {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--table-log requires --algorithm tans");
   }
   if (algorithm == "snappy") {
-    if (block_size_option->count() == 0) { block_size = dacoexec::snappy::stream_options{}.block_size_; }
-    dacoexec::detail::snappy::validate_block_size(block_size);
+    if (block_size_option->count() == 0) { block_size = dacoexec::snappy::encode_options{}.block_size_; }
+    if (block_size == 0 || block_size > dacoexec::detail::snappy::chunk_limit) {
+      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid Snappy chunk size");
+    }
   }
   if (algorithm == "lz4") {
     if (block_size_option->count() == 0) { block_size = dacoexec::lz4::encode_options{}.block_size_; }

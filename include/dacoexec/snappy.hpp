@@ -1,77 +1,44 @@
-//! \file
-//! Snappy raw blocks and framed streams.
+//! Checked snappy frames and externally bounded raw blocks.
 #ifndef DACOEXEC_SNAPPY_HPP
 #define DACOEXEC_SNAPPY_HPP
-
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/concepts.hpp>
-#include <dacoexec/detail/facade_sink.hpp>
-#include <dacoexec/detail/io/output_sink.hpp>
+#include <dacoexec/detail/lz/encode_block.hpp>
 #include <dacoexec/detail/snappy/block.hpp>
-#include <dacoexec/detail/snappy/stream.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/detail/snappy/output_stream.hpp>
+#include <dacoexec/encoder.hpp>// IWYU pragma: export
+#include <dacoexec/result.hpp>
 #include <dacoexec/snappy_decoder.hpp>// IWYU pragma: export
-#include <iterator>
 #include <limits>
-#include <ostream>
-#include <ranges>
-#include <span>
-#include <type_traits>
-#include <utility>
-#include <vector>
+#include <stop_token>
 
 namespace dacoexec::snappy {
-//! Emit one independent block, including a zero prefix for empty input.
-[[nodiscard]] inline auto compress_block(std::span<std::byte const> input,
-  std::size_t max_input_bytes = default_block_size) -> std::vector<std::byte>
+struct block_encode_options
 {
-  if (input.size() > max_input_bytes) {
-    throw exception(errc::capacity_exceeded, "Snappy plaintext exceeds input limit");
-  }
-  return detail::snappy::encode(input);
-}
+  std::uint64_t max_input_bytes_ = default_block_size;
+  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
+};
 
-//! Maximum plaintext bytes per data chunk, from 1 through 65536.
-struct stream_options
+struct encode_options
 {
   std::size_t block_size_ = detail::snappy::chunk_limit;
+  std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
+  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };
 
-//! Wire counts include all headers, checksums and skipped chunks.
-//! chunks_ counts compressed and uncompressed data chunks, including empty ones.
-struct stream_statistics
-{
-  std::uint64_t input_bytes_ = 0;
-  std::uint64_t output_bytes_ = 0;
-  std::uint64_t chunks_ = 0;
-};
+//! Encode one raw block through EOF.
+template<encode_source Source, encode_sink Sink>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
+[[nodiscard]] auto
+  encode_block(Source &&source, Sink &&sink, block_encode_options options = {}, std::stop_token const &stop = {})
+    -> result<encode_statistics>
+{ return detail::lz::encode_block(source, sink, options, stop, detail::snappy::pack); }
 
-//! Write a stream identifier followed by independently checksummed data chunks. Failures can leave a prefix.
-template<std::ranges::viewable_range R, class Destination>
-  requires detail::byte_input_range<std::views::all_t<R>>
-           && (std::derived_from<std::remove_reference_t<Destination>, std::ostream>
-               || std::output_iterator<std::remove_cvref_t<Destination>, std::byte>
-               || detail::io::byte_output_sink<std::remove_reference_t<Destination>>)
-[[nodiscard]] auto compress_stream(R &&source, Destination &&destination, stream_options options = {})
-  -> stream_statistics
-{
-  auto input = std::views::all(std::forward<R>(source));
-  auto const stats = detail::with_byte_sink(std::forward<Destination>(destination),
-    [&](auto &sink) -> auto { return detail::snappy::encode_stream(input, sink, options.block_size_); });
-  return { stats.input_bytes_, stats.output_bytes_, stats.frames_ };
-}
-
-//! Encode one complete Snappy stream. Empty input produces only the identifier.
-template<std::ranges::viewable_range R>
-  requires detail::byte_input_range<std::views::all_t<R>>
-[[nodiscard]] auto compress(R &&source, stream_options options = {}) -> std::vector<std::byte>
-{
-  std::vector<std::byte> result;
-  static_cast<void>(compress_stream(std::forward<R>(source), std::back_inserter(result), options));
-  return result;
-}
-
+//! Emit one framed stream. Only encode_status::complete certifies the result.
+template<encode_source Source, encode_sink Sink>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
+[[nodiscard]] auto encode(Source &&source, Sink &&sink, encode_options options = {}, std::stop_token const &stop = {})
+  -> result<encode_statistics>
+{ return detail::snappy::write_frame(source, sink, options, stop); }
 }// namespace dacoexec::snappy
-#endif// DACOEXEC_SNAPPY_HPP
+#endif

@@ -378,7 +378,7 @@ ordered sender is private. The core target and umbrella never require stdexec.
 
 Use [`<dacoexec/snappy.hpp>`](docs/snappy.md) for framed streams and
 `<dacoexec/snappy_decoder.hpp>` for `snappy::decoder`. Each data chunk carries a masked CRC32C that is checked before delivery. The
-C++ `compress_block` and `snappy::block_decoder` operations handle raw Snappy
+C++ `snappy::encode_block` and `snappy::block_decoder` operations handle raw Snappy
 blocks, including their unsigned length prefix.
 
 ## LZ4 frames

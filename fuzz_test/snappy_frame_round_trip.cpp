@@ -1,4 +1,5 @@
 #include "../test/support/lz_cases.hpp"
+#include "encode_schedules.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -13,9 +14,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const input = std::as_bytes(std::span(data, std::min(size, input_limit)));
   for (bool const split : { false, true }) {
     auto const cut = split ? input.size() / 2 : input.size();
-    auto encoded = dacoexec::snappy::compress(input.first(cut));
+    auto encoded = dacoexec::test::encode_schedules(input.first(cut), dacoexec::snappy::encode_options{});
     if (split) {
-      auto second = dacoexec::snappy::compress(input.subspan(cut));
+      auto second = dacoexec::test::encode_schedules(input.subspan(cut), dacoexec::snappy::encode_options{});
       encoded.insert(encoded.end(), second.begin(), second.end());
     }
     auto const decoded =

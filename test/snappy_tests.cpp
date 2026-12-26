@@ -1,3 +1,4 @@
+#include "support/encode_cases.hpp"
 #include "support/lz_cases.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -6,6 +7,7 @@
 #include <dacoexec/detail/snappy/input_block.hpp>
 #include <dacoexec/detail/snappy/prefix.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/snappy.hpp>
 #include <dacoexec/snappy_decoder.hpp>
 #include <initializer_list>
 #include <random>
@@ -43,18 +45,19 @@ TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
     CHECK(parsed.value_ == count);
     if (prefix.size() > 1) { CHECK(prefix.back() != std::byte{}); }
   }
-  CHECK(raw::encode({}) == wire({ 0 }));
+  CHECK(dacoexec::test::encode_bytes<dacoexec::snappy::block_encode_options>(bytes{}) == wire({ 0 }));
   CHECK(decode_raw(wire({ 128, 128, 128, 128, 0 }), 0).empty());
   CHECK(decode_raw(wire({ 5, 0, 65, 1, 1 }), 5) == bytes(5, std::byte{ 65 }));
   CHECK(decode_raw(wire({ 5, 0, 65, 14, 1, 0 }), 5) == bytes(5, std::byte{ 65 }));
   CHECK(decode_raw(wire({ 5, 0, 65, 15, 1, 0, 0, 0 }), 5) == bytes(5, std::byte{ 65 }));
-  CHECK(raw::encode(bytes(5, std::byte{ 65 })) == wire({ 5, 0, 65, 1, 1 }));
+  CHECK(dacoexec::test::encode_bytes<dacoexec::snappy::block_encode_options>(bytes(5, std::byte{ 65 }))
+        == wire({ 5, 0, 65, 1, 1 }));
   auto const exact = [](std::size_t count, bytes expected) -> void {
     bytes plain(count);
     std::mt19937 engine;
     for (auto &byte : plain) { byte = static_cast<std::byte>(engine() % 256); }
     expected.insert(expected.end(), plain.begin(), plain.end());
-    CHECK(raw::encode(plain) == expected);
+    CHECK(dacoexec::test::encode_bytes<dacoexec::snappy::block_encode_options>(plain) == expected);
     bytes candidate(1);
     REQUIRE(raw::pack(plain, candidate).has_value());
     CHECK(candidate == expected);
@@ -71,7 +74,7 @@ TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
   auto const marker = wire({ 10, 11, 12, 13, 14, 15, 16, 17 });
   distant.insert(distant.begin(), marker.begin(), marker.end());
   distant.insert(distant.end(), marker.begin(), marker.end());
-  auto const encoded = raw::encode(distant);
+  auto const encoded = dacoexec::test::encode_bytes<dacoexec::snappy::block_encode_options>(distant);
   auto const wide = wire({ 31, 120, 17, 1, 0 });
   REQUIRE(encoded.size() >= wide.size());
   CHECK(std::ranges::equal(std::span(encoded).last(wide.size()), wide));
