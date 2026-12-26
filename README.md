@@ -12,18 +12,23 @@ target_link_libraries(consumer PRIVATE dacoexec::dacoexec)
 
 ## Supported API
 
-Only declarations documented in these facade headers are supported:
+Include a public header from the table. The [native support matrix](docs/codec-migration.md)
+lists the available operations and tested profiles. For decoding without
+exceptions or internal allocation, include the selected
+[decoder header](docs/strict-decoding.md#strict-headers-and-capability-checks)
+directly and supply caller-owned storage.
 
 | Header | Interface |
 | --- | --- |
-| `<dacoexec/dacoexec.hpp>` | All dependency-free facades below |
+| `<dacoexec/dacoexec.hpp>` | Dependency-free umbrella for native hosts |
 | `<dacoexec/huffman.hpp>` | [Native DHF1 encoding](docs/encoding.md) |
 | `<dacoexec/huffman_decoder.hpp>` | [Verified DHF1 decoding](docs/dhf1.md) |
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/adaptive_huffman_decoder.hpp>` | [Verified DAH1 decoding](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression |
 | `<dacoexec/ans_decoder.hpp>` | Checked [DAN1](docs/dan1.md) decoding |
-| `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
+| `<dacoexec/arithmetic.hpp>` | [DAC1 range and binary encoding](docs/dac1.md) |
+| `<dacoexec/arithmetic_decoder.hpp>` | Verified DAC1 decoding |
 | `<dacoexec/encoder.hpp>` | [Native source, sink and completion contracts](docs/encoding.md) |
 | `<dacoexec/rle.hpp>` | Run-length archive encoding and decoder |
 | `<dacoexec/rle_decoder.hpp>` | Incremental DRL1 decoder with caller storage |
@@ -45,10 +50,15 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lzw.hpp>` | [DLW1 LZW archives](docs/lzw.md) |
 | `<dacoexec/lzw_decoder.hpp>` | [Verified DLW1 decoding](docs/lzw.md) |
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
+| `<dacoexec/bwt_rle_decoder.hpp>` | Verified DBR1 decoding |
 | `<dacoexec/context_range.hpp>` | [Order-one and order-two range archives](docs/context_range.md) |
+| `<dacoexec/context_range_decoder.hpp>` | Verified DCR1 decoding |
 | `<dacoexec/ppm3.hpp>` | [Order-three PPM-C and PPM-D archives](docs/ppm3.md) |
+| `<dacoexec/ppm3_decoder.hpp>` | Verified DPC1 decoding |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
+| `<dacoexec/ppm_decoder.hpp>` | Verified DPP1 decoding |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive encoding and verified decoding |
+| `<dacoexec/fse_decoder.hpp>` | Verified DFE1 decoding |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2_decoder.hpp>` | [Strict BZh decoding](docs/bzip2.md) |
@@ -75,8 +85,8 @@ and low-level namespaces have been removed; there are no compatibility wrappers.
 
 ## Codecs
 
-See the [native operation inventory](docs/codec-migration.md) for checked
-operations and [host error handling](docs/codec-migration.md#host-error-handling).
+See [native encoding](docs/encoding.md), [incremental decoding](docs/strict-decoding.md)
+and [host error handling](docs/codec-migration.md#host-error-handling).
 
 For ANS use [DAN1](docs/dan1.md). Every frame selects its own coder and
 starts with fresh model state. The writer estimates probabilities automatically.
@@ -93,8 +103,7 @@ lengths, and CRC32. For example, four ASCII A bytes encode to the packet
 `81 41` in hex. Frames use RAW whenever packets would tie or expand the input.
 The default block is 1 MiB and the maximum is 16 MiB. DRL1 requires a
 DRL1-aware reader. The decoder uses [span I/O](docs/rle.md) and returns
-failures directly. Only the narrow decoder and protocol headers support
-exception-disabled compilation. The [native encoder](docs/encoding.md)
+failures directly. The [native encoder](docs/encoding.md)
 accepts input and output callbacks and returns a checked result.
 
 For repeated sequences use `dacoexec::lz77::encode` and
@@ -168,7 +177,7 @@ counter overflow, and reported I/O failures use `invalid_state`,
 `numeric_overflow`, and `io_error`. Fixed queues and arenas use
 `capacity_exceeded`; exhausted bit or integer input uses `truncated_input`.
 A configured unary-prefix bound uses `codeword_limit_exceeded`, independently
-of decoded-output limits.
+of decoded-output limits. Encoders report a plaintext input cap with `input_limit_exceeded`.
 Allocation failures, stream exceptions enabled by the caller, and exceptions from client ranges, iterators, and sinks propagate
 unchanged. Parallel codecs report `dacoexec::failure`, host exceptions use
 `std::exception_ptr` and cancellation produces a stopped completion.
@@ -573,7 +582,7 @@ The existing presets `unixlike-clang-debug`, `unixlike-clang-release`, `unixlike
 
 * [Dependency setup](README_dependencies.md)
 * [Building](README_building.md)
-* [Troubleshooting](README_troubleshooting.md)
+* [Native qualification](docs/codec-migration.md#native-qualification)
 * [Docker](README_docker.md)
 
 For [four interleaved rANS states](docs/rans4.md), select

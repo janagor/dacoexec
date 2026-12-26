@@ -1,13 +1,13 @@
-# Native codec migration inventory
+# Native support matrix
 
 ## Available operations
 
-Twenty-one codecs expose the [bounded decoder](strict-decoding.md)
+All 21 codec namespaces expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
-`decoder_revision == 1`. The encoder header is `<dacoexec/<name>.hpp>`.
+`decoder_revision == 1`. Call `encode` from `<dacoexec/<name>.hpp>`.
 LZ4 and Snappy also expose `block_decoder_revision == 1` and
-`block_decoder` for externally bounded raw blocks.
+`block_decoder` for raw blocks. Write those blocks with `encode_block`.
 The narrower decoder headers and common result protocol are covered by
 exception-disabled builds. Native allocation and callback errors can still
 propagate as host exceptions outside that profile.
@@ -26,8 +26,8 @@ propagate as host exceptions outside that profile.
 | `ppm` | Each DPP1 frame | None |
 | `ppm3` | Each DPC1 frame, method C or D | None |
 | `fse` | Each DFE1 frame | None |
-| `arithmetic` | Each DAC1 frame, four compressed profiles | Ordered compression and decompression senders |
-| `ans` | Each DAN1 frame, three compressed profiles | Ordered compression and decompression senders |
+| `arithmetic` | Each DAC1 frame, static or adaptive range, fixed or context binary | Ordered compression and decompression senders |
+| `ans` | Each DAN1 frame, rANS, four-lane rANS or tANS | Ordered compression and decompression senders |
 | `deflate` | No checksum in the raw format | None |
 | `zlib` | One Adler-32 stream at EOF | None |
 | `gzip` | Each member after CRC32 and ISIZE | None |
@@ -41,8 +41,107 @@ RAW path, scratch-backed CRC pass and publication state machine. The writers
 share checked callback handling and frame serialization. Each candidate
 accounts for any metadata when choosing between compression and RAW. The
 six ordered senders supply typed codec errors, host exception pointers and
-distinct stop completion. No browser or
-exception-disabled encoder qualification is claimed.
+distinct stop completion. Use the optional `dacoexec::execution` target
+and `<dacoexec/execution.hpp>` with stdexec for these six operations.
+
+### Strict profile
+
+Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 32 public headers
+individually with exceptions disabled and exercises these operations.
+The [memory test](../test/streaming_memory_tests.cpp) counts allocation
+attempts with the decoder, scratch and destination already supplied by
+the caller. Header inclusion alone gives no resource guarantee.
+
+| Headers under `dacoexec/` | Tested without exceptions |
+| --- | --- |
+| `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
+| [21 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 21 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
+| `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |
+| `bwt.hpp`, `mtf.hpp` | BWT inverse with caller scratch and MTF in both directions |
+| `numeric.hpp` | Second differences and reconstruction on 8-bit words, byte and bit shuffles and inverses |
+| `packing.hpp`, `timeseries.hpp` | Fixed-width, frame of reference, Simple-8b and time-series span operations in both directions |
+| `bit.hpp`, `integer.hpp` | Span bit I/O, scalar integer readers and counted Gamma sequences over caller storage |
+
+The [utility probes](../test/cmake/strict/utility_cases.hpp) and [input
+replays](../test/support/utility_schedules.hpp) identify the tested calls.
+Follow the [storage and overlap rules](checked-utilities.md). Other
+utility instantiations and host iterators have ordinary native coverage.
+
+### Native hosts
+
+The [native encoding table](encoding.md) covers callback, block and
+completion contracts. Encoding can allocate. Only a complete result
+certifies success. The [observer](tracing.md) also supports DEFLATE,
+zlib and gzip encoder choices in this native profile.
+
+All [block and integer operations](checked-utilities.md) are available
+to native callers, including forward BWT sorting, all numeric predictors,
+scalar and sequence writers, signed mappings and iterator-backed output.
+`views.hpp` offers host byte, block, bit, MTF and ZigZag adaptors.
+Include `error.hpp` for [message formatting](#host-error-handling) or
+`dacoexec.hpp` for the umbrella. Use the [CLI](../README.md#cli) for
+native archives and supported external stream formats. Raw LZF, LZ4
+and Snappy blocks require the library API.
+
+No browser or WebAssembly operation is qualified. Native tests make
+no claims about browser stacks, heap limits, runtime or integration.
+
+## Native qualification
+
+The final implementation at `adaee38` was tested on Linux x86-64 using
+the locked Nix flake, CMake 4.1.2 and Ninja 1.13.2. Both Debug builds
+used C++20 with extensions disabled, `-O0 -g0` and warnings as errors.
+GCC used the default linker. Clang enabled optional execution and built
+the benchmark targets. This qualification includes no performance runs.
+
+| Configuration | Native tests | Standalone installed headers | C++ documentation examples |
+| --- | ---: | --- | --- |
+| GCC 16.2.0 | 681 passed | 57 public and 195 internal | 17 core examples |
+| Clang 22.1.5 | 730 passed, including 46 execution tests | 58 public and 205 internal | 17 core and 2 execution examples |
+
+Both builds passed the CLI, memory, independent interoperability, core-only
+installation, relocated consumer and embedded consumer checks. Clang
+also passed the installed and embedded execution checks. The final focused
+runs passed 107 GCC and 153 Clang tests. Formatting and changed-line
+`clang-tidy` checks passed. Cppcheck reported no new diagnostics. Its
+scan of the affected test translation units produced the same 43 distinct
+findings as at `7530acc` after normalizing line numbers.
+
+The Linux CLI test limits file size during both compression and
+decompression. Write and flush errors preserved the existing destination
+and left no temporary files.
+
+All C++ blocks in the README and codec guides compiled and ran against
+the installed headers. Fragments used local drivers with the documented
+inputs, a read or write callback, or an inline scheduler for the paired
+senders. The [CLI examples](../README.md#cli) and short-write tests also
+ran against each installed executable. MSVC, Apple Clang and other
+platforms remain unverified.
+
+Both exception-disabled consumers replayed 5,436 generated inputs across
+29 corpus groups. Two complete [mutation passes](../test/mutation/manifest.json)
+each detected 74 of 74 changes at the designated assertions. The clean
+Clang ASan and UBSan build passed all 110 fuzz tests, including the
+independent reference comparisons.
+
+The ten round-trip targets that use the shared host sink adapters
+also ran with `dacoexec_FUZZ_SECONDS=900`, a five-second input timeout
+and a 512 MiB RSS limit. Python independently decoded the resulting
+DEFLATE, zlib and gzip encoder corpora.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `bzip2_round_trip` | 2277844117 | 344054 | 146 |
+| `deflate_round_trip` | 2268337609 | 43530 | 299 |
+| `gzip_round_trip` | 2310334046 | 249343 | 299 |
+| `lz4_frame_round_trip` | 3135030131 | 842443 | 378 |
+| `lz4_round_trip` | 3139286866 | 6732183 | 293 |
+| `lzf_round_trip` | 3147752064 | 1299869 | 271 |
+| `models_round_trip` | 2269379183 | 120938 | 200 |
+| `snappy_frame_round_trip` | 3139043364 | 817717 | 374 |
+| `snappy_round_trip` | 3144598276 | 2171954 | 283 |
+| `zlib_round_trip` | 2283186797 | 121331 | 311 |
 
 ## DAC1 and DAN1 qualification
 

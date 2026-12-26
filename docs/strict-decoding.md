@@ -168,8 +168,7 @@ requires the matching assertion to fail.
 
 Use the [DRL1 step loop](rle.md) with caller-owned scratch. The shared
 protocol and DRL1 decoder headers are tested in C++20 with exceptions
-disabled. The ordinary umbrella and encoding headers still require
-exceptions. Test a clean installation with both consumer variants.
+disabled. The umbrella and encoding headers are outside this profile. Test a clean installation with both consumer variants.
 
 ```sh
 cmake --install out/core --prefix "$PWD/out/prefix"
@@ -210,7 +209,9 @@ with exceptions enabled.
 
 ## Native qualification
 
-The decoder implementations were measured at `3180eec` on Linux x86-64
+See the [current native qualification](codec-migration.md#native-qualification)
+for all supported operations. The initial four decoder implementations
+were measured at `3180eec` on Linux x86-64
 (Intel Core i5-12450H). The runs used the locked Nix flake toolchains,
 CMake 4.1.2 and Ninja 1.13.2. Native debug suites used C++20 with extensions
 disabled and `-O0 -g0`. The GCC and Clang builds exercised the CLI and
@@ -223,10 +224,11 @@ header-only core. The Clang build also enabled execution and benchmarks.
 | Clang with ASan, UBSan and libFuzzer | Whole and fragmented schedules, damaged streams, cancellation, round trips and primitive checks |
 | Other platforms and compilers | No qualification recorded |
 
-Only the strict headers listed above are covered by the exception-disabled
-checks. The umbrella, native encoders, views, CLI and execution layer still
-require exceptions. No browser support is claimed. Both the installed
-and the embedded strict probes link only `dacoexec::dacoexec`.
+The current [strict profile](codec-migration.md#strict-profile) also
+covers selected bounded utility operations. It excludes the umbrella,
+native codec encoders, views, CLI and execution layer. No browser
+support is claimed. Both the installed and the embedded strict probes
+link only `dacoexec::dacoexec`.
 
 ### Storage
 
