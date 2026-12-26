@@ -6,10 +6,20 @@
 #include <cstddef>
 #include <dacoexec/detail/numeric/block.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::numeric {
+[[nodiscard]] constexpr auto layout(std::size_t count, std::size_t width, std::size_t capacity) noexcept -> result<void>
+{
+  if (!valid_width(width) || count % width != 0) {
+    return result<void>::fail({ errc::invalid_argument, field::limits });
+  }
+  if (capacity < count) { return result<void>::fail({ errc::capacity_exceeded, field::output }); }
+  return result<void>::success();
+}
+
 inline auto check_layout(std::size_t size, std::size_t width) -> void
 {
   if (!valid_width(width) || size % width != 0) {

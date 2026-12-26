@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/numeric/predict.hpp>
+#include <dacoexec/detail/numeric/shuffle.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/result.hpp>
@@ -84,6 +85,9 @@ auto fixture(char const *name) -> bytes
 
 auto reject_layout(std::span<std::byte const> input, std::size_t width) -> void
 {
+  auto const status = dacoexec::detail::numeric::layout(input.size(), width, 0);
+  REQUIRE(status.error_if());
+  CHECK(*status.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::limits });
   auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
   CHECK_THROWS_MATCHES(numeric::byte_shuffle(input, width), dacoexec::exception, invalid);
   CHECK_THROWS_MATCHES(numeric::byte_unshuffle(input, width), dacoexec::exception, invalid);
@@ -191,6 +195,12 @@ auto check_patterns(std::array<Word, count> const &patterns) -> void
 // For the inverse, read the corresponding bits from arbitrary plane data.
 auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -> void
 {
+  REQUIRE(dacoexec::detail::numeric::layout(input.size(), width, input.size()).has_value());
+  if (!input.empty()) {
+    auto const small = dacoexec::detail::numeric::layout(input.size(), width, input.size() - 1);
+    REQUIRE(small.error_if());
+    CHECK(small.error_if()->code_ == dacoexec::errc::capacity_exceeded);
+  }
   constexpr std::size_t group = 8;
   auto const count = input.size() / width;
   auto const complete = count - (count % group);
