@@ -5,9 +5,12 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/parallel_decoder.hpp>
+#include <dacoexec/detail/arithmetic/payload.hpp>
+#include <dacoexec/detail/codec/output_frame.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <span>
 #include <string>
 #include <utility>
@@ -141,4 +144,40 @@ TEST_CASE("DAC1 acquired batches finish pending symbols and diagnose malformed m
   REQUIRE(source.diagnostic_);
   CHECK(
     *source.diagnostic_ == dacoexec::failure{ dacoexec::errc::invalid_frame, dacoexec::field::normalized_counts, 176 });
+}
+
+TEST_CASE("DAC1 capped candidates reproduce complete legacy frame bytes", "[arithmetic][compatibility]")
+{
+  namespace impl = dacoexec::detail::arithmetic;
+  using coder = dacoexec::arithmetic::entropy_coder;
+
+  struct destination
+  {
+    std::vector<std::byte> bytes_;
+
+    auto write(std::span<std::byte const> part) -> dacoexec::result<void>
+    {
+      bytes_.insert(bytes_.end(), part.begin(), part.end());
+      return dacoexec::result<void>::success();
+    }
+  };
+
+  dacoexec::detail::codec::output_frame<impl::packed_candidate> frame;
+  std::mt19937 random{ 69 };
+  for (auto selected : { coder::static_range, coder::adaptive_range, coder::binary, coder::context_binary }) {
+    frame.candidate_.coder_ = selected;
+    for (auto alphabet : { 1U, 3U, 17U, 256U }) {
+      for (auto size : { 1U, 4U, 5U, 7U, 8U, 9U, 10U, 11U, 12U, 15U, 16U, 256U, 4096U, 33000U }) {
+        CAPTURE(selected, alphabet, size);
+        std::vector<std::byte> source(size);
+        for (auto &value : source) { value = static_cast<std::byte>(random() % alphabet); }
+        auto const expected = dacoexec::arithmetic::compress(source, { .coder_ = selected });
+        REQUIRE(frame.prepare(source).has_value());
+        CHECK(frame.candidate_.payload_.size() <= size);
+        destination output;
+        REQUIRE(frame.emit(output, source).has_value());
+        CHECK(std::ranges::equal(output.bytes_, std::span(expected).subspan(8, expected.size() - 21)));
+      }
+    }
+  }
 }
