@@ -19,6 +19,7 @@
 #include <dacoexec/gzip_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/image.hpp>// IWYU pragma: export
 #include <dacoexec/integer.hpp>// IWYU pragma: export
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
@@ -29,6 +30,7 @@
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/numeric.hpp>// IWYU pragma: export
 #include <dacoexec/packing.hpp>// IWYU pragma: export
+#include <dacoexec/png.hpp>// IWYU pragma: export
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/rle.hpp>

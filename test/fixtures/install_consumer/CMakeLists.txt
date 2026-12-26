@@ -122,6 +122,7 @@ add_executable(
   context_range_header.cpp
   fse_header.cpp
   deflate_header.cpp
+  png_header.cpp
   zip_header.cpp
   zlib_header.cpp
   gzip_header.cpp
@@ -313,6 +314,9 @@ foreach(
         archive
         zip
         zip_decoder
+        image
+        png
+        png_decoder
         result
         decoder
         trace

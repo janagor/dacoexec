@@ -1,6 +1,7 @@
 """Verify CLI publication on short writes and buffered output errors."""
 
 from pathlib import Path
+import random
 import signal
 import subprocess
 import sys
@@ -60,6 +61,16 @@ def main():
                 if (failure.returncode != 1 or b"I/O error" not in failure.stderr
                         or destination.read_bytes() != b"previous" or set(work.iterdir()) != before):
                     raise AssertionError(failure)
+        (work / "pixels").write_bytes(random.Random(42).randbytes(1536))
+        options = ["--width", "512", "--height", "1", "--force"]
+        subprocess.run([cli, "png-create", "pixels", "image.png", *options], cwd=work, check=True)
+        before = set(work.iterdir())
+        for operation in (["png-create", "pixels", destination.name, *options],
+                          ["png-read", "image.png", destination.name, "--force"]):
+            failure = subprocess.run([cli, *operation], cwd=work, capture_output=True, preexec_fn=limit_output)
+            if (failure.returncode != 1 or b"I/O error" not in failure.stderr
+                    or destination.read_bytes() != b"previous" or set(work.iterdir()) != before):
+                raise AssertionError(failure)
     return 0
 
 

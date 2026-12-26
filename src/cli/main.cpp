@@ -1,6 +1,7 @@
 #include "../decoder_driver.hpp"
 #include "../decoder_storage.hpp"
 #include "../encoder_driver.hpp"
+#include "png.hpp"
 #include "temporary_output.hpp"
 #include "zip.hpp"
 #include <CLI/CLI.hpp>
@@ -424,6 +425,7 @@ try {
   };
   app.require_subcommand(1);
   dacoexec::cli::zip_command const zip(app);
+  dacoexec::cli::png_command const png(app);
   std::string input;
   std::string output;
   std::string algorithm;
@@ -492,6 +494,15 @@ try {
   decompress->add_option("output", output)->required();
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
+  if (png.parsed()) {
+    auto const status = png.run();
+    if (auto const *error = status.error_if()) {
+      return report(*error,
+        error->code_ == dacoexec::errc::unsupported_coder ? "PNG requires a static image with supported critical chunks"
+                                                          : "PNG");
+    }
+    return 0;
+  }
   if (zip.parsed()) {
     auto const status = zip.run();
     if (auto const *error = status.error_if()) {

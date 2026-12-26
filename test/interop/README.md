@@ -51,3 +51,37 @@ The two local headers begin at bytes 0 and 34. The raw DEFLATE body is
 The two 47-byte directory records end at 164. The 22-byte end record
 finishes at 186. The same bytes exercise the exception-disabled and
 allocation probes.
+
+## PNG
+
+Run `python3 test/interop/png_image.py path/to/dacoexec` or CTest
+`interop.png`. Python 3.13.13 with zlib 1.3.2 packs independent chunks,
+checks each CRC and compares the inflated rows to hand-coded filter
+predictions. With `magick` on PATH, ImageMagick 7.1.2-35 and libpng 1.6.59
+also cross-read RGB and RGBA pixels at both sample depths. The fixtures
+are original generated data under this project's terms. Reference code
+is used only for testing. Regenerate the decoder seeds from the project
+root with
+
+```sh
+python3 -B - <<'PY'
+import pathlib, runpy
+for name, data in runpy.run_path("test/interop/png_image.py")["seeds"]().items():
+    pathlib.Path(f"fuzz_test/corpus/png_decoder/{name}.png").write_bytes(data)
+PY
+printf 'filters and rows' >fuzz_test/corpus/png_round_trip/text
+```
+
+The 69-byte RGB seed contains a single unfiltered row with values
+97, 98 and 99. Its IDAT begins at byte 33, the compressed stream at 41,
+the IDAT CRC at 53 and IEND at 57. The tall strict fixture uses the same
+header builder with height 4096 and `zlib.compress(b"\0abc" * 4096)`.
+
+The Clang 22.1.5 ASan/UBSan campaigns used a 900-second budget per
+target with leak detection disabled. `png_decoder` used seed 1863275584,
+a 65,536-byte input cap and 11,973,988 executions. `png_round_trip` used
+seed 2359099277, a 4,096-byte input cap and 571,220 executions. The
+decoder harness compares one-unit split input with a bulk schedule.
+The writer harness varies RGB8 dimensions, filter, interlace and IDAT
+size and checks the decoded sample count and CRC32. The generated inputs
+were replayed with exceptions disabled on GCC 16.2.0 and Clang 22.1.5.

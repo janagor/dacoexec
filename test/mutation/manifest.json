@@ -564,5 +564,26 @@
     "pattern": "crc_ = 0;",
     "replacement": "/* retained */",
     "assertion": 114
+  },
+  {
+    "name": "PNG exact output budget",
+    "header": "detail/png/wire.hpp",
+    "pattern": "value\\.pixel_bytes_ > policy\\.max_output_bytes_",
+    "replacement": "value.pixel_bytes_ >= policy.max_output_bytes_",
+    "assertion": 119
+  },
+  {
+    "name": "PNG final checksum",
+    "header": "png_decoder.hpp",
+    "pattern": "u32\\(fixed_\\) != crc_",
+    "replacement": "false",
+    "assertion": 119
+  },
+  {
+    "name": "PNG publication after verification",
+    "header": "png_decoder.hpp",
+    "pattern": "state_\\.progress_\\.verified_bytes_ = info_\\.pixel_bytes_;",
+    "replacement": "state_.progress_.verified_bytes_ = 0;",
+    "assertion": 120
   }
 ]

@@ -11,6 +11,8 @@ foreach(
   ITEMS errc
         archive
         zip_decoder
+        image
+        png_decoder
         bwt
         mtf
         numeric
@@ -65,6 +67,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           zip
+          png
           huffman
           packing
           timeseries

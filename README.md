@@ -60,6 +60,8 @@ directly and supply caller-owned storage.
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive encoding and verified decoding |
 | `<dacoexec/fse_decoder.hpp>` | Verified DFE1 decoding |
 | `<dacoexec/archive.hpp>` | Shared archive metadata and seekable memory source |
+| `<dacoexec/image.hpp>` | [Checked raster dimensions, channel order, depth and stride](docs/png.md#samples-and-layout) |
+| `<dacoexec/png.hpp>`, `<dacoexec/png_decoder.hpp>` | [Static PNG with all five filters and Adam7](docs/png.md) |
 | `<dacoexec/zip_decoder.hpp>` | [ZIP32 and ZIP64 listing and selected-entry verification](docs/zip.md) |
 | `<dacoexec/zip.hpp>` | [ZIP creation with Store and Deflate](docs/zip.md#writing) |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
@@ -443,6 +445,7 @@ including EOF.
 
 ## CLI
 
+Use [PNG image commands](docs/png.md#cli) for packed raster rows.
 Use [ZIP archive commands](docs/zip.md#cli) for listing, creating or reading a single member by index.
 
 The [format registry](docs/archive-formats.md#registry) maps each selector to
