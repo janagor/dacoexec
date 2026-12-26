@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstdint>
 #include <dacoexec/detail/bit/input.hpp>
+#include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/error.hpp>
@@ -21,13 +22,13 @@ struct window
 
   auto operator==(window const &) const -> bool = default;
 
-  [[nodiscard]] auto width() const -> unsigned { return word_bits - leading_ - trailing_; }
+  [[nodiscard]] auto width() const noexcept -> unsigned { return word_bits - leading_ - trailing_; }
 
-  [[nodiscard]] auto contains(window other) const -> bool
+  [[nodiscard]] auto contains(window other) const noexcept -> bool
   { return leading_ <= other.leading_ && trailing_ <= other.trailing_; }
 };
 
-inline auto significant(std::uint64_t bits) -> window
+inline auto significant(std::uint64_t bits) noexcept -> window
 {
   return { .leading_ = static_cast<unsigned>(std::countl_zero(bits)),
     .trailing_ = static_cast<unsigned>(std::countr_zero(bits)) };
@@ -51,6 +52,30 @@ inline auto read_window(bit::input &reader) noexcept -> result<window>
 class values
 {
 public:
+  auto write(bit::bounded_output &writer, std::uint64_t bits) noexcept -> result<void>
+  {
+    auto const diff = previous_ ^ bits;
+    previous_ = bits;
+    if (first_) {
+      first_ = false;
+      return bit::write_low(writer, bits, word_bits);
+    }
+    auto const changed = writer.write_bit(diff != 0);
+    if (!changed.has_value() || diff == 0) { return changed; }
+    auto const exact = significant(diff);
+    auto const fresh = !active_.contains(exact);
+    auto const mode = writer.write_bit(fresh);
+    if (!mode.has_value()) { return mode; }
+    if (fresh) {
+      active_ = exact;
+      auto const leading = writer.write_bits({ exact.leading_, metadata_bits });
+      if (!leading.has_value()) { return leading; }
+      auto const width = writer.write_bits({ exact.width() - 1, metadata_bits });
+      if (!width.has_value()) { return width; }
+    }
+    return bit::write_low(writer, diff >> active_.trailing_, active_.width());
+  }
+
   auto write(integer_coding::bit_output auto &writer, std::uint64_t bits) -> void
   {
     auto const difference = previous_ ^ bits;

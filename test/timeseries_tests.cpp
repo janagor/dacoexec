@@ -149,6 +149,14 @@ TEST_CASE("Value windows persist across unchanged samples and reuse contained XO
   auto const padding = writer.finish();
   CHECK((wire.size() * 8) - padding == 64 + 18 + 1 + 6 + 6 + 78 + 66);
   dacoexec::detail::bit::input cursor;
+  bytes buffer(wire.size());
+  dacoexec::detail::bit::bounded_output bounded(buffer);
+  fields::values emitting;
+  for (auto bits : words) { REQUIRE(emitting.write(bounded, bits).has_value()); }
+  auto const closed = bounded.finish();
+  REQUIRE(closed.value_if());
+  CHECK(*closed.value_if() == padding);
+  CHECK(buffer == wire);
   REQUIRE(cursor.reset(wire, (wire.size() * 8) - padding).has_value());
   fields::values checked;
   for (auto bits : words) {
