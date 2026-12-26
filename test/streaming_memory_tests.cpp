@@ -598,9 +598,10 @@ auto check_packing_memory() -> void
     auto const encoding = writer.bytes();
     peak_allocations const reader;
     {
-      auto const decoded = decode(encoded);
+      std::array<std::uint64_t, count> decoded{};
+      auto const status = decode(encoded, decoded);
       std::atomic_signal_fence(std::memory_order_seq_cst);
-      if (!std::ranges::equal(decoded, input) || reader.bytes() > sizeof(input) + overhead
+      if (!status.has_value() || !std::ranges::equal(decoded, input) || reader.attempts() != 0
           || encoding > limit + overhead) {
         throw std::logic_error("Packing memory check failed");
       }
@@ -610,15 +611,15 @@ auto check_packing_memory() -> void
     std::cout << "packing encode=" << encoding << " decode=" << reader.bytes() << '\n';
   };
   check([](auto const &data) -> auto { return packing::pack(data, width); },
-    [](auto const &data) -> auto { return packing::unpack(data, width, count); },
+    [](auto const &data, auto &out) -> auto { return packing::unpack(data, width, count, out); },
     count);
   check(
     packing::encode_for,
-    [](auto const &data) -> auto { return packing::decode_for(data, count); },
+    [](auto const &data, auto &out) -> auto { return packing::decode_for(data, count, out); },
     sizeof(input) + headers);
   check(
     packing::encode_simple8b,
-    [](auto const &data) -> auto { return packing::decode_simple8b(data, count); },
+    [](auto const &data, auto &out) -> auto { return packing::decode_simple8b(data, count, out); },
     sizeof(input));
 }
 

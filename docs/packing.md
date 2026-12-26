@@ -2,8 +2,8 @@
 
 Include `<dacoexec/packing.hpp>` for six block operations in
 `dacoexec::packing`. Encoders take a span of unsigned 64-bit words and
-return a byte vector. Decoders take a byte span and return a vector of
-unsigned 64-bit words. The caller supplies the complete byte extent and
+return a byte vector. Decoders take a byte span, write into a caller span of
+unsigned 64-bit words and return `result<void>`. The caller supplies the complete byte extent and
 the **original word count**. Keep the count with your data. For example,
 the same empty byte string can mean any number of zero-width fields.
 The API has no file header, checksum, stream state or CLI selector.
@@ -21,9 +21,10 @@ int main()
   auto const frames = packing::encode_for(words);
   auto const simple = packing::encode_simple8b(words);
   packing::decode_options const limits{.max_input_bytes_ = 64, .max_words_ = 3};
-  return packing::unpack(fixed, 9, words.size(), limits) == words
-      && packing::decode_for(frames, words.size(), limits) == words
-      && packing::decode_simple8b(simple, words.size(), limits) == words ? 0 : 1;
+  std::vector<std::uint64_t> restored(words.size());
+  return packing::unpack(fixed, 9, words.size(), restored, limits).has_value() && restored == words
+      && packing::decode_for(frames, words.size(), restored, limits).has_value() && restored == words
+      && packing::decode_simple8b(simple, words.size(), restored, limits).has_value() && restored == words ? 0 : 1;
 }
 ```
 
@@ -87,16 +88,16 @@ including an empty sequence of groups for zero words.
 ## Bounds and errors
 
 A decoder checks `decode_options::max_input_bytes_` (default 32 MiB)
-then `max_words_` (default 2,097,152 words, or 16 MiB) before allocating.
+then `max_words_` (default 2,097,152 words, or 16 MiB) before expanding.
 These limits apply to zero-width and implicit groups too. Supply larger
 limits explicitly when decoding a larger block. Encoders use the supplied
-word extent. A failed operation publishes no result. Allocation exceptions
-propagate. Other failures throw `dacoexec::exception` with these codes.
+word extent. Discard destination contents on failure. Decoders do not allocate.
+Encoders still throw `dacoexec::exception` with these codes.
 
 | Code | Reason |
 | --- | --- |
 | `invalid_argument` | Caller width above 64 or a value outside the encoder's domain |
-| `capacity_exceeded` | Encoded input exceeds its byte limit |
+| `capacity_exceeded` | Encoded input exceeds its byte limit or destination is short |
 | `output_limit_exceeded` | Requested count exceeds its word limit |
 | `numeric_overflow` | Unrepresentable result size or frame reconstruction overflow |
 | `truncated_input` | Short fields, header or word, or insufficient Simple-8b groups |
@@ -104,8 +105,7 @@ propagate. Other failures throw `dacoexec::exception` with these codes.
 
 All operations run in O(n + b) time for n words and b input or output
 bytes. Each selector search considers at most 16 fixed-size groups.
-The only heap storage requested on success is the result vector. Decoding
-requests 8n bytes. Encoding requests these capacities, excluding allocator
+Decoding needs 8n bytes of caller storage. Encoding requests these capacities, excluding allocator
 overhead and any implementation-specific over-allocation.
 
 | Encoding | Requested bytes |

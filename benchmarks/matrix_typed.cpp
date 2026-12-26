@@ -210,7 +210,11 @@ void add_words(std::string const &name)
       inverse,
       plain,
       [=](auto data) -> bytes { return pack::pack(data, width); },
-      [=](view data) -> words { return pack::unpack(data, width, count); },
+      [=](view data) -> words {
+        words out(count);
+        if (!pack::unpack(data, width, count, out).has_value()) { throw std::logic_error("Packing mismatch"); }
+        return out;
+      },
       false);
   });
   add("integer/for/" + name, [=](benchmark::State &state, bool inverse) -> void {
@@ -219,7 +223,11 @@ void add_words(std::string const &name)
       inverse,
       integers(name),
       pack::encode_for,
-      [](view data) -> words { return pack::decode_for(data, count); },
+      [](view data) -> words {
+        words out(count);
+        if (!pack::decode_for(data, count, out).has_value()) { throw std::logic_error("Packing mismatch"); }
+        return out;
+      },
       false);
   });
   add("integer/simple8b/" + name, [=](benchmark::State &state, bool inverse) -> void {
@@ -228,7 +236,11 @@ void add_words(std::string const &name)
       inverse,
       integers(name),
       pack::encode_simple8b,
-      [](view data) -> words { return pack::decode_simple8b(data, count); },
+      [](view data) -> words {
+        words out(count);
+        if (!pack::decode_simple8b(data, count, out).has_value()) { throw std::logic_error("Packing mismatch"); }
+        return out;
+      },
       false);
   });
   auto const predict = [name](std::string const &label, auto encode, auto decode) -> void {

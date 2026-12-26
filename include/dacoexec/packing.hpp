@@ -8,6 +8,7 @@
 #include <dacoexec/detail/packing/frame.hpp>
 #include <dacoexec/detail/packing/simple8b.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
@@ -29,13 +30,6 @@ inline auto check_count(std::size_t count) -> void
   if (count > std::vector<std::uint64_t>{}.max_size()) { throw exception(errc::numeric_overflow); }
 }
 
-inline auto check_decode(std::span<std::byte const> input, std::size_t count, dacoexec::packing::decode_options options)
-  -> void
-{
-  if (input.size() > options.max_input_bytes_) { throw exception(errc::capacity_exceeded); }
-  if (count > options.max_words_) { throw exception(errc::output_limit_exceeded); }
-  check_count(count);
-}
 }// namespace dacoexec::detail::packing
 
 namespace dacoexec::packing {
@@ -52,16 +46,17 @@ namespace dacoexec::packing {
 }
 
 //! Unpack exactly count words, including count zeros for an empty width-zero block.
-[[nodiscard]] inline auto
-  unpack(std::span<std::byte const> input, std::size_t width, std::size_t count, decode_options options = {})
-    -> std::vector<std::uint64_t>
+[[nodiscard]] inline auto unpack(std::span<std::byte const> input,
+  std::size_t width,
+  std::size_t count,
+  std::span<std::uint64_t> output,
+  decode_options options = {}) noexcept -> result<void>
 {
-  if (width > detail::packing::word_bits) { throw exception(errc::invalid_argument); }
-  detail::packing::check_decode(input, count, options);
-  detail::packing::require_extent(input, detail::packing::packed_size(count, width));
-  std::vector<std::uint64_t> output(count);
-  detail::packing::read_fields(input, output, width);
-  return output;
+  if (width > detail::packing::word_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  auto const checked =
+    detail::packing::check_input(input, count, output.size(), options.max_input_bytes_, options.max_words_);
+  if (!checked.has_value()) { return checked; }
+  return detail::packing::read_block(input, output.first(count), width);
 }
 
 //! Write consecutive blocks of up to 128 words, each relative to its minimum.
@@ -72,11 +67,15 @@ namespace dacoexec::packing {
 }
 
 //! Recover count words from minimal-width frames of reference.
-[[nodiscard]] inline auto decode_for(std::span<std::byte const> input, std::size_t count, decode_options options = {})
-  -> std::vector<std::uint64_t>
+[[nodiscard]] inline auto decode_for(std::span<std::byte const> input,
+  std::size_t count,
+  std::span<std::uint64_t> output,
+  decode_options options = {}) noexcept -> result<void>
 {
-  detail::packing::check_decode(input, count, options);
-  return detail::packing::decode_frames(input, count);
+  auto const checked =
+    detail::packing::check_input(input, count, output.size(), options.max_input_bytes_, options.max_words_);
+  if (!checked.has_value()) { return checked; }
+  return detail::packing::read_frames(input, output.first(count));
 }
 
 //! Greedily group values below 2^60 and write little-endian Simple-8b words.
@@ -89,10 +88,14 @@ namespace dacoexec::packing {
 //! Expand whole selector groups to exactly count words, including implicit runs of ones.
 [[nodiscard]] inline auto decode_simple8b(std::span<std::byte const> input,
   std::size_t count,
-  decode_options options = {}) -> std::vector<std::uint64_t>
+  std::span<std::uint64_t> output,
+  decode_options options = {}) noexcept -> result<void>
 {
-  detail::packing::check_decode(input, count, options);
-  return detail::packing::decode_simple8b(input, count);
+  auto const checked =
+    detail::packing::check_input(input, count, output.size(), options.max_input_bytes_, options.max_words_);
+  if (!checked.has_value()) { return checked; }
+  return detail::packing::read_groups(input, output.first(count));
 }
+
 }// namespace dacoexec::packing
 #endif

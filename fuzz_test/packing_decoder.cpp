@@ -1,7 +1,8 @@
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/packing.hpp>
 #include <span>
 
@@ -19,20 +20,17 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const width = input.front();
   auto const count = input.subspan(1).front() + (std::size_t{ input.first(prefix).back() } << byte_bits);
   auto const block = std::as_bytes(input.subspan(prefix));
-  auto const attempt = [count](auto decode, errc extra) -> void {
-    try {
-      auto const result = decode();
-      if (result.size() != count || result.size() > options.max_words_) { std::abort(); }
-    } catch (dacoexec::exception const &error) {
-      auto const code = error.code();
-      if (code != errc::invalid_payload && code != errc::truncated_input && code != errc::output_limit_exceeded
-          && code != extra) {
-        throw;
-      }
-    }
+  std::array<std::uint64_t, options.max_words_> output{};
+  auto const valid = [count](dacoexec::result<void> status, errc extra) -> bool {
+    if (status.has_value()) { return count <= options.max_words_; }
+    auto const code = status.error_if()->code_;
+    return code == errc::invalid_payload || code == errc::truncated_input || code == errc::output_limit_exceeded
+           || code == extra;
   };
-  attempt([&]() -> auto { return packing::unpack(block, width, count, options); }, errc::invalid_argument);
-  attempt([&]() -> auto { return packing::decode_for(block, count, options); }, errc::numeric_overflow);
-  attempt([&]() -> auto { return packing::decode_simple8b(block, count, options); }, errc::invalid_payload);
+  if (!valid(packing::unpack(block, width, count, output, options), errc::invalid_argument)
+      || !valid(packing::decode_for(block, count, output, options), errc::numeric_overflow)
+      || !valid(packing::decode_simple8b(block, count, output, options), errc::invalid_payload)) {
+    std::abort();
+  }
   return 0;
 }

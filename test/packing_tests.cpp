@@ -23,6 +23,37 @@ using words = std::vector<std::uint64_t>;
 using bytes = std::vector<std::byte>;
 constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
 
+void reject(dacoexec::result<void> result, errc code)
+{
+  REQUIRE(result.error_if());
+  CHECK(result.error_if()->code_ == code);
+}
+
+auto read_unpack(std::span<std::byte const> input,
+  std::size_t width,
+  std::size_t count,
+  packing::decode_options options = {}) -> words
+{
+  words output(count);
+  REQUIRE(packing::unpack(input, width, count, output, options).has_value());
+  return output;
+}
+
+auto read_decode_for(std::span<std::byte const> input, std::size_t count, packing::decode_options options = {}) -> words
+{
+  words output(count);
+  REQUIRE(packing::decode_for(input, count, output, options).has_value());
+  return output;
+}
+
+auto read_decode_simple8b(std::span<std::byte const> input, std::size_t count, packing::decode_options options = {})
+  -> words
+{
+  words output(count);
+  REQUIRE(packing::decode_simple8b(input, count, output, options).has_value());
+  return output;
+}
+
 auto reference_pack(words const &values, std::size_t width) -> bytes
 {
   bytes result;
@@ -42,6 +73,7 @@ auto reference_pack(words const &values, std::size_t width) -> bytes
 // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers) Wire boundary examples.
 TEST_CASE("Packed fields cross bytes and words at every width", "[packing]")
 {
+  words storage(241);
   std::mt19937_64 random(291);
   for (std::size_t width = 0; width <= 64; ++width) {
     auto const mask = width == 64 ? maximum : (std::uint64_t{ 1 } << width) - 1;
@@ -49,53 +81,57 @@ TEST_CASE("Packed fields cross bytes and words at every width", "[packing]")
     for (int i = 0; i < 127; ++i) { values.push_back(random() & mask); }
     auto const expected = reference_pack(values, width);
     words restored(values.size());
-    REQUIRE(dacoexec::detail::packing::read_block(expected, restored, width).has_value());
+    REQUIRE(packing::unpack(expected, width, restored.size(), restored).has_value());
     CHECK(restored == values);
     CHECK(packing::pack(values, width) == expected);
-    CHECK(packing::unpack(expected, width, values.size()) == values);
+    CHECK(read_unpack(expected, width, values.size()) == values);
     if (width < 64) {
       values.back() = mask + 1;
       CHECK_THROWS_MATCHES(packing::pack(values, width), exception, error_is(errc::invalid_argument));
     }
   }
   for (std::size_t cut = 0; cut < sizeof(maximum); ++cut) {
-    CHECK_THROWS_MATCHES(packing::unpack(bytes(cut), 64, 1), exception, error_is(errc::truncated_input));
+    reject(packing::unpack(bytes(cut), 64, 1, storage), errc::truncated_input);
   }
   CHECK(packing::pack({}, 64).empty());
-  CHECK(packing::unpack({}, 0, 0, { 0, 0 }).empty());
+  CHECK(read_unpack({}, 0, 0, { 0, 0 }).empty());
 }
 
 TEST_CASE("Packed fields require exact extents and bounded counts even without bytes", "[packing]")
 {
+  words storage(241);
   bytes const block{ std::byte{ 7 } };
   words restored(1);
-  auto const nonzero = dacoexec::detail::packing::read_block(block, restored, 2);
+  auto const nonzero = packing::unpack(block, 2, 1, restored);
   REQUIRE(nonzero.error_if());
   CHECK(*nonzero.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::padding, 2 });
-  auto const missing = dacoexec::detail::packing::read_block(block, restored, 9);
+  auto const missing = packing::unpack(block, 9, 1, restored);
   REQUIRE(missing.error_if());
   CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::body, 8 });
   CHECK_THROWS_MATCHES(packing::pack({}, 65), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(packing::unpack({}, 65, 0), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(packing::unpack(block, 2, 1), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(packing::unpack(block, 0, 1), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(packing::unpack(block, 3, 3), exception, error_is(errc::truncated_input));
-  CHECK_THROWS_MATCHES(packing::unpack(block, 3, 1, { 0, 1 }), exception, error_is(errc::capacity_exceeded));
-  CHECK_THROWS_MATCHES(packing::unpack({}, 0, 1, { 0, 0 }), exception, error_is(errc::output_limit_exceeded));
-  CHECK(packing::unpack({}, 0, 1, { 0, 1 }) == words{ 0 });
-  CHECK(packing::unpack({}, 0, packing::default_word_count).size() == packing::default_word_count);
-  CHECK_THROWS_MATCHES(
-    packing::unpack({}, 0, packing::default_word_count + 1), exception, error_is(errc::output_limit_exceeded));
-  CHECK(packing::unpack(block, 3, 1, { 1, 2 }) == words{ 7 });
+  reject(packing::unpack({}, 65, 0, storage), errc::invalid_argument);
+  reject(packing::unpack(block, 2, 1, storage), errc::invalid_payload);
+  reject(packing::unpack(block, 0, 1, storage), errc::invalid_payload);
+  reject(packing::unpack(block, 3, 3, storage), errc::truncated_input);
+  reject(packing::unpack(block, 3, 1, storage, { 0, 1 }), errc::capacity_exceeded);
+  reject(packing::unpack({}, 0, 1, storage, { 0, 0 }), errc::output_limit_exceeded);
+  CHECK(read_unpack({}, 0, 1, { 0, 1 }) == words{ 0 });
+  CHECK(read_unpack({}, 0, packing::default_word_count).size() == packing::default_word_count);
+  reject(packing::unpack({}, 0, packing::default_word_count + 1, storage), errc::output_limit_exceeded);
+  CHECK(read_unpack(block, 3, 1, { 1, 2 }) == words{ 7 });
+  reject(packing::unpack(block, 3, 1, {}), errc::capacity_exceeded);
+  reject(packing::decode_for({}, 1, {}), errc::capacity_exceeded);
+  reject(packing::decode_simple8b({}, 1, {}), errc::capacity_exceeded);
   constexpr auto huge = std::numeric_limits<std::size_t>::max();
-  CHECK_THROWS_MATCHES(packing::unpack({}, 0, huge), exception, error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(packing::unpack({}, 64, huge, { 0, huge }), exception, error_is(errc::numeric_overflow));
+  reject(packing::unpack({}, 0, huge, storage), errc::output_limit_exceeded);
+  reject(packing::unpack({}, 64, huge, storage, { 0, huge }), errc::numeric_overflow);
 }
 
 TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 words", "[packing]")
 {
+  words storage(241);
   CHECK(packing::encode_for({}).empty());
-  CHECK(packing::decode_for({}, 0, { 0, 0 }).empty());
+  CHECK(read_decode_for({}, 0, { 0, 0 }).empty());
   for (auto count : { 1U, 127U, 128U, 129U, 256U, 257U }) {
     words values(count, maximum);
     bytes expected;
@@ -105,43 +141,41 @@ TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 w
     }
     CHECK(packing::encode_for(values) == expected);
     words restored(count);
-    REQUIRE(dacoexec::detail::packing::read_frames(expected, restored).has_value());
+    REQUIRE(packing::decode_for(expected, count, restored).has_value());
     CHECK(restored == values);
-    CHECK(packing::decode_for(expected, count) == values);
+    CHECK(read_decode_for(expected, count) == values);
     values.front() = 0;
-    CHECK(packing::decode_for(packing::encode_for(values), count) == values);
+    CHECK(read_decode_for(packing::encode_for(values), count) == values);
   }
   words const values{ 259, 257, 260 };
   bytes const expected{ std::byte{ 1 }, std::byte{ 1 }, {}, {}, {}, {}, {}, {}, std::byte{ 2 }, std::byte{ 0x32 } };
   CHECK(packing::encode_for(values) == expected);
-  CHECK(packing::decode_for(expected, 3) == values);
+  CHECK(read_decode_for(expected, 3) == values);
   for (std::size_t cut = 0; cut < expected.size(); ++cut) {
-    CHECK_THROWS_MATCHES(
-      packing::decode_for(std::span(expected).first(cut), 3), exception, error_is(errc::truncated_input));
+    reject(packing::decode_for(std::span(expected).first(cut), 3, storage), errc::truncated_input);
   }
 }
 
 TEST_CASE("Frames reject invalid metadata, padding and reconstruction overflow", "[packing]")
 {
+  words storage(241);
   auto wire = packing::encode_for(words{ maximum - 1, maximum });
-  CHECK_THROWS_MATCHES(
-    packing::decode_for(wire, 2, { wire.size(), 1 }), exception, error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(
-    packing::decode_for(wire, 2, { wire.size() - 1, 2 }), exception, error_is(errc::capacity_exceeded));
+  reject(packing::decode_for(wire, 2, storage, { wire.size(), 1 }), errc::output_limit_exceeded);
+  reject(packing::decode_for(wire, 2, storage, { wire.size() - 1, 2 }), errc::capacity_exceeded);
   wire.front() = std::byte{ 255 };
-  CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::numeric_overflow));
+  reject(packing::decode_for(wire, 2, storage), errc::numeric_overflow);
   wire.front() = std::byte{};
   for (auto field : { 0, 3, 6 }) {
     wire.back() = static_cast<std::byte>(field);
-    CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::invalid_payload));
+    reject(packing::decode_for(wire, 2, storage), errc::invalid_payload);
   }
   wire.at(8) = std::byte{ 65 };
-  CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::invalid_payload));
+  reject(packing::decode_for(wire, 2, storage), errc::invalid_payload);
   words restored(2);
-  auto const invalid = dacoexec::detail::packing::read_frames(wire, restored);
+  auto const invalid = packing::decode_for(wire, 2, restored);
   REQUIRE(invalid.error_if());
   CHECK(*invalid.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::code_length, 64 });
-  CHECK_THROWS_MATCHES(packing::decode_for(wire, 0), exception, error_is(errc::invalid_payload));
+  reject(packing::decode_for(wire, 0, storage), errc::invalid_payload);
 }
 
 TEST_CASE("All Simple-8b selectors match InfluxDB numeric words before serialization", "[packing]")
@@ -166,50 +200,50 @@ TEST_CASE("All Simple-8b selectors match InfluxDB numeric words before serializa
     auto const wire = reference_pack({ expected }, 64);
     CHECK(packing::encode_simple8b(values) == wire);
     words restored(count);
-    REQUIRE(dacoexec::detail::packing::read_groups(wire, restored).has_value());
+    REQUIRE(packing::decode_simple8b(wire, count, restored).has_value());
     CHECK(restored == values);
-    CHECK(packing::decode_simple8b(wire, count) == values);
+    CHECK(read_decode_simple8b(wire, count) == values);
   }
   words mixed(360, 1);
   mixed.push_back(2);
   auto const wire = reference_pack({ 0, std::uint64_t{ 1 } << 60U, (std::uint64_t{ 15 } << 60U) + 2 }, 64);
   CHECK(packing::encode_simple8b(mixed) == wire);
-  CHECK(packing::decode_simple8b(wire, mixed.size()) == mixed);
+  CHECK(read_decode_simple8b(wire, mixed.size()) == mixed);
 }
 
 TEST_CASE("Simple-8b checks counts, implicit runs, field range and unused bits", "[packing]")
 {
+  words storage(241);
   CHECK(packing::encode_simple8b({}).empty());
-  CHECK(packing::decode_simple8b({}, 0, { 0, 0 }).empty());
+  CHECK(read_decode_simple8b({}, 0, { 0, 0 }).empty());
   CHECK_THROWS_MATCHES(
     packing::encode_simple8b(words{ 0, std::uint64_t{ 1 } << 60U }), exception, error_is(errc::invalid_argument));
   bytes wire(8);
   for (std::size_t cut = 0; cut < wire.size(); ++cut) {
-    CHECK_THROWS_MATCHES(
-      packing::decode_simple8b(std::span(wire).first(cut), 240), exception, error_is(errc::truncated_input));
+    reject(packing::decode_simple8b(std::span(wire).first(cut), 240, storage), errc::truncated_input);
   }
   words small(239);
-  auto const extra = dacoexec::detail::packing::read_groups(wire, small);
+  auto const extra = packing::decode_simple8b(wire, 239, small);
   REQUIRE(extra.error_if());
   CHECK(*extra.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::selector, 60 });
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 239), exception, error_is(errc::invalid_payload));
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 241), exception, error_is(errc::truncated_input));
-  CHECK_THROWS_MATCHES(
-    packing::decode_simple8b(wire, 240, { 8, 239 }), exception, error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 240, { 7, 240 }), exception, error_is(errc::capacity_exceeded));
-  CHECK(packing::decode_simple8b(wire, 240, { 8, 240 }) == words(240, 1));
+  reject(packing::decode_simple8b(wire, 239, storage), errc::invalid_payload);
+  reject(packing::decode_simple8b(wire, 241, storage), errc::truncated_input);
+  reject(packing::decode_simple8b(wire, 240, storage, { 8, 239 }), errc::output_limit_exceeded);
+  reject(packing::decode_simple8b(wire, 240, storage, { 7, 240 }), errc::capacity_exceeded);
+  CHECK(read_decode_simple8b(wire, 240, { 8, 240 }) == words(240, 1));
   wire.front() = std::byte{ 1 };
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 240), exception, error_is(errc::invalid_payload));
+  reject(packing::decode_simple8b(wire, 240, storage), errc::invalid_payload);
   wire.back() = std::byte{ 0x10 };
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 120), exception, error_is(errc::invalid_payload));
+  reject(packing::decode_simple8b(wire, 120, storage), errc::invalid_payload);
   wire.back() = std::byte{ 0x81 };
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 8), exception, error_is(errc::invalid_payload));
+  reject(packing::decode_simple8b(wire, 8, storage), errc::invalid_payload);
   wire.back() = std::byte{ 0x91 };
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 7), exception, error_is(errc::invalid_payload));
+  reject(packing::decode_simple8b(wire, 7, storage), errc::invalid_payload);
 }
 
 TEST_CASE("Packed integer profiles accept varied data at exact and relaxed limits", "[packing]")
 {
+  words storage(241);
   words values(256);
   for (std::size_t i = 0; i < values.size(); ++i) { values.at(i) = i; }
   values.insert(values.end(), 240, 1);
@@ -222,19 +256,16 @@ TEST_CASE("Packed integer profiles accept varied data at exact and relaxed limit
   CHECK(fixed == reference_pack(values, 8));
   for (auto slack : { 0U, 1U }) {
     auto const cap = values.size() + slack;
-    CHECK(packing::unpack(fixed, 8, values.size(), { fixed.size() + slack, cap }) == values);
-    CHECK(packing::decode_for(frames, values.size(), { frames.size() + slack, cap }) == values);
-    CHECK(packing::decode_simple8b(simple, values.size(), { simple.size() + slack, cap }) == values);
+    CHECK(read_unpack(fixed, 8, values.size(), { fixed.size() + slack, cap }) == values);
+    CHECK(read_decode_for(frames, values.size(), { frames.size() + slack, cap }) == values);
+    CHECK(read_decode_simple8b(simple, values.size(), { simple.size() + slack, cap }) == values);
   }
-  CHECK_THROWS_MATCHES(packing::unpack(fixed, 8, values.size(), { fixed.size(), values.size() - 1 }),
-    exception,
-    error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(packing::decode_for(frames, values.size(), { frames.size(), values.size() - 1 }),
-    exception,
-    error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(packing::decode_simple8b(simple, values.size(), { simple.size(), values.size() - 1 }),
-    exception,
-    error_is(errc::output_limit_exceeded));
+  reject(packing::unpack(fixed, 8, values.size(), storage, { fixed.size(), values.size() - 1 }),
+    errc::output_limit_exceeded);
+  reject(packing::decode_for(frames, values.size(), storage, { frames.size(), values.size() - 1 }),
+    errc::output_limit_exceeded);
+  reject(packing::decode_simple8b(simple, values.size(), storage, { simple.size(), values.size() - 1 }),
+    errc::output_limit_exceeded);
 }
 
 // NOLINTEND(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)

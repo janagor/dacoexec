@@ -36,39 +36,6 @@ inline constexpr std::size_t header_size = sizeof(std::uint64_t) + 1;
   return output;
 }
 
-inline auto restore_block(bytes &input, std::span<std::uint64_t> block) -> void
-{
-  auto const base = take_word(input);
-  if (input.empty()) { throw exception(errc::truncated_input); }
-  auto const width = std::to_integer<std::uint8_t>(input.front());
-  input = input.subspan(1);
-  if (width > word_bits) { throw exception(errc::invalid_payload, "Invalid residual width"); }
-  auto const size = packed_size(block.size(), width);
-  if (input.size() < size) { throw exception(errc::truncated_input); }
-  read_fields(input.first(size), block, width);
-  input = input.subspan(size);
-  auto const [low, high] = std::ranges::minmax_element(block);
-  if (*high > std::numeric_limits<std::uint64_t>::max() - base) { throw exception(errc::numeric_overflow); }
-  if (*low != 0 || std::bit_width(*high) != width) {
-    throw exception(errc::invalid_payload, "Nonminimal frame of reference");
-  }
-  for (auto &value : block) { value += base; }
-}
-
-[[nodiscard]] inline auto decode_frames(bytes input, std::size_t count) -> std::vector<std::uint64_t>
-{
-  if (input.size() < header_bytes(count)) { throw exception(errc::truncated_input); }
-  std::vector<std::uint64_t> output(count);
-  std::span remaining(output);
-  while (!remaining.empty()) {
-    auto const block = remaining.first(std::min(block_words, remaining.size()));
-    restore_block(input, block);
-    remaining = remaining.subspan(block.size());
-  }
-  require_extent(input, 0);
-  return output;
-}
-
 [[nodiscard]] inline auto read_frames(bytes input, std::span<std::uint64_t> output) noexcept -> result<void>
 {
   auto const end = input.size();

@@ -73,43 +73,16 @@ inline constexpr std::array<group, 16> selectors{ { { .count_ = 240, .width_ = 0
   return output;
 }
 
-[[nodiscard]] inline auto decode_simple8b(bytes input, std::size_t count) -> std::vector<std::uint64_t>
-{
-  if (input.size() % sizeof(std::uint64_t) != 0) { throw exception(errc::truncated_input); }
-  auto const extent = input.size() / sizeof(std::uint64_t);
-  if (extent > count) { throw exception(errc::invalid_payload); }
-  if (count != 0 && extent <= (count - 1) / selectors.front().count_) { throw exception(errc::truncated_input); }
-  std::vector<std::uint64_t> output;
-  output.reserve(count);
-  while (!input.empty()) {
-    auto const word = take_word(input);
-    auto const layout = selectors.at(static_cast<std::uint8_t>(word >> payload_bits));
-    if (layout.count_ > count - output.size()) { throw exception(errc::invalid_payload, "Excess Simple-8b values"); }
-    auto payload = word & ((std::uint64_t{ 1 } << payload_bits) - 1);
-    auto const mask = (std::uint64_t{ 1 } << layout.width_) - 1;
-    for (std::size_t i = 0; i < layout.count_; ++i) {
-      output.push_back(layout.width_ == 0 ? 1 : payload & mask);
-      payload >>= layout.width_;
-    }
-    if (payload != 0) { throw exception(errc::invalid_payload, "Nonzero Simple-8b padding"); }
-  }
-  if (output.size() != count) { throw exception(errc::truncated_input); }
-  return output;
-}
-
 [[nodiscard]] inline auto read_groups(bytes input, std::span<std::uint64_t> output) noexcept -> result<void>
 {
   auto const end = input.size();
   auto const truncated = result<void>::fail({ errc::truncated_input, field::body, bit_index(end) });
   if (end % sizeof(std::uint64_t) != 0) { return truncated; }
   auto const extent = end / sizeof(std::uint64_t);
-  if (extent > output.size()) {
-    return result<void>::fail(
-      { errc::invalid_payload, field::end_of_stream, bit_index(output.size() * sizeof(std::uint64_t)) });
-  }
   if (!output.empty() && extent <= (output.size() - 1) / selectors.front().count_) { return truncated; }
   while (!input.empty()) {
     auto const start = bit_index(end - input.size());
+    if (output.empty()) { return result<void>::fail({ errc::invalid_payload, field::end_of_stream, start }); }
     auto const word = read_word(input);
     auto const layout = std::span(selectors).subspan(static_cast<std::uint8_t>(word >> payload_bits)).front();
     if (layout.count_ > output.size()) {

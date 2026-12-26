@@ -111,7 +111,11 @@ int main()
     }
   }
   std::vector<std::uint64_t> const words{ 1, 2, 3 };
-  if (dacoexec::packing::decode_for(dacoexec::packing::encode_for(words), words.size()) != words) { return 1; }
+  std::vector<std::uint64_t> unpacked(words.size());
+  if (!dacoexec::packing::decode_for(dacoexec::packing::encode_for(words), words.size(), unpacked).has_value()
+      || unpacked != words) {
+    return 1;
+  }
   namespace ts = dacoexec::timeseries;
   std::vector<ts::sample> const points{
     { .timestamp_ = 1, .value_bits_ = 0 }, { .timestamp_ = 2, .value_bits_ = 1 }, { .timestamp_ = 3, .value_bits_ = 0 }
