@@ -78,7 +78,7 @@ int main()
     return 1;
   }
   // NOLINTEND(misc-include-cleaner)
-  if (dacoexec::lz78::decompress(dacoexec::lz78::compress(input)) != input) { return 1; }
+  if (!decode_fixture<dacoexec::lz78::decoder>(dacoexec::lz78::compress(input), input)) { return 1; }
   if (dacoexec::lzw::decompress(dacoexec::lzw::compress(input)) != input) { return 1; }
   if (dacoexec::bwt_rle::decompress(dacoexec::bwt_rle::compress(input)) != input) { return 1; }
   if (dacoexec::ppm::decompress(dacoexec::ppm::compress(input)) != input) { return 1; }

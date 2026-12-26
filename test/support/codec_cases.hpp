@@ -21,6 +21,7 @@
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
@@ -107,7 +108,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("lz78",
     "D781",
     lz78::compress_stream<Source &, WireSink &>,
-    lz78::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<lz78::decoder>{},
     lz78::stream_options{});
   visit("lzw",
     "DLW1",

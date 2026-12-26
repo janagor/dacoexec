@@ -6,6 +6,6 @@
 #include <dacoexec/detail/lz78/pairs.hpp>
 
 namespace dacoexec::detail::lz78 {
-using stream_format = codec::native_archive<std::array{ 'D', '7', '8', '1' }, encode_pairs, decode_pairs>;
+using stream_format = codec::native_archive<std::array{ 'D', '7', '8', '1' }, encode_pairs, nullptr>;
 }// namespace dacoexec::detail::lz78
 #endif// DACOEXEC_LZ78_ARCHIVE_FORMAT_HPP

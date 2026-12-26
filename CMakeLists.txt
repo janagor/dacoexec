@@ -94,6 +94,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/snappy.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzf.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz78.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz78_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzw.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt_rle.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm.hpp"

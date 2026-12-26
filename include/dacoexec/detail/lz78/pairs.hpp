@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/lz/phrase.hpp>
 #include <dacoexec/detail/lz78/dictionary.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -35,42 +34,5 @@ inline constexpr auto pair_width = index_width + 1;
   return output;
 }
 
-[[nodiscard]] inline auto decode_pairs(std::span<std::byte const> input, std::size_t size) -> std::vector<std::byte>
-{
-  if (input.size() % pair_width == 1) { throw exception(errc::invalid_payload, "Short LZ78 index"); }
-  std::vector<std::byte> output;
-  output.reserve(size);
-  dictionary children;
-  std::vector<lz::phrase> phrases;
-  // Index 65535 is never referenced because inserting it resets the dictionary.
-  auto const capacity = std::min<std::size_t>(input.size() / pair_width, last_index - 1);
-  phrases.reserve(capacity + 1);
-  phrases.emplace_back();
-  while (!input.empty()) {
-    auto const parent = support::read_u16_le(input.first<index_width>());
-    input = input.subspan(index_width);
-    bool const terminal = input.empty();
-    if (parent >= phrases.size() || (terminal && parent == 0)) {
-      throw exception(errc::invalid_payload, "Invalid LZ78 prefix");
-    }
-    // A phrase is at most as long as its index. Check the entire expansion before copying.
-    auto const length = static_cast<std::size_t>(phrases.at(parent).length_) + static_cast<std::size_t>(!terminal);
-    if (length > size - output.size()) { throw exception(errc::invalid_payload, "LZ78 phrase exceeds frame"); }
-    lz::append_phrase(phrases, parent, output);
-    if (terminal) { break; }
-
-    auto const suffix = input.front();
-    input = input.subspan(1);
-    if (children.extend(parent, suffix) != 0) { throw exception(errc::invalid_payload, "Duplicate LZ78 phrase"); }
-    output.push_back(suffix);
-    if (children.empty()) {
-      phrases.resize(1);
-    } else {
-      phrases.push_back({ .parent_ = parent, .length_ = static_cast<std::uint16_t>(length), .suffix_ = suffix });
-    }
-  }
-  if (output.size() != size) { throw exception(errc::invalid_payload, "Short LZ78 output"); }
-  return output;
-}
 }// namespace dacoexec::detail::lz78
 #endif// DACOEXEC_LZ78_PAIRS_HPP

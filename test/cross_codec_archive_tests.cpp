@@ -21,6 +21,7 @@
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
@@ -99,7 +100,7 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
       return dacoexec::test::valid_archive<dacoexec::adaptive_huffman::decoder>(archive);
     });
   check(dacoexec::lz78::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::lz78::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::lz78::decoder>(archive);
   });
   check(dacoexec::lzw::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::lzw::decompress(archive);

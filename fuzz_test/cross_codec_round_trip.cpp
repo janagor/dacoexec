@@ -26,6 +26,7 @@
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
@@ -149,9 +150,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check(
     input,
     [=](auto source) { return dacoexec::lz78::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) {
-      return dacoexec::lz78::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::lz78::decoder>(archive); },
     1U);
   check(
     input,
@@ -195,7 +194,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     std::abort();
   }
   auto const pairs = dacoexec::detail::lz78::encode_pairs(input);
-  if (!std::ranges::equal(input, dacoexec::detail::lz78::decode_pairs(pairs, input.size()))) { std::abort(); }
+  if (!std::ranges::equal(
+        input, dacoexec::test::valid_body<dacoexec::detail::lz78::packed_body>(pairs, input.size()))) {
+    std::abort();
+  }
   auto const codes = dacoexec::detail::lzw::encode_codes(input);
   if (!std::ranges::equal(input, dacoexec::detail::lzw::decode_codes(codes, input.size()))) { std::abort(); }
   if (!input.empty()) {

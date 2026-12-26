@@ -171,14 +171,6 @@ namespace decode {
     };
   }
 
-  //! Verifies D781 frames before yielding their contents. Exhaust to check END and EOF.
-  [[nodiscard]] inline auto lz78(::dacoexec::lz78::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::lz78::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   //! Verifies DLW1 frames before yielding their contents. Exhaust to check END and EOF.
   [[nodiscard]] inline auto lzw(::dacoexec::lzw::decode_options options = {})
   {

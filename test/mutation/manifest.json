@@ -182,5 +182,12 @@
     "replacement": "next.distance_",
     "probe": "encoder",
     "assertion": 102
+  },
+  {
+    "name": "D781 index order",
+    "header": "detail/lz78/input_frame.hpp",
+    "pattern": "support::read_u16_le\\(index_\\)",
+    "replacement": "std::to_integer<std::uint16_t>(index_.back())",
+    "assertion": 93
   }
 ]

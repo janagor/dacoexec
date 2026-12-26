@@ -106,7 +106,7 @@ per frame and uses RAW on ties. Six ASCII A bytes encode to the body
 and uses the same block limits as DRL1.
 
 For phrase dictionaries use `dacoexec::lz78::compress` and
-`dacoexec::lz78::decompress`. [D781](docs/lz78.md) pairs a little-endian
+`dacoexec::lz78::decoder`. [D781](docs/lz78.md) pairs a little-endian
 16-bit prefix index with a suffix byte. The candidate for `ABA` is
 `00 00 41 00 00 42 01 00` before RAW fallback. Each frame starts a fresh
 dictionary, which resets after insertion 65535. D781 requires a matching

@@ -20,7 +20,7 @@
 #include <dacoexec/detail/fse/archive_format.hpp>
 #include <dacoexec/detail/lz4/descriptor.hpp>
 #include <dacoexec/detail/lz77/input_frame.hpp>
-#include <dacoexec/detail/lz78/archive_format.hpp>
+#include <dacoexec/detail/lz78/input_frame.hpp>
 #include <dacoexec/detail/lzss/input_frame.hpp>
 #include <dacoexec/detail/lzw/archive_format.hpp>
 #include <dacoexec/detail/ppm/archive_format.hpp>
@@ -38,6 +38,7 @@
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
@@ -333,7 +334,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
       return dacoexec::result<void>::success();
     };
     auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::signature);
-    auto const is_lz78 = matches(dacoexec::detail::lz78::stream_format::archive_header_bytes);
+    auto const is_lz78 = matches(dacoexec::detail::lz78::signature);
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
     auto const is_ppm = matches(dacoexec::detail::ppm::stream_format::archive_header_bytes);
@@ -350,8 +351,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       auto const status = read_archive.template operator()<dacoexec::adaptive_huffman::decoder>();
       if (!status.has_value()) { return status; }
     } else if (is_lz78) {
-      static_cast<void>(
-        dacoexec::lz78::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::lz78::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_lzw) {
       static_cast<void>(
         dacoexec::lzw::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
