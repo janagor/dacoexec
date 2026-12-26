@@ -22,3 +22,14 @@ the 16 MiB boundary, invalid indices, short buffers and empty blocks.
 The direct API replaces the inverse block view. Its clients include the
 matrix benchmark, installed and embedded examples, range tests and the
 two BWT fuzz targets. BZh uses a different, forward traversal.
+
+## Forward Burrows–Wheeler transform
+
+For N input bytes the caller supplies N bytes for the last column.
+Return the original row, with zero for empty input. Preserve stable
+ordering of equal rotations. Check the 16 MiB ceiling and output size
+before allocating. The common sorter uses at most 12N + 4 max(N, 256)
+bytes of indices. Allocation can throw. The BZh and DBR1 writers keep
+their existing lifetime split between sorting and allocating the column.
+Compare explicit rotation orders, banana, the limit and short outputs.
+Switch the block, view, matrix and consumer clients together.
