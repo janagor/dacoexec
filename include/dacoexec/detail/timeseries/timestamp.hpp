@@ -16,6 +16,7 @@ inline constexpr unsigned word_bits = std::numeric_limits<std::uint64_t>::digits
 inline constexpr unsigned short_width = 7;
 inline constexpr unsigned medium_width = 9;
 inline constexpr unsigned long_width = 12;
+static_assert(0 < short_width && short_width < medium_width && medium_width < long_width && long_width < word_bits);
 inline constexpr std::array<unsigned, 4> change_widths{ short_width, medium_width, long_width, word_bits };
 
 struct change
@@ -65,6 +66,7 @@ inline auto read_change(bit::input &reader) noexcept -> result<change>
     auto const raw = reader.read_bits(width);
     if (!raw.has_value()) { return result<change>::fail(*raw.error_if()); }
     auto const bits = *raw.value_if();
+    // NOLINTNEXTLINE(clang-analyzer-core.BitwiseShift) Width comes from the positive compile-time table above.
     auto const sign = std::uint64_t{ 1 } << (width - 1);
     auto const negative = bits >= sign;
     change const delta{ .magnitude_ = negative ? sign - (bits - sign) : bits, .negative_ = negative };

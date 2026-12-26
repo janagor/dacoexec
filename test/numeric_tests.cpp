@@ -22,6 +22,12 @@
 namespace {
 namespace numeric = dacoexec::numeric;
 
+auto expect_short_output(dacoexec::result<void> status) -> void
+{
+  REQUIRE(status.error_if());
+  CHECK(*status.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
+}
+
 template<class Word> auto check_predictors() -> void
 {
   constexpr auto high = std::numeric_limits<Word>::max();
@@ -72,7 +78,15 @@ template<class Word> auto check_predictors() -> void
     CHECK(encoded == first);
     REQUIRE(numeric::xor_previous(std::span(input), encoded).has_value());
     CHECK(encoded == exclusive_or);
-    if (count != 0) { CHECK_FALSE(numeric::differences(std::span(input), {}).has_value()); }
+    if (count != 0) {
+      std::vector<Word> short_output(count - 1);
+      expect_short_output(numeric::differences(std::span(input), short_output));
+      expect_short_output(numeric::second_differences(std::span(input), short_output));
+      expect_short_output(numeric::xor_previous(std::span(input), short_output));
+      expect_short_output(numeric::inverse_differences(std::span(input), short_output));
+      expect_short_output(numeric::inverse_second_differences(std::span(input), short_output));
+      expect_short_output(numeric::inverse_xor_previous(std::span(input), short_output));
+    }
     auto restored = second;
     REQUIRE(numeric::inverse_second_differences(std::span(restored), restored).has_value());
     CHECK(restored == input);
@@ -319,7 +333,9 @@ auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -
   REQUIRE(numeric::byte_shuffle(input, width, byte_encoded).has_value());
   CHECK(byte_encoded == columns);
   if (!input.empty()) {
-    CHECK_FALSE(numeric::byte_shuffle(input, width, std::span(byte_encoded).subspan(1)).has_value());
+    auto const short_output = std::span(byte_encoded).subspan(1);
+    expect_short_output(numeric::byte_shuffle(input, width, short_output));
+    expect_short_output(numeric::byte_unshuffle(input, width, short_output));
   }
   bytes byte_restored(input.size());
   REQUIRE(numeric::byte_unshuffle(input, width, byte_restored).has_value());
@@ -328,7 +344,9 @@ auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -
   REQUIRE(numeric::bit_shuffle(input, width, bit_encoded).has_value());
   CHECK(bit_encoded == planes);
   if (!input.empty()) {
-    CHECK_FALSE(numeric::bit_shuffle(input, width, std::span(bit_encoded).subspan(1)).has_value());
+    auto const short_output = std::span(bit_encoded).subspan(1);
+    expect_short_output(numeric::bit_shuffle(input, width, short_output));
+    expect_short_output(numeric::bit_unshuffle(input, width, short_output));
   }
   bytes bit_restored(input.size());
   REQUIRE(numeric::bit_unshuffle(input, width, bit_restored).has_value());
