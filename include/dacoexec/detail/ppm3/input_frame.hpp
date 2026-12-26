@@ -13,6 +13,7 @@
 namespace dacoexec::detail::ppm3 {
 using packed_body = arithmetic::range_body<ppm::suffix_model<triples>>;
 inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'P', 'C', '1' }>;
-using input_decoder = codec::frame_decoder<codec::input_frame<packed_body>, signature, codec::native_limits, true>;
+using input_decoder =
+  codec::frame_decoder<codec::input_frame<packed_body>, signature, codec::native_limits, codec::two_profiles>;
 }// namespace dacoexec::detail::ppm3
 #endif

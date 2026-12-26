@@ -16,7 +16,7 @@
 #include <span>
 
 namespace dacoexec::detail::codec {
-template<class Frame, native_signature magic, class Limits, bool alternate = false> class frame_decoder
+template<class Frame, native_signature magic, class Limits, auto minima = single_profile> class frame_decoder
 {
   enum class stage : std::uint8_t { signature, header, body, verify, drain, eof };
   using outcome = step_result;
@@ -58,7 +58,7 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
     }
 
     auto &progress = state_.progress_;
-    auto const parsed = checked_native_header<alternate>(
+    auto const parsed = checked_native_header<minima>(
       header_, { .limit_ = capacity_, .remaining_ = limit_ - progress.reserved_bytes_ }, progress.bit_offset_);
     if (auto const *error = parsed.error_if()) { return result<void>::fail(*error); }
     auto const &header = *parsed.value_if();

@@ -18,7 +18,7 @@ struct batch_format
   using limits_type = input_limits;
   using frame_type = input_frame;
   static constexpr auto signature = huffman::signature;
-  static constexpr bool alternate = false;
+  static constexpr auto minima = codec::single_profile;
 
   static constexpr auto metadata_size(codec::native_kind kind) noexcept -> std::size_t
   { return kind == codec::native_kind::compressed ? model::alphabet_size : 0U; }

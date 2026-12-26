@@ -148,21 +148,43 @@ TEST_CASE("Native fields enforce tag policy, size and output budget before bodie
   }
   auto frame = codec::encode_frame_header(
     codec::native_header{ .kind_ = codec::native_kind::alternate, .uncompressed_size_ = 4, .payload_size_ = 2 });
-  CHECK(codec::checked_native_header<true>(frame, { 4 }).has_value());
-  CHECK(codec::checked_native_header<false>(frame, { 4 }).error_if()->field_ == field::frame_tag);
+  CHECK(codec::checked_native_header<codec::two_profiles>(frame, { 4 }).has_value());
+  CHECK(codec::checked_native_header(frame, { 4 }).error_if()->field_ == field::frame_tag);
   frame.front() = std::byte{ 0 };
-  CHECK_FALSE(codec::checked_native_header<false>(frame, { 4 }).has_value());
+  CHECK_FALSE(codec::checked_native_header(frame, { 4 }).has_value());
   frame.front() = std::byte{ 1 };
-  CHECK(codec::checked_native_header<false>(frame, { 4, 4 }).has_value());
-  CHECK(codec::checked_native_header<false>(frame, { 4, 3 }).error_if()->code_ == errc::output_limit_exceeded);
-  CHECK(codec::checked_native_header<false>(frame, { 3 }).error_if()->field_ == field::plain_size);
+  CHECK(codec::checked_native_header(frame, { 4, 4 }).has_value());
+  CHECK(codec::checked_native_header(frame, { 4, 3 }).error_if()->code_ == errc::output_limit_exceeded);
+  CHECK(codec::checked_native_header(frame, { 3 }).error_if()->field_ == field::plain_size);
   frame.at(codec::size_field_offset) = std::byte{ 1 };
-  CHECK(codec::checked_native_header<false>(frame, { 1 }).error_if()->field_ == field::payload_size);
+  CHECK(codec::checked_native_header(frame, { 1 }).error_if()->field_ == field::payload_size);
   for (auto offset : { codec::size_field_offset, codec::payload_field_offset, codec::crc_field_offset }) {
     frame = codec::encode_frame_header(codec::native_header{});
-    CHECK(codec::checked_native_header<false>(frame, { 1, 0 }).has_value());
+    CHECK(codec::checked_native_header(frame, { 1, 0 }).has_value());
     frame.at(offset) = std::byte{ 1 };
-    CHECK_FALSE(codec::checked_native_header<false>(frame, { 1 }).has_value());
+    CHECK_FALSE(codec::checked_native_header(frame, { 1 }).has_value());
+  }
+}
+
+TEST_CASE("Native frame profiles enforce tag-specific body lengths", "[decoder]")
+{
+  namespace codec = dacoexec::detail::codec;
+  constexpr std::array arithmetic{ 5U, 5U, 4U, 4U };
+  for (unsigned tag = 1; tag <= 4; ++tag) {
+    for (unsigned count = 1; count <= 6; ++count) {
+      auto const bytes = codec::encode_frame_header(codec::native_header{
+        .kind_ = static_cast<codec::native_kind>(tag), .uncompressed_size_ = 1, .payload_size_ = count });
+      auto const checked = codec::checked_native_header<arithmetic>(bytes, { 6 });
+      REQUIRE(checked.has_value() == (count >= (tag <= 2 ? 5U : 4U)));
+      if (auto const *error = checked.error_if()) {
+        REQUIRE(*error == dacoexec::failure{ dacoexec::errc::invalid_frame, field::payload_size, 40 });
+      }
+    }
+  }
+  for (unsigned tag = 5; tag < 255; ++tag) {
+    auto const bytes = codec::encode_frame_header(codec::native_header{
+      .kind_ = static_cast<codec::native_kind>(tag), .uncompressed_size_ = 1, .payload_size_ = 6 });
+    REQUIRE(codec::checked_native_header<arithmetic>(bytes, { 6 }).error_if()->field_ == field::frame_tag);
   }
 }
 
@@ -279,7 +301,8 @@ TEST_CASE("Only compressed data frames construct codec state", "[decoder]")
   std::array<std::byte, 1> scratch{};
   std::array<std::byte, 1> output{};
   counted_payload::constructions() = 0;
-  codec::frame_decoder<codec::input_frame<counted_payload>, signature, codec::native_limits, true> decoder;
+  codec::frame_decoder<codec::input_frame<counted_payload>, signature, codec::native_limits, codec::two_profiles>
+    decoder;
   REQUIRE(decoder.reset({ .max_frame_size_ = 1, .max_output_bytes_ = kinds.size() }, scratch).has_value());
   auto const feed = [&](std::span<std::byte const> bytes) -> void {
     auto const step = decoder.step(bytes, false, output, quota);

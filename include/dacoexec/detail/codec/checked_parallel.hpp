@@ -136,7 +136,7 @@ template<std::ranges::view V, io::byte_output_sink Sink, class Format> struct ch
         || !read(fields.subspan(crc_field_offset), field::checksum)) {
       return std::nullopt;
     }
-    auto const parsed = checked_native_header<Format::alternate>(header,
+    auto const parsed = checked_native_header<Format::minima>(header,
       { .limit_ = limits_.max_frame_size_, .remaining_ = limits_.max_output_bytes_ - stats_.output_bytes_ },
       bits_);
     if (auto const *error = parsed.error_if()) {

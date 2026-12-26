@@ -12,7 +12,7 @@
 #include <span>
 
 namespace dacoexec::detail::codec {
-enum class native_kind : std::uint8_t { raw = 0, compressed = 1, alternate = 2, end = 0xff };
+enum class native_kind : std::uint8_t { raw = 0, compressed = 1, alternate = 2, third = 3, fourth = 4, end = 0xff };
 
 struct native_header
 {
@@ -53,7 +53,12 @@ struct frame_budget
 
 // The bit position follows the already consumed header. Legacy callers
 // that do not track offsets supply the header width.
-template<bool alternate>
+inline constexpr std::array single_profile{ 1U };
+inline constexpr std::array two_profiles{ 1U, 1U };
+
+// The nth entry is the minimum body length for compressed tag n+1.
+// Frame profiles are a contiguous range in all supported native archives.
+template<auto minima = single_profile>
 constexpr auto checked_native_header(std::span<std::byte const, frame_header_size> input,
   frame_budget budget,
   std::uint64_t end = frame_header_size * support::bits_per_byte) noexcept -> result<native_header>
@@ -73,10 +78,8 @@ constexpr auto checked_native_header(std::span<std::byte const, frame_header_siz
     if (header.crc32_ != 0) { return reject(field::checksum, crc_field_offset); }
     return outcome::success(header);
   }
-  if (header.kind_ != native_kind::raw && header.kind_ != native_kind::compressed
-      && (!alternate || header.kind_ != native_kind::alternate)) {
-    return reject(field::frame_tag, 0);
-  }
+  auto const tag = static_cast<std::size_t>(header.kind_);
+  if (tag > minima.size()) { return reject(field::frame_tag, 0); }
   if (plain == 0 || plain > native_max_frame) { return reject(field::plain_size, size_field_offset); }
   if (payload == 0 || payload > native_max_frame || (header.kind_ == native_kind::raw && plain != payload)) {
     return reject(field::payload_size, payload_field_offset);
@@ -87,6 +90,7 @@ constexpr auto checked_native_header(std::span<std::byte const, frame_header_siz
   if (payload > budget.limit_) {
     return reject(field::payload_size, payload_field_offset, errc::output_limit_exceeded);
   }
+  if (tag != 0 && payload < minima.at(tag - 1)) { return reject(field::payload_size, payload_field_offset); }
   return outcome::success(header);
 }
 }// namespace dacoexec::detail::codec

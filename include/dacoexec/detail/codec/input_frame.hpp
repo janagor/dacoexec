@@ -26,7 +26,7 @@ template<class Payload> struct input_frame
   std::size_t checked_ = 0;
   // Keep the storage inline. RAW frames and the initial empty frame
   // never construct dictionaries, probability models or entropy tables.
-  std::optional<Payload> payload_ = header_.kind_ == native_kind::compressed || header_.kind_ == native_kind::alternate
+  std::optional<Payload> payload_ = header_.kind_ != native_kind::raw && header_.kind_ != native_kind::end
                                       ? std::optional<Payload>{ std::in_place }
                                       : std::nullopt;
   frame_check check_{};
