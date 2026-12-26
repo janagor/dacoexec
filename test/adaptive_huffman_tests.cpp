@@ -14,6 +14,7 @@
 #include <dacoexec/detail/adaptive_huffman/payload.hpp>
 #include <dacoexec/detail/adaptive_huffman/symbol_reader.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
+#include <dacoexec/detail/codec/packed_output.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -290,4 +291,24 @@ TEST_CASE("DAH1 checked driver agrees with independent archives across fragmente
   }
   CHECK(dacoexec::test::valid_body<fgk::packed_body>(bytes{ letter, std::byte{ 0xf8 } }, sample_size)
         == bytes(sample_size, letter));
+}
+
+TEST_CASE("Bounded MSB fields respect the final bit and leave no stale padding", "[adaptive-huffman]")
+{
+  using dacoexec::detail::codec::packed_output;
+  constexpr std::size_t octets = 3;
+  constexpr unsigned width = 12;
+  constexpr unsigned words = 1U << width;
+  for (unsigned value = 0; value != words; ++value) {
+    std::array<std::byte, octets> output{ std::byte{ 1 }, std::byte{ 1 }, std::byte{ 1 } };
+    packed_output writer{ output };
+    REQUIRE(writer.field<width>(value));
+    CHECK(writer.written_ == 2);
+    CHECK(output.front() == static_cast<std::byte>(value >> 4U));
+    CHECK(output.at(1) == static_cast<std::byte>(value << 4U));
+    REQUIRE(writer.field<width>(value));
+    CHECK(output.at(1) == static_cast<std::byte>((value << 4U) | (value >> 8U)));
+    CHECK(output.back() == static_cast<std::byte>(value));
+    CHECK_FALSE(writer.bit(false));
+  }
 }
