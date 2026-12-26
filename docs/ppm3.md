@@ -5,6 +5,8 @@ and update rules with an additional order-three context. PPM-D here
 means a particular escape weighting rule. PPMd streams are outside this
 format. DPP1 remains a separate order-two archive.
 
+Use [native encoding](encoding.md) with `ppm3::encode` and
+`ppm3::encode_options` from `<dacoexec/ppm3.hpp>`.
 For [verified incremental decoding](strict-decoding.md), include
 `<dacoexec/ppm3_decoder.hpp>` and use `ppm3::decoder`. The decoder
 chooses the model from each frame tag.
@@ -63,10 +65,8 @@ for both profiles and mixed frames.
 
 ## Encoder workspace
 
-The current vector and stream writers select a profile before staging
-input, build an ordered map of triples, then buffer the entire range
-candidate. The checked encoder can share the radix tree and use the same
-two suffix policies as the decoder. Reserve the decoder workspace with
+The writer checks the selected profile before the first callback. It
+shares the radix tree and the two suffix policies with the decoder. Reserve the decoder workspace with
 B staged input bytes in place of plaintext, plus at most B bytes for a
 candidate. A full reference candidate can use at most 10N + 5 bytes
 for five intervals of at most two normalization shifts each and the

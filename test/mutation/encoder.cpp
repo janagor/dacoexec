@@ -7,6 +7,7 @@
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm3.hpp>
 // Native encoder decisions and wire bytes for targeted single-site mutations.
 #include "../fixtures/encode.hpp"
 #include <algorithm>
@@ -220,6 +221,24 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::ppm::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_ppm;
+    }
+  }
+  {
+    // Independent DPC1 32-A frame, including a zero-filled END.
+    constexpr int incorrect_ppm3 = 118;
+    // clang-format off
+    constexpr std::array<unsigned char, 40> expected{
+      0x44, 0x50, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00,
+      0x00, 0x06, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x40, 0xff,
+      0xff, 0xbf, 0x00, 0xff
+    };
+    // clang-format on
+    std::array<std::byte, 32> plain{};
+    plain.fill(repeat);
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::ppm3::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_ppm3;
     }
   }
   return 0;

@@ -54,10 +54,12 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     CHECK(decode(archive) == input);
   };
   using arithmetic = dacoexec::arithmetic::entropy_coder;
-  check(dacoexec::ppm3::compress(input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }),
+  check(dacoexec::test::encode_bytes<dacoexec::ppm3::encode_options>(
+          input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }),
     2U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ppm3::decoder>(archive); });
-  check(dacoexec::ppm3::compress(input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }),
+  check(dacoexec::test::encode_bytes<dacoexec::ppm3::encode_options>(
+          input, { .block_size_ = block_size, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }),
     1U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ppm3::decoder>(archive); });
   check(dacoexec::test::encode_bytes<dacoexec::context_range::encode_options>(

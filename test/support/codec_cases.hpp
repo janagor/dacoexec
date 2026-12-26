@@ -132,14 +132,14 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     ppm::encode_options{});
   visit("ppm-d",
     "DPC1",
-    ppm3::compress_stream<Source &, WireSink &>,
+    encode_checked<ppm3::encode_options, Source, WireSink>,
     archive_reader<ppm3::decoder>{},
-    ppm3::stream_options{ .coder_ = ppm3::entropy_coder::ppm_d });
+    ppm3::encode_options{ .coder_ = ppm3::entropy_coder::ppm_d });
   visit("ppm-c",
     "DPC1",
-    ppm3::compress_stream<Source &, WireSink &>,
+    encode_checked<ppm3::encode_options, Source, WireSink>,
     archive_reader<ppm3::decoder>{},
-    ppm3::stream_options{ .coder_ = ppm3::entropy_coder::ppm_c });
+    ppm3::encode_options{ .coder_ = ppm3::entropy_coder::ppm_c });
   visit("range2",
     "DCR1",
     encode_checked<context_range::encode_options, Source, WireSink>,

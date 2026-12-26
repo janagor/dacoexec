@@ -264,5 +264,13 @@
     "pattern": "\\?\\ method::d\\ :\\ method::c",
     "replacement": "? method::c : method::c",
     "assertion": 108
+  },
+  {
+    "name": "DPC1 selected model",
+    "header": "ppm3.hpp",
+    "pattern": "coder_\\ =\\ entropy_coder::ppm_c",
+    "replacement": "coder_ = entropy_coder::ppm_d",
+    "assertion": 118,
+    "probe": "encoder"
   }
 ]

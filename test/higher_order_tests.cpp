@@ -1,31 +1,27 @@
-#include "error_test_utils.hpp"
 #include "support/native_body.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/candidate.hpp>
-#include <dacoexec/detail/arithmetic/range/model_payload.hpp>
+#include <dacoexec/detail/arithmetic/range/input_frame.hpp>
 #include <dacoexec/detail/arithmetic/range/writer.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/context_range/pack.hpp>
 #include <dacoexec/detail/model/contexts.hpp>
-#include <dacoexec/detail/ppm/model.hpp>
+#include <dacoexec/detail/ppm/distribution.hpp>
+#include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm3/input_frame.hpp>
-#include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/detail/ppm3/pack.hpp>
 #include <dacoexec/detail/ppm3/triples.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <map>
 #include <random>
 #include <set>
 #include <span>
 #include <string_view>
-#include <type_traits>
 #include <vector>
 
 namespace {
@@ -74,23 +70,42 @@ struct checked_trace : trace
   }
 };
 
-template<class Model> void check_trace(history const &input, trace const &expected)
+template<dacoexec::detail::ppm::method policy> void check_trace(history const &input, trace const &expected)
 {
-  trace encoded;
-  Model encoder;
-  for (auto value : input) { encoder.encode(value, encoded); }
-  REQUIRE(encoded.parts_ == expected.parts_);
-  Model decoder;
-  auto source = expected;
-  for (auto value : input) { REQUIRE(decoder.decode(source) == value); }
-  CHECK(source.cursor_ == source.parts_.size());
-
-  auto const plain = std::as_bytes(std::span(input));
-  auto payload = engine::encode_model<Model>(plain);
+  namespace model = dacoexec::detail::ppm3;
+  namespace suffix = dacoexec::detail::ppm;
   using tag = dacoexec::detail::codec::native_kind;
-  constexpr auto profile =
-    std::is_same_v<Model, dacoexec::detail::ppm3::probabilities<dacoexec::detail::ppm::method::c>> ? tag::compressed
-                                                                                                   : tag::alternate;
+  constexpr auto profile = policy == suffix::method::c ? tag::compressed : tag::alternate;
+  checked_trace encoded;
+  model::output_model encoder;
+  std::vector<std::byte> workspace(encoder.bytes(input.size()));
+  for (auto value : input) { REQUIRE(encoder.encode(value, encoded, workspace, input.size(), profile).has_value()); }
+  REQUIRE(encoded.parts_ == expected.parts_);
+  suffix::suffix_model<model::triples> decoder;
+  auto source = expected;
+  for (auto value : input) {
+    for (;;) {
+      auto const symbol_step =
+        decoder.advance(workspace, input.size(), profile, 0, [&](suffix::distribution const &values) {
+          auto const part = values.for_slot(source.cumulative(values.total()));
+          source.decode(part.cumulative_, part.frequency_, part.total_);
+          return engine::interval_result::success(part.symbol_);
+        });
+      REQUIRE(symbol_step.value_if());
+      if (*symbol_step.value_if()) {
+        REQUIRE(*symbol_step.value_if() == value);
+        break;
+      }
+    }
+  }
+  CHECK(source.cursor_ == source.parts_.size());
+  auto const plain = std::as_bytes(std::span(input));
+  engine::range_writer reference;
+  for (auto const &part : expected.parts_) {
+    REQUIRE(reference.encode(part.low_, part.weight_, part.total_).has_value());
+  }
+  std::vector<std::byte> payload;
+  REQUIRE(reference.finish(payload).has_value());
   engine::range_candidate<dacoexec::detail::ppm3::output_model, profile> candidate;
   REQUIRE(candidate.pack(plain, payload.size() + 1).has_value());
   CHECK(candidate.payload_ == payload);
@@ -102,14 +117,10 @@ template<class Model> void check_trace(history const &input, trace const &expect
   };
   REQUIRE(unpack().has_value());
   CHECK(std::ranges::equal(restored, plain));
-  auto const decode = [&]() -> auto { return engine::decode_model<Model>(payload, input.size()); };
-  REQUIRE(decode() == std::vector<std::byte>(plain.begin(), plain.end()));
   payload.push_back(std::byte{});
   CHECK_FALSE(unpack().has_value());
-  CHECK_THROWS_MATCHES(decode(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   payload.resize(payload.size() - 2);
   CHECK_FALSE(unpack().has_value());
-  CHECK_THROWS_MATCHES(decode(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
 }
 
 auto range_reference(history const &input, std::size_t order) -> trace
@@ -253,18 +264,25 @@ TEST_CASE("DPC1 intervals agree through all escape depths and rescaling", "[mode
   history input(escapes.begin(), escapes.end());
   for (unsigned i = 0; i < run_length; ++i) { input.push_back('X'); }
   for (unsigned i = 0; i < alphabet; ++i) { input.push_back(static_cast<symbol>(i)); }
-  check_trace<third::probabilities<ppm::method::c>>(input, ppm_reference(input, false));
-  check_trace<third::probabilities<ppm::method::d>>(input, ppm_reference(input, true));
+  check_trace<ppm::method::c>(input, ppm_reference(input, false));
+  check_trace<ppm::method::d>(input, ppm_reference(input, true));
 
   ppm::context full;
   for (unsigned i = 0; i < alphabet; ++i) { full.observe(static_cast<symbol>(i)); }
   std::array const suffixes{ &full };
   for (auto method : { ppm::method::c, ppm::method::d }) {
-    CHECK_THROWS_MATCHES(
-      ppm::walk(
-        suffixes, [](auto const &values) -> auto { return values.for_slot(values.total() - 1).symbol_; }, method),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    ppm::suffix_cursor cursor;
+    auto const escape = [&] {
+      return cursor.advance(suffixes, method, 0, [](ppm::distribution const &values) {
+        return engine::interval_result::success(values.for_slot(values.total() - 1).symbol_);
+      });
+    };
+    auto const first = escape();
+    REQUIRE(first.value_if());
+    REQUIRE_FALSE(*first.value_if());
+    auto const second = escape();
+    REQUIRE(second.error_if());
+    CHECK(second.error_if()->code_ == dacoexec::errc::invalid_payload);
   }
 }
 
@@ -279,8 +297,9 @@ TEST_CASE("DPC1 freezes only new triples at capacity", "[models]")
   auto const original = input;
   input.insert(input.end(), original.begin(), original.begin() + repeat);
   input.insert(input.end(), original.end() - repeat, original.end());
-  third::probabilities<ppm::method::c> model;
-  trace recorded;
+  third::output_model model;
+  std::vector<std::byte> working(model.bytes(input.size()));
+  checked_trace recorded;
   std::set<history> seen;
   history key;
   for (auto value : input) {
@@ -289,12 +308,13 @@ TEST_CASE("DPC1 freezes only new triples at capacity", "[models]")
       key.erase(key.begin());
     }
     key.push_back(value);
-    model.encode(value, recorded);
-    REQUIRE(model.triple_count() == std::min(seen.size(), third::row_limit));
+    REQUIRE(model.encode(value, recorded, working, input.size(), dacoexec::detail::codec::native_kind::compressed)
+        .has_value());
+    REQUIRE(model.extension_.count() == std::min(seen.size(), third::row_limit));
   }
   REQUIRE(seen.size() > third::row_limit);
-  check_trace<third::probabilities<ppm::method::c>>(input, ppm_reference(input, false));
-  check_trace<third::probabilities<ppm::method::d>>(input, ppm_reference(input, true));
+  check_trace<ppm::method::c>(input, ppm_reference(input, false));
+  check_trace<ppm::method::d>(input, ppm_reference(input, true));
 }
 
 TEST_CASE("Byte context storage covers every pair and forgets rows on frame reset", "[models]")

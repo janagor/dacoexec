@@ -99,7 +99,8 @@ configured limits.
   side, and data frames only. Counters use checked 64-bit arithmetic.
 
 [DRL1](rle.md), [DHF1](dhf1.md), [DAH1](adaptive_huffman.md),
-[D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md), [DLW1](lzw.md) and [DBR1](bwt_rle.md)
+[D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md), [DLW1](lzw.md), [DBR1](bwt_rle.md),
+[DCR1](context_range.md), [DPP1](ppm.md) and [DPC1](ppm3.md)
 use the [strict decoder](strict-decoding.md) and
 [native encoder](encoding.md). The decoder reports failures and progress
 through the step API. It checks both sizes and the remaining output budget
@@ -107,7 +108,7 @@ before reading any body bytes. The encoder reports declared I/O failures
 and byte limits through its result. Require `encode_status::complete`
 before publishing an archive.
 
-DAN1, DAC1, DPP1, DCR1, DPC1 and DFE1 report
+DAN1, DAC1 and DFE1 report
 [structured errors](../include/dacoexec/error.hpp) through
 `dacoexec::exception`. Host callbacks and allocating operations can
 propagate exceptions.
@@ -132,7 +133,9 @@ propagate exceptions.
 For the strict decoders listed above, budget one fixed
 [decoder object](strict-decoding.md#storage) and caller-owned
 scratch of `decoder::workspace_size(max_frame_size_)` bytes. DBR1 requires
-six times this frame limit. The earlier seven require the limit itself. Choose this limit to cover
+six times the frame limit. DCR1, DPP1 and DPC1 add context rows and
+index storage to their plaintext. The other seven require only the frame
+limit. Choose this limit to cover
 both N and P in every frame, including expanded compressed bodies where
 P exceeds N. The decoder consumes the body incrementally and verifies
 plaintext in that same scratch. It allocates no separate payload buffer.
@@ -156,9 +159,9 @@ allocations during vector growth.
 | LZ78 | N − 1 bytes, T = 0 | Up to 65535 prefix nodes on encode. The decoder holds 65535 phrase endpoints and child links. |
 | LZW | N − 1 bytes, T = 0 | Up to 3840 prefix nodes on encode. The decoder holds 3840 plaintext slices and represents literals implicitly. |
 | [BWT-RLE](bwt_rle.md) | 4 + N + ceil(N / 128) bytes reserved, T = 0 | 12N + 4 × max(N, 256) bytes for sorting, 5N bytes on decode, plus fixed tables |
-| [Context range](context_range.md) | Up to 2N + 5 bytes, T = 0 | At most 65793 rows of 256 u16 counters and a u32 total plus up to 66048 index pointers |
-| [PPM3](ppm3.md) | Up to 10N + 5 bytes, T = 0 | DPP1 storage plus at most 16384 ordered map nodes with a triple key and row |
-| [PPM](ppm.md) | At most 8N + 5 range bytes including flush, T = 0 | Up to 65793 rows of 256 u16 counters with totals and scan bounds, plus up to 66048 index pointers |
+| [Context range](context_range.md) | N bytes, T = 0 | 256 u16 counters and a u32 total per row. Up to 257 rows in order one, 65793 with a pair index and bitmap in order two. |
+| [PPM3](ppm3.md) | N bytes, T = 0 | DPP1 storage plus at most 16384 order-three rows and 32768 radix tree slots |
+| [PPM](ppm.md) | N bytes, T = 0 | Up to 65793 rows of 256 u16 counters with totals and scan bounds, a pair index and a bitmap |
 | [FSE](fse.md) | At most 417 + ceil((10N + 1) / 8) bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codes and a fixed prefix tree on decode |
 | Adaptive Huffman | N − 1 bytes, T = 0 | 513 nodes, 256 symbol indexes and a 256-edge encoder path |

@@ -227,11 +227,13 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
       output,
       { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range2 }));
   } else if (options.algorithm_ == "ppm-c") {
-    static_cast<void>(dacoexec::ppm3::compress_stream(
-      source, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(dacoexec::ppm3::encode(
+      reader, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }));
   } else if (options.algorithm_ == "ppm-d") {
-    static_cast<void>(dacoexec::ppm3::compress_stream(
-      source, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(dacoexec::ppm3::encode(
+      reader, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }));
   } else if (options.algorithm_ == "fse") {
     static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz4") {

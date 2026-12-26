@@ -147,7 +147,8 @@ single-pass ranges. As with standard C++20 adaptors, move a move-only
 view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, raw DEFLATE, zlib and gzip,
+For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1,
+raw DEFLATE, zlib and gzip,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
