@@ -11,6 +11,7 @@
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/context_range_decoder.hpp>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
@@ -30,6 +31,7 @@
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/fse_decoder.hpp>
@@ -50,6 +52,7 @@
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/ppm3_decoder.hpp>
 #include <dacoexec/ppm_decoder.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
@@ -289,16 +292,73 @@ template<class Decoder>
 auto decode_stream(file_bytes &source, dacoexec::cli::temporary_output &output, std::uint64_t limit)
   -> dacoexec::result<void>
 {
-  Decoder decoder;
-  auto const reset = decoder.reset({ .max_output_bytes_ = limit });
-  if (!reset.has_value()) { return reset; }
-  dacoexec::client::range_reader pages(source);
-  auto const status = dacoexec::client::drive(decoder, pages, output);
-  if (auto const *error = status.error_if()) { return dacoexec::result<void>::fail(*error); }
-  if (*status.value_if() != dacoexec::step_status::done) {
-    return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
+  auto const read = [&](Decoder &decoder, dacoexec::result<void> reset) -> dacoexec::result<void> {
+    if (!reset.has_value()) { return reset; }
+    dacoexec::client::range_reader pages(source);
+    auto const status = dacoexec::client::drive(decoder, pages, output);
+    if (auto const *error = status.error_if()) { return dacoexec::result<void>::fail(*error); }
+    if (*status.value_if() != dacoexec::step_status::done) {
+      return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
+    }
+    return dacoexec::result<void>::success();
+  };
+  if constexpr (requires { Decoder::workspace_size(1); }) {
+    typename Decoder::limits_type const limits{ .max_output_bytes_ = limit };
+    std::vector<std::byte> scratch(Decoder::workspace_size(limits.max_frame_size_));
+    Decoder decoder;
+    return read(decoder, decoder.reset(limits, scratch));
+  } else {
+    Decoder decoder;
+    return read(decoder, decoder.reset({ .max_output_bytes_ = limit }));
   }
-  return dacoexec::result<void>::success();
+}
+
+auto decode_native(file_bytes &source, dacoexec::cli::temporary_output &output, std::uint64_t limit)
+  -> dacoexec::result<void>
+{
+  auto const matches = read_magic(source);
+  if (matches(dacoexec::detail::lz77::signature)) {
+    return decode_stream<dacoexec::lz77::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::lzss::signature)) {
+    return decode_stream<dacoexec::lzss::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::adaptive_huffman::signature)) {
+    return decode_stream<dacoexec::adaptive_huffman::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::lz78::signature)) {
+    return decode_stream<dacoexec::lz78::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::lzw::signature)) {
+    return decode_stream<dacoexec::lzw::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::bwt_rle::signature)) {
+    return decode_stream<dacoexec::bwt_rle::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::ppm::signature)) {
+    return decode_stream<dacoexec::ppm::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::ppm3::signature)) {
+    return decode_stream<dacoexec::ppm3::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::context_range::signature)) {
+    return decode_stream<dacoexec::context_range::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::fse::signature)) {
+    return decode_stream<dacoexec::fse::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::rle::signature)) {
+    return decode_stream<dacoexec::rle::decoder>(source, output, limit);
+  }
+  if (matches(dacoexec::detail::arithmetic::archive_header_bytes)) {
+    static_cast<void>(dacoexec::arithmetic::decompress_stream(source, output, { .max_output_bytes_ = limit }));
+    return dacoexec::result<void>::success();
+  }
+  if (matches(dacoexec::detail::ans::archive_header_bytes)) {
+    static_cast<void>(dacoexec::ans::decompress_stream(source, output, { .max_output_bytes_ = limit }));
+    return dacoexec::result<void>::success();
+  }
+  return decode_stream<dacoexec::huffman::decoder>(source, output, limit);
 }
 
 auto process(process_options const &options) -> dacoexec::result<void>
@@ -333,77 +393,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const status = decode_stream<dacoexec::deflate::decoder>(source, output, options.output_limit_);
     if (!status.has_value()) { return status; }
   } else {
-    auto const matches = read_magic(source);
-    auto const is_ans = matches(dacoexec::detail::ans::archive_header_bytes);
-    auto const is_arithmetic = matches(dacoexec::detail::arithmetic::archive_header_bytes);
-    auto const is_rle = matches(dacoexec::detail::rle::signature);
-    auto const is_lz77 = matches(dacoexec::detail::lz77::signature);
-    auto const is_lzss = matches(dacoexec::detail::lzss::signature);
-    auto const read_archive = [&]<class Decoder>() -> dacoexec::result<void> {
-      typename Decoder::limits_type const limits{ .max_output_bytes_ = options.output_limit_ };
-      std::vector<std::byte> scratch(Decoder::workspace_size(limits.max_frame_size_));
-      Decoder decoder;
-      auto const reset = decoder.reset(limits, scratch);
-      if (!reset.has_value()) { return reset; }
-      dacoexec::client::range_reader pages(source);
-      auto const decoded = dacoexec::client::drive(decoder, pages, output);
-      if (auto const *error = decoded.error_if()) { return dacoexec::result<void>::fail(*error); }
-      if (*decoded.value_if() != dacoexec::step_status::done) {
-        return dacoexec::result<void>::fail({ dacoexec::errc::invalid_state, dacoexec::field::session });
-      }
-      return dacoexec::result<void>::success();
-    };
-    auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::signature);
-    auto const is_lz78 = matches(dacoexec::detail::lz78::signature);
-    auto const is_lzw = matches(dacoexec::detail::lzw::signature);
-    auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::signature);
-    auto const is_ppm = matches(dacoexec::detail::ppm::signature);
-    auto const is_ppm3 = matches(dacoexec::detail::ppm3::signature);
-    auto const is_context_range = matches(dacoexec::detail::context_range::signature);
-    auto const is_fse = matches(dacoexec::detail::fse::signature);
-    if (is_lz77) {
-      auto const status = read_archive.template operator()<dacoexec::lz77::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_lzss) {
-      auto const status = read_archive.template operator()<dacoexec::lzss::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_adaptive_huffman) {
-      auto const status = read_archive.template operator()<dacoexec::adaptive_huffman::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_lz78) {
-      auto const status = read_archive.template operator()<dacoexec::lz78::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_lzw) {
-      auto const status = read_archive.template operator()<dacoexec::lzw::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_bwt_rle) {
-      auto const status = read_archive.template operator()<dacoexec::bwt_rle::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_ppm) {
-      auto const status = read_archive.template operator()<dacoexec::ppm::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_ppm3) {
-      auto const status = read_archive.template operator()<dacoexec::ppm3::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_context_range) {
-      auto const status = read_archive.template operator()<dacoexec::context_range::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_fse) {
-      auto const status = read_archive.template operator()<dacoexec::fse::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_rle) {
-      auto const status = read_archive.template operator()<dacoexec::rle::decoder>();
-      if (!status.has_value()) { return status; }
-    } else if (is_arithmetic) {
-      static_cast<void>(
-        dacoexec::arithmetic::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
-    } else if (is_ans) {
-      static_cast<void>(
-        dacoexec::ans::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
-    } else {
-      auto const status = read_archive.template operator()<dacoexec::huffman::decoder>();
-      if (!status.has_value()) { return status; }
-    }
+    auto const status = decode_native(source, output, options.output_limit_);
+    if (!status.has_value()) { return status; }
   }
   if (input.bad()) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Input read failed"); }
   output.close();
