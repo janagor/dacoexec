@@ -4,6 +4,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/block.hpp>
+#include <dacoexec/detail/snappy/input_block.hpp>
 #include <dacoexec/detail/snappy/prefix.hpp>
 #include <dacoexec/error.hpp>
 #include <initializer_list>
@@ -112,6 +113,26 @@ TEST_CASE("Snappy five-byte prefix accepts redundant groups and rejects excess b
     } else {
       REQUIRE(last.error_if());
       CHECK(last.error_if()->code_ == errc::invalid_payload);
+    }
+  }
+}
+
+TEST_CASE("Snappy incremental tags split extended literals and all offset widths", "[snappy]")
+{
+  for (auto const &encoded :
+    { wire({ 5, 248, 0, 0, 0, 65, 1, 1 }), wire({ 5, 0, 65, 14, 1, 0 }), wire({ 5, 0, 65, 15, 1, 0, 0, 0 }) }) {
+    constexpr std::size_t size = 5;
+    raw::raw_decoder decoder;
+    bytes scratch(size), output(size);
+    for (std::size_t split = 0; split <= encoded.size(); ++split) {
+      REQUIRE(decoder.reset({ .max_output_bytes_ = size }, scratch).has_value());
+      auto const first = decoder.step(std::span(encoded).first(split), false, {}, 32);
+      REQUIRE(first.value_if());
+      CHECK(*first.value_if() == dacoexec::step_status::need_input);
+      auto const last = decoder.step(std::span(encoded).subspan(split), true, output, 32);
+      REQUIRE(last.value_if());
+      REQUIRE(*last.value_if() == dacoexec::step_status::done);
+      CHECK(output == raw::decode(encoded, size));
     }
   }
 }
