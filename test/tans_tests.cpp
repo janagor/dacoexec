@@ -32,10 +32,12 @@ TEST_CASE("tANS transitions invert every state and present symbol", "[ans][tans]
     for (std::size_t symbol = 0; symbol < counts.size(); ++symbol) { counts.at(symbol) = symbol + 1; }
     auto model = dacoexec::detail::model::make_model(counts, precision);
     ans::tans::tables const table(model);
+    ans::tans::transitions transitions;
+    REQUIRE(transitions.build({ model.frequencies(), model.cumulative(), precision }, 168).has_value());
     for (unsigned symbol = 0; symbol < 256; ++symbol) {
       for (std::uint32_t state = 0; state < model.total(); ++state) {
         auto transition = table.encode(state, symbol);
-        auto entry = table.decode(transition.state_);
+        auto entry = transitions.rows_.at(transition.state_);
         if (entry.symbol_ != symbol || entry.num_bits_ != transition.num_bits_
             || entry.baseline_ + transition.bits_ != state) {
           CAPTURE(precision, state, symbol);

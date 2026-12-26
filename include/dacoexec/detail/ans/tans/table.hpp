@@ -4,31 +4,18 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <dacoexec/detail/ans/tans/transitions.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/error.hpp>
 #include <vector>
 
 namespace dacoexec::detail::ans::tans {
-inline constexpr unsigned min_table_log = 8;
-inline constexpr unsigned max_table_log = 12;
-inline constexpr unsigned default_table_log = 10;
-inline constexpr unsigned transform_shift = 16;
-
 inline auto validate_precision(unsigned precision) -> void
 {
   if (precision < min_table_log || precision > max_table_log) {
     throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid tANS table log");
   }
 }
-
-struct decode_entry
-{
-  std::uint16_t baseline_;
-  std::uint8_t symbol_;
-  std::uint8_t num_bits_;
-};
-
-static_assert(sizeof(decode_entry) == 4);
 
 class tables
 {
