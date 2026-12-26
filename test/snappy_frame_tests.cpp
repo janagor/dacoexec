@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/frame_format.hpp>
+#include <dacoexec/detail/snappy/input_stream.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/snappy.hpp>
@@ -225,3 +226,23 @@ TEST_CASE("Snappy validates options before touching clients and propagates failu
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+TEST_CASE("Snappy incremental chunks preserve the first verified prefix", "[snappy]")
+{
+  bytes const input(7, std::byte{ 1 });
+  auto const wire = codec::compress(input, { .block_size_ = 5 });
+  impl::stream_decoder decoder;
+  bytes output(input.size()), scratch(input.size());
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    REQUIRE(decoder.reset({ .max_output_bytes_ = input.size() }, scratch).has_value());
+    auto const first = decoder.step(std::span(wire).first(split), false, output, 128);
+    REQUIRE(first.value_if());
+    REQUIRE(*first.value_if() == dacoexec::step_status::need_input);
+    auto const last =
+      decoder.step(std::span(wire).subspan(split), true, std::span(output).subspan(decoder.progress().written_), 128);
+    REQUIRE(last.value_if());
+    CHECK(*last.value_if() == dacoexec::step_status::done);
+    CHECK(output == codec::decompress(wire));
+    CHECK(decoder.progress().verified_bytes_ == input.size());
+    CHECK(decoder.progress().blocks_ == 2);
+  }
+}
