@@ -19,7 +19,7 @@
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/archive_format.hpp>
 #include <dacoexec/detail/lz4/descriptor.hpp>
-#include <dacoexec/detail/lz77/archive_format.hpp>
+#include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz78/archive_format.hpp>
 #include <dacoexec/detail/lzss/archive_format.hpp>
 #include <dacoexec/detail/lzw/archive_format.hpp>
@@ -36,6 +36,7 @@
 #include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
+#include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
@@ -310,7 +311,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_ans = matches(dacoexec::detail::ans::archive_header_bytes);
     auto const is_arithmetic = matches(dacoexec::detail::arithmetic::archive_header_bytes);
     auto const is_rle = matches(dacoexec::detail::rle::signature);
-    auto const is_lz77 = matches(dacoexec::detail::lz77::stream_format::archive_header_bytes);
+    auto const is_lz77 = matches(dacoexec::detail::lz77::signature);
     auto const is_lzss = matches(dacoexec::detail::lzss::stream_format::archive_header_bytes);
     auto const read_archive = [&]<class Decoder>() -> dacoexec::result<void> {
       typename Decoder::limits_type const limits{ .max_output_bytes_ = options.output_limit_ };
@@ -335,8 +336,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_context_range = matches(dacoexec::detail::context_range::stream_format::archive_header_bytes);
     auto const is_fse = matches(dacoexec::detail::fse::stream_format::archive_header_bytes);
     if (is_lz77) {
-      static_cast<void>(
-        dacoexec::lz77::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::lz77::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_lzss) {
       static_cast<void>(
         dacoexec::lzss::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));

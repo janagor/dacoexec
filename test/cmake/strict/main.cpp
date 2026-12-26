@@ -14,6 +14,7 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/zlib_decoder.hpp>
@@ -53,6 +54,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexce
   if (codec == "zlib") { return test::check_stream<dacoexec::zlib::decoder>(bytes); }
   if (codec == "gzip") { return test::check_stream<dacoexec::gzip::decoder>(bytes); }
   if (codec == "adaptive_huffman") { return test::check_archive_input<dacoexec::adaptive_huffman::decoder>(bytes); }
+  if (codec == "lz77") { return test::check_archive_input<dacoexec::lz77::decoder>(bytes); }
   if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
   if (codec == "frame_parser") {
     return test::check_archive_input<dacoexec::huffman::decoder, 4 * test::schedule_limit>(bytes);

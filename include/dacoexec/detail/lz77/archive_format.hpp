@@ -6,6 +6,6 @@
 #include <dacoexec/detail/lz77/tokens.hpp>
 
 namespace dacoexec::detail::lz77 {
-using stream_format = codec::native_archive<std::array{ 'D', '7', '7', '1' }, encode_tokens, decode_tokens>;
+using stream_format = codec::native_archive<std::array{ 'D', '7', '7', '1' }, encode_tokens, nullptr>;
 }// namespace dacoexec::detail::lz77
 #endif// DACOEXEC_LZ77_ARCHIVE_FORMAT_HPP

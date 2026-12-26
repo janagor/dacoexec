@@ -100,7 +100,7 @@ exception-disabled compilation. The [native encoder](docs/encoding.md)
 accepts input and output callbacks and returns a checked result.
 
 For repeated sequences use `dacoexec::lz77::compress` and
-`dacoexec::lz77::decompress`. [D771](docs/lz77.md) resets its 32 KiB window
+`dacoexec::lz77::decoder`. [D771](docs/lz77.md) resets its 32 KiB window
 per frame and uses RAW on ties. Six ASCII A bytes encode to the body
 `02 41 01 00 02` in hex. This sequential format requires a D771 reader
 and uses the same block limits as DRL1.

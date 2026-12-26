@@ -152,5 +152,12 @@
     "replacement": "writer.bit(!path.at(start++))",
     "probe": "encoder",
     "assertion": 100
+  },
+  {
+    "name": "D771 literal flag",
+    "header": "detail/lz77/input_frame.hpp",
+    "pattern": "literal_flag\\ =\\ false",
+    "replacement": "literal_flag = true",
+    "assertion": 91
   }
 ]

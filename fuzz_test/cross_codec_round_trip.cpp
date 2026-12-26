@@ -1,3 +1,4 @@
+#include "../test/support/native_body.hpp"
 #include "encode_schedules.hpp"
 #include <algorithm>
 #include <cstddef>
@@ -23,6 +24,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz77.hpp>
+#include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
@@ -124,9 +126,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check(
     input,
     [=](auto source) { return dacoexec::lz77::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) {
-      return dacoexec::lz77::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::lz77::decoder>(archive); },
     1U);
   check(
     input,
@@ -183,7 +183,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const packets = dacoexec::detail::rle::encode_packets(input);
   if (!std::ranges::equal(input, dacoexec::detail::rle::decode_packets(packets, input.size()))) { std::abort(); }
   auto const tokens = dacoexec::detail::lz77::encode_tokens(input);
-  if (!std::ranges::equal(input, dacoexec::detail::lz77::decode_tokens(tokens, input.size()))) { std::abort(); }
+  if (!std::ranges::equal(
+        input, dacoexec::test::valid_body<dacoexec::detail::lz77::packed_body>(tokens, input.size()))) {
+    std::abort();
+  }
   auto const grouped = dacoexec::detail::lzss::encode_tokens(input);
   if (!std::ranges::equal(input, dacoexec::detail::lzss::decode_tokens(grouped, input.size()))) { std::abort(); }
   auto const pairs = dacoexec::detail::lz78::encode_pairs(input);

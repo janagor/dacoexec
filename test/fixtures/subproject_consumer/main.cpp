@@ -31,7 +31,7 @@ int main()
   if (!encode_fixture(input, rle_wire, dacoexec::rle::encode_options{}).has_value()) { return 1; }
   auto const decoded = decoder.step(rle_wire, true, restored, 64);
   if (!decoded.has_value() || *decoded.value_if() != dacoexec::step_status::done || restored != input) { return 1; }
-  if (dacoexec::lz77::decompress(dacoexec::lz77::compress(input)) != input) { return 1; }
+  if (!decode_fixture<dacoexec::lz77::decoder>(dacoexec::lz77::compress(input), input)) { return 1; }
   // Verify these APIs through the umbrella header.
   // NOLINTBEGIN(misc-include-cleaner)
   if (dacoexec::lzss::decompress(dacoexec::lzss::compress(input)) != input) { return 1; }
