@@ -101,3 +101,21 @@ Fixed storage includes the 256-byte MTF list and 1,024-byte cumulative
 starts table. These bounds exclude caller storage, spare capacity and
 allocator overhead. Views may also retain a serialized frame or the
 previous decoded block.
+
+## Checked decoder design
+
+The DBR1 range, stream and view readers currently rely on exceptions
+from the envelope, primary row, rank packets and CRC checks. The native
+frame driver can own the envelope, RAW, limits, CRC and publication.
+For a configured frame limit B, reserve 6B caller bytes. Use N bytes for
+private plaintext, N bytes for ranks converted in place to the last
+column and 4N bytes for occurrence indices stored as bytes. Decode the
+four-byte primary row and packets directly from input pages. Reject an
+invalid row at its first bit, then check every packet against the remaining
+wire and column sizes. Only the final reverse walk produces plaintext.
+Split the walk into at most 4096 rows per work unit, even at EOF.
+
+Use the [independent frames](../test/fixtures/bwt_rle) for the RAW tie,
+expanded packet body and periodic rotations. Cross-check the intermediate
+column against the standalone BWT and MTF operations. The isolated BWT
+interface, its transform views and the bzip2 writer are separate callers.
