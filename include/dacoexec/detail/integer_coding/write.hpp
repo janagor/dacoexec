@@ -10,7 +10,9 @@
 #include <dacoexec/detail/integer_coding/domain.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
+#include <ranges>
 #include <span>
+#include <utility>
 
 namespace dacoexec::detail::integer_coding::checked {
 template<class Writer>
@@ -186,6 +188,64 @@ constexpr auto write_leb128(Writer &out, std::uint64_t value) -> result<void>
 {
   if (value == UINT64_MAX) { return result<std::uint64_t>::fail({ errc::numeric_overflow, field::input }); }
   return result<std::uint64_t>::success(value + 1);
+}
+
+template<class R>
+concept unsigned_integer_range = std::ranges::input_range<R> && std::unsigned_integral<std::ranges::range_value_t<R>>
+                                 && (!std::same_as<std::ranges::range_value_t<R>, bool>)
+                                 && (std::numeric_limits<std::ranges::range_value_t<R>>::digits <= integer_bits);
+
+template<bit_output Writer, unsigned_integer_range R, class Encode>
+constexpr auto write_sequence(Writer &writer, R &&input, Encode encode) -> result<void>
+{
+  for (auto &&item : input) {
+    using value = std::ranges::range_value_t<R>;
+    auto const status = encode(writer, static_cast<std::uint64_t>(static_cast<value>(item)));
+    if (!status.has_value()) { return status; }
+  }
+  return result<void>::success();
+}
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_gamma_sequence(Writer &writer, R &&input) -> result<void>
+{ return write_sequence(writer, std::forward<R>(input), write_gamma<Writer>); }
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_delta_sequence(Writer &writer, R &&input) -> result<void>
+{ return write_sequence(writer, std::forward<R>(input), write_delta<Writer>); }
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_fibonacci_sequence(Writer &writer, R &&input) -> result<void>
+{ return write_sequence(writer, std::forward<R>(input), write_fibonacci<Writer>); }
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_omega_sequence(Writer &writer, R &&input) -> result<void>
+{ return write_sequence(writer, std::forward<R>(input), write_omega<Writer>); }
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_exp_golomb_sequence(Writer &writer, R &&input, unsigned order) -> result<void>
+{
+  if (order >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) {
+    return write_exp_golomb(out, value, order);
+  });
+}
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_rice_sequence(Writer &writer, R &&input, unsigned shift) -> result<void>
+{
+  if (shift >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  return write_sequence(
+    writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) { return write_rice(out, value, shift); });
+}
+
+template<bit_output Writer, unsigned_integer_range R>
+[[nodiscard]] constexpr auto write_golomb_sequence(Writer &writer, R &&input, std::uint32_t divisor) -> result<void>
+{
+  if (divisor == 0) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) {
+    return write_golomb(out, value, divisor);
+  });
 }
 
 }// namespace dacoexec::detail::integer_coding::checked

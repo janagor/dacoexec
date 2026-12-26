@@ -307,3 +307,15 @@ TEST_CASE("Checked positive offset cannot wrap", "[integer]")
   REQUIRE(first.value_if());
   CHECK(*first.value_if() == 1);
 }
+
+TEST_CASE("Checked sequence output stops reading after a failed element", "[integer]")
+{
+  std::istringstream input("1 0 3");
+  dacoexec::detail::bit::bounded_output writer({});
+  auto const failed = ic::write_gamma_sequence(writer, std::ranges::istream_view<std::uint64_t>(input));
+  REQUIRE(failed.error_if());
+  CHECK(failed.error_if()->code_ == dacoexec::errc::invalid_argument);
+  unsigned next = 0;
+  input >> next;
+  CHECK(next == 3);
+}
