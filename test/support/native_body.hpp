@@ -43,11 +43,14 @@ template<class Payload> auto unpack_body(std::span<std::byte const> input, std::
   state.final_bytes_ = input.size();
   state.progress_.bit_offset_ = offset;
   codec::step_io pages{ .state_ = state, .input_ = input, .output_ = {} };
-  while (!pages.input_.empty()) {
+  while (!pages.input_.empty() || frame.pending()) {
+    auto const previous = frame.produced_;
     auto const before = pages.input_.size();
     auto const status = frame.expand(pages, plain);
     if (!status.has_value()) { return status; }
-    if (pages.input_.size() == before) { throw std::logic_error("Decoder did not consume the next field"); }
+    if (pages.input_.size() == before && frame.produced_ == previous) {
+      throw std::logic_error("Decoder failed to advance");
+    }
   }
   if (frame.produced_ != plain.size()) { return result<void>::fail({ errc::invalid_payload, field::plain_size }); }
   return result<void>::success();

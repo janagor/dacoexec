@@ -12,6 +12,7 @@
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/result.hpp>
+#include <memory>
 #include <span>
 
 namespace dacoexec::detail::codec {
@@ -64,7 +65,10 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
       next_ = stage::eof;
     } else {
       progress.reserved_bytes_ += header.uncompressed_size_;// checked against remaining budget
-      frame_ = Frame{ .header_ = header, .body_start_ = progress.bit_offset_ };
+      // Construct in place. A fixed dictionary can be much larger than
+      // the rest of the session and need not be copyable.
+      std::destroy_at(&frame_);
+      std::construct_at(&frame_, header, progress.bit_offset_);
       next_ = stage::body;
     }
     return result<void>::success();
@@ -93,10 +97,12 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
       case stage::signature:
       case stage::header:
       case stage::body: {
-        if (pages.input_.empty()) { return pages.missing(errc::truncated_archive, missing_field()); }
+        if (pages.input_.empty() && !(next_ == stage::body && frame_.pending())) {
+          return pages.missing(errc::truncated_archive, missing_field());
+        }
         auto const status = next_ == stage::body ? frame_.expand(pages, scratch_) : accept_header(pages);
         if (auto const *error = status.error_if()) { return outcome::fail(*error); }
-        if (next_ == stage::body && frame_.left_ == 0) { next_ = stage::verify; }
+        if (next_ == stage::body && frame_.left_ == 0 && !frame_.pending()) { next_ = stage::verify; }
         break;
       }
       case stage::verify: {

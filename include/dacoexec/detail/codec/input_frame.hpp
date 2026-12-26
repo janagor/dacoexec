@@ -31,7 +31,14 @@ template<class Payload> struct input_frame
     return payload_.missing_field();
   }
 
-  // Caller supplies a nonempty page and the full declared scratch.
+  // A phrase already read from the wire can need multiple copy units.
+  [[nodiscard]] auto pending() const noexcept -> bool
+  {
+    if constexpr (requires { payload_.pending(); }) { return payload_.pending(); }
+    return false;
+  }
+
+  // Caller supplies a nonempty page unless a private copy is pending.
   auto expand(step_io &pages, std::span<std::byte> scratch) noexcept -> result<void>
   {
     auto const previous = produced_;
@@ -51,7 +58,7 @@ template<class Payload> struct input_frame
     // Count symbols completed before an error in the same transition.
     pages.state_.progress_.decoded_bytes_ += produced_ - previous;
     if (!status.has_value()) { return status; }
-    if (left_ == 0 && produced_ != header_.uncompressed_size_) {
+    if (left_ == 0 && !pending() && produced_ != header_.uncompressed_size_) {
       constexpr auto distance = (frame_header_size - size_field_offset) * support::bits_per_byte;
       return result<void>::fail({ errc::invalid_payload, field::plain_size, body_start_ - distance });
     }

@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
@@ -9,6 +10,7 @@
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/lz78/dictionary.hpp>
 #include <dacoexec/detail/lz78/input_dictionary.hpp>
+#include <dacoexec/detail/lz78/input_frame.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz78.hpp>
@@ -71,10 +73,12 @@ auto check_pairs(bytes const &plain, bytes const &body) -> void
 {
   CHECK(payload::encode_pairs(plain) == body);
   CHECK(payload::decode_pairs(body, plain.size()) == plain);
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
 }
 
 auto rejects(bytes const &body, std::size_t size) -> void
 {
+  CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size));
   CHECK_THROWS_MATCHES(
     payload::decode_pairs(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
 }
@@ -109,7 +113,7 @@ TEST_CASE("LZ78 rejects incomplete, duplicate, unknown and oversized phrases", "
 
 TEST_CASE("LZ78 expands long chains iteratively and checks the final prefix length", "[lz78]")
 {
-  constexpr std::size_t depth = 4096;
+  constexpr std::size_t depth = 4097;
   constexpr std::size_t byte_bits = 8;
   bytes body;
   for (std::size_t parent = 0; parent < depth; ++parent) {
