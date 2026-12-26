@@ -1,16 +1,13 @@
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/native_body.hpp"
+#include "support/native_contract.hpp"
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
-#include <dacoexec/detail/lzss/archive_format.hpp>
 #include <dacoexec/detail/lzss/input_frame.hpp>
 #include <dacoexec/detail/lzss/tokens.hpp>
-#include <dacoexec/detail/views/archive_decode.hpp>
-#include <dacoexec/detail/views/archive_encode.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/lzss.hpp>
+#include <dacoexec/lzss_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -21,7 +18,6 @@
 namespace {
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::lzss::encode_tokens;
-using dacoexec::detail::lzss::decode_tokens;
 constexpr std::byte letter{ 'A' };
 constexpr std::byte one{ 1 };
 constexpr std::byte zero{};
@@ -34,7 +30,6 @@ TEST_CASE("DSS1 flag groups and packed match boundaries", "[lzss]")
 {
   auto const exact = [](bytes const &plain, bytes const &body) -> void {
     CHECK(encode_tokens(plain) == body);
-    CHECK(decode_tokens(body, plain.size()) == plain);
     CHECK(dacoexec::test::valid_body<dacoexec::detail::lzss::packed_body>(body, plain.size()) == plain);
   };
   exact({}, {});
@@ -59,7 +54,6 @@ TEST_CASE("DSS1 flag groups and packed match boundaries", "[lzss]")
   REQUIRE(body.size() > 2);
   CHECK(body.at(body.size() - 2) == full);
   CHECK(body.back() == full);
-  CHECK(decode_tokens(body, plain.size()) == plain);
   CHECK(dacoexec::test::valid_body<dacoexec::detail::lzss::packed_body>(body, plain.size()) == plain);
 }
 
@@ -67,8 +61,6 @@ TEST_CASE("DSS1 rejects truncated and inconsistent token groups", "[lzss]")
 {
   auto const rejects = [](bytes const &body, std::size_t size) -> void {
     CHECK(dacoexec::test::invalid_body<dacoexec::detail::lzss::packed_body>(body, size));
-    CHECK_THROWS_MATCHES(
-      decode_tokens(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   };
   rejects({}, 1);
   rejects({ one }, 1);
@@ -100,29 +92,12 @@ constexpr std::size_t sample_size = 6;
 
 TEST_CASE("DSS1 follows the archive contract", "[lzss][archive]")
 {
-  using format = dacoexec::detail::lzss::stream_format;
-  contract::check_contract(
-    contract::facade{ .options_ = lzss::stream_options{},
-      .limits_ = lzss::decode_options{},
-      .compress_ = [](auto &source, auto options) -> auto { return lzss::compress(source, options); },
-      .decompress_ = [](auto &source, auto options) -> auto { return lzss::decompress(source, options); },
-      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return lzss::compress_stream(source, sink, options);
-      },
-      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return lzss::decompress_stream(source, sink, options);
-      },
-      .encode_ = [](lzss::stream_options options) -> auto {
-        return dacoexec::detail::views::archive_encode_closure<format>{ { .block_size_ = options.block_size_ } };
-      },
-      .decode_ = [](lzss::decode_options options) -> auto {
-        return dacoexec::detail::views::archive_decode_closure<format>{ { .max_frame_size_ = options.max_frame_size_,
-          .max_output_bytes_ = options.max_output_bytes_ } };
-      } },
-    { .empty_ = fixture("empty.dss"),
-      .raw_ = fixture("raw.dss"),
-      .compressed_ = fixture("repeat.dss"),
-      .plain_ = bytes(sample_size, letter) });
+  contract::known_archives const known{ .empty_ = fixture("empty.dss"),
+    .raw_ = fixture("raw.dss"),
+    .compressed_ = fixture("repeat.dss"),
+    .plain_ = bytes(sample_size, letter) };
+  dacoexec::test::check_native_contract<lzss::decoder>(known);
+  CHECK(lzss::compress(known.plain_) == known.compressed_);
 }
 
 TEST_CASE("DSS1 resets history at full block boundaries", "[lzss][archive]")
@@ -137,7 +112,7 @@ TEST_CASE("DSS1 resets history at full block boundaries", "[lzss][archive]")
     REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
     auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
     CHECK(encoded.data_.at(last) == std::byte{ 0 });
-    CHECK(dacoexec::lzss::decompress(encoded.data_) == plain);
+    CHECK(dacoexec::test::valid_archive<lzss::decoder>(encoded.data_) == plain);
   }
 }
 
@@ -159,11 +134,10 @@ TEST_CASE("DSS1 uses RAW on ties and verifies independent frames before publicat
   CHECK(lzss::compress_stream(plain, sink).frames_ == 1);
   CHECK(sink.data_ == fixture("tie.dss"));
   sink.data_.clear();
-  CHECK_THROWS_MATCHES(lzss::decompress_stream(fixture("reset.dss"), sink),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  auto wire = fixture("reset.dss");
+  auto const bad = dacoexec::test::read_archive<lzss::decoder>(wire, sink, {});
+  REQUIRE(bad.error_if());
+  CHECK(bad.error_if()->code_ == dacoexec::errc::invalid_payload);
   CHECK(sink.data_ == bytes(sample_size, letter));
-  CHECK_THROWS_MATCHES(lzss::decompress(fixture("flags.dss")),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK(dacoexec::test::archive_error<lzss::decoder>(fixture("flags.dss")) == dacoexec::errc::invalid_payload);
 }

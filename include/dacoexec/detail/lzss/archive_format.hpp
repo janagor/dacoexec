@@ -6,6 +6,6 @@
 #include <dacoexec/detail/lzss/tokens.hpp>
 
 namespace dacoexec::detail::lzss {
-using stream_format = codec::native_archive<std::array{ 'D', 'S', 'S', '1' }, encode_tokens, decode_tokens>;
+using stream_format = codec::native_archive<std::array{ 'D', 'S', 'S', '1' }, encode_tokens, nullptr>;
 }// namespace dacoexec::detail::lzss
 #endif// DACOEXEC_LZSS_ARCHIVE_FORMAT_HPP

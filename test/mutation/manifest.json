@@ -167,5 +167,12 @@
     "replacement": "bytes.back(), bytes.front()",
     "probe": "encoder",
     "assertion": 101
+  },
+  {
+    "name": "DSS1 literal flag",
+    "header": "detail/lzss/input_frame.hpp",
+    "pattern": "literal_flag\\ =\\ true",
+    "replacement": "literal_flag = false",
+    "assertion": 92
   }
 ]

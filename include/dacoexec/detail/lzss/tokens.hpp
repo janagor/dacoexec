@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/lz77/history.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -44,42 +43,5 @@ inline constexpr std::size_t longest = 18;
   return output;
 }
 
-[[nodiscard]] inline auto take_byte(std::span<std::byte const> &input) -> std::byte
-{
-  if (input.empty()) { throw exception(errc::invalid_payload, "Short LZSS token group"); }
-  auto const value = input.front();
-  input = input.subspan(1);
-  return value;
-}
-
-[[nodiscard]] inline auto decode_tokens(std::span<std::byte const> input, std::size_t size) -> std::vector<std::byte>
-{
-  std::vector<std::byte> output;
-  output.reserve(size);
-  lz77::bounded_history<window, longest> history;
-  while (output.size() < size) {
-    auto flags = take_byte(input);
-    for (std::size_t bit = 0; bit < group_size && output.size() < size; ++bit) {
-      if ((flags & std::byte{ 1 }) != std::byte{}) {
-        auto const value = take_byte(input);
-        output.push_back(value);
-        history.push(value);
-      } else {
-        constexpr auto width = sizeof(std::uint16_t);
-        if (input.size() < width) { throw exception(errc::invalid_payload, "Short LZSS match"); }
-        std::size_t const packed = support::read_u16_le(input.first<width>());
-        input = input.subspan(width);
-        history.copy((packed & (window - 1)) + 1,
-          (packed >> distance_bits) + lz77::min_length,
-          size - output.size(),
-          [&](std::byte value) -> void { output.push_back(value); });
-      }
-      flags >>= 1;
-    }
-    if (flags != std::byte{}) { throw exception(errc::invalid_payload, "Nonzero unused LZSS flags"); }
-  }
-  if (!input.empty()) { throw exception(errc::invalid_payload, "Extra LZSS bytes"); }
-  return output;
-}
 }// namespace dacoexec::detail::lzss
 #endif

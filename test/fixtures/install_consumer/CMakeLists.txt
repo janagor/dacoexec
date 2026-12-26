@@ -315,6 +315,7 @@ foreach(
         encoder
         rle_decoder
         huffman_decoder
+        lzss_decoder
         lz77_decoder
         adaptive_huffman_decoder
         deflate_decoder

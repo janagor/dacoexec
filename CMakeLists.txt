@@ -87,6 +87,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzss.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzss_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz4.hpp"
