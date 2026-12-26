@@ -2,6 +2,7 @@
 #include "../../support/lz_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
 #include "../../support/utility_schedules.hpp"
+#include "../../support/zip_schedules.hpp"
 #include "bzip2_cases.hpp"
 #include "huffman_cases.hpp"
 #include "lz_cases.hpp"
@@ -10,6 +11,7 @@
 #include "stream_cases.hpp"
 #include "trace_cases.hpp"
 #include "utility_cases.hpp"
+#include "zip_cases.hpp"
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -92,6 +94,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> boo
   if (codec == "arithmetic") { return test::check_archive_input<dacoexec::arithmetic::decoder>(bytes); }
   if (codec == "ans") { return test::check_archive_input<dacoexec::ans::decoder>(bytes); }
   if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
+  if (codec == "zip") { return test::check_zip_input(bytes); }
   if (codec == "frame_parser") {
     return test::check_archive_input<dacoexec::huffman::decoder, 4 * test::schedule_limit>(bytes);
   }
@@ -136,6 +139,7 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::lzf_checks()) { return code; }
   if (auto const code = test::native_checks()) { return code; }
   if (auto const code = test::huffman_checks()) { return code; }
+  if (auto const code = test::zip_checks()) { return code; }
   if (auto const code = test::deflate_checks()) { return code; }
   if (auto const code = test::zlib_checks()) { return code; }
   if (auto const code = test::gzip_checks()) { return code; }

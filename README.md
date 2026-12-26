@@ -59,6 +59,9 @@ directly and supply caller-owned storage.
 | `<dacoexec/ppm_decoder.hpp>` | Verified DPP1 decoding |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive encoding and verified decoding |
 | `<dacoexec/fse_decoder.hpp>` | Verified DFE1 decoding |
+| `<dacoexec/archive.hpp>` | Shared archive metadata and seekable memory source |
+| `<dacoexec/zip_decoder.hpp>` | [ZIP32 and ZIP64 listing and selected-entry verification](docs/zip.md) |
+| `<dacoexec/zip.hpp>` | [ZIP creation with Store and Deflate](docs/zip.md#writing) |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2_decoder.hpp>` | [Strict BZh decoding](docs/bzip2.md) |
@@ -439,6 +442,8 @@ Raw output has no checksum. Only `done` signals structural completion
 including EOF.
 
 ## CLI
+
+Use [ZIP archive commands](docs/zip.md#cli) for listing, creating or reading a single member by index.
 
 The [format registry](docs/archive-formats.md#registry) maps each selector to
 its archive magic and C++ namespace. The [phase-two measurements](docs/codec-matrix-v2.md)

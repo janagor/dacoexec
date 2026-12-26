@@ -36,6 +36,7 @@
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/timeseries.hpp>// IWYU pragma: export
 #include <dacoexec/views.hpp>
+#include <dacoexec/zip.hpp>// IWYU pragma: export
 #include <dacoexec/zlib.hpp>// IWYU pragma: export
 #include <dacoexec/zlib_decoder.hpp>// IWYU pragma: export
 

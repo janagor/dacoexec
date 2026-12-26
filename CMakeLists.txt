@@ -77,6 +77,9 @@ target_compile_features(dacoexec INTERFACE cxx_std_20)
 
 # Facades define the complete supported API. Every implementation header is installed.
 set(DACOEXEC_PUBLIC_HEADERS
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/archive.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/zip_decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/zip.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/dacoexec.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman_decoder.hpp"

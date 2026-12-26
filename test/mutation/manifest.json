@@ -543,5 +543,26 @@
     "replacement": "bytes.size() <= limit_",
     "assertion": 109,
     "probe": "encoder"
+  },
+  {
+    "name": "ZIP exact range boundary",
+    "header": "detail/support/range.hpp",
+    "pattern": "length <= extent - offset",
+    "replacement": "length < extent - offset",
+    "assertion": 111
+  },
+  {
+    "name": "ZIP entry CRC mismatch",
+    "header": "zip_decoder.hpp",
+    "pattern": "crc_ != entry_\\.crc_",
+    "replacement": "false",
+    "assertion": 113
+  },
+  {
+    "name": "ZIP CRC reset between entries",
+    "header": "zip_decoder.hpp",
+    "pattern": "crc_ = 0;",
+    "replacement": "/* retained */",
+    "assertion": 114
   }
 ]

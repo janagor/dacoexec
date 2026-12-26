@@ -9,6 +9,8 @@ set(strict_sources main.cpp)
 foreach(
   header IN
   ITEMS errc
+        archive
+        zip_decoder
         bwt
         mtf
         numeric
@@ -62,6 +64,7 @@ function(add_decoder_consumer name)
   foreach(
     codec IN
     ITEMS rle
+          zip
           huffman
           packing
           timeseries

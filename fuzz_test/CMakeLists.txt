@@ -36,6 +36,8 @@ set(dacoexec_FUZZ_SECONDS
 foreach(
   harness IN
   ITEMS huffman_decoder
+        zip_decoder
+        zip_round_trip
         frame_parser
         round_trip
         arithmetic_payload_round_trip
@@ -96,6 +98,7 @@ foreach(
        "${CMAKE_CURRENT_BINARY_DIR}/artifacts/${harness}")
   set(fuzz_max_len 65536)
   if(harness STREQUAL "cross_codec_round_trip"
+     OR harness STREQUAL "zip_round_trip"
      OR harness STREQUAL "models_round_trip"
      OR harness STREQUAL "deflate_round_trip"
      OR harness STREQUAL "lz4_frame_round_trip"

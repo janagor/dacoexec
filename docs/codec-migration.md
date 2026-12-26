@@ -2,7 +2,7 @@
 
 ## Available operations
 
-All 21 codec namespaces expose the [bounded decoder](strict-decoding.md)
+The 21 stream codec namespaces expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. Call `encode` from `<dacoexec/<name>.hpp>`.
@@ -44,10 +44,16 @@ six ordered senders supply typed codec errors, host exception pointers and
 distinct stop completion. Use the optional `dacoexec::execution` target
 and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 
+### File archives
+
+| Name | Read | Write | Integrity |
+| --- | --- | --- | --- |
+| [ZIP](zip.md) | Seekable ZIP32 and ZIP64, single disk, Store and Deflate | Nonseekable ZIP32 or explicit ZIP64 with signed descriptors | Entry CRC32 and sizes at completion |
+
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 32 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 34 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -56,6 +62,7 @@ the caller. Header inclusion alone gives no resource guarantee.
 | Headers under `dacoexec/` | Tested without exceptions |
 | --- | --- |
 | `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
+| `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
 | [21 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 21 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
 | `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |
 | `bwt.hpp`, `mtf.hpp` | BWT inverse with caller scratch and MTF in both directions |

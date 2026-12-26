@@ -8,6 +8,7 @@
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
 #include "cmake/strict/utility_cases.hpp"
+#include "cmake/strict/zip_cases.hpp"
 #include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
@@ -870,6 +871,12 @@ auto main(int argc, char **argv) -> int
       check_range_memory(dacoexec::ppm::encode_options{});
       check_range_memory(dacoexec::ppm3::encode_options{});
       check_range_memory(dacoexec::ppm3::encode_options{ .coder_ = dacoexec::ppm3::entropy_coder::ppm_d });
+      {
+        peak_allocations const counter;
+        if (dacoexec::test::zip_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict ZIP allocation or reuse failure");
+        }
+      }
       check_trace_memory();
       check_rle_memory();
       check_huffman_worker_memory();

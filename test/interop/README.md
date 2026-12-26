@@ -31,3 +31,23 @@ ways. The FSE reference sees extracted compressed bodies only. The Go
 Snappy writer emits no bytes on empty input, so that one framed case
 runs from C++ to Go only. Each external decoder has specific rejection
 examples. Bare formats may accept overlapping sets of byte strings.
+
+## ZIP
+
+Run `python3 test/interop/zip_archive.py path/to/dacoexec path/to/dacoexec_zip_interop` or CTest
+`interop.zip`. Python 3.13.13 `zipfile` creates the independent fixtures,
+including a sparse file with a local offset above 4 GiB. Info-ZIP Zip
+3.0 and UnZip 6.00 also cross-read when available. The archive payloads
+and fuzz seeds are original test data, redistributable with this project.
+No reference tool code is shipped. To regenerate the hand-checked seed
+from the repository root, run
+
+```sh
+python3 -B -c 'import runpy, pathlib; pathlib.Path("fuzz_test/corpus/zip_decoder/two.zip").write_bytes(runpy.run_path("test/interop/zip_archive.py")["fixture"]())'
+```
+
+The two local headers begin at bytes 0 and 34. The raw DEFLATE body is
+`ab a8 ac 02 00` at 65, immediately followed by the directory at 70.
+The two 47-byte directory records end at 164. The 22-byte end record
+finishes at 186. The same bytes exercise the exception-disabled and
+allocation probes.

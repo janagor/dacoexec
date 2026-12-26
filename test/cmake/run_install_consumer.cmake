@@ -50,6 +50,9 @@ foreach(
   trace.hpp
   rle_decoder.hpp
   deflate_decoder.hpp
+  zip.hpp
+  archive.hpp
+  zip_decoder.hpp
   zlib_decoder.hpp
   gzip_decoder.hpp
   detail/adt/huffman_tree.hpp

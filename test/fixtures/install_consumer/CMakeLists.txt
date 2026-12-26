@@ -122,6 +122,7 @@ add_executable(
   context_range_header.cpp
   fse_header.cpp
   deflate_header.cpp
+  zip_header.cpp
   zlib_header.cpp
   gzip_header.cpp
   bzip2_header.cpp
@@ -309,6 +310,9 @@ target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/sna
 foreach(
   header IN
   ITEMS errc
+        archive
+        zip
+        zip_decoder
         result
         decoder
         trace

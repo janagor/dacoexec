@@ -2,6 +2,7 @@
 #include "../decoder_storage.hpp"
 #include "../encoder_driver.hpp"
 #include "temporary_output.hpp"
+#include "zip.hpp"
 #include <CLI/CLI.hpp>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
@@ -18,6 +19,8 @@
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
+#include <dacoexec/detail/ans/input_frame.hpp>
+#include <dacoexec/detail/arithmetic/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
@@ -31,7 +34,6 @@
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/detail/snappy/frame_format.hpp>
-#include <dacoexec/detail/snappy/output_stream.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -421,6 +423,7 @@ try {
     "DEFLATE file compression"
   };
   app.require_subcommand(1);
+  dacoexec::cli::zip_command const zip(app);
   std::string input;
   std::string output;
   std::string algorithm;
@@ -489,6 +492,16 @@ try {
   decompress->add_option("output", output)->required();
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
+  if (zip.parsed()) {
+    auto const status = zip.run();
+    if (auto const *error = status.error_if()) {
+      return report(*error,
+        error->code_ == dacoexec::errc::unsupported_coder
+          ? "ZIP requires single-disk unencrypted Store or Deflate files and directories"
+          : "ZIP");
+    }
+    return 0;
+  }
   if (level_option->count() != 0 && algorithm != "bzip2") {
     return invalid_argument("--level requires --algorithm bzip2");
   }

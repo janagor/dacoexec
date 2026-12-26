@@ -51,6 +51,15 @@ def main():
                         or failure.stderr.strip() != b"dacoexec [dacoexec:10]: I/O error"
                     ):
                         raise AssertionError(failure)
+            create = ["zip-create", "wire.zip", "--store", "plain.bin", "--force"]
+            subprocess.run([cli, *create], cwd=work, check=True)
+            before = set(work.iterdir())
+            for operation in (["zip-create", destination.name, "--store", "plain.bin", "--force"],
+                              ["zip-read", "wire.zip", "0", destination.name, "--force"]):
+                failure = subprocess.run([cli, *operation], cwd=work, capture_output=True, preexec_fn=limit_output)
+                if (failure.returncode != 1 or b"I/O error" not in failure.stderr
+                        or destination.read_bytes() != b"previous" or set(work.iterdir()) != before):
+                    raise AssertionError(failure)
     return 0
 
 
