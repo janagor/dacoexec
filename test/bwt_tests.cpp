@@ -6,9 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
+#include <dacoexec/detail/bwt/inverse.hpp>
 #include <dacoexec/detail/bwt/transform.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -38,6 +41,10 @@ auto check_rotations(bytes input) -> void
   auto const result = dacoexec::bwt::transform(input);
   REQUIRE(result.last_column_ == last);
   REQUIRE(result.primary_index_ == primary);
+  bytes output(input.size());
+  bytes storage(impl::workspace_size(input.size()) + 1, byte{ 1 });
+  REQUIRE(impl::restore_column(last, primary, output, std::span(storage).subspan(1)).has_value());
+  REQUIRE(output == input);
   REQUIRE(dacoexec::bwt::inverse(last, primary) == input);
 }
 }// namespace
@@ -103,4 +110,24 @@ TEST_CASE("BWT accepts 16 MiB and rejects one byte more in either direction", "[
   auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
   CHECK_THROWS_MATCHES(dacoexec::bwt::transform(input), dacoexec::exception, invalid);
   CHECK_THROWS_MATCHES(dacoexec::bwt::inverse(input, 0), dacoexec::exception, invalid);
+}
+
+TEST_CASE("BWT inversion validates both capacities before publishing", "[bwt]")
+{
+  using dacoexec::errc;
+  using dacoexec::failure;
+  using dacoexec::field;
+  bytes const column{ byte{ 1 }, byte{} };
+  bytes output(3, byte{ 2 });
+  bytes storage(impl::workspace_size(column.size()));
+  auto const short_output = impl::restore_column(column, 0, std::span(output).first(1), storage);
+  REQUIRE(short_output.error_if());
+  CHECK(*short_output.error_if() == failure{ errc::capacity_exceeded, field::output });
+  auto const short_storage = impl::restore_column(column, 0, output, std::span(storage).subspan(1));
+  REQUIRE(short_storage.error_if());
+  CHECK(*short_storage.error_if() == failure{ errc::capacity_exceeded, field::workspace });
+  CHECK(output == bytes(3, byte{ 2 }));
+  REQUIRE(impl::restore_column(column, 0, output, storage).has_value());
+  CHECK(output == bytes{ byte{}, byte{ 1 }, byte{ 2 } });
+  CHECK(impl::workspace_size(impl::block_limit + 1) == 0);
 }
