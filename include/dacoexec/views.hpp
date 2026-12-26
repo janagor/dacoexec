@@ -7,9 +7,7 @@
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
-#include <dacoexec/detail/views/integer_encode.hpp>
 #include <dacoexec/detail/views/mtf.hpp>
-#include <dacoexec/detail/views/positive.hpp>
 #include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <limits>
@@ -35,18 +33,6 @@ namespace encode {
   //! without caching. Signed input types up to 64 bits are accepted.
   [[nodiscard]] constexpr auto zigzag() { return ::dacoexec::detail::views::encode::zigzag(); }
 
-  //! Adds one to unsigned integers for Gamma/Delta coding. UINT64_MAX throws
-  //! errc::numeric_overflow on dereference. Yields uint64_t.
-  [[nodiscard]] constexpr auto positive() { return ::dacoexec::detail::views::encode::positive(); }
-
-  [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
-
-  [[nodiscard]] constexpr auto delta() { return ::dacoexec::detail::views::encode::delta(); }
-
-  [[nodiscard]] constexpr auto golomb(std::uint32_t divisor)
-  { return ::dacoexec::detail::views::encode::golomb(divisor); }
-
-  [[nodiscard]] constexpr auto rice(unsigned shift) { return ::dacoexec::detail::views::encode::rice(shift); }
 }// namespace encode
 
 namespace decode {

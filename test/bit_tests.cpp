@@ -4,6 +4,7 @@
 #include <dacoexec/detail/views/buffered_bytes.hpp>
 #include <dacoexec/error.hpp>
 
+#include "support/integer_assertions.hpp"
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
 
@@ -204,16 +205,13 @@ static_assert(!std::copyable<bit_range>);
 static_assert(std::is_nothrow_move_constructible_v<bit_range>);
 static_assert(sizeof(bit_range) <= sizeof(void *) * 2);
 
+using dacoexec::test::valid_integer;
+using dacoexec::test::reject_integer;
 using byte_insert = std::back_insert_iterator<std::vector<std::byte>>;
 using writer_type = dacoexec::bit_writer<byte_insert>;
-using bit_out = dacoexec::bit_output_iterator<byte_insert>;
 
-static_assert(std::output_iterator<bit_out, bool>);
-static_assert(std::indirectly_writable<bit_out, bool>);
-static_assert(std::copyable<bit_out>);
 static_assert(!std::copyable<writer_type>);
 static_assert(std::movable<writer_type>);
-static_assert(std::same_as<decltype(std::declval<writer_type &>().output_iterator()), bit_out>);
 
 template<class Out>
 concept can_make_writer = requires(Out output) { dacoexec::bit_writer<Out>{ std::move(output) }; };
@@ -305,9 +303,11 @@ private:
 {
   std::vector<std::byte> bytes;
   dacoexec::bit_writer writer{ std::back_inserter(bytes) };
-  for (codeword const &word : words) { writer.write_bits({ .value_ = word.value_, .bit_count_ = word.width_ }); }
+  for (codeword const &word : words) {
+    REQUIRE(writer.write_bits({ .value_ = word.value_, .bit_count_ = word.width_ }).has_value());
+  }
   packed_bytes packed;
-  packed.padding_ = writer.finish();
+  packed.padding_ = valid_integer(writer.finish());
   packed.bytes_ = std::move(bytes);
   return packed;
 }
@@ -401,10 +401,10 @@ struct random_byte_fixture
       value = (value << 1U) | static_cast<std::uint32_t>(bits.subspan(offset + bit, 1).front());
     }
     offset += width;
-    writer.write_bits({ .value_ = value, .bit_count_ = width });
+    REQUIRE(writer.write_bits({ .value_ = value, .bit_count_ = width }).has_value());
   }
   packed_bytes packed;
-  packed.padding_ = writer.finish();
+  packed.padding_ = valid_integer(writer.finish());
   packed.bytes_ = std::move(bytes);
   return packed;
 }
@@ -540,9 +540,6 @@ template<class Action> auto require_what(Action &&action, std::string_view expec
   try {
     std::forward<Action>(action)();
     FAIL("expected an exception");
-  } catch (dacoexec::exception const &error) {
-    REQUIRE(error.code() == dacoexec::errc::invalid_state);
-    REQUIRE(std::string_view{ error.what() }.starts_with(expected));
   } catch (std::exception const &error) {
     REQUIRE(std::string_view{ error.what() } == expected);
   }
@@ -912,7 +909,7 @@ TEST_CASE("buffered bytes cross window boundaries into bits and back", "[bits][b
     if (seen == 0U) { REQUIRE(stats->dereferences_ == 3U); }
     if (seen == three_byte_bit_count) { REQUIRE(stats->dereferences_ == 6U); }
     collected.push_back(bit ? 1 : 0);
-    writer.write_bit(bit);
+    REQUIRE(writer.write_bit(bit).has_value());
     ++seen;
   }
 
@@ -921,7 +918,7 @@ TEST_CASE("buffered bytes cross window boundaries into bits and back", "[bits][b
   REQUIRE(stats->dereferences_ == input.size());
   REQUIRE(stats->increments_ == input.size());
   REQUIRE(collected == reference_bits(input));
-  REQUIRE(writer.finish() == 0);
+  REQUIRE(valid_integer(writer.finish()) == 0);
   REQUIRE(packed == input);
 
   auto one_stats = std::make_shared<source_stats>();
@@ -933,10 +930,10 @@ TEST_CASE("buffered bytes cross window boundaries into bits and back", "[bits][b
     std::move(one_source) | dacoexec::detail::views::buffered_bytes(1) | dacoexec::detail::views::bits()) {
     if (one_seen == 0U) { REQUIRE(one_stats->dereferences_ == 1U); }
     if (one_seen == byte_width) { REQUIRE(one_stats->dereferences_ == 2U); }
-    one_writer.write_bit(bit);
+    REQUIRE(one_writer.write_bit(bit).has_value());
     ++one_seen;
   }
-  REQUIRE(one_writer.finish() == 0);
+  REQUIRE(valid_integer(one_writer.finish()) == 0);
   REQUIRE(one_packed == input);
   REQUIRE(one_stats->dereferences_ == input.size());
 }
@@ -1070,9 +1067,9 @@ TEST_CASE("bit views of blocks reconstruct the original bytes", "[bits]")
   std::vector<std::byte> packed;
   dacoexec::bit_writer writer{ std::back_inserter(packed) };
   for (dacoexec::detail::byte_block const &block : owned) {
-    std::ranges::copy(block.bytes_ | dacoexec::detail::views::bits(), writer.output_iterator());
+    for (auto bit : block.bytes_ | dacoexec::detail::views::bits()) { REQUIRE(writer.write_bit(bit).has_value()); }
   }
-  REQUIRE(writer.finish() == 0);
+  REQUIRE(valid_integer(writer.finish()) == 0);
   REQUIRE(packed == input);
 }
 
@@ -1130,26 +1127,26 @@ TEST_CASE("write_bit matches the codeword order", "[bit_writer]")
 {
   std::vector<std::byte> out;
   dacoexec::bit_writer writer{ std::back_inserter(out) };
-  writer.write_bit(true);
-  REQUIRE(writer.finish() == 7);
+  REQUIRE(writer.write_bit(true).has_value());
+  REQUIRE(valid_integer(writer.finish()) == 7);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0x80 } });
 
   out.clear();
   dacoexec::bit_writer zeros{ std::back_inserter(out) };
-  zeros.write_bit(false);
-  REQUIRE(zeros.finish() == 7);
+  REQUIRE(zeros.write_bit(false).has_value());
+  REQUIRE(valid_integer(zeros.finish()) == 7);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0x00 } });
 
   out.clear();
   dacoexec::bit_writer pattern{ std::back_inserter(out) };
-  for (int const bit : std::vector<int>{ 1, 0, 1, 1, 0, 0, 1, 0 }) { pattern.write_bit(bit != 0); }
-  REQUIRE(pattern.finish() == 0);
+  for (int const bit : std::vector<int>{ 1, 0, 1, 1, 0, 0, 1, 0 }) { REQUIRE(pattern.write_bit(bit != 0).has_value()); }
+  REQUIRE(valid_integer(pattern.finish()) == 0);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xB2 } });
 
   out.clear();
   dacoexec::bit_writer ones{ std::back_inserter(out) };
-  for (int count = 0; count < full_byte_bit_count; ++count) { ones.write_bit(true); }
-  REQUIRE(ones.finish() == 0);
+  for (int count = 0; count < full_byte_bit_count; ++count) { REQUIRE(ones.write_bit(true).has_value()); }
+  REQUIRE(valid_integer(ones.finish()) == 0);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xFF } });
 }
 
@@ -1165,19 +1162,17 @@ TEST_CASE("invalid codewords are rejected without writing", "[bit_writer]")
 {
   std::vector<std::byte> out;
   dacoexec::bit_writer writer{ std::back_inserter(out) };
-  writer.write_bit(true);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 1U, .bit_count_ = 0U }), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0U, .bit_count_ = 33U }), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0U, .bit_count_ = 100U }), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0x1FFU, .bit_count_ = 8U }), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 2U, .bit_count_ = 1U }), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0xFFFFFFFFU, .bit_count_ = 31U }), dacoexec::exception);
-  REQUIRE(writer.finish() == 7);
+  REQUIRE(writer.write_bit(true).has_value());
+  reject_integer(writer.write_bits({ .value_ = 1U, .bit_count_ = 0U }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 33U }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 100U }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = 0x1FFU, .bit_count_ = 8U }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = 2U, .bit_count_ = 1U }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = 0xFFFFFFFFU, .bit_count_ = 31U }), dacoexec::errc::invalid_argument);
+  REQUIRE(valid_integer(writer.finish()) == 7);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0x80 } });
-  require_what([&]() -> void { writer.write_bits({ .value_ = 1U, .bit_count_ = 0U }); },
-    "dacoexec::bit_writer write after finalization");
-  require_what([&]() -> void { writer.write_bits({ .value_ = 0U, .bit_count_ = 0U }); },
-    "dacoexec::bit_writer write after finalization");
+  reject_integer(writer.write_bits({ .value_ = 1U, .bit_count_ = 0U }), dacoexec::errc::invalid_state);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 0U }), dacoexec::errc::invalid_state);
   REQUIRE(out.size() == 1);
 }
 
@@ -1186,20 +1181,20 @@ TEST_CASE("finish pads with zeros and is idempotent", "[bit_writer]")
   std::vector<std::byte> out;
   {
     dacoexec::bit_writer writer{ std::back_inserter(out) };
-    REQUIRE(writer.finish() == 0);
-    REQUIRE(writer.finish() == 0);
+    REQUIRE(valid_integer(writer.finish()) == 0);
+    REQUIRE(valid_integer(writer.finish()) == 0);
     REQUIRE(out.empty());
   }
 
   out.clear();
   dacoexec::bit_writer writer{ std::back_inserter(out) };
-  writer.write_bits({ .value_ = five_bit_pattern, .bit_count_ = five_bit_width });
-  REQUIRE(writer.finish() == 3);
-  REQUIRE(writer.finish() == 3);
+  REQUIRE(writer.write_bits({ .value_ = five_bit_pattern, .bit_count_ = five_bit_width }).has_value());
+  REQUIRE(valid_integer(writer.finish()) == 3);
+  REQUIRE(valid_integer(writer.finish()) == 3);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xB0 } });
-  REQUIRE_THROWS_AS(writer.write_bit(true), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0U, .bit_count_ = 0U }), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0U, .bit_count_ = 8U }), dacoexec::exception);
+  reject_integer(writer.write_bit(true), dacoexec::errc::invalid_state);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 0U }), dacoexec::errc::invalid_state);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 8U }), dacoexec::errc::invalid_state);
   REQUIRE(out.size() == 1);
 }
 
@@ -1208,7 +1203,7 @@ TEST_CASE("the writer destructor does not flush a partial byte", "[bit_writer]")
   std::vector<std::byte> out;
   {
     dacoexec::bit_writer writer{ std::back_inserter(out) };
-    writer.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U });
+    REQUIRE(writer.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U }).has_value());
   }
   REQUIRE(out.empty());
 }
@@ -1217,13 +1212,13 @@ TEST_CASE("moving a writer transfers the partial byte", "[bit_writer]")
 {
   std::vector<std::byte> out;
   dacoexec::bit_writer writer{ std::back_inserter(out) };
-  writer.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U });
+  REQUIRE(writer.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U }).has_value());
   auto moved = std::move(writer);
   // Verify the documented moved-from state.
   // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved,clang-analyzer-cplusplus.Move)
-  REQUIRE_THROWS_AS(writer.write_bit(true), dacoexec::exception);
-  REQUIRE_THROWS_AS(writer.finish(), dacoexec::exception);
-  REQUIRE(moved.finish() == 5);
+  reject_integer(writer.write_bit(true), dacoexec::errc::invalid_state);
+  reject_integer(writer.finish(), dacoexec::errc::invalid_state);
+  REQUIRE(valid_integer(moved.finish()) == 5);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xA0 } });
 }
 
@@ -1232,15 +1227,15 @@ TEST_CASE("move assignment discards the destination partial byte", "[bit_writer]
   std::vector<std::byte> sink_a;
   std::vector<std::byte> sink_b;
   dacoexec::bit_writer destination{ std::back_inserter(sink_a) };
-  destination.write_bits({ .value_ = all_bits_triplet, .bit_count_ = 3U });
+  REQUIRE(destination.write_bits({ .value_ = all_bits_triplet, .bit_count_ = 3U }).has_value());
   dacoexec::bit_writer source{ std::back_inserter(sink_b) };
-  source.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U });
+  REQUIRE(source.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U }).has_value());
 
   destination = std::move(source);
   // Verify the documented moved-from state.
   // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved,clang-analyzer-cplusplus.Move)
-  REQUIRE_THROWS_AS(source.finish(), dacoexec::exception);
-  REQUIRE(destination.finish() == 5);
+  reject_integer(source.finish(), dacoexec::errc::invalid_state);
+  REQUIRE(valid_integer(destination.finish()) == 5);
   REQUIRE(sink_a.empty());
   REQUIRE(sink_b == std::vector<std::byte>{ std::byte{ 0xA0 } });
 }
@@ -1254,7 +1249,7 @@ TEST_CASE("a throwing output move leaves both writers unusable", "[bit_writer]")
     auto control = std::make_shared<retarget_iterator::control>();
     control->sink_ = &sink_a;
     dacoexec::bit_writer writer{ retarget_iterator{ control } };
-    writer.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U });
+    REQUIRE(writer.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U }).has_value());
     control->throw_on_move_construct_ = true;
     require_what(
       [&]() -> void {
@@ -1262,7 +1257,7 @@ TEST_CASE("a throwing output move leaves both writers unusable", "[bit_writer]")
         (void)moved;
       },
       "move construction failed");
-    require_what([&]() -> void { (void)writer.finish(); }, "dacoexec::bit_writer is unusable");
+    reject_integer(writer.finish(), dacoexec::errc::invalid_state);
     REQUIRE(sink_a.empty());
   }
 
@@ -1273,11 +1268,11 @@ TEST_CASE("a throwing output move leaves both writers unusable", "[bit_writer]")
     control_b->sink_ = &sink_b;
     control_b->throw_on_move_assign_ = true;
     dacoexec::bit_writer destination{ retarget_iterator{ control_a } };
-    destination.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U });
+    REQUIRE(destination.write_bits({ .value_ = triplet_pattern, .bit_count_ = 3U }).has_value());
     dacoexec::bit_writer source{ retarget_iterator{ control_b } };
     require_what([&]() -> void { destination = std::move(source); }, "move assignment failed");
-    require_what([&]() -> void { (void)destination.finish(); }, "dacoexec::bit_writer is unusable");
-    require_what([&]() -> void { (void)source.finish(); }, "dacoexec::bit_writer is unusable");
+    reject_integer(destination.finish(), dacoexec::errc::invalid_state);
+    reject_integer(source.finish(), dacoexec::errc::invalid_state);
     REQUIRE(sink_a.empty());
     REQUIRE(sink_b.empty());
   }
@@ -1291,8 +1286,8 @@ TEST_CASE("an output failure stops the writer without rolling back", "[bit_write
     dacoexec::bit_writer writer{ fail_sink_iterator{ &state } };
     REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0xFFFFU, .bit_count_ = 16U }), std::ios_base::failure);
     REQUIRE(state.bytes_.empty());
-    REQUIRE_THROWS_AS(writer.write_bit(true), dacoexec::exception);
-    REQUIRE_THROWS_AS(writer.finish(), dacoexec::exception);
+    reject_integer(writer.write_bit(true), dacoexec::errc::invalid_state);
+    reject_integer(writer.finish(), dacoexec::errc::invalid_state);
     REQUIRE(state.bytes_.empty());
   }
 
@@ -1303,8 +1298,8 @@ TEST_CASE("an output failure stops the writer without rolling back", "[bit_write
     REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0xFFFFFFFFU, .bit_count_ = 32U }), std::ios_base::failure);
     REQUIRE(state.bytes_.size() == 1);
     REQUIRE(state.bytes_.at(0) == std::byte{ 0xFF });
-    REQUIRE_THROWS_AS(writer.write_bit(false), dacoexec::exception);
-    REQUIRE_THROWS_AS(writer.finish(), dacoexec::exception);
+    reject_integer(writer.write_bit(false), dacoexec::errc::invalid_state);
+    reject_integer(writer.finish(), dacoexec::errc::invalid_state);
     REQUIRE(state.bytes_.size() == 1);
   }
 
@@ -1312,11 +1307,11 @@ TEST_CASE("an output failure stops the writer without rolling back", "[bit_write
     fail_sink_iterator::state state;
     state.fail_at_ = 1;
     dacoexec::bit_writer writer{ fail_sink_iterator{ &state } };
-    writer.write_bits({ .value_ = four_bit_pattern, .bit_count_ = 4U });
+    REQUIRE(writer.write_bits({ .value_ = four_bit_pattern, .bit_count_ = 4U }).has_value());
     REQUIRE(state.bytes_.empty());
     REQUIRE_THROWS_AS(writer.finish(), std::ios_base::failure);
     REQUIRE(state.bytes_.empty());
-    REQUIRE_THROWS_AS(writer.finish(), dacoexec::exception);
+    reject_integer(writer.finish(), dacoexec::errc::invalid_state);
   }
 
   {
@@ -1326,54 +1321,30 @@ TEST_CASE("an output failure stops the writer without rolling back", "[bit_write
     REQUIRE_THROWS_AS(writer.write_bits({ .value_ = 0xB280U, .bit_count_ = 16U }), std::ios_base::failure);
     REQUIRE(state.assignments_ == 1);
     REQUIRE(state.bytes_ == std::vector<std::byte>{ std::byte{ 0xB2 } });
-    REQUIRE_THROWS_AS(writer.write_bit(true), dacoexec::exception);
-    REQUIRE_THROWS_AS(writer.finish(), dacoexec::exception);
+    reject_integer(writer.write_bit(true), dacoexec::errc::invalid_state);
+    reject_integer(writer.finish(), dacoexec::errc::invalid_state);
     REQUIRE(state.bytes_.size() == 1);
   }
 }
 
-TEST_CASE("bit output iterators share the writer and feed ranges::copy", "[bit_writer]")
+TEST_CASE("Bounded bit output checks exact and short spans", "[bit_writer]")
 {
-  std::vector<std::byte> out;
-  dacoexec::bit_writer writer{ std::back_inserter(out) };
-  auto first = writer.output_iterator();
-  auto second = first;
-  *first = true;
-  ++first;
-  ++first;
-  *second = true;
-  REQUIRE(writer.finish() == 6);
-  REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xC0 } });
-
-  out.clear();
-  dacoexec::bit_writer copied{ std::back_inserter(out) };
-  std::array<bool, 4> const flags{ true, false, true, true };
-  std::ranges::copy(flags, copied.output_iterator());
-  REQUIRE(copied.finish() == 4);
-  REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xB0 } });
-
-  out.clear();
-  dacoexec::bit_writer iterator_pair{ std::back_inserter(out) };
-  std::ranges::copy(flags.begin(), flags.end(), iterator_pair.output_iterator());
-  REQUIRE(iterator_pair.finish() == 4);
-  REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xB0 } });
-
-  out.clear();
-  dacoexec::bit_writer stepped{ std::back_inserter(out) };
-  auto cursor = stepped.output_iterator();
-  *cursor++ = true;
-  *cursor++ = false;
-  *cursor++ = true;
-  REQUIRE(stepped.finish() == 5);
-  REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xA0 } });
+  std::array<std::byte, 1> wire{};
+  dacoexec::bit_writer writer{ std::span(wire) };
+  REQUIRE(writer.write_bits({ 0xa5, 8 }).has_value());
+  CHECK(wire.front() == std::byte{ 0xa5 });
+  CHECK(writer.remaining_bytes() == 0);
+  REQUIRE(writer.write_bit(false).has_value());
+  reject_integer(writer.finish(), dacoexec::errc::capacity_exceeded);
+  reject_integer(writer.finish(), dacoexec::errc::invalid_state);
 }
 
 TEST_CASE("writing into an existing byte buffer packs in place", "[bit_writer]")
 {
   std::vector<std::byte> buffer(4);
   dacoexec::bit_writer writer{ buffer.begin() };
-  writer.write_bits({ .value_ = word_mask, .bit_count_ = word_width });
-  REQUIRE(writer.finish() == 0);
+  REQUIRE(writer.write_bits({ .value_ = word_mask, .bit_count_ = word_width }).has_value());
+  REQUIRE(valid_integer(writer.finish()) == 0);
   REQUIRE(buffer == std::vector<std::byte>(4, std::byte{ 0xFF }));
 }
 
@@ -1383,8 +1354,8 @@ TEST_CASE("pack of unpacked bytes is the original byte sequence", "[bit_writer]"
     REQUIRE(collect_bits(input | dacoexec::detail::views::bits()).size() == input.size() * 8U);
     std::vector<std::byte> packed;
     dacoexec::bit_writer writer{ std::back_inserter(packed) };
-    std::ranges::copy(input | dacoexec::detail::views::bits(), writer.output_iterator());
-    REQUIRE(writer.finish() == 0);
+    for (auto bit : input | dacoexec::detail::views::bits()) { REQUIRE(writer.write_bit(bit).has_value()); }
+    REQUIRE(valid_integer(writer.finish()) == 0);
     REQUIRE(packed == input);
   };
 
@@ -1451,8 +1422,9 @@ TEST_CASE("different splits of one bit sequence serialize the same bytes", "[bit
   std::vector<std::byte> out;
   dacoexec::bit_writer writer{ std::back_inserter(out) };
   for (std::byte const byte : input) {
-    writer.write_bits({ .value_ = std::to_integer<std::uint32_t>(byte), .bit_count_ = byte_width });
+    REQUIRE(
+      writer.write_bits({ .value_ = std::to_integer<std::uint32_t>(byte), .bit_count_ = byte_width }).has_value());
   }
-  REQUIRE(writer.finish() == 0);
+  REQUIRE(valid_integer(writer.finish()) == 0);
   REQUIRE(out == input);
 }

@@ -455,14 +455,14 @@ auto check_integer_memory() -> void
   constexpr std::size_t byte_bits = 8;
   std::array<std::byte, capacity> buffer{};
   peak_allocations const storage;
-  dacoexec::bit_writer writer(buffer.begin());
-  codes::write_varint(writer, UINT64_MAX);
-  codes::write_sleb128(writer, INT64_MIN);
-  codes::write_zigzag_uleb128(writer, INT64_MIN);
-  codes::write_fibonacci(writer, UINT64_MAX);
-  codes::write_omega(writer, UINT64_MAX);
-  codes::write_exp_golomb(writer, UINT64_MAX, 0);
-  (void)writer.finish();
+  dacoexec::bit_writer writer{ std::span(buffer) };
+  if (!codes::write_varint(writer, UINT64_MAX).has_value()) { throw std::logic_error("Invalid integer output"); }
+  if (!codes::write_sleb128(writer, INT64_MIN).has_value()) { throw std::logic_error("Invalid integer output"); }
+  if (!codes::write_zigzag_uleb128(writer, INT64_MIN).has_value()) { throw std::logic_error("Invalid integer output"); }
+  if (!codes::write_fibonacci(writer, UINT64_MAX).has_value()) { throw std::logic_error("Invalid integer output"); }
+  if (!codes::write_omega(writer, UINT64_MAX).has_value()) { throw std::logic_error("Invalid integer output"); }
+  if (!codes::write_exp_golomb(writer, UINT64_MAX, 0).has_value()) { throw std::logic_error("Invalid integer output"); }
+  if (!writer.finish().has_value()) { throw std::logic_error("Integer padding failed"); }
   auto const matches = [](auto status, auto expected) -> bool {
     return status.has_value() && *status.value_if() == expected;
   };

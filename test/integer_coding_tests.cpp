@@ -1,13 +1,8 @@
-#include "error_test_utils.hpp"
 #include "support/integer_assertions.hpp"
 #include <dacoexec/bit.hpp>
-#include <dacoexec/detail/integer_coding/common.hpp>
-#include <dacoexec/detail/integer_coding/delta.hpp>
-#include <dacoexec/detail/integer_coding/gamma.hpp>
-#include <dacoexec/detail/integer_coding/golomb.hpp>
-#include <dacoexec/detail/integer_coding/rice.hpp>
+#include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/detail/support/byte.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/integer.hpp>
 #include <span>
 
@@ -51,26 +46,26 @@ template<class Encode> auto encode_value(Encode encode, std::uint64_t value) -> 
 {
   encoded_value result;
   dacoexec::bit_writer writer{ std::back_inserter(result.bytes_) };
-  encode(writer, value);
-  auto const padding = writer.finish();
+  REQUIRE(encode(writer, value).has_value());
+  auto const padding = valid_integer(writer.finish());
   result.bits_ = (result.bytes_.size() * byte_bits) - padding;
   return result;
 }
 
-auto const gamma_write = [](auto &out, std::uint64_t value) -> void {
-  dacoexec::detail::integer_coding::write_gamma(out, value);
+auto const gamma_write = [](auto &out, std::uint64_t value) -> auto {
+  return dacoexec::integer::write_gamma(out, value);
 };
 auto const gamma_read = [](auto &reader) -> auto { return dacoexec::integer::read_gamma(reader); };
-auto const delta_write = [](auto &out, std::uint64_t value) -> void {
-  dacoexec::detail::integer_coding::write_delta(out, value);
+auto const delta_write = [](auto &out, std::uint64_t value) -> auto {
+  return dacoexec::integer::write_delta(out, value);
 };
 auto const delta_read = [](auto &reader) -> auto { return dacoexec::integer::read_delta(reader); };
-auto const rice_write = [](auto &out, std::uint64_t value) -> void {
-  dacoexec::detail::integer_coding::write_rice(out, value, rice_shift);
+auto const rice_write = [](auto &out, std::uint64_t value) -> auto {
+  return dacoexec::integer::write_rice(out, value, rice_shift);
 };
 auto const rice_read = [](auto &reader) -> auto { return dacoexec::integer::read_rice(reader, rice_shift); };
-auto const golomb_write = [](auto &out, std::uint64_t value) -> void {
-  dacoexec::detail::integer_coding::write_golomb(out, value, golomb_divisor);
+auto const golomb_write = [](auto &out, std::uint64_t value) -> auto {
+  return dacoexec::integer::write_golomb(out, value, golomb_divisor);
 };
 auto const golomb_read = [](auto &reader) -> auto { return dacoexec::integer::read_golomb(reader, golomb_divisor); };
 
@@ -102,30 +97,33 @@ struct fixed_writer
   std::array<std::byte, dacoexec::detail::integer_coding::integer_bits> bytes_{};
   std::size_t bits_ = 0;
 
-  constexpr auto write_bit(bool bit) -> void
+  constexpr auto write_bit(bool bit) -> dacoexec::result<void>
   {
     if (bit) {
       auto const shift = byte_bits - 1U - static_cast<unsigned>(bits_ % byte_bits);
       bytes_.at(bits_ / byte_bits) |= static_cast<std::byte>(1U << shift);
     }
     ++bits_;
+    return dacoexec::result<void>::success();
   }
 
-  constexpr auto write_bits(dacoexec::bit_sequence bits) -> void
+  constexpr auto write_bits(dacoexec::bit_sequence bits) -> dacoexec::result<void>
   {
     for (unsigned index = bits.bit_count_; index != 0U; --index) {
-      write_bit(((bits.value_ >> (index - 1U)) & 1U) != 0U);
+      auto const status = write_bit(((bits.value_ >> (index - 1U)) & 1U) != 0U);
+      if (!status.has_value()) { return status; }
     }
+    return dacoexec::result<void>::success();
   }
 };
 
 constexpr auto constexpr_round_trip() -> bool
 {
   fixed_writer writer;
-  dacoexec::detail::integer_coding::write_gamma(writer, maximum);
-  dacoexec::detail::integer_coding::write_delta(writer, maximum);
-  dacoexec::detail::integer_coding::write_rice(writer, maximum, largest_shift);
-  dacoexec::detail::integer_coding::write_golomb(writer, sample_value, golomb_divisor);
+  if (!dacoexec::integer::write_gamma(writer, maximum).has_value()) { return false; }
+  if (!dacoexec::integer::write_delta(writer, maximum).has_value()) { return false; }
+  if (!dacoexec::integer::write_rice(writer, maximum, largest_shift).has_value()) { return false; }
+  if (!dacoexec::integer::write_golomb(writer, sample_value, golomb_divisor).has_value()) { return false; }
   dacoexec::bit_reader reader;
   if (!reader.reset(writer.bytes_, writer.bits_).has_value()) { return false; }
   return valid_integer(dacoexec::integer::read_gamma(reader)) == maximum
@@ -136,9 +134,10 @@ constexpr auto constexpr_round_trip() -> bool
 }
 
 static_assert(constexpr_round_trip());
-static_assert(dacoexec::detail::integer_coding::gamma_bit_length(sample_value) == std::string_view{ "0001101" }.size());
-static_assert(
-  dacoexec::detail::integer_coding::delta_bit_length(sample_value) == std::string_view{ "00100101" }.size());
+static_assert(valid_integer(dacoexec::detail::integer_coding::checked::gamma_bit_length(sample_value))
+              == std::string_view{ "0001101" }.size());
+static_assert(valid_integer(dacoexec::detail::integer_coding::checked::delta_bit_length(sample_value))
+              == std::string_view{ "00100101" }.size());
 
 }// namespace
 
@@ -167,9 +166,7 @@ TEST_CASE("integer coding integer boundaries and randomized values", "[integer_c
     }
   }
   check_value(
-    [](auto &out, std::uint64_t value) -> void {
-      dacoexec::detail::integer_coding::write_rice(out, value, largest_shift);
-    },
+    [](auto &out, std::uint64_t value) -> auto { return dacoexec::integer::write_rice(out, value, largest_shift); },
     [](auto &reader) -> auto { return dacoexec::integer::read_rice(reader, largest_shift); },
     maximum);
   std::mt19937_64 random{ random_seed };
@@ -189,12 +186,11 @@ TEST_CASE("Rice and Golomb agree for power of two divisors", "[integer_coding]")
   for (unsigned shift = 0; shift < byte_bits; ++shift) {
     for (std::uint64_t value = 0; value < small_value_limit; ++value) {
       auto const rice = encode_value(
-        [shift](
-          auto &out, std::uint64_t input) -> void { dacoexec::detail::integer_coding::write_rice(out, input, shift); },
+        [shift](auto &out, std::uint64_t input) -> auto { return dacoexec::integer::write_rice(out, input, shift); },
         value);
       auto const golomb = encode_value(
-        [shift](auto &out, std::uint64_t input) -> void {
-          dacoexec::detail::integer_coding::write_golomb(out, input, std::uint32_t{ 1 } << shift);
+        [shift](auto &out, std::uint64_t input) -> auto {
+          return dacoexec::integer::write_golomb(out, input, std::uint32_t{ 1 } << shift);
         },
         value);
       REQUIRE(rice.bits_ == golomb.bits_);
@@ -202,8 +198,8 @@ TEST_CASE("Rice and Golomb agree for power of two divisors", "[integer_coding]")
     }
   }
   for (auto const divisor : std::array{ 1U, golomb_divisor, std::numeric_limits<std::uint32_t>::max() }) {
-    auto const encode = [divisor](auto &out, std::uint64_t value) -> void {
-      dacoexec::detail::integer_coding::write_golomb(out, value, divisor);
+    auto const encode = [divisor](auto &out, std::uint64_t value) -> auto {
+      return dacoexec::integer::write_golomb(out, value, divisor);
     };
     auto const decode = [divisor](auto &reader) -> auto { return dacoexec::integer::read_golomb(reader, divisor); };
     check_value(encode, decode, divisor - 1U);
@@ -215,13 +211,12 @@ TEST_CASE("integer coding invalid domains and bounded malicious prefixes", "[int
 {
   std::vector<std::byte> output;
   dacoexec::bit_writer writer{ std::back_inserter(output) };
-  REQUIRE_THROWS_AS(dacoexec::detail::integer_coding::write_gamma(writer, 0U), dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::integer_coding::write_delta(writer, 0U), dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::integer_coding::write_golomb(writer, 0U, 0U), dacoexec::exception);
-  REQUIRE_THROWS_AS(
-    dacoexec::detail::integer_coding::write_rice(writer, 0U, dacoexec::detail::integer_coding::integer_bits),
-    dacoexec::exception);
-  REQUIRE(writer.finish() == 0U);
+  reject_integer(dacoexec::integer::write_gamma(writer, 0U), dacoexec::errc::invalid_argument);
+  reject_integer(dacoexec::integer::write_delta(writer, 0U), dacoexec::errc::invalid_argument);
+  reject_integer(dacoexec::integer::write_golomb(writer, 0U, 0U), dacoexec::errc::invalid_argument);
+  reject_integer(dacoexec::integer::write_rice(writer, 0U, dacoexec::detail::integer_coding::integer_bits),
+    dacoexec::errc::invalid_argument);
+  REQUIRE(valid_integer(writer.finish()) == 0U);
   REQUIRE(output.empty());
 
   std::array<std::byte, 1> const ones{ std::byte{ 0xFF } };
@@ -280,8 +275,8 @@ TEST_CASE("unary limits are inclusive and default decoding is unrestricted", "[i
   constexpr auto former_default_limit = std::uint64_t{ 1'048'576 };
   for (auto const limit : std::array{ std::uint64_t{ 0 }, std::uint64_t{ 1 }, former_default_limit }) {
     for (auto const quotient : std::array{ limit, limit + 1U }) {
-      auto const encode = [](auto &out, std::uint64_t value) -> void {
-        dacoexec::detail::integer_coding::write_rice(out, value, 0U);
+      auto const encode = [](auto &out, std::uint64_t value) -> auto {
+        return dacoexec::integer::write_rice(out, value, 0U);
       };
       auto const packed = encode_value(encode, quotient);
       for (bool const golomb : std::array{ false, true }) {
@@ -308,19 +303,24 @@ TEST_CASE("unary limits are inclusive and default decoding is unrestricted", "[i
 
 TEST_CASE("Rice and Golomb sizes use checked arithmetic", "[integer_coding]")
 {
-  static_assert(dacoexec::detail::integer_coding::rice_bit_length(maximum - 1U, 0U) == maximum);
-  static_assert(dacoexec::detail::integer_coding::golomb_bit_length(maximum - 1U, 1U) == maximum);
-  static_assert(dacoexec::detail::integer_coding::rice_bit_length(maximum, largest_shift) == largest_shift + 2U);
-  REQUIRE_THROWS_AS(dacoexec::detail::integer_coding::rice_bit_length(maximum, 0U), dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::integer_coding::golomb_bit_length(maximum, 1U), dacoexec::exception);
-  REQUIRE_THROWS_AS(
-    dacoexec::detail::integer_coding::rice_bit_length(0U, dacoexec::detail::integer_coding::integer_bits),
-    dacoexec::exception);
-  REQUIRE_THROWS_AS(dacoexec::detail::integer_coding::golomb_bit_length(0U, 0U), dacoexec::exception);
+  static_assert(valid_integer(dacoexec::detail::integer_coding::checked::rice_bit_length(maximum - 1U, 0U)) == maximum);
+  static_assert(
+    valid_integer(dacoexec::detail::integer_coding::checked::golomb_bit_length(maximum - 1U, 1U)) == maximum);
+  static_assert(valid_integer(dacoexec::detail::integer_coding::checked::rice_bit_length(maximum, largest_shift))
+                == largest_shift + 2U);
+  reject_integer(
+    dacoexec::detail::integer_coding::checked::rice_bit_length(maximum, 0U), dacoexec::errc::numeric_overflow);
+  reject_integer(
+    dacoexec::detail::integer_coding::checked::golomb_bit_length(maximum, 1U), dacoexec::errc::numeric_overflow);
+  reject_integer(
+    dacoexec::detail::integer_coding::checked::rice_bit_length(0U, dacoexec::detail::integer_coding::integer_bits),
+    dacoexec::errc::invalid_argument);
+  reject_integer(
+    dacoexec::detail::integer_coding::checked::golomb_bit_length(0U, 0U), dacoexec::errc::invalid_argument);
   for (std::uint64_t value = 0; value < small_value_limit; ++value) {
-    REQUIRE(
-      dacoexec::detail::integer_coding::rice_bit_length(value, rice_shift) == encode_value(rice_write, value).bits_);
-    REQUIRE(dacoexec::detail::integer_coding::golomb_bit_length(value, golomb_divisor)
+    REQUIRE(valid_integer(dacoexec::detail::integer_coding::checked::rice_bit_length(value, rice_shift))
+            == encode_value(rice_write, value).bits_);
+    REQUIRE(valid_integer(dacoexec::detail::integer_coding::checked::golomb_bit_length(value, golomb_divisor))
             == encode_value(golomb_write, value).bits_);
   }
 }
@@ -333,12 +333,12 @@ TEST_CASE("mixed integer coding sequences share one bitstream", "[integer_coding
   std::array<std::uint64_t, random_count> values{};
   for (auto &value : values) {
     value = random() % small_value_limit;
-    dacoexec::detail::integer_coding::write_gamma(writer, value + 1U);
-    dacoexec::detail::integer_coding::write_rice(writer, value, rice_shift);
-    dacoexec::detail::integer_coding::write_delta(writer, value + 1U);
-    dacoexec::detail::integer_coding::write_golomb(writer, value, golomb_divisor);
+    REQUIRE(dacoexec::integer::write_gamma(writer, value + 1U).has_value());
+    REQUIRE(dacoexec::integer::write_rice(writer, value, rice_shift).has_value());
+    REQUIRE(dacoexec::integer::write_delta(writer, value + 1U).has_value());
+    REQUIRE(dacoexec::integer::write_golomb(writer, value, golomb_divisor).has_value());
   }
-  auto const padding = writer.finish();
+  auto const padding = valid_integer(writer.finish());
   dacoexec::bit_reader reader;
   REQUIRE(reader.reset(bytes, (bytes.size() * byte_bits) - padding).has_value());
   for (auto const value : values) {
@@ -355,8 +355,8 @@ TEST_CASE("non-power-of-two Golomb golden remainders", "[integer_coding]")
   // For divisor=5, b=3 and cutoff=3: remainders 0,2 use two bits;
   // remainders 3,4 use three bits. Quotient one adds the prefix 10.
   constexpr auto divisor = 5U;
-  auto const encode = [](auto &out, std::uint64_t value) -> void {
-    dacoexec::detail::integer_coding::write_golomb(out, value, divisor);
+  auto const encode = [](auto &out, std::uint64_t value) -> auto {
+    return dacoexec::integer::write_golomb(out, value, divisor);
   };
   auto const decode = [](auto &reader) -> auto { return dacoexec::integer::read_golomb(reader, divisor); };
   check_value(encode, decode, 0U, "000");
@@ -415,8 +415,8 @@ template<class Encode> auto check_sink_failure(Encode encode, std::uint64_t valu
   dacoexec::bit_writer writer{ std::back_inserter(sink) };
   REQUIRE_THROWS_WITH(encode(writer, value), "integer coding test sink failure");
   REQUIRE(sink.bytes_.size() == 1U);
-  REQUIRE_THROWS_AS(writer.finish(), dacoexec::exception);
-  REQUIRE_THROWS_AS(encode(writer, value), dacoexec::exception);
+  reject_integer(writer.finish(), dacoexec::errc::invalid_state);
+  reject_integer(encode(writer, value), dacoexec::errc::invalid_state);
   REQUIRE(sink.bytes_.size() == 1U);
 }
 

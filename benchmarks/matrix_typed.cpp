@@ -137,8 +137,12 @@ void scalar(benchmark::State &state, bool inverse, auto const &plain, auto encod
   auto const forward = [&]() -> void {
     wire.clear();
     dacoexec::bit_writer writer(std::back_inserter(wire));
-    for (auto item : plain) { encode(writer, item); }
-    padding = writer.finish();
+    for (auto item : plain) {
+      if (!encode(writer, item).has_value()) { throw std::logic_error("Integer output failed"); }
+    }
+    auto const done = writer.finish();
+    if (!done.has_value()) { throw std::logic_error("Integer padding failed"); }
+    padding = *done.value_if();
   };
   auto const backward = [&]() -> void {
     // The supplied scalar decoders advance the bit reader.
@@ -184,20 +188,21 @@ void add_words(std::string const &name)
     add("integer/" + label + "/" + name,
       [=](benchmark::State &state, bool inverse) -> void { scalar(state, inverse, integers(name), write, read); });
   };
-  unsigned_code("uleb128", [](auto &out, auto item) -> void { code::write_uleb128(out, item); }, code::read_uleb128);
-  unsigned_code("omega", [](auto &out, auto item) -> void { code::write_omega(out, item); }, code::read_omega);
   unsigned_code(
-    "fibonacci", [](auto &out, auto item) -> void { code::write_fibonacci(out, item); }, code::read_fibonacci);
+    "uleb128", [](auto &out, auto item) -> auto { return code::write_uleb128(out, item); }, code::read_uleb128);
+  unsigned_code("omega", [](auto &out, auto item) -> auto { return code::write_omega(out, item); }, code::read_omega);
+  unsigned_code(
+    "fibonacci", [](auto &out, auto item) -> auto { return code::write_fibonacci(out, item); }, code::read_fibonacci);
   unsigned_code(
     "exp-golomb",
-    [](auto &out, auto item) -> void { code::write_exp_golomb(out, item, 0); },
+    [](auto &out, auto item) -> auto { return code::write_exp_golomb(out, item, 0); },
     [](auto &reader) -> auto { return code::read_exp_golomb(reader, 0); });
   add("signed/sleb128/" + name, [=](benchmark::State &state, bool inverse) -> void {
     scalar(
       state,
       inverse,
       signed_values(name),
-      [](auto &out, auto item) -> void { code::write_sleb128(out, item); },
+      [](auto &out, auto item) -> auto { return code::write_sleb128(out, item); },
       code::read_sleb128);
   });
   add("signed/zigzag/" + name, [=](benchmark::State &state, bool inverse) -> void {
@@ -205,7 +210,7 @@ void add_words(std::string const &name)
       state,
       inverse,
       signed_values(name),
-      [](auto &out, auto item) -> void { code::write_zigzag_uleb128(out, item); },
+      [](auto &out, auto item) -> auto { return code::write_zigzag_uleb128(out, item); },
       code::read_zigzag_uleb128);
   });
   add("integer/pack/" + name, [=](benchmark::State &state, bool inverse) -> void {

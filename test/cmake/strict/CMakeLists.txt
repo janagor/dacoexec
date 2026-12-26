@@ -14,6 +14,8 @@ foreach(
         numeric
         packing
         timeseries
+        integer
+        bit
         result
         decoder
         trace
@@ -63,6 +65,7 @@ function(add_decoder_consumer name)
           huffman
           packing
           timeseries
+          integer
           bwt_inverse
           numeric_layout
           bzip2

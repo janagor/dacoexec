@@ -1,13 +1,14 @@
 #include "../fuzz_test/error_policy.hpp"
 #include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
+#include "support/integer_assertions.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/integer_coding/golomb.hpp>
+#include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -179,10 +180,10 @@ TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[
 {
   bytes output;
   dacoexec::bit_writer writer(std::back_inserter(output));
-  check_error(errc::invalid_argument, [&] { writer.write_bits({ .value_ = 0, .bit_count_ = 33 }); });
-  writer.write_bit(true);
-  static_cast<void>(writer.finish());
-  check_error(errc::invalid_state, [&] { writer.write_bit(false); });
+  dacoexec::test::reject_integer(writer.write_bits({ 0, 33 }), errc::invalid_argument);
+  REQUIRE(writer.write_bit(true).has_value());
+  REQUIRE(writer.finish().has_value());
+  dacoexec::test::reject_integer(writer.write_bit(false), errc::invalid_state);
   dacoexec::bit_reader reader;
   REQUIRE(reader.reset(output, 1).has_value());
   auto const one = reader.read_bit();
@@ -243,11 +244,10 @@ TEST_CASE("Archive metadata validators translate internal argument errors", "[er
 
 TEST_CASE("Public integer primitives expose structured errors", "[error]")
 {
-  namespace integers = dacoexec::detail::integer_coding;
-  check_error(errc::invalid_argument, [] { static_cast<void>(integers::gamma_bit_length(0)); });
-  check_error(errc::invalid_argument, [] { static_cast<void>(integers::golomb_bit_length(1, 0)); });
-  check_error(errc::numeric_overflow,
-    [] { static_cast<void>(integers::golomb_bit_length(std::numeric_limits<std::uint64_t>::max(), 1)); });
+  namespace integers = dacoexec::detail::integer_coding::checked;
+  dacoexec::test::reject_integer(integers::gamma_bit_length(0), errc::invalid_argument);
+  dacoexec::test::reject_integer(integers::golomb_bit_length(1, 0), errc::invalid_argument);
+  dacoexec::test::reject_integer(integers::golomb_bit_length(UINT64_MAX, 1), errc::numeric_overflow);
   dacoexec::bit_reader reader;
   std::array<std::byte, 1> wire{};
   REQUIRE(reader.reset(wire, 1).has_value());

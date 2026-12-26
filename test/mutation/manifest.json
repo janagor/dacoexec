@@ -507,5 +507,33 @@
     "pattern": "exact.width\\(\\) - 1",
     "replacement": "exact.width() + 1",
     "assertion": 107
+  },
+  {
+    "name": "integer unary limit",
+    "header": "detail/integer_coding/read.hpp",
+    "pattern": "count == limits.max_unary_bits_",
+    "replacement": "count > limits.max_unary_bits_",
+    "assertion": 108
+  },
+  {
+    "name": "integer gamma prefix",
+    "header": "detail/integer_coding/write.hpp",
+    "pattern": "write_low\\(out, 0, width - 1U\\)",
+    "replacement": "write_low(out, 0, width)",
+    "assertion": 108
+  },
+  {
+    "name": "bit field width",
+    "header": "detail/bit/input.hpp",
+    "pattern": "width > remaining_bits\\(\\)",
+    "replacement": "width >= remaining_bits()",
+    "assertion": 108
+  },
+  {
+    "name": "bit padding count",
+    "header": "detail/bit/output.hpp",
+    "pattern": "support::bits_per_byte - bits_.used_\\);",
+    "replacement": "support::bits_per_byte - bits_.used_ - 1U);",
+    "assertion": 108
   }
 ]

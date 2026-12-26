@@ -1,4 +1,3 @@
-#include "error_test_utils.hpp"
 #include "support/integer_assertions.hpp"
 #include <algorithm>
 #include <array>
@@ -8,7 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bit.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/detail/integer_coding/write.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/integer.hpp>
 #include <exception>
 #include <filesystem>
@@ -27,8 +27,8 @@ using dacoexec::test::reject_integer;
 namespace {
 namespace codes = dacoexec::integer;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
+
+
 using bytes = std::vector<std::byte>;
 constexpr unsigned byte_bits = 8;
 constexpr unsigned word_bits = 64;
@@ -41,11 +41,11 @@ TEST_CASE("Canonical LEB128 examples and distinct ZigZag", "[integer]")
 {
   bytes data;
   dacoexec::bit_writer out(std::back_inserter(data));
-  codes::write_varint(out, example);
-  codes::write_sleb128(out, -example);
-  codes::write_zigzag_uleb128(out, -1);
-  codes::write_sleb128(out, -1);
-  CHECK(out.finish() == 0);
+  REQUIRE(codes::write_varint(out, example).has_value());
+  REQUIRE(codes::write_sleb128(out, -example).has_value());
+  REQUIRE(codes::write_zigzag_uleb128(out, -1).has_value());
+  REQUIRE(codes::write_sleb128(out, -1).has_value());
+  CHECK(valid_integer(out.finish()) == 0);
   CHECK(data
         == bytes{ std::byte{ 0xe5 },
           std::byte{ 0x8e },
@@ -108,11 +108,11 @@ TEST_CASE("LEB128 signed and unsigned boundaries concatenate at any bit offset",
         auto const signed_value = std::bit_cast<std::int64_t>(value);
         bytes data;
         dacoexec::bit_writer out(std::back_inserter(data));
-        out.write_bits({ .value_ = 0, .bit_count_ = offset });
-        codes::write_uleb128(out, value);
-        codes::write_sleb128(out, signed_value);
-        codes::write_zigzag_uleb128(out, signed_value);
-        auto const padding = out.finish();
+        REQUIRE(out.write_bits({ .value_ = 0, .bit_count_ = offset }).has_value());
+        REQUIRE(codes::write_uleb128(out, value).has_value());
+        REQUIRE(codes::write_sleb128(out, signed_value).has_value());
+        REQUIRE(codes::write_zigzag_uleb128(out, signed_value).has_value());
+        auto const padding = valid_integer(out.finish());
         dacoexec::bit_reader reader;
         REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
         CHECK(valid_integer(reader.read_bits(offset)) == 0);
@@ -131,9 +131,9 @@ TEST_CASE("Fibonacci and omega have exact low-weight and nested prefix order", "
   constexpr std::array<std::uint64_t, 5> input{ 1, 2, 3, 4, 5 };
   bytes data;
   dacoexec::bit_writer out(std::back_inserter(data));
-  codes::write_fibonacci_sequence(out, input);
-  codes::write_omega_sequence(out, input);
-  auto const padding = out.finish();
+  REQUIRE(codes::write_fibonacci_sequence(out, input).has_value());
+  REQUIRE(codes::write_omega_sequence(out, input).has_value());
+  auto const padding = valid_integer(out.finish());
   CHECK(padding == 3);
   CHECK(data == bytes{ std::byte{ 0xd9 }, std::byte{ 0xd8 }, std::byte{ 0xd3 }, std::byte{ 0x51 }, std::byte{ 0x50 } });
   dacoexec::bit_reader reader;
@@ -154,10 +154,10 @@ TEST_CASE("Universal codes check positive domains, truncation and overflow", "[i
 {
   bytes data;
   dacoexec::bit_writer out(std::back_inserter(data));
-  auto const invalid = error_is(errc::invalid_argument);
-  CHECK_THROWS_MATCHES(codes::write_fibonacci(out, 0), exception, invalid);
-  CHECK_THROWS_MATCHES(codes::write_omega(out, 0), exception, invalid);
-  CHECK(out.finish() == 0);
+
+  reject_integer(codes::write_fibonacci(out, 0), dacoexec::errc::invalid_argument);
+  reject_integer(codes::write_omega(out, 0), dacoexec::errc::invalid_argument);
+  CHECK(valid_integer(out.finish()) == 0);
   CHECK(data.empty());
   constexpr unsigned capacity = 12;
   data.assign(capacity, ~std::byte{});
@@ -174,11 +174,11 @@ TEST_CASE("Universal codes check positive domains, truncation and overflow", "[i
     data.clear();
     dacoexec::bit_writer writer(std::back_inserter(data));
     if (decode == codes::read_fibonacci) {
-      codes::write_fibonacci(writer, UINT64_MAX);
+      REQUIRE(codes::write_fibonacci(writer, UINT64_MAX).has_value());
     } else {
-      codes::write_omega(writer, UINT64_MAX);
+      REQUIRE(codes::write_omega(writer, UINT64_MAX).has_value());
     }
-    auto const padding = writer.finish();
+    auto const padding = valid_integer(writer.finish());
     auto const bits = (data.size() * byte_bits) - padding;
     for (std::size_t cut = 0; cut < bits; ++cut) {
       dacoexec::bit_reader reader;
@@ -199,12 +199,12 @@ TEST_CASE("Exp-Golomb handles all orders and the 129-bit maximum without touchin
     for (unsigned offset = 0; offset < byte_bits; ++offset) {
       bytes data;
       dacoexec::bit_writer writer(std::back_inserter(data));
-      writer.write_bits({ .value_ = 0, .bit_count_ = offset });
-      codes::write_exp_golomb_sequence(writer, values, order);
-      codes::write_omega(writer, UINT64_MAX);
-      codes::write_fibonacci(writer, UINT64_MAX);
-      writer.write_bit(true);
-      auto const padding = writer.finish();
+      REQUIRE(writer.write_bits({ .value_ = 0, .bit_count_ = offset }).has_value());
+      REQUIRE(codes::write_exp_golomb_sequence(writer, values, order).has_value());
+      REQUIRE(codes::write_omega(writer, UINT64_MAX).has_value());
+      REQUIRE(codes::write_fibonacci(writer, UINT64_MAX).has_value());
+      REQUIRE(writer.write_bit(true).has_value());
+      auto const padding = valid_integer(writer.finish());
       dacoexec::bit_reader reader;
       REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
       CHECK(valid_integer(reader.read_bits(offset)) == 0);
@@ -226,12 +226,12 @@ TEST_CASE("Exp-Golomb validates order before I/O, even on empty sequences", "[in
   dacoexec::bit_reader reader;
   REQUIRE(reader.reset(data, 0).has_value());
   std::vector<std::uint64_t> output;
-  auto const invalid = error_is(errc::invalid_argument);
-  CHECK_THROWS_MATCHES(codes::write_exp_golomb(writer, 0, word_bits), exception, invalid);
-  CHECK_THROWS_MATCHES(codes::write_exp_golomb_sequence(writer, output, word_bits), exception, invalid);
+
+  reject_integer(codes::write_exp_golomb(writer, 0, word_bits), dacoexec::errc::invalid_argument);
+  reject_integer(codes::write_exp_golomb_sequence(writer, output, word_bits), dacoexec::errc::invalid_argument);
   reject_integer(codes::read_exp_golomb(reader, word_bits), errc::invalid_argument);
   reject_integer(codes::read_exp_golomb_sequence(reader, 0, output, word_bits), errc::invalid_argument);
-  CHECK(writer.finish() == 0);
+  CHECK(valid_integer(writer.finish()) == 0);
   CHECK(data.empty());
   CHECK(output.empty());
 }
@@ -242,8 +242,8 @@ TEST_CASE("Exp-Golomb reports overflow before missing low bits and detects every
     auto const zeros = word_bits - order;
     bytes data;
     dacoexec::bit_writer writer(std::back_inserter(data));
-    codes::write_exp_golomb(writer, UINT64_MAX, order);
-    auto const padding = writer.finish();
+    REQUIRE(codes::write_exp_golomb(writer, UINT64_MAX, order).has_value());
+    auto const padding = valid_integer(writer.finish());
     auto const bits = (data.size() * byte_bits) - padding;
     CHECK(bits == 1 + zeros + word_bits);
     for (std::size_t cut = 0; cut < bits; ++cut) {
@@ -269,8 +269,8 @@ TEST_CASE("Counted sequences retain complete values on truncation and propagate 
   bytes data;
   dacoexec::bit_writer writer(std::back_inserter(data));
   std::istringstream input("1 2 3");
-  codes::write_fibonacci_sequence(writer, std::ranges::istream_view<std::uint64_t>(input));
-  auto const padding = writer.finish();
+  REQUIRE(codes::write_fibonacci_sequence(writer, std::ranges::istream_view<std::uint64_t>(input)).has_value());
+  auto const padding = valid_integer(writer.finish());
   dacoexec::bit_reader reader;
   REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
   std::vector<std::uint64_t> output;
@@ -293,7 +293,7 @@ TEST_CASE("Counted sequences retain complete values on truncation and propagate 
 
   dacoexec::bit_writer failing(std::back_inserter(destination));
   CHECK_THROWS_AS(codes::write_varint(failing, 0), failure);
-  CHECK_THROWS_MATCHES(codes::write_omega(failing, 1), exception, error_is(errc::invalid_state));
+  reject_integer(codes::write_omega(failing, 1), dacoexec::errc::invalid_state);
 }
 
 TEST_CASE("Mixed integer streams match the pinned arbitrary-precision fixtures offline", "[integer]")
@@ -320,13 +320,13 @@ TEST_CASE("Mixed integer streams match the pinned arbitrary-precision fixtures o
     auto const positive = value == 0 ? 1 : value;
     bytes data;
     dacoexec::bit_writer writer(std::back_inserter(data));
-    codes::write_uleb128(writer, value);
-    codes::write_sleb128(writer, signed_value);
-    codes::write_zigzag_uleb128(writer, signed_value);
-    codes::write_fibonacci(writer, positive);
-    codes::write_omega(writer, positive);
-    codes::write_exp_golomb(writer, value, order);
-    auto const padding = writer.finish();
+    REQUIRE(codes::write_uleb128(writer, value).has_value());
+    REQUIRE(codes::write_sleb128(writer, signed_value).has_value());
+    REQUIRE(codes::write_zigzag_uleb128(writer, signed_value).has_value());
+    REQUIRE(codes::write_fibonacci(writer, positive).has_value());
+    REQUIRE(codes::write_omega(writer, positive).has_value());
+    REQUIRE(codes::write_exp_golomb(writer, value, order).has_value());
+    auto const padding = valid_integer(writer.finish());
     CHECK((data.size() * byte_bits) - padding == bits);
     CHECK(std::ranges::equal(data, expected));
     dacoexec::bit_reader reader;

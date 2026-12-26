@@ -3,7 +3,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/bit.hpp>
 #include <dacoexec/bwt.hpp>
+#include <dacoexec/integer.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
@@ -99,6 +101,31 @@ inline auto timeseries_checks() noexcept -> bool
   return bad.error_if() && *bad.error_if() == failure{ errc::invalid_payload, field::padding, 207 };
 }
 
+inline auto integer_checks() noexcept -> bool
+{
+  bit_reader reader;
+  constexpr std::array wire{ std::byte{ 0xa6 } };
+  constexpr std::array<std::uint64_t, 3> values{ 1, 2, 3 };
+  std::array<std::uint64_t, 3> decoded{};
+  if (!reader.reset(wire, 7).has_value() || !integer::read_gamma_sequence(reader, 3, decoded).has_value()
+      || decoded != values) {
+    return false;
+  }
+  auto const exhausted = reader.read_bit();
+  if (!exhausted.error_if() || *exhausted.error_if() != failure{ errc::truncated_input, field::input, 7 }) {
+    return false;
+  }
+  std::array<std::byte, 1> encoded{};
+  bit_writer writer{ std::span(encoded) };
+  if (!integer::write_gamma_sequence(writer, values).has_value()) { return false; }
+  auto const end = writer.finish();
+  if (!end.has_value() || *end.value_if() != 1 || encoded != wire || !reader.reset(wire, 7).has_value()) {
+    return false;
+  }
+  auto const limit = integer::read_rice(reader, 0, { 0 });
+  return limit.error_if() && *limit.error_if() == failure{ errc::codeword_limit_exceeded, field::integer, 0 };
+}
+
 inline auto utility_checks() noexcept -> int
 {
   if (!bwt_checks()) { return 101; }
@@ -106,6 +133,7 @@ inline auto utility_checks() noexcept -> int
   if (!mtf_forward_checks()) { return 104; }
   if (!numeric_checks()) { return 105; }
   if (!packing_checks()) { return 106; }
+  if (!integer_checks()) { return 108; }
   if (!timeseries_checks()) { return 107; }
   return 0;
 }

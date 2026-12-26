@@ -19,11 +19,13 @@ int main()
   namespace code = dacoexec::integer;
   std::vector<std::byte> bytes;
   dacoexec::bit_writer out(std::back_inserter(bytes));
-  code::write_omega(out, 1);
-  code::write_sleb128(out, -624485);
+  if (!code::write_omega(out, 1).has_value()
+      || !code::write_sleb128(out, -624485).has_value()) { return 1; }
   std::vector<std::uint64_t> const values{0, 7, UINT64_MAX};
-  code::write_exp_golomb_sequence(out, values, 0);
-  auto const pad = out.finish();
+  if (!code::write_exp_golomb_sequence(out, values, 0).has_value()) { return 1; }
+  auto const done = out.finish();
+  if (!done.has_value()) { return 1; }
+  auto const pad = *done.value_if();
   dacoexec::bit_reader in;
   if (!in.reset(bytes, bytes.size() * 8 - pad).has_value()) { return 1; }
   auto const first = code::read_omega(in);
@@ -36,10 +38,14 @@ int main()
 }
 ```
 
-Only the owner calls `finish()`, which returns the number of zero padding
-bits at the end. Supply the valid bit length to the reader. For
-`fibonacci`, `omega` and `exp_golomb`, `write_NAME_sequence(out, range)`
-takes a single-pass range of unsigned integers up to 64 bits, excluding
+Use `bit_writer out{std::span(buffer)}` for a bounded destination. An
+exhausted span gives `capacity_exceeded`, including for runs of unary bits.
+For a native iterator, ensure space for all emitted bytes. Check each
+`result<void>`. Only the owner calls `finish()`, which returns a checked
+zero padding count. Discard partial output on failure. Supply the valid bit
+length to the reader. For Gamma, Delta, Golomb, Rice, Fibonacci, Omega and
+Exp-Golomb, `write_NAME_sequence(out, range)` takes a single-pass range of
+unsigned integers up to 64 bits, excluding
 bool. Scalar reads return a checked integer. `read_NAME_sequence(in, count,
 destination)` returns `result<void>`. Supply a span of at least count uint64
 values. A short destination gives `capacity_exceeded` before reading any bits.
@@ -49,7 +55,7 @@ calls for the desired count.
 
 Gamma, Delta, Rice and Golomb reads also support counted sequences. Supply
 the Rice shift (0 through 63) or positive 32-bit Golomb divisor after the
-destination. Optional `decode_limits` bound the unary run of ones, excluding
+destination for reads or after the value or range for writes. Optional `decode_limits` bound the unary run of ones, excluding
 the terminating zero. A run above `max_unary_bits_` gives
 `codeword_limit_exceeded`. The default limit is UINT64_MAX.
 
@@ -60,6 +66,10 @@ are canonical. Signed values are int64 and unsigned values are uint64.
 
 | NAME | Domain | Maximum bits | Encoding |
 | --- | --- | ---: | --- |
+| `gamma` | positive | 127 | Leading zeros followed by the binary integer, as below. |
+| `delta` | positive | 76 | Gamma of the binary width, then all bits below the leading one. |
+| `rice` | unsigned | variable | For shift k, write x >> k ones, a zero, then k low bits. |
+| `golomb` | unsigned | variable | For divisor d, write floor(x/d) ones and a zero. For w = ceil(log2 d), c = 2^w − d, write remainder r in w−1 bits if r < c, otherwise r+c in w bits. |
 | `uleb128`, `varint` | unsigned | 80 | Low seven-bit group first. Set the high bit of every octet except the last. Zero is `00`. |
 | `sleb128` | signed | 80 | Same grouping with sign extension. Stop when extending bit 6 of the current octet reproduces all higher bits. |
 | `zigzag_uleb128` | signed | 80 | Map x to 2x for x ≥ 0 or −2x−1 for x < 0, then ULEB128. |
@@ -77,7 +87,8 @@ For order zero and UINT64_MAX, gamma of 2^64 is 64 zeros, one, then
 ## Errors and cost
 
 Read failures carry `errc`, a field and the offending bit or first missing bit when known.
-Writer errors still throw `dacoexec::exception`.
+Writer codec failures also return diagnostics. `to_positive` adds one with a
+`numeric_overflow` check, and `from_positive` rejects zero.
 
 1. Invalid order, including for an empty sequence, fails with
    `invalid_argument` before any I/O. A zero positive-domain value fails

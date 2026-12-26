@@ -21,13 +21,15 @@ try {
     bytes.clear();
     auto const positive = value == 0 ? 1 : value;
     dacoexec::bit_writer writer(std::back_inserter(bytes));
-    codes::write_varint(writer, value);
-    codes::write_sleb128(writer, signed_value);
-    codes::write_zigzag_uleb128(writer, signed_value);
-    codes::write_fibonacci(writer, positive);
-    codes::write_omega(writer, positive);
-    codes::write_exp_golomb(writer, value, order);
-    auto const padding = writer.finish();
+    if (!codes::write_varint(writer, value).has_value()) { return 1; }
+    if (!codes::write_sleb128(writer, signed_value).has_value()) { return 1; }
+    if (!codes::write_zigzag_uleb128(writer, signed_value).has_value()) { return 1; }
+    if (!codes::write_fibonacci(writer, positive).has_value()) { return 1; }
+    if (!codes::write_omega(writer, positive).has_value()) { return 1; }
+    if (!codes::write_exp_golomb(writer, value, order).has_value()) { return 1; }
+    auto const flush = writer.finish();
+    if (!flush.has_value()) { return 1; }
+    auto const padding = *flush.value_if();
     auto const length = (bytes.size() * bits) - padding;
     auto const matches = [](auto status, auto expected) -> bool {
       return status.has_value() && *status.value_if() == expected;

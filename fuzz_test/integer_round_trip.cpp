@@ -28,26 +28,37 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     auto const positive = value == 0 ? 1 : value;
     auto const signed_value = std::bit_cast<std::int64_t>(value);
     // 7 offset + 3*80 LEB + 93 Fibonacci + 76 omega + 129 Exp-Golomb.
-    constexpr std::size_t capacity = 72;
+    // Plus Gamma (127), Delta (76), and bounded Rice and Golomb fields.
+    constexpr std::size_t capacity = 128;
     std::array<std::byte, capacity> buffer{};
-    dacoexec::bit_writer writer(buffer.begin());
-    writer.write_bits({ .value_ = 0, .bit_count_ = offset });
-    codes::write_varint(writer, value);
-    codes::write_sleb128(writer, signed_value);
-    codes::write_zigzag_uleb128(writer, signed_value);
-    codes::write_fibonacci(writer, positive);
-    codes::write_omega(writer, positive);
-    codes::write_exp_golomb(writer, value, order);
-    (void)writer.finish();
+    dacoexec::bit_writer writer{ std::span(buffer) };
+    auto const small = value & 63U;
+    auto const divisor = order + 1;
+    if (!writer.write_bits({ .value_ = 0, .bit_count_ = offset }).has_value()) { std::abort(); }
+    if (!codes::write_varint(writer, value).has_value()) { std::abort(); }
+    if (!codes::write_sleb128(writer, signed_value).has_value()) { std::abort(); }
+    if (!codes::write_zigzag_uleb128(writer, signed_value).has_value()) { std::abort(); }
+    if (!codes::write_fibonacci(writer, positive).has_value()) { std::abort(); }
+    if (!codes::write_omega(writer, positive).has_value()) { std::abort(); }
+    if (!codes::write_exp_golomb(writer, value, order).has_value()) { std::abort(); }
+    if (!codes::write_gamma(writer, positive).has_value()) { std::abort(); }
+    if (!codes::write_delta(writer, positive).has_value()) { std::abort(); }
+    if (!codes::write_golomb(writer, small, divisor).has_value()) { std::abort(); }
+    if (!codes::write_rice(writer, small, order).has_value()) { std::abort(); }
+    auto const flush = writer.finish();
+    if (!flush.has_value()) { std::abort(); }
+    auto const length = (capacity - writer.remaining_bytes()) * bits - *flush.value_if();
     auto const matches = [](auto status, auto expected) -> bool {
       return status.has_value() && *status.value_if() == expected;
     };
     dacoexec::bit_reader reader;
-    if (!reader.reset(buffer, capacity * bits).has_value() || !matches(reader.read_bits(offset), std::uint64_t{ 0 })
+    if (!reader.reset(buffer, length).has_value() || !matches(reader.read_bits(offset), std::uint64_t{ 0 })
         || !matches(codes::read_uleb128(reader), value) || !matches(codes::read_sleb128(reader), signed_value)
         || !matches(codes::read_zigzag_uleb128(reader), signed_value)
         || !matches(codes::read_fibonacci(reader), positive) || !matches(codes::read_omega(reader), positive)
-        || !matches(codes::read_exp_golomb(reader, order), value)) {
+        || !matches(codes::read_exp_golomb(reader, order), value) || !matches(codes::read_gamma(reader), positive)
+        || !matches(codes::read_delta(reader), positive) || !matches(codes::read_golomb(reader, divisor), small)
+        || !matches(codes::read_rice(reader, order), small) || reader.remaining_bits() != 0) {
       std::abort();
     }
   }

@@ -7,8 +7,10 @@
 {
   std::vector<std::byte> bytes;
   dacoexec::bit_writer writer{ std::back_inserter(bytes) };
-  writer.write_bit(true);
-  auto padding = writer.finish();
+  if (!writer.write_bit(true).has_value()) { return false; }
+  auto const end = writer.finish();
+  if (!end.has_value()) { return false; }
+  auto const padding = *end.value_if();
   dacoexec::bit_reader reader;
   if (!reader.reset(bytes, bytes.size() * 8 - padding).has_value()) { return false; }
   auto const first = reader.read_bit();

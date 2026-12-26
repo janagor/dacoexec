@@ -969,10 +969,12 @@ TEST_CASE("canonical assignment reaches the full 32-bit boundary", "[huffman][ca
   for (auto const symbol :
     { dacoexec::detail::huffman::max_canonical_bits - 1U, dacoexec::detail::huffman::max_canonical_bits }) {
     auto const word = test_detail::canonical_word(book, static_cast<std::uint8_t>(symbol));
-    writer.write_bits({ .value_ = word.bits_, .bit_count_ = word.length_ });
+    REQUIRE(writer.write_bits({ .value_ = word.bits_, .bit_count_ = word.length_ }).has_value());
   }
   constexpr unsigned no_padding = 0;
-  REQUIRE(writer.finish() == no_padding);
+  auto const padding = writer.finish();
+  REQUIRE(padding.value_if());
+  REQUIRE(*padding.value_if() == no_padding);
   REQUIRE(output
           == std::vector<std::byte>{ std::byte{ 0xFF },
             std::byte{ 0xFF },

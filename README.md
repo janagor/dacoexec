@@ -59,7 +59,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
 | `<dacoexec/packing.hpp>` | [Fixed-width packing, frame of reference and Simple-8b](docs/packing.md) |
 | `<dacoexec/timeseries.hpp>` | [Gorilla-style timestamp and value blocks](docs/timeseries.md) |
-| `<dacoexec/integer.hpp>` | [VarInt, LEB128, ZigZag, Fibonacci, Elias omega and Exp-Golomb](docs/integer.md) |
+| `<dacoexec/integer.hpp>` | [Integer codes, including Gamma, Delta, Rice, Golomb and LEB128](docs/integer.md) |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Archive, byte, block, bit, and integer adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
@@ -68,7 +68,7 @@ Only declarations documented in these facade headers are supported:
 
 Everything under `dacoexec/detail/` is unsupported implementation, including
 codec classes, trees, codebooks, frequency tables, probability models, block and
-frame representations, serialization, integer primitives, node storage, and
+frame representations, serialization, node storage, and
 generic sender machinery. These headers are installed so templates can compile;
 installation does not make their declarations API. Old subsystem header paths
 and low-level namespaces have been removed; there are no compatibility wrappers.
@@ -287,11 +287,15 @@ up to 64 bits, and yield `uint64_t` and `int64_t`. Both use transform
 semantics. The inverse positive-domain mapping `integer::from_positive`
 subtracts one and rejects zero.
 
-`views::bits()` unpacks byte input as MSB-first bool bits. `<dacoexec/bit.hpp>`
-provides `bit_reader`, `bit_sequence`, `bit_writer`, and `bit_output_iterator`.
-Call `reader.reset(bytes, valid_bits)` to borrow storage with an explicit bit count. The writer
-accepts an output iterator; call `finish()` to flush it and obtain the padding
-bit count. Retain that count when packing integer-encoded bits.
+`views::bits()` unpacks byte input as MSB-first bool bits. Include
+`<dacoexec/bit.hpp>` for `bit_reader`, `bit_sequence` and `bit_writer`.
+Call `reader.reset(bytes, valid_bits)` to borrow storage with an explicit
+bit count. A writer accepts a mutable byte span or a native output iterator.
+Check the result of each write and call `finish()` to flush the final byte
+and obtain the zero padding count. Retain the valid bit count separately.
+Use the [checked scalar or sequence writers](docs/integer.md) to encode
+integers. For positive-domain codes, `integer::to_positive` adds one and
+rejects UINT64_MAX with `numeric_overflow`.
 
 ## Parallel execution
 

@@ -93,11 +93,12 @@ TEST_CASE("Public codecs handle empty input and validate options before sink wri
 TEST_CASE("Public integer operations compose on a shared bit cursor", "[facade]")
 {
   std::array<std::uint64_t, 4> values{ 0, 1, sample_integer, long_unary_integer };
-  auto encoded = values | dacoexec::views::encode::rice(3);
   std::vector<std::byte> bytes;
-  dacoexec::bit_writer writer{ std::back_inserter(bytes) };
-  std::ranges::copy(encoded, dacoexec::bit_output_iterator{ writer });
-  auto padding = writer.finish();
+  dacoexec::bit_writer writer(std::back_inserter(bytes));
+  REQUIRE(dacoexec::integer::write_rice_sequence(writer, values, 3).has_value());
+  auto const done = writer.finish();
+  REQUIRE(done.value_if());
+  auto const padding = *done.value_if();
   dacoexec::bit_reader reader;
   REQUIRE(reader.reset(bytes, (bytes.size() * byte_bits) - padding).has_value());
   decltype(values) decoded{};

@@ -1,17 +1,9 @@
-#include "error_test_utils.hpp"
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/bit/output.hpp>
-#include <dacoexec/detail/integer_coding/common.hpp>
-#include <dacoexec/detail/integer_coding/delta.hpp>
-#include <dacoexec/detail/integer_coding/gamma.hpp>
-#include <dacoexec/detail/integer_coding/golomb.hpp>
 #include <dacoexec/detail/integer_coding/read.hpp>
-#include <dacoexec/detail/integer_coding/rice.hpp>
 #include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/detail/views/bits.hpp>
-#include <dacoexec/detail/views/integer_encode.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
@@ -41,38 +33,18 @@ template<std::ranges::input_range R> auto collect(R &&range) -> std::vector<std:
   return result;
 }
 
-template<std::ranges::input_range R> auto bit_string(R &&range) -> std::string
-{
-  std::string result;
-  for (bool const bit : std::forward<R>(range)) { result.push_back(bit ? '1' : '0'); }
-  return result;
-}
-
-namespace dv = dacoexec::detail::views;
 namespace pv = dacoexec::views;
-constexpr std::uint32_t golomb_divisor = 5;
-constexpr unsigned rice_shift = 2;
 constexpr auto maximum_integer = std::numeric_limits<std::uint64_t>::max();
-
-using encode_range = decltype(std::declval<std::vector<std::uint64_t> &>() | dv::encode::gamma());
-static_assert(std::ranges::input_range<encode_range>);
-static_assert(!std::ranges::forward_range<encode_range>);
-static_assert(!std::copyable<encode_range>);
-static_assert(std::same_as<std::ranges::range_value_t<encode_range>, bool>);
 
 template<typename R, typename Adaptor>
 concept mapping_input = requires(R &&range, Adaptor adaptor) { std::forward<R>(range) | adaptor; };
 
 using zigzag_encoder = decltype(pv::encode::zigzag());
 using zigzag_decoder = decltype(pv::decode::zigzag());
-using positive_encoder = decltype(pv::encode::positive());
 static_assert(mapping_input<std::vector<int> &, zigzag_encoder>);
 static_assert(mapping_input<std::vector<std::uint64_t> &, zigzag_decoder>);
-static_assert(mapping_input<std::vector<unsigned> &, positive_encoder>);
 static_assert(!mapping_input<std::vector<unsigned> &, zigzag_encoder>);
 static_assert(!mapping_input<std::vector<int> &, zigzag_decoder>);
-static_assert(!mapping_input<std::vector<int> &, positive_encoder>);
-static_assert(!mapping_input<std::vector<bool> &, positive_encoder>);
 static_assert(!mapping_input<std::vector<bool> &, zigzag_decoder>);
 static_assert(!mapping_input<std::vector<double> &, zigzag_encoder>);
 
@@ -95,9 +67,11 @@ TEST_CASE("public integer mappings preserve values and signed boundaries", "[int
   REQUIRE(collect(pv::decode::zigzag()(mapped)) == values);
   REQUIRE(collect(std::vector<int>{ -1, 0, 1 } | pv::encode::zigzag()) == std::vector<std::uint64_t>{ 1, 0, 2 });
   std::vector<std::uint64_t> const nonnegative{ 0, 1, maximum_integer - 1U };
-  REQUIRE(collect(pv::encode::positive()(nonnegative)) == std::vector<std::uint64_t>{ 1, 2, maximum_integer });
   for (auto value : nonnegative) {
-    auto const restored = dacoexec::integer::from_positive(value + 1);
+    auto const shifted = dacoexec::integer::to_positive(value);
+    REQUIRE(shifted.value_if());
+    CHECK(*shifted.value_if() == value + 1);
+    auto const restored = dacoexec::integer::from_positive(*shifted.value_if());
     REQUIRE(restored.value_if());
     CHECK(*restored.value_if() == value);
   }
@@ -109,16 +83,6 @@ TEST_CASE("ZigZag accepts a move-only single pass source and maps lazily", "[int
   auto mapped = std::ranges::istream_view<int>(input) | pv::encode::zigzag();
   CHECK(input.tellg() == 0);
   CHECK(collect(mapped) == std::vector<std::uint64_t>{ 3, 2, 0 });
-}
-
-TEST_CASE("integer encoder views emit exact codewords", "[integer_coding][views]")
-{
-  std::vector<std::uint64_t> const positive{ 1, 2, 3, 4, 13 };
-  REQUIRE(bit_string(positive | dv::encode::gamma()) == "1010011001000001101");
-  REQUIRE(bit_string(positive | dv::encode::delta()) == "1010001010110000100101");
-  std::vector<std::uint64_t> const nonnegative{ 0, 1, 4, 5 };
-  REQUIRE(bit_string(nonnegative | dv::encode::golomb(golomb_divisor)) == "00000101111000");
-  REQUIRE(bit_string(nonnegative | dv::encode::rice(rice_shift)) == "00000110001001");
 }
 
 namespace {

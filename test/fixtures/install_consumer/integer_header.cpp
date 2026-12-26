@@ -7,8 +7,10 @@
 {
   std::array<std::byte, 1> data{};
   dacoexec::bit_writer out(data.begin());
-  dacoexec::integer::write_exp_golomb(out, 2, 1);
-  auto const padding = out.finish();
+  if (!dacoexec::integer::write_exp_golomb(out, 2, 1).has_value()) { return false; }
+  auto const end = out.finish();
+  if (!end.has_value()) { return false; }
+  auto const padding = *end.value_if();
   constexpr unsigned bits = 8;
   dacoexec::bit_reader reader;
   if (!reader.reset(data, bits - padding).has_value()) { return false; }

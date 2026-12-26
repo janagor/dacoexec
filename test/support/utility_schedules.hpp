@@ -4,9 +4,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/bit.hpp>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/integer.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
 #include <dacoexec/result.hpp>
@@ -87,6 +89,36 @@ inline auto check_timeseries(std::span<std::byte const> input) -> bool
   if (error.has_offset_ && error.bit_offset_ > block.size() * bits) { return false; }
   return error.code_ == errc::invalid_payload || error.code_ == errc::numeric_overflow
          || error.code_ == errc::truncated_input || error.code_ == errc::output_limit_exceeded;
+}
+
+inline auto check_integer(std::span<std::byte const> input) -> bool
+{
+  namespace codes = dacoexec::integer;
+  constexpr unsigned orders = 64;
+  constexpr unsigned bits = 8;
+  if (input.empty() || input.size() > schedule_limit) { return true; }
+  auto const order = std::to_integer<unsigned>(input.front()) % orders;
+  auto const payload = input.subspan(1);
+  auto const valid = (payload.size() * bits) - (payload.empty() ? 0U : std::to_integer<unsigned>(input.back()) % bits);
+  auto const check = [&](auto decode) -> bool {
+    bit_reader reader;
+    if (!reader.reset(payload, valid).has_value()) { return false; }
+    auto const status = decode(reader);
+    if (status.has_value()) { return reader.remaining_bits() < valid; }
+    auto const error = *status.error_if();
+    if (!error.has_offset_ || error.bit_offset_ > valid) { return false; }
+    if (error.code_ == errc::truncated_input) { return error.bit_offset_ == valid; }
+    return error.code_ == errc::numeric_overflow || error.code_ == errc::invalid_payload
+           || error.code_ == errc::codeword_limit_exceeded;
+  };
+  for (auto decode :
+    { codes::read_varint, codes::read_fibonacci, codes::read_omega, codes::read_delta, codes::read_gamma }) {
+    if (!check(decode)) { return false; }
+  }
+  return check(codes::read_sleb128) && check(codes::read_zigzag_uleb128)
+         && check([order](auto &reader) { return codes::read_exp_golomb(reader, order); })
+         && check([order](auto &reader) { return codes::read_golomb(reader, order + 1, { orders }); })
+         && check([order](auto &reader) { return codes::read_rice(reader, order, { orders }); });
 }
 }// namespace dacoexec::test
 #endif

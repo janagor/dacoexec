@@ -160,14 +160,9 @@ static_assert(requires(buffered_bytes &&view) { std::move(view) | dacoexec::deta
 
 using byte_out = std::back_insert_iterator<std::vector<std::byte>>;
 using bit_writer = dacoexec::bit_writer<byte_out>;
-using bit_out = decltype(std::declval<bit_writer &>().output_iterator());
 
-static_assert(std::output_iterator<bit_out, bool>);
-static_assert(std::indirectly_writable<bit_out, bool>);
-static_assert(std::copyable<bit_out>);
 static_assert(!std::copyable<bit_writer>);
 static_assert(std::movable<bit_writer>);
-static_assert(std::same_as<bit_out, dacoexec::bit_output_iterator<byte_out>>);
 
 template<class Out>
 concept can_make_writer = requires(Out output) { dacoexec::bit_writer<Out>{ std::move(output) }; };
