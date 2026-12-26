@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <dacoexec/detail/lzw/codes.hpp>
 #include <dacoexec/detail/lzw/dictionary.hpp>
+#include <dacoexec/detail/lzw/input_dictionary.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/views.hpp>
@@ -316,4 +317,34 @@ TEST_CASE("DLW1 checks exact EOF on demand and a failed view stays empty", "[lzw
   std::ranges::advance(position, dacoexec::test::archive::archive_header);
   CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
   CHECK(encoded.begin() == encoded.end());
+}
+
+TEST_CASE("DLW1 dictionary expands the independent string parse across saturation", "[lzw]")
+{
+  constexpr std::uint64_t start = 168;
+  auto const plain = saturation_input();
+  auto const expected = reference_codes(plain);
+  bytes scratch(plain.size());
+  payload::input_dictionary table;
+  std::size_t produced = 0;
+  auto const rejected = table.expand(first_index, scratch, produced, start);
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->bit_offset_ == start);
+  CHECK(produced == 0);
+  for (auto code : expected) {
+    if (!table.expand(code, scratch, produced, start).has_value()) { FAIL("Could not expand an oracle phrase"); }
+  }
+  CHECK(produced == plain.size());
+  CHECK(scratch == plain);
+  payload::input_dictionary forward;
+  produced = 0;
+  REQUIRE(forward.expand(code_a, scratch, produced, start).has_value());
+  auto const overrun = forward.expand(first_index, std::span(scratch).first(2), produced, start + 12);
+  REQUIRE(overrun.error_if());
+  CHECK(overrun.error_if()->bit_offset_ == start + 12);
+  CHECK(produced == 1);
+  REQUIRE(forward.expand(first_index, scratch, produced, start + 12).has_value());
+  CHECK(produced == 3);
+  CHECK(scratch.at(1) == byte_a);
+  CHECK(scratch.at(2) == byte_a);
 }
