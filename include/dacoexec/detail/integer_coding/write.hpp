@@ -182,5 +182,11 @@ constexpr auto write_leb128(Writer &out, std::uint64_t value) -> result<void>
   }
 }
 
+[[nodiscard]] constexpr auto to_positive(std::uint64_t value) noexcept -> result<std::uint64_t>
+{
+  if (value == UINT64_MAX) { return result<std::uint64_t>::fail({ errc::numeric_overflow, field::input }); }
+  return result<std::uint64_t>::success(value + 1);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

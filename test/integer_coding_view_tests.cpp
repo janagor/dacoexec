@@ -297,3 +297,13 @@ TEST_CASE("Checked SLEB128 emission matches exact bits and stops at capacity", "
 {
   check_integer_encoding("01111111", [](auto &writer) { return ic::write_leb128<true>(writer, UINT64_MAX); });
 }
+
+TEST_CASE("Checked positive offset cannot wrap", "[integer]")
+{
+  auto const bad = ic::to_positive(UINT64_MAX);
+  REQUIRE(bad.error_if());
+  CHECK(bad.error_if()->code_ == dacoexec::errc::numeric_overflow);
+  auto const first = ic::to_positive(0);
+  REQUIRE(first.value_if());
+  CHECK(*first.value_if() == 1);
+}
