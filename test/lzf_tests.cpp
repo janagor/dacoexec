@@ -1,10 +1,12 @@
 #include "error_test_utils.hpp"
+#include "support/lz_cases.hpp"
+#include "support/lz_schedules.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
-#include <dacoexec/detail/lzf/input_block.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzf.hpp>
+#include <dacoexec/lzf_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -32,9 +34,10 @@ TEST_CASE("LZF control bytes encode literal and match boundaries", "[lzf]")
 {
   auto const exact = [](bytes const &plain, bytes const &body) -> void {
     CHECK(lzf::compress(plain) == body);
-    CHECK(lzf::decompress(body, plain.size()) == plain);
+    CHECK(dacoexec::test::valid_lz<lzf::decoder>(body, { .expected_size_ = plain.size() }) == plain);
     for (std::size_t cut = 0; cut < body.size(); ++cut) {
-      CHECK_THROWS_AS(lzf::decompress(std::span(body).first(cut), plain.size()), dacoexec::exception);
+      CHECK(dacoexec::test::lzf_error(
+        dacoexec::test::lz_error<lzf::decoder>(std::span(body).first(cut), { .expected_size_ = plain.size() })));
     }
   };
   exact({}, {});
@@ -65,13 +68,13 @@ TEST_CASE("LZF emits maximum distance and puts the extension before the offset",
   CHECK(body.at(body.size() - 3) == full);
   CHECK(body.at(body.size() - 2) == std::byte{ 1 });
   CHECK(body.back() == full);
-  CHECK(lzf::decompress(body, plain.size()) == plain);
+  CHECK(dacoexec::test::valid_lz<lzf::decoder>(body, { .expected_size_ = plain.size() }) == plain);
 }
 
 TEST_CASE("LZF distinguishes truncation, invalid expansion and limits", "[lzf]")
 {
   auto const rejects = [](bytes const &body, std::size_t size, errc code) -> void {
-    CHECK_THROWS_MATCHES(lzf::decompress(body, size), dacoexec::exception, error_is(code));
+    CHECK(dacoexec::test::lz_error<lzf::decoder>(body, { .expected_size_ = size }) == code);
   };
   rejects({ zero }, 1, errc::truncated_input);
   rejects({ extended }, 9, errc::truncated_input);
@@ -83,16 +86,18 @@ TEST_CASE("LZF distinguishes truncation, invalid expansion and limits", "[lzf]")
   rejects({}, 1, errc::invalid_payload);
   bytes const body{ zero, letter };
   CHECK_THROWS_MATCHES(lzf::compress(body, 1), dacoexec::exception, error_is(errc::capacity_exceeded));
-  CHECK_THROWS_MATCHES(
-    lzf::decompress(body, 1, { .max_input_bytes_ = 1 }), dacoexec::exception, error_is(errc::capacity_exceeded));
-  CHECK_THROWS_MATCHES(
-    lzf::decompress(body, 1, { .max_output_bytes_ = 0 }), dacoexec::exception, error_is(errc::output_limit_exceeded));
-  CHECK(lzf::decompress({}, 0, { .max_input_bytes_ = 0, .max_output_bytes_ = 0 }).empty());
-  CHECK(lzf::decompress(body, 1, { .max_input_bytes_ = 2, .max_output_bytes_ = 1 }) == bytes{ letter });
-  CHECK(lzf::decompress(body, 1, { .max_input_bytes_ = 3, .max_output_bytes_ = 2 }) == bytes{ letter });
+  using dacoexec::test::lz_error;
+  using dacoexec::test::valid_lz;
+  CHECK(lz_error<lzf::decoder>(body, { .expected_size_ = 1, .max_input_bytes_ = 1 }) == errc::capacity_exceeded);
+  CHECK(lz_error<lzf::decoder>(body, { .expected_size_ = 1, .max_output_bytes_ = 0 }) == errc::output_limit_exceeded);
+  CHECK(valid_lz<lzf::decoder>(bytes{}, { .max_input_bytes_ = 0, .max_output_bytes_ = 0 }).empty());
+  CHECK(valid_lz<lzf::decoder>(body, { .expected_size_ = 1, .max_input_bytes_ = 2, .max_output_bytes_ = 1 })
+        == bytes{ letter });
+  CHECK(valid_lz<lzf::decoder>(body, { .expected_size_ = 1, .max_input_bytes_ = 3, .max_output_bytes_ = 2 })
+        == bytes{ letter });
   constexpr auto huge = std::numeric_limits<std::size_t>::max();
-  CHECK_THROWS_MATCHES(
-    lzf::decompress({}, huge, { .max_output_bytes_ = huge }), dacoexec::exception, error_is(errc::numeric_overflow));
+  CHECK(
+    lz_error<lzf::decoder>(bytes{}, { .expected_size_ = huge, .max_output_bytes_ = huge }) == errc::numeric_overflow);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -104,9 +109,10 @@ TEST_CASE("Decode a block produced by liblzf", "[lzf]")
   std::vector<char> const data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
   auto const body = std::as_bytes(std::span(data));
   constexpr std::size_t count = 300;
-  CHECK(lzf::decompress(body, count) == bytes(count, letter));
+  CHECK(dacoexec::test::valid_lz<lzf::decoder>(body, { .expected_size_ = count }) == bytes(count, letter));
   for (std::size_t cut = 0; cut < body.size(); ++cut) {
-    CHECK_THROWS_AS(lzf::decompress(body.first(cut), count), dacoexec::exception);
+    CHECK(
+      dacoexec::test::lzf_error(dacoexec::test::lz_error<lzf::decoder>(body.first(cut), { .expected_size_ = count })));
   }
 }
 
@@ -117,9 +123,9 @@ TEST_CASE("LZF round trips independent block inputs without liblzf", "[lzf]")
   bytes plain(count);
   auto const check = [&]() -> void {
     auto const encoded = lzf::compress(plain, plain.size());
-    CHECK(
-      lzf::decompress(encoded, plain.size(), { .max_input_bytes_ = encoded.size(), .max_output_bytes_ = plain.size() })
-      == plain);
+    CHECK(dacoexec::test::valid_lz<lzf::decoder>(encoded,
+            { .expected_size_ = plain.size(), .max_input_bytes_ = encoded.size(), .max_output_bytes_ = plain.size() })
+          == plain);
   };
   for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % alphabet_size); }
   check();
@@ -138,14 +144,13 @@ TEST_CASE("LZF round trips independent block inputs without liblzf", "[lzf]")
 
 TEST_CASE("LZF incremental controls agree across every split", "[lzf]")
 {
-  using dacoexec::detail::lzf::input_decoder;
-  using dacoexec::detail::lzf::longest;
+
   bytes const wire{ zero, letter, extended, full, zero };
-  constexpr std::size_t count = longest + 1;
+  constexpr std::size_t count = 265;
   bytes scratch(count);
   bytes actual(count);
   for (std::size_t split = 0; split <= wire.size(); ++split) {
-    input_decoder decoder;
+    lzf::decoder decoder;
     REQUIRE(decoder.reset({ .expected_size_ = count }, scratch).has_value());
     auto const first = decoder.step(std::span(wire).first(split), false, {}, 16);
     REQUIRE(first.has_value());
@@ -154,6 +159,23 @@ TEST_CASE("LZF incremental controls agree across every split", "[lzf]")
     auto const second = decoder.step(std::span(wire).subspan(split), true, actual, 16);
     REQUIRE(second.has_value());
     REQUIRE(*second.value_if() == dacoexec::step_status::done);
-    CHECK(actual == lzf::decompress(wire, count));
+    CHECK(actual == bytes(count, letter));
+  }
+}
+
+TEST_CASE("LZF damaged packets have schedule-independent diagnostics", "[lzf]")
+{
+  using namespace dacoexec::test;
+  bytes wire{ zero, letter, extended, full, zero };
+  constexpr std::size_t count = 265;
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    for (auto &value : wire) {
+      for (unsigned mask = 1; mask < 256; mask <<= 1) {
+        value ^= static_cast<std::byte>(mask);
+        CHECK(
+          compare_lz<lzf::decoder>(wire, { .expected_size_ = count, .max_output_bytes_ = count }, split, lzf_error));
+        value ^= static_cast<std::byte>(mask);
+      }
+    }
   }
 }

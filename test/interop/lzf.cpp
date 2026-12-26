@@ -1,3 +1,4 @@
+#include "../support/lz_cases.hpp"
 #include <cstddef>
 #include <dacoexec/lzf.hpp>
 #include <exception>
@@ -29,7 +30,7 @@ auto cross_decode(bytes const &plain) -> bool
   auto const count = lzf_compress(padded.data(), length, wire.data(), static_cast<unsigned>(wire.size()));
   if (count == 0) { return false; }
   wire.resize(count);
-  return dacoexec::lzf::decompress(wire, length) == plain;
+  return dacoexec::test::valid_lz<dacoexec::lzf::decoder>(wire, { .expected_size_ = length }) == plain;
 }
 }// namespace
 

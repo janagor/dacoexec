@@ -317,5 +317,12 @@
     "replacement": "rans::write<1>",
     "assertion": 123,
     "probe": "encoder"
+  },
+  {
+    "name": "LZF extension contributes to the match length",
+    "header": "detail/lzf/input_block.hpp",
+    "pattern": "length_\\ \\+=\\ value;",
+    "replacement": "length_ += 0;",
+    "assertion": 115
   }
 ]

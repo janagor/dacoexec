@@ -54,6 +54,7 @@ foreach(
   gzip_decoder.hpp
   detail/adt/huffman_tree.hpp
   detail/huffman/tree.hpp
+  lzf_decoder.hpp
   ans_decoder.hpp
   detail/ans/payload.hpp)
   if(NOT EXISTS "${prefix_a}/include/dacoexec/${header}")

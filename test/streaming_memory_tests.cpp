@@ -452,7 +452,6 @@ auto check_integer_memory() -> void
 auto check_lzf_memory() -> void
 {
   constexpr std::size_t count = 8192;
-  constexpr std::size_t overhead = 256;
   constexpr std::size_t limit = std::size_t{ 896 } * 1024;
   std::array<std::byte, count> input{};
   for (std::size_t i = 0; i < count; ++i) { input.at(i) = source_byte(i, true); }
@@ -462,9 +461,12 @@ auto check_lzf_memory() -> void
   auto const encoding = writer.bytes();
   peak_allocations const reader;
   {
-    auto const decoded = dacoexec::lzf::decompress(encoded, count);
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    if (!std::ranges::equal(decoded, input) || reader.bytes() > count + overhead || encoding > limit) {
+    dacoexec::lzf::decoder decoder;
+    std::array<std::byte, count> scratch{}, decoded{};
+    if (!decoder.reset({ .expected_size_ = count }, scratch).has_value()
+        || !decoder.step(encoded, true, decoded, 4 * count).has_value() || !decoder.progress().complete_
+        || decoded != input || !decoder.reset({ .expected_size_ = count }, scratch).has_value()
+        || decoder.step({}, true, decoded, 1).has_value() || reader.attempts() != 0 || encoding > limit) {
       throw std::logic_error("LZF block memory check failed");
     }
   }

@@ -1,20 +1,17 @@
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
 #include "support/native_encode.hpp"
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/lz77/checked_match.hpp>
-#include <dacoexec/detail/lz77/history.hpp>
 #include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lz77/pack.hpp>
+#include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <filesystem>
@@ -152,25 +149,25 @@ TEST_CASE("LZ77 token flags pack low bits first and reset after eight tokens", "
 
 TEST_CASE("LZ77 history wraps on long and overlapping copies", "[lz77]")
 {
-  dacoexec::detail::lz77::history ring;
+  dacoexec::detail::lz77::inflate_window ring;
   ring.push(byte_a);
   for (std::size_t i = 1; i < window; ++i) { ring.push(byte_b); }
   bytes plain;
   auto const emit = [&](std::byte value) -> void { plain.push_back(value); };
-  ring.copy(window, 3, 3, emit);
+  REQUIRE(ring.checked_copy(window, 3, 3, emit).has_value());
   CHECK(plain == bytes{ byte_a, byte_b, byte_b });
   for (std::size_t i = 3; i < window - 3; ++i) { ring.push(byte_b); }
   ring.push(byte_a);
   ring.push(byte_b);
   plain.clear();
-  ring.copy(2, longest, longest, emit);
+  REQUIRE(ring.checked_copy(2, longest, longest, emit).has_value());
   bytes expected;
   for (std::size_t i = 0; i < longest; i += 2) { expected.insert(expected.end(), { byte_a, byte_b }); }
   CHECK(plain == expected);
   auto const rejects = [&](std::size_t distance, std::size_t remaining) -> void {
-    CHECK_THROWS_MATCHES(ring.copy(distance, longest, remaining, emit),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    auto const status = ring.checked_copy(distance, longest, remaining, emit);
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == dacoexec::errc::invalid_payload);
     CHECK(plain == expected);
   };
   rejects(0, longest);

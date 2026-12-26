@@ -30,29 +30,30 @@ inline auto expected_archive_failure(errc code) noexcept -> bool
 }
 
 template<class Decoder, std::size_t output_limit = schedule_limit>
-auto compare_archive_schedules(std::span<std::byte const> wire, std::uint32_t seed, std::size_t split, std::size_t cap)
-  -> bool
+auto compare_schedules(std::span<std::byte const> wire,
+  std::uint32_t seed,
+  std::size_t split,
+  std::size_t cap,
+  typename Decoder::limits_type limits,
+  std::span<std::byte> scratch,
+  auto accepts,
+  bool verified = true) -> bool
 {
   if (wire.size() > schedule_limit || split > wire.size() || cap > output_limit) { return false; }
   constexpr unsigned byte_bits = 8;
-  auto const scratch = replay_storage(Decoder::workspace_size(schedule_limit));
   std::array<std::byte, output_limit> expected{};
   std::array<std::byte, output_limit> actual{};
   Decoder decoder;
-  typename Decoder::limits_type const limits{ .max_frame_size_ = schedule_limit, .max_output_bytes_ = cap };
   if (!decoder.reset(limits, scratch).has_value()) { return false; }
   // DPC1 can visit five intervals per decoded byte, in addition to the wire bytes.
   auto const whole = decoder.step(wire, true, expected, (4 * schedule_limit) + (5 * output_limit));
   if (auto const *error = whole.error_if()) {
-    if (!expected_archive_failure(error->code_) || !error->has_offset_
-        || error->bit_offset_ > wire.size() * byte_bits) {
-      return false;
-    }
+    if (!accepts(error->code_) || !error->has_offset_ || error->bit_offset_ > wire.size() * byte_bits) { return false; }
   } else if (*whole.value_if() != step_status::done) {
     return false;
   }
   auto reference = decoder.progress();
-  if (reference.written_ != reference.delivered_bytes_ || reference.written_ != reference.verified_bytes_
+  if (reference.written_ != reference.delivered_bytes_ || (verified && reference.written_ != reference.verified_bytes_)
       || reference.reserved_bytes_ > cap || reference.input_bytes_ != reference.consumed_
       || reference.complete_ != whole.has_value()) {
     return false;
@@ -90,7 +91,8 @@ auto compare_archive_schedules(std::span<std::byte const> wire, std::uint32_t se
     if (current.consumed_ > end - offset || current.written_ > size) { return false; }
     offset += current.consumed_;
     written += current.written_;
-    if (current.input_bytes_ != offset || current.delivered_bytes_ != written || written > current.verified_bytes_
+    if (current.input_bytes_ != offset || current.delivered_bytes_ != written
+        || (verified && written > current.verified_bytes_) || written > current.decoded_bytes_
         || current.verified_bytes_ > current.decoded_bytes_ || current.decoded_bytes_ > current.reserved_bytes_
         || current.reserved_bytes_ > cap) {
       return false;
@@ -113,6 +115,19 @@ auto compare_archive_schedules(std::span<std::byte const> wire, std::uint32_t se
            && std::ranges::equal(std::span(expected).first(produced), std::span(actual).first(written));
   }
   return false;
+}
+
+template<class Decoder, std::size_t output_limit = schedule_limit>
+auto compare_archive_schedules(std::span<std::byte const> wire, std::uint32_t seed, std::size_t split, std::size_t cap)
+  -> bool
+{
+  return compare_schedules<Decoder, output_limit>(wire,
+    seed,
+    split,
+    cap,
+    { .max_frame_size_ = schedule_limit, .max_output_bytes_ = cap },
+    replay_storage(Decoder::workspace_size(schedule_limit)),
+    expected_archive_failure);
 }
 
 template<class Decoder, std::size_t output_limit = schedule_limit>
