@@ -1,4 +1,5 @@
 #include "../decoder_driver.hpp"
+#include "../decoder_storage.hpp"
 #include "../encoder_driver.hpp"
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
@@ -30,7 +31,6 @@
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
-#include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -59,7 +59,6 @@
 #include <dacoexec/zlib.hpp>
 #include <dacoexec/zlib_decoder.hpp>
 #include <span>
-#include <vector>
 
 #include <algorithm>
 #include <array>
@@ -304,7 +303,10 @@ auto decode_stream(file_bytes &source, dacoexec::cli::temporary_output &output, 
   };
   if constexpr (requires { Decoder::workspace_size(1); }) {
     typename Decoder::limits_type const limits{ .max_output_bytes_ = limit };
-    std::vector<std::byte> scratch(Decoder::workspace_size(limits.max_frame_size_));
+    // Bound N and P independently of the output cap. Expanded compressed
+    // frames may need more input than their declared plaintext length.
+    dacoexec::client::decoder_storage storage;
+    auto const scratch = storage.acquire(Decoder::workspace_size(limits.max_frame_size_));
     Decoder decoder;
     return read(decoder, decoder.reset(limits, scratch));
   } else {

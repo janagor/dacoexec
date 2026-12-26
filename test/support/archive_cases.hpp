@@ -2,6 +2,7 @@
 #ifndef DACOEXEC_TEST_ARCHIVE_CASES_HPP
 #define DACOEXEC_TEST_ARCHIVE_CASES_HPP
 #include "../../src/decoder_driver.hpp"
+#include "../../src/decoder_storage.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -45,7 +46,8 @@ auto read_archive_with_scratch(Archive &wire,
 template<class Decoder, class Archive, class Sink>
 auto read_archive(Archive &wire, Sink &sink, typename Decoder::limits_type limits) -> result<archive_counts>
 {
-  std::vector<std::byte> scratch(Decoder::workspace_size(limits.max_frame_size_));
+  client::decoder_storage storage;
+  auto const scratch = storage.acquire(Decoder::workspace_size(limits.max_frame_size_));
   return read_archive_with_scratch<Decoder>(wire, sink, limits, scratch);
 }
 

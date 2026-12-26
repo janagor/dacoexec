@@ -4,12 +4,14 @@
 #include "../archive_contract.hpp"
 #include "archive_cases.hpp"
 #include "archive_schedules.hpp"
+#include "stream_cases.hpp"
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/errc.hpp>
+#include <iterator>
 #include <span>
 
 namespace dacoexec::test {
@@ -28,7 +30,7 @@ template<class Decoder>
 void check_native_rejection(archive::bytes const &wire, rejected_archive expected, std::size_t cap = schedule_limit)
 {
   Decoder decoder;
-  archive::bytes scratch(Decoder::workspace_size(schedule_limit));
+  auto const scratch = replay_storage(Decoder::workspace_size(schedule_limit));
   constexpr std::byte untouched{ 0xa5 };
   archive::bytes output(expected.decoded_ + 1, untouched);
   auto want = output;
@@ -87,6 +89,19 @@ template<class Decoder, bool alternate> void check_native_headers(archive::known
     { .code_ = errc::checksum_mismatch, .consumed_ = body + 1, .decoded_ = 1, .prefix_ = {} });
 }
 
+// Only initialized bytes may influence a decode, including on frame changes.
+template<class Decoder>
+auto with_dirty_scratch(archive::bytes const &wire, typename Decoder::limits_type limits) -> archive::bytes
+{
+  constexpr std::byte pattern{ 0xa5 };
+  auto const scratch = replay_storage(Decoder::workspace_size(limits.max_frame_size_));
+  std::ranges::fill(scratch, pattern);
+  archive::bytes plain;
+  auto sink = std::back_inserter(plain);
+  static_cast<void>(checked_stats(read_archive_with_scratch<Decoder>(wire, sink, limits, scratch)));
+  return plain;
+}
+
 template<class Decoder> void check_native_publication(archive::known_archives const &known)
 {
   // Splice independent frames without re-encoding either one.
@@ -102,8 +117,9 @@ template<class Decoder> void check_native_publication(archive::known_archives co
     } else {
       plain.insert(plain.end(), known.plain_.begin(), known.plain_.end());
     }
-    CHECK(valid_archive<Decoder>(wire, { .max_frame_size_ = known.plain_.size(), .max_output_bytes_ = plain.size() })
-          == plain);
+    CHECK(
+      with_dirty_scratch<Decoder>(wire, { .max_frame_size_ = known.plain_.size(), .max_output_bytes_ = plain.size() })
+      == plain);
     check_native_rejection<Decoder>(wire,
       { .code_ = errc::output_limit_exceeded,
         .consumed_ = second + archive::frame_header,
@@ -145,10 +161,11 @@ template<class Decoder, bool alternate = false> void check_native_contract(archi
   check_native_publication<Decoder>(known);
   auto const limits = typename Decoder::limits_type{ .max_frame_size_ = known.compressed_.size() + known.plain_.size(),
     .max_output_bytes_ = schedule_limit };
-  CHECK(valid_archive<Decoder>(known.empty_, { .max_frame_size_ = schedule_limit, .max_output_bytes_ = 0 }).empty());
-  CHECK(valid_archive<Decoder>(known.raw_, limits)
+  CHECK(
+    with_dirty_scratch<Decoder>(known.empty_, { .max_frame_size_ = schedule_limit, .max_output_bytes_ = 0 }).empty());
+  CHECK(with_dirty_scratch<Decoder>(known.raw_, limits)
         == archive::bytes{ known.raw_.at(archive::archive_header + archive::frame_header) });
-  CHECK(valid_archive<Decoder>(known.compressed_, limits) == known.plain_);
+  CHECK(with_dirty_scratch<Decoder>(known.compressed_, limits) == known.plain_);
   for (auto const *source : { &known.empty_, &known.raw_, &known.compressed_ }) {
     auto wire = *source;
     for (std::size_t split = 0; split <= wire.size(); ++split) {

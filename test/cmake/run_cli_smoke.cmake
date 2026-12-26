@@ -463,6 +463,43 @@ check_native_archive(
   "ABABABABABABABABABABABABABABABABZ"
   "4446453100000000012000000011000000bf13808115c0ffffffffff05f83f105555d505000400")
 
+# Empty archives need no plaintext, even for codecs with large default workspaces.
+foreach(fixture IN ITEMS bwt_rle/empty.dbr models/ppm3-empty.bin)
+  run_success(
+    decompress
+    --force
+    --max-output-size
+    0
+    "${FIXTURE_DIR}/${fixture}"
+    "${restored}")
+  file(SIZE "${restored}" empty_size)
+  if(NOT
+     empty_size
+     EQUAL
+     0)
+    message(FATAL_ERROR "${fixture} produced unexpected plaintext")
+  endif()
+endforeach()
+
+# These one-byte frames have six-byte payloads. An exact output cap must
+# leave the configured frame limit intact.
+foreach(fixture IN ITEMS bwt_rle/expanded.dbr ppm/expanded.dpp)
+  run_success(
+    decompress
+    --force
+    --max-output-size
+    1
+    "${FIXTURE_DIR}/${fixture}"
+    "${restored}")
+  file(READ "${restored}" expanded_plain)
+  if(NOT
+     expanded_plain
+     STREQUAL
+     "A")
+    message(FATAL_ERROR "${fixture} produced incorrect plaintext")
+  endif()
+endforeach()
+
 # Fixed Huffman literal A and end-of-block with nonzero unused bits.
 set(raw "${WORK_DIR}/raw.deflate")
 string(
