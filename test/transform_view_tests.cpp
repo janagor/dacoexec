@@ -1,4 +1,4 @@
-#include "error_test_utils.hpp"
+#include "support/block_view.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -20,8 +20,6 @@
 namespace {
 namespace dv = dacoexec::views;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 using bytes = std::vector<std::byte>;
 
 template<std::ranges::input_range R> auto collect(R &&source) -> std::vector<std::ranges::range_value_t<R>>
@@ -66,7 +64,7 @@ struct proxy_iterator
 
 static_assert(std::input_iterator<proxy_iterator>);
 static_assert(!std::invocable<decltype(dv::bytes()), std::vector<int>>);
-static_assert(!std::invocable<decltype(dv::blocks(2)), std::vector<bool>>);
+static_assert(!std::invocable<decltype(dacoexec::test::split_bytes(2)), std::vector<bool>>);
 static_assert((std::array{ 'a' } | dv::bytes()).front() == std::byte{ 'a' });
 }// namespace
 
@@ -95,16 +93,18 @@ TEST_CASE("Byte normalization and MTF accept explicitly convertible proxy refere
 
 TEST_CASE("Byte blocks stage only the requested vectors and preserve the short tail", "[transform-views]")
 {
-  CHECK_THROWS_MATCHES(dv::blocks(0), exception, error_is(errc::invalid_argument));
-  CHECK(collect(std::string{} | dv::blocks(2)).empty());
+  auto const invalid = dv::blocks(0);
+  REQUIRE(invalid.error_if());
+  CHECK(invalid.error_if()->code_ == errc::invalid_argument);
+  CHECK(collect(std::string{} | dacoexec::test::split_bytes(2)).empty());
   auto const input = std::string("abcde");
   std::size_t reads = 0;
   auto source = input | std::views::transform([&reads](char value) -> char {
     ++reads;
     return value;
   });
-  CHECK(collect(source | dv::blocks(2) | std::views::take(0)).empty());
-  auto blocks = dv::blocks(2)(source);
+  CHECK(collect(source | dacoexec::test::split_bytes(2) | std::views::take(0)).empty());
+  auto blocks = dacoexec::test::split_bytes(2)(source);
   static_assert(std::same_as<std::ranges::range_value_t<decltype(blocks)>, bytes>);
   static_assert(!std::ranges::forward_range<decltype(blocks)>);
   auto cursor = blocks.begin();
@@ -117,7 +117,7 @@ TEST_CASE("Byte blocks stage only the requested vectors and preserve the short t
   auto tail = std::move(owner) | std::views::join;
   CHECK(collect(tail) == collect(std::string("cde") | dv::bytes()));
   CHECK(first == collect(std::string("ab") | dv::bytes()));
-  CHECK(collect(std::string("abcd") | dv::blocks(2)).size() == 2);
+  CHECK(collect(std::string("abcd") | dacoexec::test::split_bytes(2)).size() == 2);
 }
 
 TEST_CASE("MTF advances its permutation exactly once per demanded symbol", "[transform-views]")
@@ -155,7 +155,7 @@ TEST_CASE("BWT transforms one checked block at a time", "[transform-views]")
   auto const text = std::string("banana banana");
   bytes scratch(dacoexec::bwt::workspace_size(size));
   bytes restored;
-  for (auto const &block : text | dv::blocks(size)) {
+  for (auto const &block : text | dacoexec::test::split_bytes(size)) {
     bytes column(block.size());
     auto const row = dacoexec::bwt::transform(block, column);
     REQUIRE(row.value_if());

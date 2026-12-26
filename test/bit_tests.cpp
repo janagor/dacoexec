@@ -1,12 +1,12 @@
+#include "support/block_view.hpp"
 #include <dacoexec/detail/bit/codeword.hpp>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/views/bits.hpp>
-#include <dacoexec/detail/views/buffered_bytes.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/views.hpp>
 
 #include "support/integer_assertions.hpp"
 #include <dacoexec/bit.hpp>
-#include <dacoexec/detail/views/blocks.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -898,7 +898,7 @@ TEST_CASE("buffered bytes cross window boundaries into bits and back", "[bits][b
   std::vector<std::byte> const input = make_bytes(8);
   auto stats = std::make_shared<source_stats>();
   byte_source source{ input, stats };
-  auto view = std::move(source) | dacoexec::detail::views::buffered_bytes(3);
+  auto view = std::move(source) | dacoexec::test::split_bytes(3) | std::views::join;
   REQUIRE(stats->begin_calls_ == 0);
 
   std::vector<std::byte> packed;
@@ -927,7 +927,7 @@ TEST_CASE("buffered bytes cross window boundaries into bits and back", "[bits][b
   dacoexec::bit_writer one_writer{ std::back_inserter(one_packed) };
   std::size_t one_seen = 0;
   for (bool const bit :
-    std::move(one_source) | dacoexec::detail::views::buffered_bytes(1) | dacoexec::detail::views::bits()) {
+    std::move(one_source) | dacoexec::test::split_bytes(1) | std::views::join | dacoexec::detail::views::bits()) {
     if (one_seen == 0U) { REQUIRE(one_stats->dereferences_ == 1U); }
     if (one_seen == byte_width) { REQUIRE(one_stats->dereferences_ == 2U); }
     REQUIRE(one_writer.write_bit(bit).has_value());
@@ -942,33 +942,42 @@ TEST_CASE("buffered bytes yield the source across partial windows", "[buffered]"
 {
   std::vector<std::byte> const input = make_bytes(8);
   std::vector<std::byte> collected;
-  for (std::byte const value : input | dacoexec::detail::views::buffered_bytes(3)) { collected.push_back(value); }
+  for (std::byte const value : input | dacoexec::test::split_bytes(3) | std::views::join) {
+    collected.push_back(value);
+  }
   REQUIRE(collected == input);
 
   collected.clear();
-  for (std::byte const value : input | dacoexec::detail::views::buffered_bytes(8)) { collected.push_back(value); }
+  for (std::byte const value : input | dacoexec::test::split_bytes(8) | std::views::join) {
+    collected.push_back(value);
+  }
   REQUIRE(collected == input);
 
   collected.clear();
-  for (std::byte const value : input | dacoexec::detail::views::buffered_bytes(64)) { collected.push_back(value); }
+  for (std::byte const value : input | dacoexec::test::split_bytes(64) | std::views::join) {
+    collected.push_back(value);
+  }
   REQUIRE(collected == input);
 
   std::vector<std::byte> empty;
-  auto empty_view = empty | dacoexec::detail::views::buffered_bytes(4);
-  REQUIRE(empty_view.begin() == std::default_sentinel);
-  auto huge = empty | dacoexec::detail::views::buffered_bytes(std::numeric_limits<std::size_t>::max());
-  REQUIRE(huge.begin() == std::default_sentinel);
+  auto empty_view = empty | dacoexec::test::split_bytes(4) | std::views::join;
+  REQUIRE(empty_view.begin() == empty_view.end());
+  auto huge = empty | dacoexec::test::split_bytes(std::numeric_limits<std::size_t>::max()) | std::views::join;
+  REQUIRE(huge.begin() == huge.end());
   std::vector<std::byte> const one{ std::byte{ 0xB2 } };
   collected.clear();
-  for (std::byte const value : one | dacoexec::detail::views::buffered_bytes(std::numeric_limits<std::size_t>::max())) {
+  for (std::byte const value :
+    one | dacoexec::test::split_bytes(std::numeric_limits<std::size_t>::max()) | std::views::join) {
     collected.push_back(value);
   }
   REQUIRE(collected == one);
-  REQUIRE_THROWS_AS(dacoexec::detail::views::buffered_bytes(0), dacoexec::exception);
+  reject_integer(dacoexec::views::blocks(0), dacoexec::errc::invalid_argument);
 
   std::vector<unsigned char> const chars{ 0x00, 0x80, 0xFF, 0xB2 };
   collected.clear();
-  for (std::byte const value : chars | dacoexec::detail::views::buffered_bytes(2)) { collected.push_back(value); }
+  for (std::byte const value : chars | dacoexec::test::split_bytes(2) | std::views::join) {
+    collected.push_back(value);
+  }
   REQUIRE(
     collected == std::vector<std::byte>{ std::byte{ 0x00 }, std::byte{ 0x80 }, std::byte{ 0xFF }, std::byte{ 0xB2 } });
 }
@@ -978,38 +987,23 @@ TEST_CASE("a buffered byte window stays lazy and resumes after a move", "[buffer
   std::vector<std::byte> const input = make_bytes(5);
   auto stats = std::make_shared<source_stats>();
   byte_source source{ input, stats };
-  auto view = std::move(source) | dacoexec::detail::views::buffered_bytes(2);
+  auto view = std::move(source) | dacoexec::test::split_bytes(2);
   REQUIRE(stats->begin_calls_ == 0);
-
   auto cursor = view.begin();
+  REQUIRE(cursor != view.end());
+  CHECK(*cursor == std::vector<std::byte>{ input.at(0), input.at(1) });
   REQUIRE(stats->begin_calls_ == 1);
   REQUIRE(stats->dereferences_ == 2);
-  REQUIRE(*cursor == input.at(0));
-  ++cursor;
-  REQUIRE(*cursor == input.at(1));
-  REQUIRE(stats->dereferences_ == 2);
-
   auto moved = std::move(view);
   ++cursor;
+  REQUIRE(cursor != moved.end());
+  CHECK((*cursor).front() == input.at(2));
   REQUIRE(stats->dereferences_ == 4);
-  REQUIRE(*cursor == input.at(2));
-
   std::vector<std::byte> rest;
-  while (cursor != std::default_sentinel) {
-    rest.push_back(*cursor);
-    ++cursor;
-  }
+  auto joined = std::move(moved) | std::views::join;
+  for (auto value : joined) { rest.push_back(value); }
   REQUIRE(rest == std::vector<std::byte>(input.begin() + 2, input.end()));
   REQUIRE(stats->dereferences_ == input.size());
-
-  std::size_t extra = 0;
-  // Verify the documented moved-from state.
-  // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved,clang-analyzer-cplusplus.Move)
-  for (std::byte const value : view) {
-    ++extra;
-    (void)value;
-  }
-  REQUIRE(extra == 0);
 }
 
 TEST_CASE("a buffered read failure discards the unfinished window", "[buffered]")
@@ -1020,7 +1014,7 @@ TEST_CASE("a buffered read failure discards the unfinished window", "[buffered]"
     auto stats = std::make_shared<source_stats>();
     stats->fail_at_dereference_ = 2;
     byte_source source{ input, stats };
-    auto view = std::move(source) | dacoexec::detail::views::buffered_bytes(3);
+    auto view = std::move(source) | dacoexec::test::split_bytes(3) | std::views::join;
     REQUIRE_THROWS_AS(view.begin(), std::ios_base::failure);
     std::size_t extra = 0;
     for (std::byte const value : view) {
@@ -1035,7 +1029,7 @@ TEST_CASE("a buffered read failure discards the unfinished window", "[buffered]"
     auto stats = std::make_shared<source_stats>();
     stats->fail_at_dereference_ = 4;
     byte_source source{ input, stats };
-    auto view = std::move(source) | dacoexec::detail::views::buffered_bytes(3);
+    auto view = std::move(source) | dacoexec::test::split_bytes(3) | std::views::join;
     std::vector<std::byte> kept;
     REQUIRE_THROWS_AS(
       [&]() -> void {
@@ -1056,18 +1050,18 @@ TEST_CASE("bit views of blocks reconstruct the original bytes", "[bits]")
 {
   std::vector<std::byte> const input = make_bytes(50);
   std::vector<int> through_blocks;
-  std::vector<dacoexec::detail::byte_block> owned;
-  for (auto block : input | dacoexec::detail::views::blocks(16)) { owned.push_back(std::move(block)); }
-  for (dacoexec::detail::byte_block &block : owned) {
-    auto part = collect_bits(block.bytes_ | dacoexec::detail::views::bits());
+  std::vector<std::vector<std::byte>> owned;
+  for (auto &&block : input | dacoexec::test::split_bytes(16)) { owned.push_back(std::move(block)); }
+  for (std::vector<std::byte> &block : owned) {
+    auto part = collect_bits(block | dacoexec::detail::views::bits());
     through_blocks.insert(through_blocks.end(), part.begin(), part.end());
   }
   REQUIRE(through_blocks == reference_bits(input));
 
   std::vector<std::byte> packed;
   dacoexec::bit_writer writer{ std::back_inserter(packed) };
-  for (dacoexec::detail::byte_block const &block : owned) {
-    for (auto bit : block.bytes_ | dacoexec::detail::views::bits()) { REQUIRE(writer.write_bit(bit).has_value()); }
+  for (std::vector<std::byte> const &block : owned) {
+    for (auto bit : block | dacoexec::detail::views::bits()) { REQUIRE(writer.write_bit(bit).has_value()); }
   }
   REQUIRE(valid_integer(writer.finish()) == 0);
   REQUIRE(packed == input);

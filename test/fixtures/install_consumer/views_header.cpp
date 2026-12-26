@@ -18,6 +18,10 @@
   std::array<char, 5> text{ 'h', 'e', 'l', 'l', 'o' };
   auto const first = std::as_bytes(std::span(text));
   namespace dv = dacoexec::views;
+  auto const split = dv::blocks(2);
+  if (!split.has_value() || dv::blocks(0).has_value()) { return false; }
+  auto joined = text | *split.value_if() | std::views::join;
+  if (!std::ranges::equal(joined, first)) { return false; }
   auto encoded = text | dv::bytes() | dv::encode::mtf();
   std::vector<std::byte> wire;
   std::vector<std::byte> ranks;

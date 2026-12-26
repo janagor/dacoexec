@@ -8,7 +8,7 @@
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
 #include <dacoexec/detail/views/mtf.hpp>
-#include <dacoexec/detail/views/transform.hpp>
+#include <dacoexec/detail/views/partition.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <limits>
 
@@ -16,9 +16,9 @@ namespace dacoexec::views {
 //! Normalize compatible byte elements to std::byte on dereference.
 [[nodiscard]] constexpr auto bytes() { return ::dacoexec::detail::views::bytes_closure{}; }
 
-//! Stage one vector of at most block_size bytes at a time. Zero is invalid.
-[[nodiscard]] constexpr auto blocks(std::size_t block_size)
-{ return ::dacoexec::detail::views::byte_blocks_closure{ ::dacoexec::detail::views::blocks(block_size) }; }
+//! Check the size before constructing a lazy single-pass block adaptor.
+[[nodiscard]] constexpr auto blocks(std::size_t block_size) noexcept
+{ return detail::views::partition::make(block_size); }
 
 //! Lazily yields MSB-first bool bits from byte input.
 [[nodiscard]] constexpr auto bits() { return ::dacoexec::detail::views::bits(); }

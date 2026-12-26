@@ -15,7 +15,7 @@
 
 #include <dacoexec/detail/views/bits.hpp>
 
-#include <dacoexec/detail/views/buffered_bytes.hpp>
+#include "support/block_view.hpp"
 
 #include <dacoexec/dacoexec.hpp>// IWYU pragma: keep -- Exercise the public umbrella header.
 
@@ -145,8 +145,8 @@ static_assert(!can_adapt_bits<std::vector<int>>);
 static_assert(!can_adapt_bits<std::vector<std::uint16_t>>);
 static_assert(!can_adapt_bits<std::vector<bool>>);
 
-using buffered_bytes =
-  decltype(std::declval<std::vector<std::byte> &>() | dacoexec::detail::views::buffered_bytes(buffer_window_size));
+using buffered_bytes = decltype(std::declval<std::vector<std::byte> &>()
+                                | dacoexec::test::split_bytes(buffer_window_size) | std::views::join);
 
 static_assert(std::ranges::input_range<buffered_bytes>);
 static_assert(!std::ranges::forward_range<buffered_bytes>);
@@ -155,7 +155,7 @@ static_assert(std::ranges::view<buffered_bytes>);
 static_assert(!std::ranges::borrowed_range<buffered_bytes>);
 static_assert(dacoexec::detail::byte_input_range<buffered_bytes>);
 static_assert(std::same_as<std::ranges::range_value_t<buffered_bytes>, std::byte>);
-static_assert(std::same_as<std::ranges::range_reference_t<buffered_bytes>, std::byte>);
+static_assert(std::same_as<std::ranges::range_reference_t<buffered_bytes>, std::byte &>);
 static_assert(requires(buffered_bytes &&view) { std::move(view) | dacoexec::detail::views::bits(); });
 
 using byte_out = std::back_insert_iterator<std::vector<std::byte>>;

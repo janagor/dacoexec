@@ -1,9 +1,10 @@
+#include "support/block_view.hpp"
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/support/buffer.hpp>
-#include <dacoexec/detail/views/blocks.hpp>
 #include <dacoexec/detail/views/partition.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/views.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -148,7 +149,7 @@ static_assert(!dacoexec::detail::byte_input_range<std::vector<int>>);
 
 template<class R>
 concept can_pipe_blocks =
-  requires(R &&range) { std::forward<R>(range) | dacoexec::detail::views::blocks(std::size_t{ 4 }); };
+  requires(R &&range) { std::forward<R>(range) | dacoexec::test::split_bytes(std::size_t{ 4 }); };
 
 static_assert(can_pipe_blocks<std::vector<std::byte> &>);
 static_assert(can_pipe_blocks<std::vector<std::byte>>);
@@ -156,24 +157,17 @@ static_assert(can_pipe_blocks<byte_source>);
 static_assert(!can_pipe_blocks<byte_source &>);
 static_assert(!can_pipe_blocks<std::vector<int> &>);
 
-using block_range =
-  decltype(std::declval<std::vector<std::byte> &>() | dacoexec::detail::views::blocks(std::size_t{ 4 }));
+using block_range = decltype(std::declval<std::vector<std::byte> &>() | dacoexec::test::split_bytes(std::size_t{ 4 }));
 
 static_assert(std::ranges::view<block_range>);
 static_assert(std::ranges::input_range<block_range>);
 static_assert(!std::ranges::forward_range<block_range>);
 static_assert(!std::ranges::borrowed_range<block_range>);
-static_assert(std::same_as<std::ranges::range_value_t<block_range>, dacoexec::detail::byte_block>);
-static_assert(
-  std::same_as<std::iter_reference_t<std::ranges::iterator_t<block_range>>, dacoexec::detail::byte_block &&>);
+static_assert(std::same_as<std::ranges::range_value_t<block_range>, std::vector<std::byte>>);
+static_assert(std::same_as<std::iter_reference_t<std::ranges::iterator_t<block_range>>, std::vector<std::byte> &>);
 static_assert(std::input_iterator<std::ranges::iterator_t<block_range>>);
-static_assert(std::movable<dacoexec::detail::byte_block>);
-static_assert(!std::copyable<dacoexec::detail::byte_block>);
-static_assert(std::is_nothrow_move_constructible_v<dacoexec::detail::byte_block>);
-static_assert(std::is_nothrow_move_assignable_v<dacoexec::detail::byte_block>);
 static_assert(std::movable<block_range>);
 static_assert(!std::copyable<block_range>);
-static_assert(std::same_as<decltype(dacoexec::detail::byte_block::sequence_), std::uint64_t>);
 static_assert(
   dacoexec::detail::support::next_block_capacity(0, std::numeric_limits<std::size_t>::max()) == initial_capacity);
 static_assert(dacoexec::detail::support::next_block_capacity(initial_capacity, capacity_limit) == doubled_capacity);
@@ -191,12 +185,10 @@ static_assert(dacoexec::detail::support::next_block_capacity((std::numeric_limit
   return bytes;
 }
 
-[[nodiscard]] auto flatten(std::vector<dacoexec::detail::byte_block> const &blocks) -> std::vector<std::byte>
+[[nodiscard]] auto flatten(std::vector<std::vector<std::byte>> const &blocks) -> std::vector<std::byte>
 {
   std::vector<std::byte> out;
-  for (dacoexec::detail::byte_block const &block : blocks) {
-    out.insert(out.end(), block.bytes_.begin(), block.bytes_.end());
-  }
+  for (std::vector<std::byte> const &block : blocks) { out.insert(out.end(), block.begin(), block.end()); }
   return out;
 }
 
@@ -213,12 +205,9 @@ auto check_partition(partition_case const &test_case) -> void
   std::vector<std::byte> input = expected;
   std::vector<std::size_t> sizes;
   std::vector<std::byte> flattened;
-  std::uint64_t sequence = 0;
-  for (auto block : input | dacoexec::detail::views::blocks(test_case.block_size_)) {
-    REQUIRE(block.sequence_ == sequence);
-    ++sequence;
-    sizes.push_back(block.bytes_.size());
-    flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end());
+  for (auto &&block : input | dacoexec::test::split_bytes(test_case.block_size_)) {
+    sizes.push_back(block.size());
+    flattened.insert(flattened.end(), block.begin(), block.end());
   }
   REQUIRE(sizes.size() == test_case.expected_sizes_.size());
   REQUIRE(std::ranges::equal(sizes, test_case.expected_sizes_));
@@ -307,18 +296,15 @@ TEST_CASE("blocks reads a proxy-backed byte range", "[blocks]")
   std::vector<std::byte> const expected = make_bytes(10);
   std::vector<std::size_t> sizes;
   std::vector<std::byte> flattened;
-  std::uint64_t sequence = 0;
-  for (auto block : proxy_bytes{ expected } | dacoexec::detail::views::blocks(4)) {
-    REQUIRE(block.sequence_ == sequence);
-    ++sequence;
-    sizes.push_back(block.bytes_.size());
-    flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end());
+  for (auto &&block : proxy_bytes{ expected } | dacoexec::test::split_bytes(4)) {
+    sizes.push_back(block.size());
+    flattened.insert(flattened.end(), block.begin(), block.end());
   }
   REQUIRE(sizes == std::vector<std::size_t>{ 4, 4, 2 });
   REQUIRE(flattened == expected);
 }
 
-TEST_CASE("blocks partitions bytes and numbers blocks from zero", "[blocks]")
+TEST_CASE("blocks partitions bytes in source order", "[blocks]")
 {
   std::vector<std::size_t> const one(7, 1);
   std::array<std::size_t, 2> const five{ { 4, 1 } };
@@ -344,11 +330,11 @@ TEST_CASE("blocks accepts standard ranges, call syntax, and owning rvalues", "[b
 
   {
     std::vector<std::byte> input = expected;
-    std::vector<dacoexec::detail::byte_block> blocks;
-    for (auto block : dacoexec::detail::views::blocks(4)(input)) { blocks.push_back(std::move(block)); }
+    std::vector<std::vector<std::byte>> blocks;
+    for (auto &&block : dacoexec::test::split_bytes(4)(input)) { blocks.push_back(std::move(block)); }
     REQUIRE(blocks.size() == 2);
-    REQUIRE(blocks.at(0).bytes_.size() == 4);
-    REQUIRE(blocks.at(1).bytes_.size() == 1);
+    REQUIRE(blocks.at(0).size() == 4);
+    REQUIRE(blocks.at(1).size() == 1);
     REQUIRE(flatten(blocks) == expected);
   }
 
@@ -356,11 +342,8 @@ TEST_CASE("blocks accepts standard ranges, call syntax, and owning rvalues", "[b
     std::array<std::byte, short_input_size> input{};
     std::ranges::copy(expected, input.begin());
     std::vector<std::byte> flattened;
-    std::uint64_t sequence = 0;
-    for (auto block : input | dacoexec::detail::views::blocks(4)) {
-      REQUIRE(block.sequence_ == sequence);
-      ++sequence;
-      flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end());
+    for (auto &&block : input | dacoexec::test::split_bytes(4)) {
+      flattened.insert(flattened.end(), block.begin(), block.end());
     }
     REQUIRE(flattened == expected);
   }
@@ -369,15 +352,15 @@ TEST_CASE("blocks accepts standard ranges, call syntax, and owning rvalues", "[b
     std::vector<std::byte> storage = expected;
     std::span<std::byte const> const input{ storage };
     std::vector<std::byte> flattened;
-    for (auto block : input | dacoexec::detail::views::blocks(2)) {
-      flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end());
+    for (auto &&block : input | dacoexec::test::split_bytes(2)) {
+      flattened.insert(flattened.end(), block.begin(), block.end());
     }
     REQUIRE(flattened == expected);
   }
 
   {
-    std::vector<dacoexec::detail::byte_block> blocks;
-    for (auto block : make_bytes(5) | dacoexec::detail::views::blocks(4)) { blocks.push_back(std::move(block)); }
+    std::vector<std::vector<std::byte>> blocks;
+    for (auto &&block : make_bytes(5) | dacoexec::test::split_bytes(4)) { blocks.push_back(std::move(block)); }
     REQUIRE(flatten(blocks) == expected);
   }
 }
@@ -386,8 +369,8 @@ TEST_CASE("blocks converts character bytes and preserves high bits", "[blocks]")
 {
   std::vector<unsigned char> const raw{ 0x00, 0x7F, 0x80, 0xFF, 0x01 };
   std::vector<std::byte> flattened;
-  for (auto block : raw | dacoexec::detail::views::blocks(3)) {
-    flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end());
+  for (auto &&block : raw | dacoexec::test::split_bytes(3)) {
+    flattened.insert(flattened.end(), block.begin(), block.end());
   }
   REQUIRE(flattened.size() == raw.size());
   for (std::size_t index = 0; index < raw.size(); ++index) {
@@ -395,10 +378,10 @@ TEST_CASE("blocks converts character bytes and preserves high bits", "[blocks]")
   }
 
   std::vector<char> chars{ static_cast<char>(-1) };
-  auto view = chars | dacoexec::detail::views::blocks(1);
+  auto view = chars | dacoexec::test::split_bytes(1);
   auto block = std::move(*view.begin());
-  REQUIRE(block.bytes_.size() == 1);
-  REQUIRE(block.bytes_.at(0) == std::byte{ 0xFF });
+  REQUIRE(block.size() == 1);
+  REQUIRE(block.at(0) == std::byte{ 0xFF });
 }
 
 TEST_CASE("blocks reads a move-only single-pass source once", "[blocks]")
@@ -407,15 +390,12 @@ TEST_CASE("blocks reads a move-only single-pass source once", "[blocks]")
   constexpr std::size_t count = 10;
   byte_source source{ make_bytes(count), stats };
   std::vector<std::byte> flattened;
-  std::uint64_t sequence = 0;
-  for (auto block : std::move(source) | dacoexec::detail::views::blocks(3)) {
-    REQUIRE(block.sequence_ == sequence);
-    ++sequence;
-    flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end());
+  for (auto &&block : std::move(source) | dacoexec::test::split_bytes(3)) {
+    flattened.insert(flattened.end(), block.begin(), block.end());
   }
   REQUIRE(stats->begin_calls_ == 1);
   REQUIRE(flattened == make_bytes(count));
-  REQUIRE(sequence == 4);
+  REQUIRE(stats->dereferences_ == count);
 }
 
 TEST_CASE("constructing a block view reads nothing and each step reads one block", "[blocks]")
@@ -424,113 +404,107 @@ TEST_CASE("constructing a block view reads nothing and each step reads one block
   constexpr std::size_t count = 32;
   constexpr std::size_t block_size = 4;
   byte_source source{ make_bytes(count), stats };
-  auto view = std::move(source) | dacoexec::detail::views::blocks(block_size);
+  auto view = std::move(source) | dacoexec::test::split_bytes(block_size);
 
   REQUIRE(stats->begin_calls_ == 0);
   REQUIRE(stats->dereferences_ == 0);
   REQUIRE(stats->increments_ == 0);
 
   auto cursor = view.begin();
+  REQUIRE(cursor != view.end());
   REQUIRE(stats->begin_calls_ == 1);
   REQUIRE(stats->dereferences_ == block_size);
   REQUIRE(stats->increments_ == block_size);
-  REQUIRE((*cursor).sequence_ == 0);
 
   auto again = view.begin();
+  CHECK(&*again == &*cursor);
   REQUIRE(stats->begin_calls_ == 1);
   REQUIRE(stats->dereferences_ == block_size);
-  REQUIRE((*again).sequence_ == 0);
 
   ++cursor;
-  REQUIRE((*cursor).sequence_ == 1);
+  CHECK((*cursor).front() == std::byte{ 4 });
   REQUIRE(stats->dereferences_ == block_size * 2);
   REQUIRE(stats->dereferences_ < count);
 
   auto copy = cursor;
   ++cursor;
-  REQUIRE((*copy).sequence_ == 2);
+  CHECK((*copy).front() == std::byte{ 8 });
   REQUIRE(stats->begin_calls_ == 1);
   REQUIRE(stats->dereferences_ == block_size * 3);
 }
 
 TEST_CASE("moved blocks outlive the source and the view", "[blocks]")
 {
-  std::vector<dacoexec::detail::byte_block> collected;
+  std::vector<std::vector<std::byte>> collected;
   {
     std::vector<std::byte> input = make_bytes(multi_block_input_size);
     {
-      auto view = input | dacoexec::detail::views::blocks(4);
-      for (auto block : view) { collected.push_back(std::move(block)); }
+      auto view = input | dacoexec::test::split_bytes(4);
+      for (auto &&block : view) { collected.push_back(std::move(block)); }
     }
   }
 
   REQUIRE(collected.size() == 3);
-  REQUIRE(collected.at(0).sequence_ == 0);
-  REQUIRE(collected.at(1).sequence_ == 1);
-  REQUIRE(collected.at(2).sequence_ == 2);
-  REQUIRE(collected.at(0).bytes_.size() == 4);
-  REQUIRE(collected.at(1).bytes_.size() == 4);
-  REQUIRE(collected.at(2).bytes_.size() == 2);
+  REQUIRE(collected.at(0).size() == 4);
+  REQUIRE(collected.at(1).size() == 4);
+  REQUIRE(collected.at(2).size() == 2);
   REQUIRE(flatten(collected) == make_bytes(10));
 }
 
 TEST_CASE("a moved-out block stays intact when the iterator advances", "[blocks]")
 {
   std::vector<std::byte> input = make_bytes(two_block_input_size);
-  auto view = input | dacoexec::detail::views::blocks(4);
+  auto view = input | dacoexec::test::split_bytes(4);
   auto cursor = view.begin();
 
   auto block = std::move(*cursor);
-  auto const *const data = block.bytes_.data();
-  auto const size = block.bytes_.size();
-  auto const sequence = block.sequence_;
-  std::vector<std::byte> snapshot = block.bytes_;
+  auto const *const data = block.data();
+  auto const size = block.size();
+  std::vector<std::byte> snapshot = block;
 
   auto ignored = std::move(*cursor);
-  REQUIRE(block.bytes_ == snapshot);
-  REQUIRE(block.sequence_ == sequence);
-  REQUIRE(block.bytes_.data() == data);
-  REQUIRE(block.bytes_.size() == size);
+  REQUIRE(block == snapshot);
+  REQUIRE(block.data() == data);
+  REQUIRE(block.size() == size);
   (void)ignored;
 
   ++cursor;
-  REQUIRE(block.bytes_ == snapshot);
-  REQUIRE(block.bytes_.data() == data);
-  REQUIRE((*cursor).sequence_ == 1);
-  REQUIRE((*cursor).bytes_.size() == 4);
+  REQUIRE(block == snapshot);
+  REQUIRE(block.data() == data);
+  REQUIRE((*cursor).size() == 4);
 }
 
 TEST_CASE("move assignment transfers an unstarted owning view", "[blocks]")
 {
-  auto source = make_bytes(short_input_size) | dacoexec::detail::views::blocks(4);
-  auto destination = make_bytes(1) | dacoexec::detail::views::blocks(1);
+  auto source = make_bytes(short_input_size) | dacoexec::test::split_bytes(4);
+  auto destination = make_bytes(1) | dacoexec::test::split_bytes(1);
   destination = std::move(source);
 
   std::size_t from_source = 0;
   // Verify the documented moved-from state.
   // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved,clang-analyzer-cplusplus.Move)
-  for (auto block : source) { from_source += block.bytes_.size(); }
+  for (auto &&block : source) { from_source += block.size(); }
   REQUIRE(from_source == 0);
 
   std::vector<std::byte> flattened;
-  for (auto block : destination) { flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end()); }
+  for (auto &&block : destination) { flattened.insert(flattened.end(), block.begin(), block.end()); }
   REQUIRE(flattened == make_bytes(5));
 }
 
 TEST_CASE("moving an unstarted view keeps the unread source", "[blocks]")
 {
   std::vector<std::byte> input = make_bytes(short_input_size);
-  auto view = input | dacoexec::detail::views::blocks(4);
+  auto view = input | dacoexec::test::split_bytes(4);
   auto moved = std::move(view);
 
   std::size_t from_source = 0;
   // Verify the documented moved-from state.
   // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved,clang-analyzer-cplusplus.Move)
-  for (auto block : view) { from_source += block.bytes_.size(); }
+  for (auto &&block : view) { from_source += block.size(); }
   REQUIRE(from_source == 0);
 
   std::vector<std::byte> flattened;
-  for (auto block : moved) { flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end()); }
+  for (auto &&block : moved) { flattened.insert(flattened.end(), block.begin(), block.end()); }
   REQUIRE(flattened == make_bytes(5));
 }
 
@@ -538,35 +512,34 @@ TEST_CASE("moving a started view keeps the staged block and the unread tail", "[
 {
   std::vector<std::byte> const expected = make_bytes(10);
   std::vector<std::byte> input = expected;
-  auto view = input | dacoexec::detail::views::blocks(4);
+  auto view = input | dacoexec::test::split_bytes(4);
   auto cursor = view.begin();
-  REQUIRE((*cursor).sequence_ == 0);
-  REQUIRE((*cursor).bytes_.size() == 4);
+  REQUIRE((*cursor).size() == 4);
 
   auto moved = std::move(view);
   std::size_t from_source = 0;
   // Verify the documented moved-from state.
   // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved,clang-analyzer-cplusplus.Move)
-  for (auto block : view) { from_source += block.bytes_.size(); }
+  for (auto &&block : view) { from_source += block.size(); }
   REQUIRE(from_source == 0);
 
   std::vector<std::byte> flattened;
-  for (auto block : moved) { flattened.insert(flattened.end(), block.bytes_.begin(), block.bytes_.end()); }
+  for (auto &&block : moved) { flattened.insert(flattened.end(), block.begin(), block.end()); }
   REQUIRE(flattened == expected);
 
-  auto tail_view = input | dacoexec::detail::views::blocks(4);
+  auto tail_view = input | dacoexec::test::split_bytes(4);
   auto tail_cursor = tail_view.begin();
   auto first = std::move(*tail_cursor);
-  std::vector<std::byte> const first_bytes = first.bytes_;
+  std::vector<std::byte> const first_bytes = first;
   auto tail_moved = std::move(tail_view);
   ++tail_cursor;
   std::vector<std::byte> tail;
   while (tail_cursor != tail_moved.end()) {
     auto block = std::move(*tail_cursor);
-    tail.insert(tail.end(), block.bytes_.begin(), block.bytes_.end());
+    tail.insert(tail.end(), block.begin(), block.end());
     ++tail_cursor;
   }
-  REQUIRE(first.bytes_ == first_bytes);
+  REQUIRE(first == first_bytes);
   REQUIRE(first_bytes.size() == 4);
   REQUIRE(tail.size() == 6);
   std::vector<std::byte> reconstructed = first_bytes;
@@ -578,30 +551,27 @@ TEST_CASE("zero block size is rejected and a short input does not reserve the wh
 {
   auto stats = std::make_shared<source_stats>();
   byte_source const source{ make_bytes(4), stats };
-  REQUIRE_THROWS_AS(dacoexec::detail::views::blocks(0), dacoexec::exception);
+  auto const invalid = dacoexec::views::blocks(0);
+  REQUIRE(invalid.error_if());
+  CHECK(*invalid.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::limits });
   REQUIRE(stats->dereferences_ == 0);
   REQUIRE(stats->begin_calls_ == 0);
-
-  std::vector<std::byte> input = make_bytes(1);
-  REQUIRE_THROWS_AS(dacoexec::detail::blocks_view(std::views::all(input), std::size_t{ 0 }), dacoexec::exception);
-
   constexpr std::size_t short_size = 100;
   std::vector<std::byte> short_input = make_bytes(short_size);
-  std::vector<dacoexec::detail::byte_block> huge;
-  for (auto block : short_input | dacoexec::detail::views::blocks(std::numeric_limits<std::size_t>::max())) {
+  std::vector<std::vector<std::byte>> huge;
+  for (auto &&block : short_input | dacoexec::test::split_bytes(std::numeric_limits<std::size_t>::max())) {
     huge.push_back(std::move(block));
   }
   REQUIRE(huge.size() == 1);
-  REQUIRE(huge.at(0).bytes_.size() == short_size);
-  REQUIRE(huge.at(0).bytes_ == short_input);
+  REQUIRE(huge.at(0).size() == short_size);
+  REQUIRE(huge.at(0) == short_input);
 
   constexpr std::size_t wide_size = 10000;
   constexpr std::size_t partial = 5000;
   std::vector<std::byte> wide_input = make_bytes(partial);
-  auto wide = std::move(*(wide_input | dacoexec::detail::views::blocks(wide_size)).begin());
-  REQUIRE(wide.sequence_ == 0);
-  REQUIRE(wide.bytes_.size() == partial);
-  REQUIRE(wide.bytes_ == wide_input);
+  auto wide = std::move(*(wide_input | dacoexec::test::split_bytes(wide_size)).begin());
+  REQUIRE(wide.size() == partial);
+  REQUIRE(wide == wide_input);
 }
 
 TEST_CASE("upstream failure discards a partial block and stays failed", "[blocks]")
@@ -612,17 +582,17 @@ TEST_CASE("upstream failure discards a partial block and stays failed", "[blocks
     auto stats = std::make_shared<source_stats>();
     stats->fail_at_dereference_ = 1;
     byte_source source{ make_bytes(two_block_input_size), stats };
-    auto view = std::move(source) | dacoexec::detail::views::blocks(block_size);
-    std::vector<dacoexec::detail::byte_block> kept;
+    auto view = std::move(source) | dacoexec::test::split_bytes(block_size);
+    std::vector<std::vector<std::byte>> kept;
     REQUIRE_THROWS_AS(
       [&]() -> void {
-        for (auto block : view) { kept.push_back(std::move(block)); }
+        for (auto &&block : view) { kept.push_back(std::move(block)); }
       }(),
       std::ios_base::failure);
     REQUIRE(kept.empty());
 
     std::size_t extra = 0;
-    for (auto block : view) {
+    for (auto &&block : view) {
       ++extra;
       (void)block;
     }
@@ -634,18 +604,17 @@ TEST_CASE("upstream failure discards a partial block and stays failed", "[blocks
     // First block consumes 4 reads. The next read fails inside the second block.
     stats->fail_at_dereference_ = block_size + 1U;
     byte_source source{ make_bytes(two_block_input_size), stats };
-    std::vector<dacoexec::detail::byte_block> kept;
+    std::vector<std::vector<std::byte>> kept;
     REQUIRE_THROWS_AS(
       [&]() -> void {
-        for (auto block : std::move(source) | dacoexec::detail::views::blocks(block_size)) {
+        for (auto &&block : std::move(source) | dacoexec::test::split_bytes(block_size)) {
           kept.push_back(std::move(block));
         }
       }(),
       std::ios_base::failure);
     REQUIRE(kept.size() == 1);
-    REQUIRE(kept.at(0).sequence_ == 0);
-    REQUIRE(kept.at(0).bytes_.size() == block_size);
-    REQUIRE(kept.at(0).bytes_ == make_bytes(block_size));
+    REQUIRE(kept.at(0).size() == block_size);
+    REQUIRE(kept.at(0) == make_bytes(block_size));
   }
 
   {
@@ -653,18 +622,18 @@ TEST_CASE("upstream failure discards a partial block and stays failed", "[blocks
     // One byte of the second block is read, then the source fails.
     stats->fail_at_dereference_ = second_block_failure_read;
     byte_source source{ make_bytes(two_block_input_size), stats };
-    auto view = std::move(source) | dacoexec::detail::views::blocks(block_size);
-    std::vector<dacoexec::detail::byte_block> kept;
+    auto view = std::move(source) | dacoexec::test::split_bytes(block_size);
+    std::vector<std::vector<std::byte>> kept;
     REQUIRE_THROWS_AS(
       [&]() -> void {
-        for (auto block : view) { kept.push_back(std::move(block)); }
+        for (auto &&block : view) { kept.push_back(std::move(block)); }
       }(),
       std::ios_base::failure);
     REQUIRE(kept.size() == 1);
-    REQUIRE(kept.at(0).bytes_.size() == block_size);
+    REQUIRE(kept.at(0).size() == block_size);
 
     std::size_t extra = 0;
-    for (auto block : view) {
+    for (auto &&block : view) {
       ++extra;
       (void)block;
     }
@@ -679,8 +648,8 @@ TEST_CASE("exact multiples end cleanly without an empty block", "[blocks]")
   constexpr std::size_t block_size = 4;
   byte_source source{ make_bytes(count), stats };
   std::size_t blocks = 0;
-  for (auto block : std::move(source) | dacoexec::detail::views::blocks(block_size)) {
-    REQUIRE(block.bytes_.size() == block_size);
+  for (auto &&block : std::move(source) | dacoexec::test::split_bytes(block_size)) {
+    REQUIRE(block.size() == block_size);
     ++blocks;
   }
   REQUIRE(blocks == 2);
@@ -695,16 +664,15 @@ TEST_CASE("streaming keeps one block of storage and does not read ahead", "[bloc
   constexpr std::size_t count = block_size * blocks;
   auto stats = std::make_shared<source_stats>();
   byte_source source{ make_bytes(count), stats };
-  auto view = std::move(source) | dacoexec::detail::views::blocks(block_size);
+  auto view = std::move(source) | dacoexec::test::split_bytes(block_size);
 
   REQUIRE(stats->dereferences_ == 0);
 
   std::size_t seen = 0;
   std::size_t index = 0;
-  for (auto block : view) {
-    seen += block.bytes_.size();
-    REQUIRE(block.sequence_ == index);
-    REQUIRE(block.bytes_.size() == block_size);
+  for (auto &&block : view) {
+    seen += block.size();
+    REQUIRE(block.size() == block_size);
     REQUIRE(stats->dereferences_ == seen);
     REQUIRE(stats->increments_ == seen);
     ++index;
@@ -716,21 +684,19 @@ TEST_CASE("streaming keeps one block of storage and does not read ahead", "[bloc
 
 TEST_CASE("Checked partition validates the size before starting input", "[blocks]")
 {
-  constexpr auto bad = dacoexec::detail::views::partition::make(0);
+  constexpr auto bad = dacoexec::views::blocks(0);
   static_assert(!bad.has_value());
-  CHECK(*bad.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::limits });
   auto const bytes = make_bytes(multi_block_input_size);
   for (auto size : { std::size_t{ 1 }, std::size_t{ 4 }, std::numeric_limits<std::size_t>::max() }) {
-    auto const adaptor = dacoexec::detail::views::partition::make(size);
+    auto const adaptor = dacoexec::views::blocks(size);
     REQUIRE(adaptor.value_if());
-    auto expected = bytes | dacoexec::detail::views::blocks(size);
     auto actual = bytes | *adaptor.value_if();
-    auto cursor = actual.begin();
-    for (auto &&block : expected) {
-      REQUIRE(cursor != actual.end());
-      CHECK(*cursor == block.bytes_);
-      ++cursor;
+    std::span remaining(bytes);
+    for (auto const &block : actual) {
+      auto const count = std::min(size, remaining.size());
+      CHECK(std::ranges::equal(block, remaining.first(count)));
+      remaining = remaining.subspan(count);
     }
-    CHECK(cursor == actual.end());
+    CHECK(remaining.empty());
   }
 }

@@ -6,7 +6,6 @@
 #include "fixtures.hpp"
 #include <cstddef>
 #include <cstdlib>
-#include <dacoexec/detail/views/blocks.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <exception>

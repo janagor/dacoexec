@@ -6,10 +6,10 @@
 
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adt/huffman_tree.hpp>
+#include <dacoexec/detail/byte_block.hpp>
 #include <dacoexec/detail/huffman/tree.hpp>
 #include <dacoexec/detail/memory/node_storage.hpp>
 
-#include <dacoexec/detail/views/blocks.hpp>
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>

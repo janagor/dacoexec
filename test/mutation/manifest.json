@@ -535,5 +535,13 @@
     "pattern": "support::bits_per_byte - bits_.used_\\);",
     "replacement": "support::bits_per_byte - bits_.used_ - 1U);",
     "assertion": 108
+  },
+  {
+    "name": "byte view capacity",
+    "header": "detail/views/partition.hpp",
+    "pattern": "bytes.size\\(\\) < limit_",
+    "replacement": "bytes.size() <= limit_",
+    "assertion": 109,
+    "probe": "encoder"
   }
 ]

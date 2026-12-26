@@ -13,7 +13,6 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
-#include <dacoexec/detail/views/blocks.hpp>
 
 #include <algorithm>
 #include <array>

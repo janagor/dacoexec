@@ -433,7 +433,9 @@ auto check_block_lifetime() -> void
 {
   auto source =
     generated_bytes(2 * view_memory_block_size, []([[maybe_unused]] std::uint64_t offset) -> std::byte { return {}; });
-  auto blocks = source | dacoexec::views::blocks(view_memory_block_size);
+  auto const adaptor = dacoexec::views::blocks(view_memory_block_size);
+  if (!adaptor.has_value()) { throw std::logic_error("Invalid block size"); }
+  auto blocks = source | *adaptor.value_if();
   auto cursor = blocks.begin();
   peak_allocations const storage;
   if (cursor == blocks.end()) { throw std::logic_error("Missing first block"); }

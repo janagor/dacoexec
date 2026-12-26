@@ -265,9 +265,27 @@ auto restored = values | dv::decode::zigzag() | dv::encode::zigzag();
 
 `views::bytes()` maps the supported byte input types to `std::byte` on
 dereference. It preserves high bits and uses standard transform view semantics.
-`views::blocks(n)` accepts the same inputs directly and yields
-`std::vector<std::byte>` blocks of size `n` with a possibly shorter final block.
-Empty input produces no blocks. Zero size throws `errc::invalid_argument`.
+`views::blocks(n)` returns a checked adaptor. Zero gives
+`errc::invalid_argument` before input is acquired. A valid adaptor yields
+`std::vector<std::byte>` blocks of size n with a possibly shorter final
+block. Empty input produces no blocks.
+
+```cpp
+#include <dacoexec/views.hpp>
+#include <string_view>
+
+int main()
+{
+  constexpr std::string_view input = "hello";
+  auto const parts = dacoexec::views::blocks(2);
+  auto const *split = parts.value_if();
+  if (!split) { return 1; }
+  std::size_t count = 0;
+  for (auto const &block : input | *split) { count += block.size(); }
+  return count == input.size() ? 0 : 1;
+}
+```
+
 Blocks follow the single-pass rules above. Each reference is valid until
 advancing the cursor. Copy or move the vector to retain it.
 

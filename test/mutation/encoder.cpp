@@ -26,6 +26,7 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/trace.hpp>
+#include <dacoexec/views.hpp>
 #include <dacoexec/zlib.hpp>
 #include <span>
 #include <vector>
@@ -43,6 +44,14 @@ auto matches(auto options, auto const &expected) -> bool
 
 auto main() -> int
 try {
+  {
+    constexpr int block_failure = 109;
+    constexpr std::array input{ std::byte{ 1 }, std::byte{} };
+    auto const parts = dacoexec::views::blocks(1);
+    if (!parts.has_value()) { return block_failure; }
+    auto blocks = input | *parts.value_if();
+    if ((*blocks.begin()).size() != 1) { return block_failure; }
+  }
   {
     constexpr int bwt_failure = 102;
     constexpr std::array input{ std::byte{ 1 }, std::byte{} };
