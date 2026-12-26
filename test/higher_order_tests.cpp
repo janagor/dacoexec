@@ -16,6 +16,7 @@
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
+#include <dacoexec/detail/ppm3/pack.hpp>
 #include <dacoexec/detail/ppm3/triples.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
@@ -90,6 +91,11 @@ template<class Model> void check_trace(history const &input, trace const &expect
   constexpr auto profile =
     std::is_same_v<Model, dacoexec::detail::ppm3::probabilities<dacoexec::detail::ppm::method::c>> ? tag::compressed
                                                                                                    : tag::alternate;
+  engine::range_candidate<dacoexec::detail::ppm3::output_model, profile> candidate;
+  REQUIRE(candidate.pack(plain, payload.size() + 1).has_value());
+  CHECK(candidate.payload_ == payload);
+  REQUIRE(candidate.pack(plain, payload.size() - 1).has_value());
+  CHECK(std::ranges::equal(candidate.payload_, std::span(payload).first(payload.size() - 1)));
   std::vector<std::byte> restored(plain.size());
   auto const unpack = [&] {
     return dacoexec::test::unpack_body<dacoexec::detail::ppm3::packed_body>(payload, restored, profile);
