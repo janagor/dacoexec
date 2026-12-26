@@ -3,6 +3,7 @@
 #ifndef DACOEXEC_ARITHMETIC_RANGE_DECODER_HPP
 #define DACOEXEC_ARITHMETIC_RANGE_DECODER_HPP
 
+#include <dacoexec/detail/arithmetic/range/code.hpp>
 #include <dacoexec/detail/arithmetic/range/common.hpp>
 #include <span>
 
@@ -11,14 +12,7 @@ class range_decoder
 {
 public:
   //! The borrowed payload must remain valid throughout decoding.
-  explicit range_decoder(std::span<std::byte const> payload) : payload_(payload)
-  {
-    if (read_byte() != 0) { invalid_payload(); }
-    for (std::size_t index = 1; index < range_flush_bytes; ++index) {
-      code_ = (code_ << range_byte_bits) | read_byte();
-    }
-    if (code_ >= range_) { invalid_payload(); }
-  }
+  explicit range_decoder(std::span<std::byte const> payload) : payload_(payload) { normalize(); }
 
   //! Return a cumulative slot without changing the state. Look up its symbol
   //! in the model, then call decode() with that symbol's interval and total.
@@ -26,25 +20,17 @@ public:
   {
     require_active();
     validate_range_total(total);
-    auto const slot = code_ / (range_ / total);
-    if (slot >= total) { invalid_payload(); }
-    return slot;
+    auto const slot = code_.cumulative(total, 0);
+    if (!slot.has_value()) { invalid_payload(); }
+    return *slot.value_if();
   }
 
   void decode(std::uint32_t cumulative, std::uint32_t frequency, std::uint32_t total)
   {
     require_active();
     validate_range_interval(cumulative, frequency, total);
-    auto const unit = range_ / total;
-    auto const start = unit * cumulative;
-    auto const size = unit * frequency;
-    if (code_ < start || code_ - start >= size) { invalid_payload(); }
-    code_ -= start;
-    range_ = size;
-    while (range_ < range_normalization) {
-      range_ <<= range_byte_bits;
-      code_ = (code_ << range_byte_bits) | read_byte();
-    }
+    if (!code_.select(cumulative, frequency, total, 0).has_value()) { invalid_payload(); }
+    normalize();
   }
 
   //! Call after the externally known symbol count. Reject unconsumed bytes
@@ -52,7 +38,7 @@ public:
   void finish()
   {
     require_active();
-    if (position_ != payload_.size() || code_ != 0) { invalid_payload(); }
+    if (!code_.finish(payload_.size(), 0).has_value()) { invalid_payload(); }
     finished_ = true;
   }
 
@@ -65,16 +51,16 @@ private:
     if (finished_) { throw ::dacoexec::exception(::dacoexec::errc::invalid_state, "Range decoder already finished"); }
   }
 
-  auto read_byte() -> std::uint32_t
+  void normalize()
   {
-    if (position_ == payload_.size()) { invalid_payload(); }
-    return std::to_integer<std::uint32_t>(payload_.subspan(position_++).front());
+    while (code_.needs_byte()) {
+      if (payload_.empty() || !code_.feed(payload_.front(), 0).has_value()) { invalid_payload(); }
+      payload_ = payload_.subspan(1);
+    }
   }
 
   std::span<std::byte const> payload_;
-  std::size_t position_ = 0;
-  std::uint32_t range_ = range_initial;
-  std::uint32_t code_ = 0;
+  range_code code_{};
   bool finished_ = false;
 };
 }// namespace dacoexec::detail::arithmetic

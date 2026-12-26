@@ -4,8 +4,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/arithmetic/range/code.hpp>
 #include <dacoexec/detail/arithmetic/range/decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/encoder.hpp>
+#include <dacoexec/result.hpp>
 #include <initializer_list>
 #include <limits>
 #include <random>
@@ -67,14 +69,29 @@ auto reference_encode(std::span<interval const> intervals) -> std::vector<std::b
 void check_intervals(std::span<interval const> intervals, std::span<std::byte const> payload)
 {
   arithmetic::range_decoder decoder(payload);
+  arithmetic::range_code stream;
+  auto const feed = [&] {
+    while (stream.needs_byte()) {
+      REQUIRE_FALSE(payload.empty());
+      REQUIRE(stream.feed(payload.front(), 0).has_value());
+      payload = payload.subspan(1);
+    }
+  };
+  feed();
   for (auto [cumulative, frequency, total] : intervals) {
+    auto const incremental = stream.cumulative(total, 0);
+    REQUIRE(incremental.value_if());
+    REQUIRE(*incremental.value_if() == decoder.cumulative(total));
+    REQUIRE(stream.select(cumulative, frequency, total, 0).has_value());
     auto const slot = decoder.cumulative(total);
     REQUIRE(slot >= cumulative);
     REQUIRE(slot - cumulative < frequency);
     REQUIRE(decoder.cumulative(total) == slot);
     decoder.decode(cumulative, frequency, total);
+    feed();
   }
   decoder.finish();
+  REQUIRE(stream.finish(payload.size(), 0).has_value());
 }
 
 auto make_intervals(std::span<unsigned const> symbols, std::span<std::uint32_t const> cumulative)
