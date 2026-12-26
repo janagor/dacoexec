@@ -1,7 +1,6 @@
-//! DLW1 entries refer to contiguous phrases in the current plaintext.
+//! Prefix chains shared by DLW1 and variable-width GIF LZW.
 #ifndef DACOEXEC_LZW_INPUT_DICTIONARY_HPP
 #define DACOEXEC_LZW_INPUT_DICTIONARY_HPP
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -15,18 +14,26 @@ class input_dictionary
 {
   struct phrase
   {
-    std::uint32_t start_;
-    std::uint32_t size_;
+    std::uint16_t prefix_;
+    std::uint16_t size_;
+    std::byte suffix_;
   };
 
-  // Only entries below next_ are read. Literals are implicit.
-  std::array<phrase, extension_count> entries_;
-  std::size_t next_ = literal_count;
-  std::size_t previous_ = 0;
+  // Only live slots below next_ are read. Literals are implicit. Reset
+  // invalidates all extensions in constant time, including on repeated clears.
+  std::array<phrase, code_count> entries_;
+  unsigned literals_ = literal_count;
+  unsigned first_ = literal_count;
+  unsigned next_ = literal_count;
+  unsigned previous_ = code_count;
+
+  [[nodiscard]] auto length(unsigned code) const noexcept -> std::size_t
+  { return code < literals_ ? 1U : entries_.at(code).size_; }
 
 public:
-  // Only live slots are initialized. Clearing every entry would charge
-  // a table-sized operation on every compressed frame, even a single literal.
+  // Only live prefixes are read. Initializing the entire table for each
+  // compressed frame would exceed a single work slice.
+  // cppcheck-suppress uninitMemberVar
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init,hicpp-use-equals-default,modernize-use-equals-default)
   input_dictionary() noexcept {}
 
@@ -36,48 +43,49 @@ public:
   input_dictionary(input_dictionary const &) = delete;
   auto operator=(input_dictionary const &) -> input_dictionary & = delete;
 
+  void reset(unsigned literals, unsigned reserved) noexcept
+  {
+    literals_ = literals;
+    first_ = literals + reserved;
+    next_ = first_;
+    previous_ = code_count;
+  }
+
+  [[nodiscard]] auto next() const noexcept -> unsigned { return next_; }
+
   auto expand(unsigned code, std::span<std::byte> scratch, std::size_t &produced, std::uint64_t position) noexcept
     -> result<void>
   {
     bool const forward = code == next_;
-    if (code >= code_count || code > next_ || (forward && produced == 0)) {
+    if (code >= code_count || code > next_ || (code >= literals_ && code < first_)
+        || (forward && previous_ == code_count)) {
       return result<void>::fail({ errc::invalid_payload, field::dictionary, position });
     }
-    auto const start = produced;
-    if (code < literal_count) {
-      if (start == scratch.size()) {
-        return result<void>::fail({ errc::invalid_payload, field::match_length, position });
-      }
-      scratch.subspan(produced++).front() = static_cast<std::byte>(code);
-    } else {
-      // A forward reference denotes the preceding phrase plus its own
-      // first byte. All other references name a complete earlier slice.
-      auto const plain = scratch.first(start);
-      auto const bytes = forward ? plain.subspan(previous_) : existing(plain, code);
-      auto const size = bytes.size() + static_cast<std::size_t>(forward);
-      if (size > scratch.size() - start) {
-        return result<void>::fail({ errc::invalid_payload, field::match_length, position });
-      }
-      std::ranges::copy(bytes, scratch.subspan(start).begin());
-      produced += bytes.size();
-      if (forward) { scratch.subspan(produced++).front() = bytes.front(); }
+    // A reference to the next slot expands the previous phrase followed
+    // by its own first byte. Prefixes always point to earlier live slots.
+    auto prefix = forward ? previous_ : code;
+    auto const size = length(prefix);
+    auto const total = size + static_cast<std::size_t>(forward);
+    if (total > scratch.size() - produced) {
+      return result<void>::fail({ errc::invalid_payload, field::match_length, position });
     }
-    if (start != 0 && next_ < code_count) {
-      // The first byte just produced immediately follows the previous
-      // phrase. Both offsets fit the native 16 MiB frame bound.
-      std::span(entries_).subspan(next_++ - literal_count).front() = { .start_ = static_cast<std::uint32_t>(previous_),
-        .size_ = static_cast<std::uint32_t>(start - previous_ + 1) };
+    auto const output = scratch.subspan(produced, total);
+    auto cursor = size;
+    while (prefix >= literals_) {
+      auto const &entry = entries_.at(prefix);
+      output.subspan(--cursor).front() = entry.suffix_;
+      prefix = entry.prefix_;
     }
-    previous_ = start;
+    output.front() = static_cast<std::byte>(prefix);
+    if (forward) { output.back() = output.front(); }
+    if (previous_ != code_count && next_ < code_count) {
+      entries_.at(next_++) = { .prefix_ = static_cast<std::uint16_t>(previous_),
+        .size_ = static_cast<std::uint16_t>(length(previous_) + 1),
+        .suffix_ = output.front() };
+    }
+    produced += total;
+    previous_ = code;
     return result<void>::success();
-  }
-
-private:
-  [[nodiscard]] auto existing(std::span<std::byte const> plain, unsigned code) const noexcept
-    -> std::span<std::byte const>
-  {
-    auto const &entry = std::span(entries_).subspan(code - literal_count).front();
-    return plain.subspan(entry.start_, entry.size_);
   }
 };
 }// namespace dacoexec::detail::lzw

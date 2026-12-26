@@ -124,6 +124,7 @@ add_executable(
   deflate_header.cpp
   png_header.cpp
   tar_header.cpp
+  gif_header.cpp
   qoi_header.cpp
   zip_header.cpp
   zlib_header.cpp
@@ -320,8 +321,10 @@ foreach(
         png
         png_decoder
         tar
+        gif
         qoi
         tar_decoder
+        gif_decoder
         qoi_decoder
         result
         decoder

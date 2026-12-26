@@ -68,6 +68,13 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # Optional independent GIF animation reader and writer.
+          gif-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              (pkgs.python3.withPackages (python: [ python.pillow ]))
+            ];
+          };
           # Optional upstream QOI reference for the host interoperability test.
           qoi-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
             packages = modernTools ++ [

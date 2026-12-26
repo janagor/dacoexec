@@ -61,6 +61,7 @@ directly and supply caller-owned storage.
 | `<dacoexec/fse_decoder.hpp>` | Verified DFE1 decoding |
 | `<dacoexec/archive.hpp>` | Shared archive metadata and seekable memory source |
 | `<dacoexec/image.hpp>` | [Checked raster dimensions, channel order, depth and stride](docs/png.md#samples-and-layout) |
+| `<dacoexec/gif.hpp>`, `<dacoexec/gif_decoder.hpp>` | [GIF indexed images and composited animations](docs/gif.md) |
 | `<dacoexec/qoi.hpp>`, `<dacoexec/qoi_decoder.hpp>` | [QOI RGB8 and RGBA8 images](docs/qoi.md) |
 | `<dacoexec/png.hpp>`, `<dacoexec/png_decoder.hpp>` | [Static PNG with all five filters and Adam7](docs/png.md) |
 | `<dacoexec/tar.hpp>`, `<dacoexec/tar_decoder.hpp>` | [Streaming ustar and pax, with optional gzip or bzip2](docs/tar.md) |
@@ -447,7 +448,7 @@ including EOF.
 
 ## CLI
 
-Use [PNG](docs/png.md#cli) or [QOI](docs/qoi.md#cli) image commands for packed raster rows.
+Use [PNG](docs/png.md#cli), [QOI](docs/qoi.md#cli) or [GIF](docs/gif.md#cli) commands for packed raster rows and GIF animations.
 Use [ZIP](docs/zip.md#cli) or [TAR](docs/tar.md#cli) commands to create archives, list entries or read a single member by index.
 
 The [format registry](docs/archive-formats.md#registry) maps each selector to

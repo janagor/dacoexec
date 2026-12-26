@@ -78,11 +78,13 @@ These formulas exclude spare capacity and allocator overhead.
 ## DLW1 reader
 
 The incremental reader replaces the vector, range and decode view entry points.
-The 256 literal entries are implicit. The reader stores the remaining
-3840 entries as two 32-bit slice coordinates each in the decoder. A
-dictionary phrase spans the previous plaintext phrase and the first byte
-of its successor. At most 30720 bytes of table storage on conventional
-ABIs, fixed protocol state and one caller-owned plaintext frame of up
+The 256 literal entries are implicit. Each live extension stores a
+16-bit prefix, a 16-bit length and a byte suffix. The reader follows
+prefixes backwards to fill the checked destination phrase. The same
+[GIF](gif.md) dictionary code supports a variable literal alphabet and
+two reserved control codes. Both readers use a fixed 4096-slot table
+(24,576 bytes on Linux x86-64) and populate extensions on demand.
+For DLW1, fixed protocol state and one caller-owned plaintext frame of up
 to 16 MiB suffice. One input byte can finish at most one 3841-byte
 expansion. The reader checks missing and forward codes, expansion
 capacity and the last nibble before publication. Tests cover independent

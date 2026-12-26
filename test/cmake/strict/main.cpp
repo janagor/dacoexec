@@ -1,4 +1,5 @@
 #include "../../support/archive_schedules.hpp"
+#include "../../support/gif_schedules.hpp"
 #include "../../support/lz_schedules.hpp"
 #include "../../support/png_schedules.hpp"
 #include "../../support/qoi_schedules.hpp"
@@ -7,6 +8,7 @@
 #include "../../support/utility_schedules.hpp"
 #include "../../support/zip_schedules.hpp"
 #include "bzip2_cases.hpp"
+#include "gif_cases.hpp"
 #include "huffman_cases.hpp"
 #include "lz_cases.hpp"
 #include "native_probes.hpp"
@@ -102,6 +104,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> boo
   if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
   if (codec == "png") { return test::check_png_input(bytes); }
   if (codec == "tar") { return test::check_tar_input(bytes); }
+  if (codec == "gif") { return test::check_gif_input(bytes); }
   if (codec == "qoi") { return test::check_qoi_input(bytes); }
   if (codec == "zip") { return test::check_zip_input(bytes); }
   if (codec == "frame_parser") {
@@ -150,6 +153,7 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::huffman_checks()) { return code; }
   if (auto const code = test::png_checks()) { return code; }
   if (auto const code = test::tar_checks()) { return code; }
+  if (auto const code = test::gif_checks()) { return code; }
   if (auto const code = test::qoi_checks()) { return code; }
   if (auto const code = test::zip_checks()) { return code; }
   if (auto const code = test::deflate_checks()) { return code; }

@@ -1,6 +1,7 @@
 #include "../decoder_driver.hpp"
 #include "../decoder_storage.hpp"
 #include "../encoder_driver.hpp"
+#include "gif.hpp"
 #include "png.hpp"
 #include "qoi.hpp"
 #include "tar.hpp"
@@ -439,6 +440,7 @@ try {
   dacoexec::cli::zip_command const zip(app);
   dacoexec::cli::png_command const png(app);
   dacoexec::cli::qoi_command const qoi(app);
+  dacoexec::cli::gif_command const gif(app);
   dacoexec::cli::tar_command const tar(app);
   std::string input;
   std::string output;
@@ -509,6 +511,9 @@ try {
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
   if (qoi.parsed()) { return report_command(qoi.run(), "QOI"); }
+  if (gif.parsed()) {
+    return report_command(gif.run(), "GIF", "GIF plain text rendering and user input controls are unsupported");
+  }
   if (tar.parsed()) {
     return report_command(tar.run(), "TAR", "TAR supports POSIX ustar and pax regular files and directories");
   }

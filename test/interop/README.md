@@ -179,3 +179,56 @@ cap for 13,557,438 executions. `tar_round_trip` used seed 2502017638 and
 a 4,096-byte cap for 9,011,420 executions. After final refactoring both
 harnesses ran another 1,000 sanitizer inputs. The generated inputs were
 replayed without exceptions on GCC 16.2.0 and Clang 22.1.5.
+
+## GIF
+
+CTest `interop.gif` reads the three committed seeds and a hand-packed
+stream with a saturated LZW dictionary. It exercises every palette
+depth, split codes, one-byte data sub-blocks, transparency, interlace,
+animation and failure-safe publication. The optional flake environment
+uses Pillow 12.2.0 and Python 3.13.13 to compare the displayed RGBA
+frames, delays, disposal values and loop count independently.
+
+```sh
+nix develop .#gif-reference --command python3 test/interop/gif_image.py path/to/dacoexec
+```
+
+All seeds are original synthetic data under the project license. Pillow
+is used only on the host. To regenerate the independent fixtures from
+the repository root in `nix develop .#gif-reference`, run
+
+```sh
+python3 - <<'PY'
+import pathlib, runpy
+for name, data in runpy.run_path("test/interop/gif_image.py")["seeds"]():
+    pathlib.Path("fuzz_test/corpus/gif_decoder", name).write_bytes(data)
+PY
+printf 'ABABABA' >fuzz_test/corpus/gif_round_trip/repeated
+```
+
+`single` is a hand-annotated GIF87a black pixel. Bytes 13 through 18
+are the global black and white entries. The image separator starts at
+19. Byte 29 sets the minimum code size to 2. At 31 the LSB-first codes
+4, 0 and 5 mean clear, black and end. The strict consumer exercises
+these bytes with an optional disposal control and dirty storage.
+`interlace` and `animation` use the same 64 by 64 random indices from
+seed 741. The second animation frame replaces the center rectangle and
+uses disposal 3. The native frame schedule uses xorshift32 seeds
+`0x931`, `0x3784a` and `0x67`.
+
+The following Clang 22.1.5 ASan/UBSan campaigns ran for 900 seconds
+each with leak detection disabled. Decoder inputs were capped at 65,536
+bytes and round trips at 4,096 bytes.
+
+| Harness | Seed | Executions |
+| --- | ---: | ---: |
+| `gif_decoder` | 2383585071 | 1,077,706 |
+| `gif_round_trip` | 131215475 | 2,103,647 |
+| `lzw_decoder` | 2631377427 | 1,734,835 |
+| `cross_codec_round_trip` | 2632274757 | 7,778 |
+
+Both GIF harnesses exercised another 1,000 inputs each after cleanup.
+GCC 16.2.0 and Clang 22.1.5 exception-disabled consumers replayed the
+GIF and DLW1 decoder corpora, the GIF writer inputs and DLW1 round
+trips over the cross-codec corpus. The broader cross-codec host harness
+uses throwing test helpers.

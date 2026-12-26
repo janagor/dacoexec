@@ -34,16 +34,9 @@ public:
   }
 };
 
-inline auto
-  load_raster(image_source &source, image::layout const &layout, std::uintmax_t extent, std::vector<std::byte> &storage)
-    -> result<void>
+inline auto load_image_bytes(image_source &source, std::size_t extent, std::vector<std::byte> &storage) -> result<void>
 {
-  auto const measured = image::measure(layout);
-  if (auto const *error = measured.error_if()) { return result<void>::fail(*error); }
-  if (measured.value_if()->extent_ != extent) {
-    return result<void>::fail({ errc::invalid_argument, field::plain_size });
-  }
-  storage.resize(measured.value_if()->extent_);
+  storage.resize(extent);
   std::span page(storage);
   while (!page.empty()) {
     auto const count = source.read(page);
@@ -55,6 +48,18 @@ inline auto
     return result<void>::fail({ errc::invalid_argument, field::plain_size });
   }
   return result<void>::success();
+}
+
+inline auto
+  load_raster(image_source &source, image::layout const &layout, std::uintmax_t extent, std::vector<std::byte> &storage)
+    -> result<void>
+{
+  auto const measured = image::measure(layout);
+  if (auto const *error = measured.error_if()) { return result<void>::fail(*error); }
+  if (measured.value_if()->extent_ != extent) {
+    return result<void>::fail({ errc::invalid_argument, field::plain_size });
+  }
+  return load_image_bytes(source, measured.value_if()->extent_, storage);
 }
 
 inline auto decode_image(auto &decoder, image_source &source, temporary_output &output) -> result<void>

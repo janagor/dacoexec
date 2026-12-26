@@ -257,7 +257,7 @@ fixed-size bulk memory operations larger than a 4096-byte work slice.
 | D771 | 288 | One frame, up to 16 MiB | Cumulative plaintext |
 | DSS1 | 288 | One frame, up to 16 MiB | Cumulative plaintext |
 | D781 | 524576 | One frame, up to 16 MiB | Cumulative plaintext |
-| DLW1 | 30992 | One frame, up to 16 MiB | Cumulative plaintext |
+| DLW1 | 24840 | One frame, up to 16 MiB | Cumulative plaintext |
 | DBR1 | 1584 | 6B | Cumulative plaintext |
 | DCR1 | 9520 | 35128323 bytes at 1 MiB | Cumulative plaintext |
 | DPP1 | 9584 | 36444167 bytes at 1 MiB | Cumulative plaintext |

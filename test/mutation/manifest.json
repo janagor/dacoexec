@@ -627,5 +627,26 @@
     "pattern": "progress\\.verified_bytes_ = progress\\.delivered_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 98
+  },
+  {
+    "name": "GIF exact canvas output budget",
+    "header": "gif_decoder.hpp",
+    "pattern": "progress\\.reserved_bytes_ > policy_\\.max_output_bytes_",
+    "replacement": "progress.reserved_bytes_ >= policy_.max_output_bytes_",
+    "assertion": 106
+  },
+  {
+    "name": "GIF end code requires exact image",
+    "header": "detail/gif/codes.hpp",
+    "pattern": "!target\\.complete\\(\\)",
+    "replacement": "false",
+    "assertion": 104
+  },
+  {
+    "name": "GIF publication after trailer",
+    "header": "gif_decoder.hpp",
+    "pattern": "state_\\.progress_\\.verified_bytes_ = state_\\.progress_\\.delivered_bytes_;",
+    "replacement": "state_.progress_.verified_bytes_ = 0;",
+    "assertion": 107
   }
 ]

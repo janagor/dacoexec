@@ -8,6 +8,7 @@
 #include <dacoexec/detail/support/crc32.hpp>
 #include <optional>
 #include <span>
+#include <type_traits>
 
 namespace dacoexec::test {
 struct image_observation
@@ -49,8 +50,9 @@ inline auto observe_image(auto &decoder, std::span<std::byte const> wire, image_
       seen.error_ = *error;
       return seen;
     }
-    if (*status.value_if() == step_status::done) { return seen; }
-    if (*status.value_if() == step_status::need_input) {
+    using state = std::remove_cvref_t<decltype(*status.value_if())>;
+    if (*status.value_if() == state::done) { return seen; }
+    if (*status.value_if() == state::need_input) {
       if (!pending.empty() || final) {
         seen.error_ = failure{ errc::invalid_state, field::session };
         return seen;

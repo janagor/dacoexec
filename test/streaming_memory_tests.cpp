@@ -1,6 +1,7 @@
 #include "../src/decoder_driver.hpp"
 #include "../src/decoder_storage.hpp"
 #include "cmake/strict/bzip2_cases.hpp"
+#include "cmake/strict/gif_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/lz_cases.hpp"
 #include "cmake/strict/native_probes.hpp"
@@ -888,6 +889,9 @@ auto main(int argc, char **argv) -> int
         }
         if (dacoexec::test::tar_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict TAR allocation or reuse failure");
+        }
+        if (dacoexec::test::gif_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict GIF allocation or reuse failure");
         }
         if (dacoexec::test::qoi_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict QOI allocation or reuse failure");

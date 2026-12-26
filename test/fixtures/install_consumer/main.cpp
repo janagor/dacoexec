@@ -25,6 +25,7 @@
 [[nodiscard]] auto installed_zlib_round_trip() -> bool;
 [[nodiscard]] auto installed_png_round_trip() -> bool;
 [[nodiscard]] auto installed_tar_round_trip() -> bool;
+[[nodiscard]] auto installed_gif_round_trip() -> bool;
 [[nodiscard]] auto installed_qoi_round_trip() -> bool;
 [[nodiscard]] auto installed_zip_round_trip() -> bool;
 [[nodiscard]] auto installed_inflate() -> bool;
@@ -38,17 +39,18 @@
 
 int main()
 {
-  return installed_png_round_trip() && installed_tar_round_trip() && installed_qoi_round_trip()
-             && installed_zip_round_trip() && installed_huffman_round_trip() && installed_ans_round_trip()
-             && installed_arithmetic_round_trip() && installed_rle_round_trip() && installed_lz77_round_trip()
-             && installed_lzss_round_trip() && installed_adaptive_huffman_round_trip() && installed_lzf_round_trip()
-             && installed_lz78_round_trip() && installed_lzw_round_trip() && installed_bwt_rle_round_trip()
-             && installed_ppm_round_trip() && installed_ppm3_round_trip() && installed_context_range_round_trip()
-             && installed_fse_round_trip() && installed_inflate() && installed_gzip_round_trip()
-             && installed_bzip2_round_trip() && installed_zlib_round_trip() && installed_views_round_trip()
-             && installed_mtf_round_trip() && installed_bwt_round_trip() && installed_bit_round_trip()
-             && installed_numeric_round_trip() && installed_packing_round_trip() && installed_timeseries_round_trip()
-             && installed_integer_round_trip() && installed_lz4_round_trip() && installed_snappy_round_trip()
+  return installed_png_round_trip() && installed_tar_round_trip() && installed_gif_round_trip()
+             && installed_qoi_round_trip() && installed_zip_round_trip() && installed_huffman_round_trip()
+             && installed_ans_round_trip() && installed_arithmetic_round_trip() && installed_rle_round_trip()
+             && installed_lz77_round_trip() && installed_lzss_round_trip() && installed_adaptive_huffman_round_trip()
+             && installed_lzf_round_trip() && installed_lz78_round_trip() && installed_lzw_round_trip()
+             && installed_bwt_rle_round_trip() && installed_ppm_round_trip() && installed_ppm3_round_trip()
+             && installed_context_range_round_trip() && installed_fse_round_trip() && installed_inflate()
+             && installed_gzip_round_trip() && installed_bzip2_round_trip() && installed_zlib_round_trip()
+             && installed_views_round_trip() && installed_mtf_round_trip() && installed_bwt_round_trip()
+             && installed_bit_round_trip() && installed_numeric_round_trip() && installed_packing_round_trip()
+             && installed_timeseries_round_trip() && installed_integer_round_trip() && installed_lz4_round_trip()
+             && installed_snappy_round_trip()
            ? 0
            : 1;
 }
