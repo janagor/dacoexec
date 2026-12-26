@@ -5,10 +5,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/ppm/model.hpp>
+#include <dacoexec/detail/ppm3/triples.hpp>
 #include <map>
 
 namespace dacoexec::detail::ppm3 {
-inline constexpr std::size_t row_limit = 16384;
 
 template<ppm::method policy> class probabilities
 {

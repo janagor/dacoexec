@@ -14,6 +14,7 @@
 #include <dacoexec/detail/model/contexts.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
+#include <dacoexec/detail/ppm3/triples.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <map>
@@ -301,5 +302,32 @@ TEST_CASE("Byte context storage covers every pair and forgets rows on frame rese
     for (unsigned i = 0; i < alphabet; ++i) { REQUIRE(table.single(storage, static_cast<symbol>(i)) == i + 1); }
     CHECK(bytes.front() == guard);
     CHECK(bytes.back() == guard);
+  }
+}
+
+TEST_CASE("DPC1 retains the earliest triple rows after capacity and distinguishes every key bit", "[models]")
+{
+  third::triples trie;
+  std::vector<std::byte> bytes(trie.bytes(triple_limit) + 1);
+  auto const storage = std::span(bytes).subspan(1);
+  constexpr auto mask = 0xffffffU;
+  constexpr auto stride = 0x9e3779U;
+  std::map<unsigned, std::uint32_t> expected;
+  for (unsigned i = 0; i < triple_limit; ++i) {
+    auto const key = (i * stride) & mask;
+    auto *row = trie.current(storage, triple_limit, key);
+    REQUIRE(row);
+    REQUIRE(row->sum_ == 0);
+    row->sum_ = i + 1;
+    expected.emplace(key, i + 1);
+  }
+  CHECK(trie.count() == triple_limit);
+  for (unsigned i = 0; i < alphabet; ++i) {
+    CHECK_FALSE(trie.current(storage, triple_limit, ((triple_limit + i) * stride) & mask));
+  }
+  for (auto const &[key, count] : expected) {
+    auto const *row = trie.current(storage, triple_limit, key);
+    REQUIRE(row);
+    CHECK(row->sum_ == count);
   }
 }
