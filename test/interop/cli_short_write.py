@@ -68,7 +68,7 @@ def main():
                         raise AssertionError(failure)
         (work / "pixels").write_bytes(random.Random(42).randbytes(1536))
         (work / "palette").write_bytes(bytes(range(256)) * 3)
-        for codec in ("png", "qoi", "gif"):
+        for codec in ("png", "qoi", "gif", "tiff"):
             options = ["--width", "512", "--height", "1", "--force"]
             if codec == "gif":
                 options.extend(["--palette", "palette"])

@@ -35,6 +35,10 @@ only during its callback.
 | `bzip2` | `<dacoexec/bzip2.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
 | `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
 
+[TIFF](tiff.md#writing) accepts one image view or a span of pages and
+an output callback. The writer emits 64-row strips by default and
+reports accepted strips or tiles in `blocks_` and pages in `frames_`.
+
 [FLAC](flac.md) requires at least 16 sample frames per configured block.
 The last block can be shorter. Its PCM view overload computes the
 total and MD5 before writing STREAMINFO. The callback overload accepts

@@ -9,6 +9,7 @@
 #include "../../support/qoi_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
 #include "../../support/tar_schedules.hpp"
+#include "../../support/tiff_schedules.hpp"
 #include "../../support/utility_schedules.hpp"
 #include "../../support/xz_schedules.hpp"
 #include "../../support/zip_schedules.hpp"
@@ -27,6 +28,7 @@
 #include "rle_cases.hpp"
 #include "stream_cases.hpp"
 #include "tar_cases.hpp"
+#include "tiff_cases.hpp"
 #include "trace_cases.hpp"
 #include "utility_cases.hpp"
 #include "xz_cases.hpp"
@@ -115,6 +117,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> boo
   if (codec == "ans") { return test::check_archive_input<dacoexec::ans::decoder>(bytes); }
   if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
   if (codec == "png") { return test::check_png_input(bytes); }
+  if (codec == "tiff") { return test::check_tiff_input(bytes); }
   if (codec == "tar") { return test::check_tar_input(bytes); }
   if (codec == "zstd") { return test::check_zstd_input(bytes); }
   if (codec == "lzma") { return test::check_lzma_input(bytes); }
@@ -170,6 +173,7 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::native_checks()) { return code; }
   if (auto const code = test::huffman_checks()) { return code; }
   if (auto const code = test::png_checks()) { return code; }
+  if (auto const code = test::tiff_checks()) { return code; }
   if (auto const code = test::tar_checks()) { return code; }
   if (auto const code = test::zstd_checks()) { return code; }
   if (auto const code = test::lzma_checks()) { return code; }

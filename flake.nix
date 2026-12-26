@@ -68,6 +68,14 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # TIFF reference tools for both byte orders, BigTIFF and tiles.
+          tiff-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              pkgs.libtiff.bin
+              (pkgs.python3.withPackages (python: [ python.pillow ]))
+            ];
+          };
           # Native FLAC interoperability for synthetic PCM test vectors.
           flac-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
             packages = modernTools ++ [

@@ -62,13 +62,14 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 | Name | Read | Write | Integrity |
 | --- | --- | --- | --- |
 | [GIF](gif.md) | GIF87a and GIF89a with RGBA animation compositing | Indexed GIF89a with global or local palettes, interlace, transparency and disposal | LZW end code, exact rectangle, trailer and EOF. No checksum |
+| [TIFF](tiff.md) | Classic and BigTIFF main pages, strips and tiles, chunky and separate planes | Both byte orders, raw, PackBits, LZW and zlib Deflate, optional horizontal predictor | Exact block sizes and Adler-32 for Deflate |
 | [QOI](qoi.md) | RGB8 and RGBA8, all six opcodes, explicit output order | RGB8 or RGBA8 in either colorspace | Exact pixels, end marker and EOF. No checksum |
 | [PNG](png.md) | Static, all legal color types and depths, tRNS, Adam7 | Same, with selectable filter and IDAT capacity | CRC32 per chunk, zlib Adler-32, exact rows and EOF |
 
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 46 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 47 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -79,6 +80,7 @@ the caller. Header inclusion alone gives no resource guarantee.
 | `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
 | `pcm.hpp` | [Checked interleaved and planar PCM layouts](flac.md) |
 | [`gif_decoder.hpp`](gif.md) | Logical screen, incremental LZW and frame events with caller-owned canvas and restoration storage |
+| [`tiff_decoder.hpp`](tiff.md) | Seekable directory traversal, bounded block ranges and selected-page decoding with caller-owned band and block storage |
 | [`qoi_decoder.hpp`](qoi.md) | Header inspection and incremental QOI decoding in fixed storage, including RGB and RGBA output |
 | `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
 | [`tar_decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |

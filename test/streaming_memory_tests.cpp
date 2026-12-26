@@ -14,6 +14,7 @@
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/tar_cases.hpp"
+#include "cmake/strict/tiff_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
 #include "cmake/strict/utility_cases.hpp"
 #include "cmake/strict/xz_cases.hpp"
@@ -49,6 +50,7 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/image.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
@@ -62,6 +64,7 @@
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
+#include <dacoexec/tiff.hpp>
 #include <dacoexec/timeseries.hpp>
 #include <dacoexec/trace.hpp>
 #include <dacoexec/views.hpp>
@@ -720,8 +723,55 @@ template<class Decoder, class Options> void check_stream_pages(typename Decoder:
   }
 }
 
+void check_tiff_memory()
+{
+  constexpr unsigned width = 16;
+  constexpr std::size_t stride = width;
+  constexpr std::byte sample{ 0xab };
+  constexpr std::byte dirty{ 0xcd };
+  constexpr unsigned quota = 64;
+  dacoexec::tiff::decoder decoder;
+  std::array<std::byte, stride * width * 2> scratch{};
+  std::array<std::byte, width> row{};
+  for (auto height : { width, width * 64 }) {
+    std::vector<std::byte> pixels(stride * height, sample);
+    dacoexec::image::view const view{
+      .layout_ = { .width_ = width, .height_ = height, .order_ = dacoexec::image::order::gray },
+      .pixels_ = pixels,
+      .palette_ = {}
+    };
+    std::vector<std::byte> file;
+    auto write = [&](std::span<std::byte const> bytes) -> dacoexec::write_result {
+      file.insert(file.end(), bytes.begin(), bytes.end());
+      return { .accepted_ = bytes.size() };
+    };
+    if (!dacoexec::tiff::encode(view, write, { .rows_ = width }).has_value()) {
+      throw std::logic_error("TIFF memory probe encode failed");
+    }
+    scratch.fill(dirty);
+    peak_allocations const counter;
+    dacoexec::archive::memory_source const source{ file };
+    dacoexec::tiff::index index;
+    if (!index.reset(file.size()).has_value()) { throw std::logic_error("TIFF index reset failed"); }
+    auto const next = index.step(source, 512);
+    if (!next.has_value() || *next.value_if() != dacoexec::tiff::index_status::page
+        || index.current().workspace_size() != scratch.size()
+        || !decoder.reset(index.current(), {}, scratch).has_value()) {
+      throw std::logic_error("TIFF workspace grew with strip count");
+    }
+    while (!decoder.progress().complete_) {
+      if (!decoder.step(source, row, quota).has_value()) { throw std::logic_error("TIFF memory probe decode failed"); }
+    }
+    if (counter.attempts() != 0 || decoder.progress().delivered_bytes_ != pixels.size()
+        || row.back() != pixels.back()) {
+      throw std::logic_error("TIFF memory probe allocation or output mismatch");
+    }
+  }
+}
+
 void check_stream_memory()
 {
+  check_tiff_memory();
   constexpr unsigned size = 4096;
   check_stream_pages<dacoexec::lzma::decoder>({ .max_dictionary_bytes_ = size },
     dacoexec::lzma::encode_options{ .block_size_ = size, .properties_ = { .dictionary_size_ = size } });
@@ -949,6 +999,9 @@ auto main(int argc, char **argv) -> int
       }
       {
         peak_allocations const counter;
+        if (dacoexec::test::tiff_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict TIFF allocation or reuse failure");
+        }
         if (dacoexec::test::png_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict PNG allocation or reuse failure");
         }

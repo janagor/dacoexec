@@ -505,3 +505,57 @@ PCM for up to 4096 input bytes with 257 sample frames per block.
 After adding checks for short metadata blocks and cleaning up the
 harnesses, both targets ran a further 1,000 inputs each.
 GCC and Clang replayed the generated reader and writer corpora with exceptions disabled.
+
+## TIFF and BigTIFF
+
+`nix develop .#tiff-reference` supplies libtiff 4.7.1, Pillow 12.2.0 and
+CPython 3.13.13. Run `python3 -B test/interop/tiff_image.py path/to/dacoexec`.
+The optional CTest `interop.tiff` skips with status 77 when the tools are absent.
+The script generates deterministic grayscale, RGB and RGBA data, reads
+`tiffcp` output through the CLI, and uses `tiffcp` and Pillow to verify
+CLI output. It includes both byte orders, classic and BigTIFF directories,
+multiple pages, short strips, tiled and planar data, Predictor 2, PackBits,
+LZW and Deflate. LZW tests include 253 through 256 distinct literals and a
+20,000-byte noise strip to exercise dictionary width changes and clears.
+The 99-byte [strict vector](../cmake/strict/tiff_cases.hpp) was written
+by hand. All samples are synthetic. Redistribution terms for the
+generated fixtures remain unconfirmed until the project owner supplies them.
+
+To regenerate the five seeds in the reference shell, run
+
+```sh
+python3 -B - <<'END'
+from pathlib import Path
+from PIL import Image
+import subprocess
+
+root = Path("fuzz_test/corpus")
+data = bytes((i * 177) % 256 for i in range(19 * 17 * 3))
+(root / "tiff_round_trip" / "rgb").write_bytes(data)
+source = root / "tiff_decoder" / "raw"
+Image.frombytes("RGB", (19, 17), data).save(source, format="TIFF")
+for name, options in [
+    ("packbits", ["-r", "7", "-c", "packbits"]),
+    ("lzw", ["-B", "-t", "-l", "16", "-w", "16", "-c", "lzw:2"]),
+    ("deflate", ["-8", "-p", "separate", "-r", "7", "-c", "zip:2"]),
+]:
+    subprocess.run(["tiffcp", *options, source, root / "tiff_decoder" / name], check=True)
+END
+```
+
+Clang 22.1.5 ran both ASan/UBSan targets for 900 seconds with a
+512 MiB RSS limit and leak detection disabled. The decoder compares
+whole and fragmented range schedules, capped at four pages, 512 tags
+and 512 blocks per page, 64 KiB of input, output and expanded block
+data, and 128 KiB of caller workspace. The writer varies compression,
+predictor, byte order, tiling and planar layout for RGB8 rasters
+derived from up to 4096 input bytes.
+
+| Target | Seed | Executions | Peak MiB |
+| --- | ---: | ---: | ---: |
+| `tiff_decoder` | 3424255599 | 4,795,735 | 267 |
+| `tiff_round_trip` | 3425060867 | 140,833 | 406 |
+
+The helper refactor and diagnostic fixes included three additional
+1,000-input checks per target. GCC and Clang replayed 350 generated
+decoder inputs and 658 writer inputs with exceptions disabled.

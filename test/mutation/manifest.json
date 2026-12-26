@@ -774,5 +774,26 @@
     "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 125
+  },
+  {
+    "name": "TIFF workspace boundary",
+    "header": "tiff_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < data_\\.shape_\\.workspace_",
+    "replacement": "workspace.size() <= data_.shape_.workspace_",
+    "assertion": 123
+  },
+  {
+    "name": "TIFF raw strip length",
+    "header": "detail/tiff/index.hpp",
+    "pattern": "data\\.spec_\\.compression_ == compression::raw \\&\\& size_ != current\\.size_",
+    "replacement": "false",
+    "assertion": 124
+  },
+  {
+    "name": "TIFF page publication",
+    "header": "tiff_decoder.hpp",
+    "pattern": "state_\\.progress_\\.frames_ = 1;",
+    "replacement": "state_.progress_.frames_ = 0;",
+    "assertion": 125
   }
 ]

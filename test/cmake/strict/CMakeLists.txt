@@ -13,6 +13,7 @@ foreach(
         zip_decoder
         image
         png_decoder
+        tiff_decoder
         tar_decoder
         zstd_decoder
         lzma_decoder
@@ -78,6 +79,7 @@ function(add_decoder_consumer name)
     ITEMS rle
           zip
           png
+          tiff
           tar
           zstd
           lzma

@@ -78,6 +78,7 @@ add_executable(
   deflate_tests.cpp
   zip_tests.cpp
   png_tests.cpp
+  tiff_tests.cpp
   tar_tests.cpp
   zstd_tests.cpp
   lzma_tests.cpp
@@ -278,6 +279,8 @@ if(dacoexec_BUILD_CLI)
     add_test(NAME interop.brotli COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/brotli_stream.py" $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.flac COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/flac_stream.py" $<TARGET_FILE:dacoexec_cli>)
     set_tests_properties(interop.brotli PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME interop.tiff COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/tiff_image.py" $<TARGET_FILE:dacoexec_cli>)
+    set_tests_properties(interop.tiff PROPERTIES SKIP_RETURN_CODE 77)
     set_tests_properties(interop.flac PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(dacoexec_xz_interop interop/xz_filters.cpp)
     target_link_libraries(dacoexec_xz_interop PRIVATE dacoexec::dacoexec dacoexec_warnings)

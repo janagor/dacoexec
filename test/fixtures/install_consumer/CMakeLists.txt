@@ -123,6 +123,7 @@ add_executable(
   fse_header.cpp
   deflate_header.cpp
   png_header.cpp
+  tiff_header.cpp
   tar_header.cpp
   zstd_header.cpp
   lzma_header.cpp
@@ -325,7 +326,9 @@ foreach(
         zip_decoder
         image
         png
+        tiff
         png_decoder
+        tiff_decoder
         tar
         zstd
         lzma

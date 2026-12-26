@@ -148,6 +148,13 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
 | [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::block_decoder_revision == 1` | Raw block, no checksum |
 
+[TIFF](tiff.md#reading) provides a separate seekable interface in
+`<dacoexec/tiff_decoder.hpp>` with `tiff::decoder_revision == 1`.
+Index the directory chain and copy the selected page before advancing.
+The page reports its scratch size, including a complete band of visible
+rows and one potentially padded strip or tile. Only Deflate tags 8 and
+32946 carry Adler-32 integrity checks.
+
 Native archive decoders provide `decoder::workspace_size(max_frame_size)`.
 An invalid limit returns zero. Reset checks the frame limit independently
 of scratch size. DBR1 needs six times the frame limit, including its

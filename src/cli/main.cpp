@@ -6,6 +6,7 @@
 #include "qoi.hpp"
 #include "tar.hpp"
 #include "temporary_output.hpp"
+#include "tiff.hpp"
 #include "zip.hpp"
 #include <CLI/CLI.hpp>
 #include <dacoexec/adaptive_huffman.hpp>
@@ -539,6 +540,7 @@ try {
   dacoexec::cli::png_command const png(app);
   dacoexec::cli::qoi_command const qoi(app);
   dacoexec::cli::gif_command const gif(app);
+  dacoexec::cli::tiff_command const tiff(app);
   dacoexec::cli::tar_command const tar(app);
   std::string input;
   std::string output;
@@ -641,6 +643,11 @@ try {
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
   if (qoi.parsed()) { return report_command(qoi.run(), "QOI"); }
+  if (tiff.parsed()) {
+    return report_command(tiff.run(),
+      "TIFF",
+      "TIFF requires unsigned grayscale or RGB samples with raw, PackBits, LZW or Deflate compression");
+  }
   if (gif.parsed()) {
     return report_command(gif.run(), "GIF", "GIF plain text rendering and user input controls are unsupported");
   }

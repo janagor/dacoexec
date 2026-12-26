@@ -79,7 +79,9 @@ target_compile_features(dacoexec INTERFACE cxx_std_20)
 set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/image.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/png_decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/tiff_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/png.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/tiff.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/tar_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/zstd_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzma_decoder.hpp"
