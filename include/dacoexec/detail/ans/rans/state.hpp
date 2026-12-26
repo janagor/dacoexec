@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <dacoexec/detail/ans/rans/parameters.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -15,14 +16,6 @@
 #include <vector>
 
 namespace dacoexec::detail::ans::rans {
-inline constexpr std::uint32_t lower_bound = 1U << 23U;
-inline constexpr unsigned byte_bits = dacoexec::detail::support::bits_per_byte;
-inline constexpr std::uint32_t radix = 1U << byte_bits;
-inline constexpr std::uint32_t byte_mask = radix - 1;
-inline constexpr std::size_t state_bytes = sizeof(std::uint32_t);
-
-inline constexpr std::size_t interleaved_lanes = 4;
-
 template<std::size_t lanes = 1, std::ranges::bidirectional_range R, std::size_t symbol_count>
 [[nodiscard]] auto encode(R &&source, model::frequency_model<symbol_count> const &model) -> std::vector<std::byte>
 {

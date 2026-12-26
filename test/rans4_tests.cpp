@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/ans/rans/codec.hpp>
+#include <dacoexec/detail/ans/rans/reader.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/error.hpp>
 #include <span>
@@ -112,3 +113,32 @@ TEST_CASE("Four rANS lanes require an exact renormalization stream", "[ans][rans
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+TEST_CASE("rANS readers resume after every byte for all precisions", "[ans][rans4]")
+{
+  namespace model = dacoexec::detail::model;
+  for (auto lanes : { 1U, 4U }) {
+    for (auto precision = 1U; precision <= 16U; ++precision) {
+      std::vector<std::byte> input(513);
+      for (std::size_t i = 0; i < input.size(); i += 3) { input.at(i) = std::byte{ 1 }; }
+      byte_model const source({ (1U << precision) - 1, 1 }, precision);
+      model::entropy_table table{ source.frequencies(), source.cumulative(), precision };
+      auto const payload = lanes == 1 ? rans::encode_block(input, source) : rans::encode_block<4>(input, source);
+      auto data = std::span<std::byte const>(payload);
+      auto const prefix = lanes * rans::state_bytes;
+      rans::reader decoder;
+      REQUIRE(decoder.start(data.first(prefix), input.size(), 0).has_value());
+      data = data.subspan(prefix);
+      for (std::size_t i = 0; i < input.size(); ++i) {
+        REQUIRE(decoder.select(i, table) == input.at(i));
+        while (decoder.needs_byte()) {
+          REQUIRE_FALSE(data.empty());
+          decoder.feed(data.front());
+          data = data.subspan(1);
+        }
+      }
+      CHECK(data.empty());
+      CHECK(decoder.finish(0).has_value());
+    }
+  }
+}
