@@ -67,7 +67,7 @@ CRC32, and END. Every single-bit change in that fixture's payload is rejected
 before publishing the frame. Identical consecutive input blocks must reproduce
 identical complete frames, verifying model and engine reset. Existing tests cover
 malformed models, truncated and trailing data, mixed RAW/compressed frames,
-output limits, public views, single-pass streams, and ordered parallel encoding
+output limits, fragmented input, single-pass streams, and ordered parallel encoding
 and decoding with bounded in-flight work.
 
 The stage and complete-archive benchmark methodology and initial cross-codec
@@ -79,7 +79,7 @@ results are in [static range measurements](static-range-benchmarks.md).
 the same range engine. Construct a fresh `adaptive_model` at each frame boundary.
 Its 256 byte frequencies start at one (total 256); no histogram is needed.
 `frequencies()`, `cumulative()`, and `total()` expose the current intervals,
-and `find_symbol(model, slot)` finds the byte containing a cumulative slot.
+and `adaptive_symbol(model, slot)` finds the byte containing a cumulative slot.
 An out-of-range slot reports `invalid_argument`.
 
 Encode or decode using the current interval, then call `update(symbol)` exactly
@@ -95,8 +95,7 @@ The model owns fixed-size tables and allocates no memory. Updates adjust the
 cumulative entries after the changed symbol; lookup uses binary search. Tests
 check exact threshold behavior, odd and even rounding, repeated rescaling against
 an independent frequency history, and synchronization through the existing range
-engine. The DAC1 payload adapters use this model with the same range
-writer and incremental decoder. Select `entropy_coder::adaptive_range` through the public
+engine. The array model serves as an independent test and benchmark implementation. Select `entropy_coder::adaptive_range` through the public
 sequential or optional parallel encoder options. DAC1 tag `02`
 contains only the range payload, with no model metadata.
 
@@ -187,26 +186,23 @@ symbol. Thus redundant unit calculation survives in that configuration. A
 future prepared-step interface should preserve interval validation and reject
 stale steps; this change keeps the existing range-engine contract intact.
 
-The internal adaptive block adapters accept a model template parameter, defaulting
-to `adaptive_model`. `encode_adaptive_block<fenwick_adaptive_model>()` and
-`decode_adaptive_block<fenwick_adaptive_model>()` use the same range engine and
-wire format. Compatibility tests compare payload bytes and cross-decode both
-representations across multiple rescalings. The arithmetic benchmark target
-registers array and Fenwick block encoding and decoding on the same datasets;
-these timings include model initialization, updates, range coding and output
-allocation, while archive framing is measured separately with the public default.
-Model choice remains internal and adds no public coder selector.
+The [test and benchmark adapters](../test/support/range_cases.hpp) drive
+the checked range primitives with either representation. Compatibility
+tests compare payload bytes and cross-decode both representations across
+multiple rescalings. DAC1 uses the Fenwick model for both directions.
+Model choice remains internal.
 
-## DAC1 decoder migration inventory
+## DAC1 decoder bounds
 
-The one-shot and streaming readers, CLI and ordered sender consume four
-compressed tags, RAW and END. Each frame selects its own profile. The
+The [incremental decoder](dac1.md#verified-decoding), CLI and ordered
+sender consume four compressed tags, RAW and END. Each frame selects
+its own profile. The
 committed `test/fixtures/dac1` vectors include both binary models, adaptive
 rescaling, independent uniform binary data, RAW and empty archives. Mixed
 archives must accept these tags in any order, with fresh models per frame.
 
-The shared native frame driver can reserve plaintext before reading any
-metadata and publish only after checking CRC32. For frame limit B in
+The shared native frame driver reserves plaintext before reading any
+metadata and publishes only after checking CRC32. For frame limit B in
 1 through 16 MiB, both declared sizes are bounded by B. The decoder needs
 B bytes of caller scratch, no inter-frame history and less than 16 KiB of
 inline state. A static model requires at most 771 bytes of metadata and

@@ -2,7 +2,7 @@
 
 ## Available operations
 
-Fifteen codecs expose the [bounded decoder](strict-decoding.md)
+Seventeen codecs expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. The encoder header is `<dacoexec/<name>.hpp>`.
@@ -24,16 +24,87 @@ propagate as host exceptions outside that profile.
 | `ppm` | Each DPP1 frame | None |
 | `ppm3` | Each DPC1 frame, method C or D | None |
 | `fse` | Each DFE1 frame | None |
+| `arithmetic` | Each DAC1 frame, four compressed profiles | Ordered compression and decompression senders |
+| `ans` | Each DAN1 frame, three compressed profiles | Ordered compression and decompression senders |
 | `deflate` | No checksum in the raw format | None |
 | `zlib` | One Adler-32 stream at EOF | None |
 | `gzip` | Each member after CRC32 and ISIZE | None |
 
-The twelve native archives share signature and field checks, work accounting,
-RAW path, scratch-backed CRC pass and publication state machine. DHF1 also
-provides a reusable checked writer for native frame headers, optional
-metadata, RAW fallback and END. Its ordered senders supply typed codec
-errors, host exception pointers and distinct stop completion. No browser
-or exception-disabled encoder qualification is claimed.
+The fourteen native archives share signature and field checks, work accounting,
+RAW path, scratch-backed CRC pass and publication state machine. The writers
+share checked callback handling and frame serialization. Each candidate
+accounts for any metadata when choosing between compression and RAW. The
+six ordered senders supply typed codec errors, host exception pointers and
+distinct stop completion. No browser or
+exception-disabled encoder qualification is claimed.
+
+## DAC1 and DAN1 qualification
+
+The [DAC1](dac1.md) and [DAN1](dan1.md) decoders accept every profile on each
+frame. The mixed-archive checks alternate models, include RAW and compare
+every input split with the full-input result. The strict probes exercise
+each tag with exact, zero and one-short limits, cancellation and reset.
+The ordered decoders use the same frame checks before publication.
+
+The writer checks include independent wire fixtures, an arbitrary-width
+range oracle, a scalar four-lane trace and a bit-by-bit tANS reference
+packer. The encoder tests compare checksums of concatenated archives
+covering 224 DAC1 and 476 DAN1 pre-migration outputs. Tests cover empty input,
+RAW ties, every coder and all supported tANS table logs.
+
+For 8192-byte blocks the streaming allocation probe recorded the following
+peak encoder allocations in bytes. Both eight and 128 frames gave the
+same peaks for each input pattern. Each decoder used 8192 bytes of caller
+scratch and allocated zero bytes during decoding.
+
+| Profile | Repeated input | High-entropy input |
+| --- | ---: | ---: |
+| rANS, rANS4, tANS, static range | 16375 | 15613 |
+| Adaptive range, context binary | 16384 | 16384 |
+| Fixed binary | 16380 | 16380 |
+
+On Linux x86-64, GCC 16.2.0 and Clang 22.1.5 passed the native suite,
+including CLI interoperability, public headers, embedded and installed
+consumers. Clang also passed the optional execution suite. Both compilers
+ran the execution fixture with compressed and RAW frames. Apple Clang and
+MSVC were unavailable. No throughput measurements were taken.
+
+The 110 checks in the clean Clang fuzz build passed. The campaigns below
+used `dacoexec_FUZZ_SECONDS=900`, Clang libFuzzer, ASan and UBSan.
+Each exception-disabled consumer replayed 4132 generated archive and
+frame-parser inputs across the runs. Two [mutation passes](../test/mutation/manifest.json)
+each detected 43 out of 43 changes by their designated assertions.
+
+An earlier broad run with 409 accumulated DEFLATE round-trip inputs
+exceeded the 512 MiB RSS limit during corpus initialization. The replay
+also hit that limit, with 25 MB of live allocations and 249 MB in the
+ASan quarantine. Both reported inputs passed 100 repetitions each.
+The accumulated corpus passed in batches of 40 at the original limits
+and in a single run with a 64 MiB ASan quarantine. The clean build used
+the original settings for all targets.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `adaptive_huffman_decoder` | 3726285727 | 3492821 | 260 |
+| `ans_decoder` | 3648281143 | 517519 | 261 |
+| `arithmetic_decoder` | 3653474858 | 51360 | 257 |
+| `arithmetic_payload_round_trip` | 3645374175 | 636193 | 258 |
+| `binary_decoder` | 3658071079 | 4198137 | 266 |
+| `bwt_rle_decoder` | 808362672 | 1517600 | 259 |
+| `context_range_decoder` | 1399722444 | 1069883 | 258 |
+| `cross_codec_round_trip` | 3649466828 | 6958 | 280 |
+| `frame_parser` | 3723415183 | 1530825 | 260 |
+| `fse_decoder` | 1406254906 | 220683 | 257 |
+| `huffman_decoder` | 3722614006 | 2563335 | 260 |
+| `lz77_decoder` | 801267259 | 16474597 | 268 |
+| `lz78_decoder` | 804681212 | 10680116 | 266 |
+| `lzss_decoder` | 803089028 | 14791255 | 262 |
+| `lzw_decoder` | 806083350 | 6107796 | 267 |
+| `models_round_trip` | 1403287770 | 95344 | 185 |
+| `ppm3_decoder` | 1390836007 | 172794 | 166 |
+| `ppm_decoder` | 1389550273 | 132606 | 154 |
+| `rle_decoder` | 3723829981 | 3375536 | 263 |
+| `round_trip` | 3724382346 | 460352 | 264 |
 
 ## DBR1, DCR1, DPP1, DPC1 and DFE1 qualification
 
@@ -137,15 +208,14 @@ do not establish relative workload frequency.
 
 | Order | Family | Evidence and dependency |
 | --- | --- | --- |
-| 1 | DAC1 arithmetic and DAN1 ANS | 28 and 8 archive or payload seeds, plus 10 binary seeds. Include every tag, mixed profiles, RAW and empty frames, both senders and their installed consumers. |
-| 2 | LZF, LZ4 and Snappy | 4 LZF, 12 LZ4 and 6 Snappy block and frame seeds. Split raw block operations from framing. Cover linked history, checksums and skipped chunks. |
-| 3 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
-| 4 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
+| 1 | LZF, LZ4 and Snappy | 4 LZF, 12 LZ4 and 6 Snappy block and frame seeds. Split raw block operations from framing. Cover linked history, checksums and skipped chunks. |
+| 2 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
+| 3 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
 
-### Exception users after DFE1
+### Exception users after DAC1 and DAN1
 
-A source search at the DFE1 cutover finds direct references in 83 library
-headers, 2 CLI sources, 46 test files and 14 fuzz sources. These counts
+A source search after migrating the ordered sender finds direct references
+in 44 library headers, 2 CLI sources, 25 test files and 11 fuzz sources. These counts
 include declarations and header comments. The benchmark sources have no
 direct references. Recheck with the following command and follow the
 include paths to account for indirect callers.
@@ -154,18 +224,17 @@ include paths to account for indirect callers.
 rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src test fuzz_test benchmarks
 ```
 
-* The throwing native and external codec families above still own their
-  payload and framing errors. Public references also remain in `bit.hpp`,
-  `lzf.hpp`, `lz4.hpp`, `snappy.hpp`, `packing.hpp` and `timeseries.hpp`.
-* Shared users include the byte frequency model, BWT transform wrappers, RLE packet helpers,
-  LZ history and matcher, frame parser, verified-frame and stream drivers,
-  counters, archive and transform views, integer views, frame reader and
-  output sink. The BWT, frequency normalization, range coding, LZ matcher and
-  RLE packet helpers also serve migrated callers through checked operations.
-  Keep their regression suites active.
-* Execution still supports the older arithmetic and ANS sender sources.
-  Remove obsolete branches from the ordered sender only after the remaining
-  public senders and internal sender tests have migrated.
+* LZF, LZ4, Snappy, bzip2, integer coding, packing, numeric and time-series
+  operations still use exceptions for codec failures. Public references
+  remain in `bit.hpp`, `lzf.hpp`, `lz4.hpp`, `snappy.hpp`, `packing.hpp` and
+  `timeseries.hpp`.
+* Shared users include BWT transform wrappers, LZ history and matcher,
+  stream statistics, buffered byte, integer and block views, frame reader
+  and output sink. The BWT and LZ helpers also serve migrated callers
+  through checked operations. Keep their regression suites active.
+* The ordered sender carries `failure` in all six pipelines. The stream sink adapter
+  can still raise a host-side I/O exception. Synthetic workers and the scheduling benchmark
+  use the same typed protocol as the codecs.
 * The CLI's file and command handlers, fixture clients, malformed-input
   matchers, allocation probes, fuzz rejection policies and user examples
   need a final audit. Keep host exceptions distinct from codec failures.

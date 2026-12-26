@@ -170,10 +170,10 @@ Allocation failures, stream exceptions enabled by the caller, and exceptions fro
 unchanged. Parallel codecs report `dacoexec::failure`, host exceptions use
 `std::exception_ptr` and cancellation produces a stopped completion.
 
-This replaces the former `format_error`, `stream_error`, codec `decode_error`,
-and library-generated standard validation exceptions. Update handlers for those
-types to catch `dacoexec::exception` and inspect `code()`. Generic
-`std::runtime_error` handlers still work. When catching `std::system_error`,
+For checked operations, call `error_if()` and inspect the diagnostic's
+`code_` and `field_`. Read `bit_offset_` when `has_offset_` is true.
+The [remaining throwing operations](docs/codec-migration.md#remaining-work)
+use `dacoexec::exception` with `code()`. When catching `std::system_error`,
 check the category before switching on the numeric value.
 
 The header-only category has one identity across translation units within a

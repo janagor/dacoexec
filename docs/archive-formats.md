@@ -165,10 +165,10 @@ allocations during vector growth.
 | rANS | At most N bytes including model and state, T = 0 | Byte histogram and normalized model. Decoding uses cumulative search |
 | [rANS4](rans4.md) | At most N bytes including model and states, T = 0 | Same model and search as scalar rANS, four states |
 | tANS | At most N bytes including model, prefix and packed bits, T = 0 | Model, 2 KiB transforms and 24 KiB of transition tables. Only the 16 KiB forward table is needed for decoding. |
-| Static range | Range bytes including flush, T = 0 | Byte histogram and fixed frequency and cumulative tables |
-| Adaptive range | Range bytes including flush, T = 0 | Two 256-entry tables and total |
-| Binary | Packed arithmetic bits including termination, T = 0 | Two outcome counts and a fixed binary model |
-| Context binary | Packed arithmetic bits including termination, T = 0 | 32 adaptive binary models and history |
+| Static range | At most N bytes including flush, T = 0 | Byte histogram and fixed frequency and cumulative tables |
+| Adaptive range | At most N bytes including flush, T = 0 | 256 frequencies, 257 Fenwick nodes and total |
+| Binary | At most N bytes including termination, T = 0 | Two outcome counts and a fixed binary model |
+| Context binary | At most N bytes including termination, T = 0 | 32 adaptive binary models and history |
 
 The alphabets, table logs and coding precision are bounded. Candidate
 storage grows at most linearly with B, even when a candidate loses to RAW.

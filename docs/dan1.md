@@ -2,10 +2,9 @@
 
 ## Decoding
 
-The former `ans::decompress`, `decompress_stream`, block and frame views and
-ordered sender use exceptions for archive, model, state, output-limit and
-checksum failures. The reader uses the native frame driver with the
-sparse model and ordered batch parser already shared with [DAC1](dac1.md).
+The checked reader shares a native frame driver, sparse model and ordered
+batch parser with [DAC1](dac1.md). It reports archive, model, state,
+output-limit and checksum failures through the result protocol.
 No history crosses a frame boundary. A verified plaintext frame is the
 publication unit.
 
@@ -27,10 +26,9 @@ Each data tag chooses its own profile, independent of the preceding frame.
 | 255 | END | Zero fields and physical EOF |
 
 The independent [wire fixtures](../test/fixtures/dan1.md), scalar lane
-traces, tANS transition tests and bitwise reference packer cover the profiles.
-Use mixed-profile archives, all splits, strict consumers, bounded allocation
-and ordered publication tests to verify their integration. Performance runs
-are deferred at the user's request. This inventory covers native builds.
+traces, tANS transition tests and bitwise reference packer cover the profiles. The [native qualification](codec-migration.md#dac1-and-dan1-qualification)
+also covers mixed archives, all splits, strict consumers, bounded allocation
+and ordered publication.
 
 ### Checked reader
 
@@ -51,8 +49,8 @@ failures through `set_error(failure)`, host exceptions through
 
 ## Encoding
 
-The former `ans::compress`, `compress_stream`, block views and ordered
-writer own each frame to encode in reverse. They validate the selector on
+The sequential and ordered writers own each frame to encode it in reverse.
+They validate the selector on
 empty input as well. Scalar and interleaved rANS use precision 12, ignoring
 the tANS setting. Only tANS requires a checked table log in 8 through 12,
 default 10. The common frame candidate shares sparse metadata and
