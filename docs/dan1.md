@@ -1,0 +1,33 @@
+# DAN1 migration inventory
+
+## Decoding
+
+The former `ans::decompress`, `decompress_stream`, block and frame views and
+ordered sender use exceptions for archive, model, state, output-limit and
+checksum failures. The new reader can use the native frame driver with the
+sparse model and ordered batch parser already shared with [DAC1](dac1.md).
+No history crosses a frame boundary. A verified plaintext frame is the
+publication unit.
+
+Both N (plaintext) and P (payload) must fit the configured frame limit B
+from 1 byte to 16 MiB. Caller scratch of exactly B bytes holds plaintext.
+Metadata of at most 771 bytes lies outside P. A fixed-size decoder can hold
+the two 256-entry uint32 model arrays, at most four rANS states and 4096
+four-byte tANS transitions. The ordered worker owns its input, validates the
+model before allocating output and reuses RAW payload storage. Empty input
+to the writer produces just the eight-byte signature and the 13-byte END.
+Each data tag chooses its own profile, independent of the preceding frame.
+
+| Tag | Body | Required checks |
+| --- | --- | --- |
+| 0 | RAW, no model | N equals P |
+| 1 | rANS, precision 1–16 | One LE32 state, exact byte consumption, final state 2²³ |
+| 2 | [tANS](tans.md), log 8–12 | LE32 state and bit count, exact bits, zero padding and terminal state zero |
+| 3 | [rANS4](rans4.md), precision 1–16 | Four LE32 states, unused and final lanes at 2²³ |
+| 255 | END | Zero fields and physical EOF |
+
+The independent [wire fixtures](../test/fixtures/dan1.md), scalar lane
+traces, tANS transition tests and bitwise reference packer cover the profiles.
+Use mixed-profile archives, all splits, strict consumers, bounded allocation
+and ordered publication tests to verify their integration. Performance runs
+are deferred at the user's request. This inventory covers native builds.
