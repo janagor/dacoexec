@@ -39,6 +39,7 @@
 #include <dacoexec/detail/rle/encode.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/flac.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/gzip.hpp>
@@ -56,6 +57,7 @@
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/lzw_decoder.hpp>
+#include <dacoexec/pcm.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/ppm3_decoder.hpp>
@@ -182,6 +184,7 @@ struct process_options
   std::size_t level_;
   std::uint64_t output_limit_;
   unsigned table_log_;
+  dacoexec::pcm::layout pcm_;
 };
 
 auto ans_coder(std::string_view algorithm) -> std::optional<dacoexec::ans::entropy_coder>
@@ -257,6 +260,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   if (options.algorithm_ == "lzma" || options.algorithm_ == "lzma-raw") {
     return dacoexec::client::require_complete(dacoexec::lzma::encode(
       reader, output, { .block_size_ = options.block_size_, .raw_ = options.algorithm_ == "lzma-raw" }));
+  } else if (options.algorithm_ == "flac") {
+    return dacoexec::client::require_complete(
+      dacoexec::flac::encode(reader, output, { .block_size_ = options.block_size_, .format_ = options.pcm_ }));
   } else if (options.algorithm_ == "brotli") {
     return dacoexec::client::require_complete(
       dacoexec::brotli::encode(reader, output, { .block_size_ = options.block_size_ }));
@@ -405,6 +411,7 @@ auto decompress_file(process_options const &options, file_bytes &source, dacoexe
   }
   if (options.format_ == "xz") { return decode_stream<dacoexec::xz::decoder>(source, output, limit); }
   if (options.format_ == "lzma2") { return decode_stream<dacoexec::lzma2::decoder>(source, output, limit); }
+  if (options.format_ == "flac") { return decode_stream<dacoexec::flac::decoder>(source, output, limit); }
   if (options.format_ == "brotli") { return decode_stream<dacoexec::brotli::decoder>(source, output, limit); }
   if (options.format_ == "zstd") { return decode_stream<dacoexec::zstd::decoder>(source, output, limit); }
   if (options.format_ == "lz4") { return decode_stream<dacoexec::lz4::decoder>(source, output, limit); }
@@ -428,6 +435,13 @@ auto configure_block_size(std::string_view algorithm, bool supplied, std::size_t
   }
   if (algorithm == "lzma" || algorithm == "lzma-raw") {
     return bounded(dacoexec::lzma::encode_options{}.block_size_, "LZMA block size must be in [1, 65536]");
+  }
+  if (algorithm == "flac") {
+    if (!supplied) { block_size = dacoexec::flac::default_block_size; }
+    if (block_size < dacoexec::flac::minimum_block || block_size > dacoexec::flac::maximum_block) {
+      return "FLAC block size must be in [16, 65535] sample frames";
+    }
+    return {};
   }
   if (algorithm == "brotli") {
     return bounded(dacoexec::brotli::encode_options{}.block_size_, "Brotli block size must be in [1, 65536]");
@@ -453,6 +467,12 @@ auto configure_block_size(std::string_view algorithm, bool supplied, std::size_t
 
 auto report_stream_failure(process_options const &options, dacoexec::failure const &error) -> int
 {
+  if (options.format_ == "flac" && error.code_ == dacoexec::errc::unsupported_coder) {
+    return report(error, "FLAC requires a positive sample rate and constant channel count, rate and depth");
+  }
+  if (options.algorithm_ == "flac" && error.code_ == dacoexec::errc::invalid_argument) {
+    return report(error, "FLAC expects complete interleaved frames of signed, sign-extended little-endian PCM");
+  }
   if (options.format_ == "brotli" && error.code_ == dacoexec::errc::unsupported_coder) {
     return report(error, "Unsupported Brotli window extension");
   }
@@ -531,7 +551,7 @@ try {
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",
     "Compress a file to DHF1, DAH1, DAN1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DPP1, DPC1, DCR1, DFE1, LZ4, "
-    "Snappy, Zstandard, LZMA, bzip2, gzip, "
+    "Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli, FLAC, bzip2, gzip, "
     "zlib or "
     "raw "
     "DEFLATE");
@@ -564,9 +584,18 @@ try {
       "lzma-raw",
       "lzma2",
       "brotli",
+      "flac",
       "xz",
       "lz4",
       "snappy" }));
+  dacoexec::pcm::layout pcm;
+  auto *channels = compress->add_option("--channels", pcm.channels_, "FLAC interleaved PCM channels (default 2)")
+                     ->check(CLI::Range(1U, dacoexec::pcm::maximum_channels));
+  auto *rate = compress->add_option("--sample-rate", pcm.sample_rate_, "FLAC sample rate in Hz (default 44100)")
+                 ->check(CLI::Range(1U, dacoexec::flac::maximum_rate));
+  auto *depth =
+    compress->add_option("--bits-per-sample", pcm.bits_per_sample_, "FLAC signed little-endian PCM depth (default 16)")
+      ->check(CLI::Range(4U, dacoexec::pcm::maximum_depth));
   auto *level_option =
     compress->add_option("--level", level, "bzip2 block size in 100000-byte units after first RLE (1-9, default 9)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::bzip2::encode_options{}.level_));
@@ -578,7 +607,8 @@ try {
         block_size,
         "Source bytes per block (native 1-16777216, default 1048576, DEFLATE/zlib/gzip 1-65535, default 65535, LZ4 "
         "65536 (default), 262144, 1048576 or 4194304, Snappy 1-65536, default 65536, Zstandard 1-131072, default "
-        "131072), LZMA, LZMA2 and Brotli 1-65536 (default 65536), XZ 1-1048576 (default 1048576)")
+        "131072), LZMA, LZMA2 and Brotli 1-65536 (default 65536), XZ 1-1048576 (default 1048576), FLAC 16-65535 sample "
+        "frames (default 4096)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::limits{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
@@ -589,10 +619,22 @@ try {
       format,
       "Detect native archives by default. Select deflate for raw RFC 1951, zlib for RFC 1950, gzip for RFC 1952, lz4 "
       "for LZ4 frames, zstd for Zstandard, lzma for .lzma, lzma-raw for LZMA1 (8 MiB dictionary, lc=3 lp=0 pb=2), "
-      "lzma2 for raw LZMA2 (8 MiB dictionary), xz for XZ, brotli for RFC 7932, bzip2 for BZh or snappy for framed "
+      "lzma2 for raw LZMA2 (8 MiB dictionary), xz for XZ, brotli for RFC 7932, flac for native FLAC to signed "
+      "little-endian PCM, bzip2 for BZh or snappy for framed "
       "Snappy")
-    ->check(CLI::IsMember(
-      { "deflate", "zlib", "gzip", "bzip2", "zstd", "lzma", "lzma-raw", "lzma2", "brotli", "xz", "lz4", "snappy" }));
+    ->check(CLI::IsMember({ "deflate",
+      "zlib",
+      "gzip",
+      "bzip2",
+      "zstd",
+      "lzma",
+      "lzma-raw",
+      "lzma2",
+      "brotli",
+      "flac",
+      "xz",
+      "lz4",
+      "snappy" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();
@@ -611,6 +653,9 @@ try {
   if (zip.parsed()) {
     return report_command(
       zip.run(), "ZIP", "ZIP requires single-disk unencrypted Store or Deflate files and directories");
+  }
+  if (algorithm != "flac" && (channels->count() != 0 || rate->count() != 0 || depth->count() != 0)) {
+    return invalid_argument("--channels, --sample-rate and --bits-per-sample require --algorithm flac");
   }
   if (level_option->count() != 0 && algorithm != "bzip2") {
     return invalid_argument("--level requires --algorithm bzip2");
@@ -632,7 +677,8 @@ try {
     .block_size_ = block_size,
     .level_ = level,
     .output_limit_ = output_limit,
-    .table_log_ = table_log });
+    .table_log_ = table_log,
+    .pcm_ = pcm });
 } catch (std::ios_base::failure const &error) {
   return report({ dacoexec::errc::io_error, dacoexec::field::session }, error.what());
 } catch (std::exception const &error) {

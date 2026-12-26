@@ -29,6 +29,7 @@
 [[nodiscard]] auto installed_lzma_round_trip() -> bool;
 [[nodiscard]] auto installed_lzma2_round_trip() -> bool;
 [[nodiscard]] auto installed_brotli_round_trip() -> bool;
+[[nodiscard]] auto installed_flac_round_trip() -> bool;
 [[nodiscard]] auto installed_xz_round_trip() -> bool;
 [[nodiscard]] auto installed_gif_round_trip() -> bool;
 [[nodiscard]] auto installed_qoi_round_trip() -> bool;
@@ -57,6 +58,7 @@ int main()
              && installed_bwt_round_trip() && installed_bit_round_trip() && installed_numeric_round_trip()
              && installed_packing_round_trip() && installed_timeseries_round_trip() && installed_integer_round_trip()
              && installed_lz4_round_trip() && installed_snappy_round_trip() && installed_brotli_round_trip()
+             && installed_flac_round_trip()
            ? 0
            : 1;
 }

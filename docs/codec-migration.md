@@ -2,7 +2,7 @@
 
 ## Available operations
 
-The 26 stream codec namespaces expose the [bounded decoder](strict-decoding.md)
+The 27 stream codec namespaces expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. Call `encode` from `<dacoexec/<name>.hpp>`.
@@ -38,6 +38,7 @@ propagate as host exceptions outside that profile.
 | [`lzma2`](xz.md) | Raw LZMA2, no checksum | None |
 | [`xz`](xz.md) | Contiguous prefix of blocks with CRC32 or CRC64 | None |
 | [`brotli`](brotli.md) | No checksum in RFC 7932 | None |
+| [`flac`](flac.md) | CRC-16 per frame and optional whole-stream MD5 at EOF | None |
 | [`lz4`](lz4.md) | Optional block or frame XXH32. Raw blocks have no checksum | None |
 | [`snappy`](snappy.md) | Each data chunk after CRC32C. Raw blocks have no checksum | None |
 
@@ -67,7 +68,7 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 44 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 46 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -76,12 +77,13 @@ the caller. Header inclusion alone gives no resource guarantee.
 | Headers under `dacoexec/` | Tested without exceptions |
 | --- | --- |
 | `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
+| `pcm.hpp` | [Checked interleaved and planar PCM layouts](flac.md) |
 | [`gif_decoder.hpp`](gif.md) | Logical screen, incremental LZW and frame events with caller-owned canvas and restoration storage |
 | [`qoi_decoder.hpp`](qoi.md) | Header inspection and incremental QOI decoding in fixed storage, including RGB and RGBA output |
 | `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
 | [`tar_decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |
 | `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
-| [26 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 26 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
+| [27 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 27 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
 | `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |
 | `bwt.hpp`, `mtf.hpp` | BWT inverse with caller scratch and MTF in both directions |
 | `numeric.hpp` | Second differences and reconstruction on 8-bit words, byte and bit shuffles and inverses |

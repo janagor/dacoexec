@@ -1,5 +1,6 @@
 #include "../../support/archive_schedules.hpp"
 #include "../../support/brotli_schedules.hpp"
+#include "../../support/flac_schedules.hpp"
 #include "../../support/gif_schedules.hpp"
 #include "../../support/lz_schedules.hpp"
 #include "../../support/lzma2_schedules.hpp"
@@ -14,6 +15,7 @@
 #include "../../support/zstd_schedules.hpp"
 #include "brotli_cases.hpp"
 #include "bzip2_cases.hpp"
+#include "flac_cases.hpp"
 #include "gif_cases.hpp"
 #include "huffman_cases.hpp"
 #include "lz_cases.hpp"
@@ -118,6 +120,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> boo
   if (codec == "lzma") { return test::check_lzma_input(bytes); }
   if (codec == "lzma2") { return test::check_lzma2_input(bytes); }
   if (codec == "brotli") { return test::check_brotli_input(bytes); }
+  if (codec == "flac") { return test::check_flac_input(bytes); }
   if (codec == "xz") { return test::check_xz_input(bytes); }
   if (codec == "gif") { return test::check_gif_input(bytes); }
   if (codec == "qoi") { return test::check_qoi_input(bytes); }
@@ -172,6 +175,7 @@ auto main(int argc, char **argv) -> int
   if (auto const code = test::lzma_checks()) { return code; }
   if (auto const code = test::lzma2_checks()) { return code; }
   if (auto const code = test::brotli_checks()) { return code; }
+  if (auto const code = test::flac_checks()) { return code; }
   if (auto const code = test::xz_checks()) { return code; }
   if (auto const code = test::gif_checks()) { return code; }
   if (auto const code = test::qoi_checks()) { return code; }

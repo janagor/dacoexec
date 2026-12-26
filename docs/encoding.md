@@ -5,7 +5,7 @@ two callbacks. The common types live in `<dacoexec/encoder.hpp>`.
 The encoder borrows the callbacks until it returns. Each page is valid
 only during its callback.
 
-| Namespace | Header | Default block bytes | Maximum | Completed units |
+| Namespace | Header | Default block size in bytes unless specified | Maximum | Completed units |
 | --- | --- | ---: | ---: | --- |
 | `adaptive_huffman` | `<dacoexec/adaptive_huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `lz77` | `<dacoexec/lz77.hpp>` | 1048576 | 16777216 | `frames_` |
@@ -28,11 +28,17 @@ only during its callback.
 | [`lzma2`](xz.md) | `<dacoexec/lzma2.hpp>` | 65536 | 65536 | `blocks_` (chunks) and `frames_` |
 | [`xz`](xz.md) | `<dacoexec/xz.hpp>` | 1048576 | 1048576 | `blocks_` and `frames_` |
 | [`brotli`](brotli.md) | `<dacoexec/brotli.hpp>` | 65536 | 65536 | `blocks_` (including the end marker) and `frames_` |
+| [`flac`](flac.md) | `<dacoexec/flac.hpp>` | 4096 sample frames | 65535 sample frames | `frames_` |
 | [`lzma`](lzma.md) | `<dacoexec/lzma.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
 | `lz4` | `<dacoexec/lz4.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
 | `snappy` | `<dacoexec/snappy.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
 | `bzip2` | `<dacoexec/bzip2.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
 | `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
+
+[FLAC](flac.md) requires at least 16 sample frames per configured block.
+The last block can be shorter. Its PCM view overload computes the
+total and MD5 before writing STREAMINFO. The callback overload accepts
+packed signed PCM and can write both fields as unknown.
 
 [bzip2](bzip2.md) selects the post-RLE block capacity with `level_`
 from 1 through 9, in units of 100000 bytes. It writes one member.

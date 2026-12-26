@@ -142,6 +142,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/lzma2_decoder.hpp>`](xz.md) | `lzma2::decoder_revision == 1` | No checksum in raw LZMA2 |
 | [`<dacoexec/xz_decoder.hpp>`](xz.md) | `xz::decoder_revision == 1` | Contiguous prefix of CRC32 or CRC64 blocks |
 | [`<dacoexec/brotli_decoder.hpp>`](brotli.md) | `brotli::decoder_revision == 1` | No checksum in RFC 7932 |
+| [`<dacoexec/flac_decoder.hpp>`](flac.md) | `flac::decoder_revision == 1` | Frame CRC-16 before delivery and optional PCM MD5 at EOF |
 | [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::decoder_revision == 1` | Optional block or content XXH32 |
 | [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::block_decoder_revision == 1` | Raw block, no checksum |
 | [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
@@ -155,7 +156,7 @@ stream and needs twice the limit. The three context models also reserve
 their row and index storage in caller scratch. Use the workspace query
 for the exact amount, including any alignment padding.
 
-bzip2, LZF, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ and Brotli take their entire limits structure in
+bzip2, LZF, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli and FLAC take their entire limits structure in
 `decoder::workspace_size(limits)`. For raw LZ4 and Snappy use
 `block_decoder::workspace_size(block_limits)`. Pass the same options to
 `reset`. Raw blocks stay private until valid EOF. An LZ4 stream can
@@ -168,6 +169,9 @@ Raw LZMA2 uses the configured dictionary size and four context bits.
 XZ reserves the dictionary cap and 16 bytes per index record in addition
 to the probability tables. Its verified prefix stops at the first nonempty
 block without a check.
+FLAC reserves one block of signed samples from the channel and block
+size caps. The verified prefix covers frame CRCs. Only
+`md5_verified()` confirms a supplied STREAMINFO digest at EOF.
 Brotli reserves its window and prefix tables from the window and tree caps.
 It delivers output incrementally and leaves the verified prefix at zero.
 

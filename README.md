@@ -1,6 +1,6 @@
 # dacoexec
 
-Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, Zstandard, LZMA, LZMA2, XZ, Brotli, bzip2, gzip, zlib, raw DEFLATE and block-sorting compression
+Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, Zstandard, LZMA, LZMA2, XZ, Brotli, FLAC, bzip2, gzip, zlib, raw DEFLATE and block-sorting compression
 with move-to-front and Burrows–Wheeler byte transforms. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
@@ -48,6 +48,7 @@ directly and supply caller-owned storage.
 | `<dacoexec/lzma2.hpp>`, `<dacoexec/lzma2_decoder.hpp>` | [Raw LZMA2](docs/xz.md) |
 | `<dacoexec/xz.hpp>`, `<dacoexec/xz_decoder.hpp>` | [XZ streams](docs/xz.md) |
 | `<dacoexec/brotli.hpp>`, `<dacoexec/brotli_decoder.hpp>` | [Brotli streams](docs/brotli.md) |
+| `<dacoexec/flac.hpp>`, `<dacoexec/flac_decoder.hpp>`, `<dacoexec/pcm.hpp>` | [FLAC and signed PCM](docs/flac.md) |
 | `<dacoexec/lz4_decoder.hpp>` | [Strict LZ4 decoding](docs/lz4.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
 | `<dacoexec/lz78.hpp>` | [D781 LZ78 archives](docs/lz78.md) |
@@ -165,7 +166,7 @@ operations](docs/checked-utilities.md) accept caller storage and return
 a checked result.
 
 For DHF1, DAH1, DAC1, DAN1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
-raw DEFLATE, zlib, gzip, LZF, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli and bzip2,
+raw DEFLATE, zlib, gzip, LZF, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli, FLAC and bzip2,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
@@ -174,7 +175,7 @@ with input and output spans. The [step loop](docs/rle.md) shows how to
 supply new pages, handle failures and check completion. For native
 archives, supply `decoder::workspace_size(max_frame_size_)` bytes.
 Choose a limit that accommodates both plaintext and payload sizes in
-each frame. For LZF, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli and bzip2 pass the complete limits object
+each frame. For LZF, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli, FLAC and bzip2 pass the complete limits object
 to the workspace query. Use `block_decoder` and `encode_block` for raw
 LZ4 and Snappy blocks. LZF uses `decoder` and `encode` for its raw format.
 
@@ -512,6 +513,8 @@ dacoexec compress --algorithm xz input.bin stream.xz
 dacoexec decompress --format xz --max-output-size 1048576 stream.xz restored-xz.bin
 dacoexec compress --algorithm brotli input.bin stream.br
 dacoexec decompress --format brotli --max-output-size 1048576 stream.br restored-br.bin
+dacoexec compress --algorithm flac --channels 1 --bits-per-sample 8 input.bin stream.flac
+dacoexec decompress --format flac --max-output-size 1048576 stream.flac restored-flac.bin
 dacoexec compress --algorithm lz4 --block-size 65536 input.bin stream.lz4
 dacoexec decompress --format lz4 --max-output-size 1048576 stream.lz4 restored-lz4.bin
 dacoexec compress --algorithm bzip2 --level 9 input.bin stream.bz2
@@ -540,6 +543,10 @@ an 8 MiB dictionary. See the [checks and filters](docs/xz.md).
 Use `--format brotli` for one [RFC 7932 stream](docs/brotli.md).
 The writer uses a 22-bit window and blocks of 1 through 65536 bytes
 (default 65536). Brotli has no checksum.
+Use `--format flac` to decode native [FLAC](docs/flac.md) to signed,
+interleaved little-endian PCM. FLAC compression defaults to 16-bit
+stereo at 44100 Hz and takes a block size in sample frames. The
+example uses mono 8-bit PCM so any byte count is a complete input.
 LZ4 accepts 65536 (default), 262144, 1048576 or 4194304 bytes. Use
 `--format lz4` explicitly. The output cap applies across all frames.
 Snappy accepts 1 through 65536 plaintext bytes per chunk (default 65536).

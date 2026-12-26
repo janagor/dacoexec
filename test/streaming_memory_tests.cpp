@@ -2,6 +2,7 @@
 #include "../src/decoder_storage.hpp"
 #include "cmake/strict/brotli_cases.hpp"
 #include "cmake/strict/bzip2_cases.hpp"
+#include "cmake/strict/flac_cases.hpp"
 #include "cmake/strict/gif_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/lz_cases.hpp"
@@ -44,6 +45,7 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/flac.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -723,6 +725,8 @@ void check_stream_memory()
   constexpr unsigned size = 4096;
   check_stream_pages<dacoexec::lzma::decoder>({ .max_dictionary_bytes_ = size },
     dacoexec::lzma::encode_options{ .block_size_ = size, .properties_ = { .dictionary_size_ = size } });
+  check_stream_pages<dacoexec::flac::decoder>(
+    { .max_block_size_ = size, .max_channels_ = 2 }, dacoexec::flac::encode_options{ .block_size_ = size });
   check_stream_pages<dacoexec::brotli::decoder>({ .max_window_bits_ = 10, .max_trees_ = 1 },
     dacoexec::brotli::encode_options{ .block_size_ = size, .window_bits_ = 10 });
   check_stream_pages<dacoexec::lzma2::decoder>({ .dictionary_size_ = size },
@@ -953,6 +957,9 @@ auto main(int argc, char **argv) -> int
         }
         if (dacoexec::test::zstd_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict Zstandard allocation or reuse failure");
+        }
+        if (dacoexec::test::flac_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict FLAC allocation or reuse failure");
         }
         if (dacoexec::test::brotli_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict Brotli allocation or reuse failure");

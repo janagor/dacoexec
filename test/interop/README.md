@@ -446,3 +446,62 @@ and writer corpora with exceptions disabled. The native tests also
 cover a 16,384-entry context map encoded by a singleton or a zero
 run. The CLI cross-reads 16-, 20- and 24-bit meta-block lengths and
 checks the exact decoded size limit and one byte less.
+
+## FLAC
+
+CTest `interop.flac` uses CPython 3.13.13 and the reference FLAC
+1.5.0 command line supplied by the flake. Without `flac` the test
+reports a skip. The core has no reference codec dependency. All PCM
+samples are synthetic silence, signed extremes, ramps and deterministic
+noise. Redistribution terms for these fixtures remain unconfirmed
+unless the project owner supplies them.
+
+```sh
+nix develop .#flac-reference
+python3 -B test/interop/flac_stream.py path/to/dacoexec
+```
+
+The reference tool writes at levels 0, 5 and 8 with and without
+ancillary metadata. The test compares every interleaved byte, declared
+format, sample count and supplied MD5. It checks all 1–8 channel counts
+and byte-aligned depths, including fixed frame numbers above 127.
+One block uses all eight channels and 65535 sample frames at the
+maximum 32-bit depth and 1048575 Hz rate.
+For each significant depth 4–32, the test supplies a known count and
+PCM digest in the streaming writer's otherwise unknown fields and
+asks `flac -t` to verify its own decoded samples. It also checks
+truncation, corruption, partial samples, output limits and preservation
+of existing files. The strict 57-byte vector removes the vendor block
+from the silence seed and marks STREAMINFO last. The variable-block,
+residual, LPC and stereo vectors in the native tests are packed by
+hand from [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html).
+
+To regenerate the six seeds from the repository root in that shell, run
+
+```sh
+python3 -B - <<'PY'
+from pathlib import Path
+import runpy
+module = runpy.run_path("test/interop/flac_stream.py")
+root = Path("fuzz_test/corpus")
+for name, data in module["seeds"]():
+    source = root / "flac_round_trip" / name
+    source.write_bytes(data)
+    module["reference"](source, root / "flac_decoder" / name)
+PY
+```
+
+Clang 22.1.5 ran both ASan/UBSan campaigns for 900 seconds with
+a 512 MiB RSS limit and leak detection disabled. The decoder compares
+whole and fragmented schedules with output capped at 64 KiB. The
+writer compares fragmented and whole reads and checks the decoded
+PCM for up to 4096 input bytes with 257 sample frames per block.
+
+| Target | Seed | Executions | Peak MiB |
+| --- | ---: | ---: | ---: |
+| `flac_decoder` | 2536292850 | 3,483,465 | 261 |
+| `flac_round_trip` | 2537268445 | 391,690 | 276 |
+
+After adding checks for short metadata blocks and cleaning up the
+harnesses, both targets ran a further 1,000 inputs each.
+GCC and Clang replayed the generated reader and writer corpora with exceptions disabled.

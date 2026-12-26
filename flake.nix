@@ -68,6 +68,14 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # Native FLAC interoperability for synthetic PCM test vectors.
+          flac-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              pkgs.python3
+              pkgs.flac
+            ];
+          };
           # Brotli reference CLI and the pinned RFC 7932 dictionary data.
           brotli-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
             packages = modernTools ++ [

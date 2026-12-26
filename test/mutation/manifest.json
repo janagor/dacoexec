@@ -753,5 +753,26 @@
     "pattern": "progress_\\.frames_ = 1;",
     "replacement": "progress_.frames_ = 0;",
     "assertion": 125
+  },
+  {
+    "name": "FLAC workspace boundary",
+    "header": "flac_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < size",
+    "replacement": "workspace.size() <= size",
+    "assertion": 123
+  },
+  {
+    "name": "FLAC frame checksum",
+    "header": "flac_decoder.hpp",
+    "pattern": "if \\(value\\(bytes\\(buffer_\\)\\.first\\(2\\)\\) != bits_\\.crc_\\)",
+    "replacement": "if (false)",
+    "assertion": 124
+  },
+  {
+    "name": "FLAC publication",
+    "header": "flac_decoder.hpp",
+    "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
+    "replacement": "progress.verified_bytes_ = 0;",
+    "assertion": 125
   }
 ]
