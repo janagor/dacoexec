@@ -1376,21 +1376,28 @@ template<bool use_ans> auto check_public_failures() -> void
   REQUIRE_THROWS_WITH(stdexec::sync_wait(std::move(sender)), "public output failed");
   REQUIRE(output == scheduler_sink.bytes_);// No retry or subsequent frame output.
 
-  std::ostream broken_stream(nullptr);
-  auto broken = public_parallel<use_ans>(pool.get_scheduler(), bytes(block_size), broken_stream);
-  std::optional<dacoexec::failure> seen;
-  auto handle = [&seen](auto const &reason)
-    -> std::conditional_t<use_ans, dacoexec::ans::stream_statistics, dacoexec::huffman::stream_statistics> {
-    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
-      seen = reason;
-    } else {
-      std::rethrow_exception(reason);
-    }
-    return {};
+  auto check_stream_failure = [&pool](std::ostream &stream) -> void {
+    auto broken = public_parallel<use_ans>(pool.get_scheduler(), bytes(block_size), stream);
+    std::optional<dacoexec::failure> seen;
+    auto handle = [&seen](auto const &reason)
+      -> std::conditional_t<use_ans, dacoexec::ans::stream_statistics, dacoexec::huffman::stream_statistics> {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+        seen = reason;
+      } else {
+        std::rethrow_exception(reason);
+      }
+      return {};
+    };
+    auto const completion = stdexec::sync_wait(stdexec::upon_error(std::move(broken), handle));
+    REQUIRE(completion.has_value());
+    CHECK(seen == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
   };
-  auto const completion = stdexec::sync_wait(stdexec::upon_error(std::move(broken), handle));
-  REQUIRE(completion.has_value());
-  CHECK(seen == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
+  std::ostream broken_stream(nullptr);
+  check_stream_failure(broken_stream);
+  std::ostringstream at_eof;
+  at_eof.setstate(std::ios::eofbit);
+  check_stream_failure(at_eof);
+  CHECK(at_eof.str().empty());
 }
 }// namespace
 

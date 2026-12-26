@@ -352,6 +352,17 @@ TEST_CASE("DHF1 ostream sink reports stream errors", "[streaming]")
   REQUIRE(read.error_if());
   CHECK(*read.error_if() == *status.error_if());
 
+  std::stringstream at_eof("7");
+  int value = 0;
+  at_eof >> value;
+  REQUIRE(value == 7);
+  REQUIRE(at_eof.rdstate() == std::ios::eofbit);
+  dacoexec::detail::io::ostream_sink eof_sink(at_eof);
+  auto const skipped = eof_sink.write(data);
+  REQUIRE(skipped.error_if());
+  CHECK(*skipped.error_if() == *status.error_if());
+  CHECK(at_eof.str() == "7");
+
   struct rejecting_buffer final : std::streambuf
   {
   protected:

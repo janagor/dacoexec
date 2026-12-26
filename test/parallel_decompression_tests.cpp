@@ -8,6 +8,7 @@
 #include <dacoexec/result.hpp>
 #include <exception>
 #include <exec/static_thread_pool.hpp>
+#include <ios>
 #include <optional>
 #include <ostream>
 #include <stdexec/execution.hpp>
@@ -147,9 +148,17 @@ template<codec_family family> auto check_failures() -> void
     REQUIRE(seen);
     return *seen;
   };
+  auto check_stream_failure = [&](std::ostream &stream) -> void {
+    auto const failed = rejection(codec<family>::decode(pool.get_scheduler(), archive, stream, 2));
+    CHECK(failed == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
+  };
   std::ostream broken(nullptr);
-  auto const failed = rejection(codec<family>::decode(pool.get_scheduler(), archive, broken, 2));
-  CHECK(failed == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
+  check_stream_failure(broken);
+  std::ostringstream at_eof;
+  at_eof.setstate(std::ios::eofbit);
+  check_stream_failure(at_eof);
+  CHECK(at_eof.str().empty());
+
   auto expect_error = [&](auto source,
                         dacoexec::errc error,
                         std::size_t capacity = 2,

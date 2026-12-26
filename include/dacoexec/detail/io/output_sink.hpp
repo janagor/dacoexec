@@ -69,7 +69,8 @@ public:
         return static_cast<char>(std::to_integer<unsigned char>(byte));
       });
       stream_.get().write(buffer.data(), static_cast<std::streamsize>(count));
-      if (!stream_.get()) { return result<void>::fail({ errc::io_error, field::output }); }
+      // An EOF-only stream still converts to true but its sentry skips the write.
+      if (!stream_.get().good()) { return result<void>::fail({ errc::io_error, field::output }); }
       bytes = bytes.subspan(count);
     }
     return result<void>::success();
