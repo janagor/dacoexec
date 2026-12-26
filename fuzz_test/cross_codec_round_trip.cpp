@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
@@ -138,10 +139,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check(
     input,
     [=](auto source) -> auto { return dacoexec::adaptive_huffman::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) -> auto {
-      constexpr std::size_t limit = 64U << 10U;
-      return dacoexec::adaptive_huffman::decompress(archive, { .max_frame_size_ = limit, .max_output_bytes_ = limit });
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::adaptive_huffman::decoder>(archive); },
     1U);
   check(
     input,

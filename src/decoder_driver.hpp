@@ -30,7 +30,10 @@ auto drive(auto &decoder, auto &source, auto &sink) -> result<step_status>
       auto const step = decoder.step(bytes, final, output, work);
       auto const progress = decoder.progress();
       bytes = bytes.subspan(progress.consumed_);
-      if (progress.written_ != 0) { sink.write(std::span<std::byte const>(output).first(progress.written_)); }
+      if (progress.written_ != 0) {
+        auto part = std::span<std::byte const>(output).first(progress.written_);
+        sink.write(part);
+      }
       if (!step.has_value()) { return step; }
       status = *step.value_if();
       if (status == step_status::done || status == step_status::cancelled) { return step; }

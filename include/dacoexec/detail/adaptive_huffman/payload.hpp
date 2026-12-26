@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
-#include <dacoexec/error.hpp>
 #include <iterator>
 #include <span>
 #include <vector>
@@ -49,40 +48,5 @@ inline auto write_symbol(tree &model, std::byte value, auto &writer) -> void
   return bytes;
 }
 
-[[nodiscard]] inline auto read_symbol(tree const &model, bit_reader &reader) -> std::byte
-{
-  auto number = tree::root;
-  while (!model.at(number).leaf()) {
-    if (reader.remaining_bits() == 0) { throw exception(errc::invalid_payload, "Incomplete FGK path"); }
-    auto const &branch = model.at(number);
-    number = reader.read_bit() ? branch.right_ : branch.left_;
-  }
-  if (number != model.nyt()) { return static_cast<std::byte>(model.at(number).symbol_); }
-  if (number == 0 || reader.remaining_bits() < literal_bits) {
-    throw exception(errc::invalid_payload, "Unexpected or incomplete NYT literal");
-  }
-  auto const value = static_cast<std::byte>(reader.read_bits(literal_bits));
-  if (model.find(value) != tree::none) { throw exception(errc::invalid_payload, "Repeated NYT literal"); }
-  return value;
-}
-
-// The native envelope bounds both sizes by 16 MiB.
-[[nodiscard]] inline auto decode_payload(std::span<std::byte const> bytes, std::size_t count) -> std::vector<std::byte>
-{
-  tree model;
-  bit_reader reader(bytes, bytes.size() * literal_bits);
-  std::vector<std::byte> plain;
-  plain.reserve(count);
-  while (plain.size() < count) {
-    auto const value = read_symbol(model, reader);
-    plain.push_back(value);
-    model.observe(value);
-  }
-  if (reader.remaining_bits() >= literal_bits
-      || reader.read_bits(static_cast<unsigned>(reader.remaining_bits())) != 0) {
-    throw exception(errc::invalid_payload, "Invalid FGK padding");
-  }
-  return plain;
-}
 }// namespace dacoexec::detail::adaptive_huffman
 #endif

@@ -14,6 +14,7 @@ foreach(
         trace
         rle_decoder
         huffman_decoder
+        adaptive_huffman_decoder
         deflate_decoder
         zlib_decoder
         gzip_decoder)
@@ -40,6 +41,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          adaptive_huffman
           frame_parser
           inflate
           zlib

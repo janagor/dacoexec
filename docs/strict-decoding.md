@@ -119,6 +119,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | Header | Capability | Output verification |
 | --- | --- | --- |
 | [`<dacoexec/rle_decoder.hpp>`](rle.md) | `rle::decoder_revision == 1` | Each frame before delivery |
+| `<dacoexec/adaptive_huffman_decoder.hpp>` | `adaptive_huffman::decoder_revision == 1` | Each DAH1 frame |
 | [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |

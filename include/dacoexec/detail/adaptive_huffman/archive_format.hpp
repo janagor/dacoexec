@@ -6,6 +6,6 @@
 #include <dacoexec/detail/codec/native_archive.hpp>
 
 namespace dacoexec::detail::adaptive_huffman {
-using stream_format = codec::native_archive<std::array{ 'D', 'A', 'H', '1' }, encode_payload, decode_payload>;
+using stream_format = codec::native_archive<std::array{ 'D', 'A', 'H', '1' }, encode_payload, nullptr>;
 }// namespace dacoexec::detail::adaptive_huffman
 #endif// DACOEXEC_ADAPTIVE_HUFFMAN_ARCHIVE_FORMAT_HPP

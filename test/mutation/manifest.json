@@ -137,5 +137,12 @@
     "pattern": "size >= plain\\.size\\(\\) - model::alphabet_size",
     "replacement": "size > plain.size() - model::alphabet_size",
     "assertion": 66
+  },
+  {
+    "name": "DAH1 first literal bit",
+    "header": "detail/adaptive_huffman/symbol_reader.hpp",
+    "pattern": "literal_ = \\(literal_ << 1U\\) \\| bit;",
+    "replacement": "literal_ = (literal_ << 1U) | (bit ^ 1U);",
+    "assertion": 90
   }
 ]

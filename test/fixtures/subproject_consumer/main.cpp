@@ -1,3 +1,4 @@
+#include "../decode.hpp"
 #include "../encode.hpp"
 #include <dacoexec/bit.hpp>
 #include <dacoexec/dacoexec.hpp>
@@ -34,7 +35,9 @@ int main()
   // Verify these APIs through the umbrella header.
   // NOLINTBEGIN(misc-include-cleaner)
   if (dacoexec::lzss::decompress(dacoexec::lzss::compress(input)) != input) { return 1; }
-  if (dacoexec::adaptive_huffman::decompress(dacoexec::adaptive_huffman::compress(input)) != input) { return 1; }
+  if (!decode_fixture<dacoexec::adaptive_huffman::decoder>(dacoexec::adaptive_huffman::compress(input), input)) {
+    return 1;
+  }
   if (dacoexec::lzf::decompress(dacoexec::lzf::compress(input), input.size()) != input) { return 1; }
   if (dacoexec::lz4::decompress(dacoexec::lz4::compress(input)) != input) { return 1; }
   if (dacoexec::snappy::decompress(dacoexec::snappy::compress(input)) != input) { return 1; }

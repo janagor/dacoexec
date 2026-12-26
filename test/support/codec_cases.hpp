@@ -1,12 +1,13 @@
-#include "encode_cases.hpp"
 // Shared test and benchmark inventory, including C++-only DAC1 modes. Empty magic denotes an external stream.
 #ifndef DACOEXEC_TEST_CODEC_CASES_HPP
 #define DACOEXEC_TEST_CODEC_CASES_HPP
 #include "archive_cases.hpp"
+#include "encode_cases.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
@@ -35,12 +36,21 @@
 #include <utility>
 
 namespace dacoexec::test {
+// Retain the decoder type so the allocation probe can provide its own scratch.
+template<class Decoder> struct archive_reader
+{
+  using decoder_type = Decoder;
+
+  auto operator()(auto &wire, auto &sink, typename Decoder::limits_type limits) const -> result<archive_counts>
+  { return read_archive<Decoder>(wire, sink, limits); }
+};
+
 template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
 {
   visit("huffman",
     "DHF1",
     encode_checked<huffman::encode_options, Source, WireSink>,
-    read_archive<huffman::decoder, Archive, PlainSink>,
+    archive_reader<huffman::decoder>{},
     huffman::encode_options{});
   visit("rans",
     "DAN1",
@@ -75,7 +85,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("rle",
     "DRL1",
     encode_checked<rle::encode_options, Source, WireSink>,
-    read_archive<rle::decoder, Archive, PlainSink>,
+    archive_reader<rle::decoder>{},
     rle::encode_options{});
   visit("lz77",
     "D771",
@@ -90,7 +100,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("adaptive-huffman",
     "DAH1",
     adaptive_huffman::compress_stream<Source &, WireSink &>,
-    adaptive_huffman::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<adaptive_huffman::decoder>{},
     adaptive_huffman::stream_options{});
   visit("lz78",
     "D781",

@@ -5,30 +5,13 @@ The independent [DHF1](dhf1.md) format and its canonical code lengths
 remain unchanged. Use `--algorithm adaptive-huffman` for CLI compression
 and the default native detection for decompression.
 
-```cpp
-#include <algorithm>
-#include <dacoexec/adaptive_huffman.hpp>
-#include <span>
-#include <string>
-
-int main()
-{
-  namespace fgk = dacoexec::adaptive_huffman;
-  std::string const input = "ABRACADABRA!ABRACADABRA!";
-  auto const archive = fgk::compress(input, { .block_size_ = 12 });
-  auto const output = fgk::decompress(archive, { .max_output_bytes_ = input.size() });
-  return std::ranges::equal(output, std::as_bytes(std::span(input))) ? 0 : 1;
-}
-```
-
-The [public header](../include/dacoexec/adaptive_huffman.hpp) also provides
-`compress_stream` and `decompress_stream`. Supply a single-pass byte range
-and a byte output iterator, ostream or sink accepting a span of const bytes.
-Statistics count input bytes, output bytes and data frames. Wire counts
-include all headers and END. The [native limits](archive-formats.md#validation-and-publication)
-apply. The default block is 1 MiB. Block and frame limits accept 1 byte
-through 16 MiB. The default frame limit is 16 MiB and the cumulative
-output limit defaults to UINT64_MAX bytes.
+Use [verified incremental decoding](strict-decoding.md) from
+`<dacoexec/adaptive_huffman_decoder.hpp>`. The decoder borrows one
+plaintext frame as scratch. Each payload step processes one packed
+byte. Keep scratch, input and output disjoint and publish only verified
+frames. The [native limits](archive-formats.md#validation-and-publication)
+apply. The frame limit defaults to 16 MiB and the cumulative output
+limit to UINT64_MAX bytes.
 
 ## Wire layout
 
@@ -78,7 +61,7 @@ For block limit B and input length N, the encoder requests B bytes for
 staged input and N + 33 bytes for the candidate. It abandons the candidate
 once N whole bytes have been written. One symbol can add at most 256 path
 bits and eight literal bits before this check. RAW reuses the staged bytes.
-Decoding needs P staged bytes and up to N bytes for verified plaintext.
+Decoding needs up to N bytes of caller-owned scratch for verified plaintext.
 No additional history or candidate buffers persist across frames.
 
 Both directions keep 513 nodes, 256 symbol indexes and the NYT index on

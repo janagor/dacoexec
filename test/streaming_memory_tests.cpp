@@ -1,4 +1,5 @@
 #include "cmake/strict/huffman_cases.hpp"
+#include "cmake/strict/native_probes.hpp"
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
@@ -296,11 +297,8 @@ void check_codec_memory(bool high_entropy)
       checking_sink<decltype(generate)> restored{ .expected_ = generate };
       peak_allocations const reader;
       auto const decoded = [&] {
-        if constexpr (std::is_same_v<decltype(options), dacoexec::rle::encode_options>
-                      || std::is_same_v<decltype(options), dacoexec::huffman::encode_options>) {
-          using decoder = std::conditional_t<std::is_same_v<decltype(options), dacoexec::rle::encode_options>,
-            dacoexec::rle::decoder,
-            dacoexec::huffman::decoder>;
+        if constexpr (requires { typename decltype(decode)::decoder_type; }) {
+          using decoder = typename decltype(decode)::decoder_type;
           // The generic fixture host allocates its caller-owned frame scratch.
           // Keep this measurement confined to the decoder and preallocated pages.
           std::array<std::byte, release_block_size> scratch{};
@@ -311,8 +309,9 @@ void check_codec_memory(bool high_entropy)
         }
       }();
       auto const decoding = reader.bytes();
-      if ((name == "rle" || name == "huffman" || name == "deflate" || name == "gzip" || name == "zlib")
-          && reader.attempts() != 0) {
+      if ((requires {
+            typename decltype(decode)::decoder_type;
+          } || name == "deflate" || name == "gzip" || name == "zlib") && reader.attempts() != 0) {
         throw std::logic_error("Strict decoder allocated memory");
       }
       if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
@@ -755,9 +754,11 @@ void check_rle_memory()
 {
   {
     peak_allocations const counter;
-    if (dacoexec::test::huffman_checks() || dacoexec::test::trace_checks() || dacoexec::test::deflate_checks()
-        || dacoexec::test::gzip_checks() || dacoexec::test::zlib_checks() || dacoexec::test::recovery_checks()
-        || dacoexec::test::fragmentation_checks() || counter.attempts() != 0) {
+    if (dacoexec::test::native_checks() != 0 || dacoexec::test::huffman_checks() != 0
+        || dacoexec::test::trace_checks() != 0 || dacoexec::test::deflate_checks() != 0
+        || dacoexec::test::gzip_checks() != 0 || dacoexec::test::zlib_checks() != 0
+        || dacoexec::test::recovery_checks() != 0 || dacoexec::test::fragmentation_checks() != 0
+        || counter.attempts() != 0) {
       throw std::logic_error("Strict decoder recovery allocated or failed");
     }
   }

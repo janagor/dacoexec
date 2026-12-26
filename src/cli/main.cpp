@@ -3,6 +3,7 @@
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
 #include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
@@ -10,7 +11,7 @@
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
-#include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
+#include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/archive_format.hpp>
@@ -324,7 +325,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
       }
       return dacoexec::result<void>::success();
     };
-    auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::stream_format::archive_header_bytes);
+    auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::signature);
     auto const is_lz78 = matches(dacoexec::detail::lz78::stream_format::archive_header_bytes);
     auto const is_lzw = matches(dacoexec::detail::lzw::stream_format::archive_header_bytes);
     auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
@@ -339,8 +340,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       static_cast<void>(
         dacoexec::lzss::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
     } else if (is_adaptive_huffman) {
-      static_cast<void>(
-        dacoexec::adaptive_huffman::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::adaptive_huffman::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_lz78) {
       static_cast<void>(
         dacoexec::lz78::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
