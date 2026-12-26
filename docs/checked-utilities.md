@@ -66,3 +66,11 @@ Compare the inverse modes with independent word accumulators, exact
 plane fixtures and a bit-by-bit oracle. Test the one-short destination
 on each family. Update numeric tests, matrix benchmarks, both fuzz
 targets, memory checks, consumer fixtures and the numeric guide.
+
+## Numeric encoding
+
+`numeric::differences`, `second_differences` and `xor_previous` use one word per
+input word. Retain the prior word and difference, reducing modulo the word width.
+Permit in-place predictors. Byte and bit shuffles need disjoint equal-length
+buffers. Validate whole elements and destination capacity before writing. Compare
+with known modular sequences, scalar transpositions and unaligned byte spans.
