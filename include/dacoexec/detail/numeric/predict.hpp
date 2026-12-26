@@ -22,6 +22,31 @@ concept word = std::unsigned_integral<Word> && !std::is_volatile_v<Word> && vali
 enum class predictor : std::uint8_t { first, second, exclusive_or };
 
 template<predictor mode, word Word, std::size_t extent>
+[[nodiscard]] constexpr auto residuals(std::span<Word, extent> input,
+  std::span<std::remove_const_t<Word>> output) noexcept -> result<void>
+{
+  if (output.size() < input.size()) { return result<void>::fail({ errc::capacity_exceeded, field::output }); }
+  using value = std::remove_const_t<Word>;
+  value previous{};
+  value difference{};
+  std::size_t index = 0;
+  for (auto current : input) {
+    auto residual = static_cast<value>(static_cast<std::uint64_t>(current) - previous);
+    if constexpr (mode == predictor::exclusive_or) { residual = static_cast<value>(current ^ previous); }
+    if constexpr (mode == predictor::second) {
+      if (index != 0) {
+        auto const next = residual;
+        residual = static_cast<value>(static_cast<std::uint64_t>(residual) - difference);
+        difference = next;
+      }
+    }
+    output.subspan(index++).front() = residual;
+    previous = current;
+  }
+  return result<void>::success();
+}
+
+template<predictor mode, word Word, std::size_t extent>
 [[nodiscard]] auto encode(std::span<Word, extent> input) -> std::vector<std::remove_const_t<Word>>
 {
   if (input.empty()) { return {}; }

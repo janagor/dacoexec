@@ -59,6 +59,15 @@ template<class Word> auto check_predictors() -> void
       REQUIRE(numeric::inverse_xor_previous(std::span(exclusive_or), actual).has_value());
       CHECK(actual == input);
     }
+    namespace impl = dacoexec::detail::numeric;
+    auto encoded = input;
+    REQUIRE(impl::residuals<impl::predictor::second>(std::span(encoded), encoded).has_value());
+    CHECK(encoded == second);
+    REQUIRE(impl::residuals<impl::predictor::first>(std::span(input), encoded).has_value());
+    CHECK(encoded == first);
+    REQUIRE(impl::residuals<impl::predictor::exclusive_or>(std::span(input), encoded).has_value());
+    CHECK(encoded == exclusive_or);
+    if (count != 0) { CHECK_FALSE(impl::residuals<impl::predictor::first>(std::span(input), {}).has_value()); }
     auto restored = second;
     REQUIRE(numeric::inverse_second_differences(std::span(restored), restored).has_value());
     CHECK(restored == input);
