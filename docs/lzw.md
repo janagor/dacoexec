@@ -87,3 +87,14 @@ expansion. The reader checks missing and forward codes, expansion
 capacity and the last nibble before publication. Tests cover independent
 literal, RAW, tie and repeat fixtures, a string dictionary and a saturation
 chain.
+
+## DLW1 writer migration
+
+The native callback writer replaces the vector, range and encode view
+interfaces. Use the existing greedy parser with the bounded MSB-first
+field writer. A candidate of N − 1 bytes suffices because the first tie
+selects RAW. This removes the expanded reservation and its overflow check.
+The ordered dictionary remains limited to 3840 extension entries and can
+propagate allocation failures. Check callback errors, short writes and
+byte limits in the native loop. Compare packed codes with the independent
+pair packer and test the three-byte tie and six-byte repeat fixtures.
