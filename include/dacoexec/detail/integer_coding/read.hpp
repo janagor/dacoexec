@@ -49,5 +49,15 @@ using number = result<std::uint64_t>;
   if (!zeros.has_value()) { return zeros; }
   return leading_one(reader, static_cast<unsigned>(*zeros.value_if()));
 }
+
+[[nodiscard]] constexpr auto read_delta(bit::input &reader) noexcept -> number
+{
+  auto const start = reader.bit_offset();
+  auto const width = read_gamma(reader);
+  if (!width.has_value()) { return width; }
+  if (*width.value_if() > integer_bits) { return overflow(start); }
+  return leading_one(reader, static_cast<unsigned>(*width.value_if() - 1U));
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

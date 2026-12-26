@@ -397,3 +397,8 @@ TEST_CASE("Checked Gamma fields honor each bit boundary", "[integer]")
 {
   check_integer_prefix("0001101", 13, [](auto &reader) { return ic::read_gamma(reader); });
 }
+
+TEST_CASE("Checked Delta fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("00100101", 13, [](auto &reader) { return ic::read_delta(reader); });
+}
