@@ -65,10 +65,20 @@ The first two block sizes also stayed within the 256-byte RAW budget
 in the allocation probe. Independent interval models reproduced all
 385 archive encodings per compiler across seven block sizes.
 
+The replay host acquires one reusable workspace per thread on first use.
+On both Linux builds, `readelf -Wl` showed 24 bytes of static TLS in the
+test and strict consumer binaries and none in the allocation probe.
+Listing tests used about 10 MiB peak RSS. The CLI reserves the entire
+frame limit without clearing the workspace. Empty DBR1 and DPC1 decodes
+each used less than 6 MiB peak RSS. Nonzero scratch tests covered empty,
+RAW, compressed and mixed archives. The CLI also accepted expanded
+six-byte payloads with an exact one-byte output limit.
+
 The full fuzz label passed 110 checks. Each campaign below ran with
 `dacoexec_FUZZ_SECONDS=900`, Clang libFuzzer, ASan and UBSan. Both
-strict consumers replayed the 1154 generated inputs from the five new
-decoder campaigns. Two runs of the [source mutations](../test/mutation/manifest.json)
+strict consumers replayed all 2883 generated inputs from the twelve
+native archive decoders and the frame parser. Two runs of the
+[source mutations](../test/mutation/manifest.json)
 each detected 39 of 39 changes by their designated assertions. A
 repeated-byte example could not distinguish the two DPC1 escape
 policies. The strict test now uses a repeated 01011 byte pattern with
@@ -76,27 +86,28 @@ distinct range endpoints.
 
 | Harness | Seed | Executions | Peak RSS (MiB) |
 | --- | ---: | ---: | ---: |
-| `adaptive_huffman_decoder` | 1367508808 | 1188497 | 260 |
+| `adaptive_huffman_decoder` | 2777207052 | 809928 | 258 |
 | `ans_decoder` | 3682299536 | 1624133 | 264 |
 | `arithmetic_decoder` | 1598756941 | 96018 | 258 |
 | `arithmetic_payload_round_trip` | 1586099808 | 780016 | 259 |
 | `bwt_inverse` | 1623035824 | 43347200 | 305 |
-| `bwt_rle_decoder` | 1111841645 | 1127003 | 258 |
+| `bwt_rle_decoder` | 2781230898 | 1399357 | 258 |
 | `bwt_round_trip` | 1621415995 | 2465895 | 264 |
 | `bzip2_decoder` | 3679990456 | 1753733 | 194 |
 | `bzip2_round_trip` | 3681108660 | 414055 | 124 |
-| `context_range_decoder` | 3149521378 | 1419828 | 258 |
+| `context_range_decoder` | 2788253965 | 654667 | 259 |
 | `cross_codec_round_trip` | 3138745445 | 8795 | 259 |
-| `fse_decoder` | 1123816678 | 171679 | 257 |
-| `huffman_decoder` | 1363497103 | 1686649 | 262 |
-| `lz77_decoder` | 1365125825 | 5182627 | 260 |
-| `lz78_decoder` | 4251446888 | 13635181 | 271 |
-| `lzss_decoder` | 1366966362 | 5116913 | 262 |
-| `lzw_decoder` | 3352228195 | 4060391 | 258 |
-| `models_round_trip` | 3140810336 | 101767 | 308 |
-| `ppm3_decoder` | 3150872087 | 230827 | 258 |
-| `ppm_decoder` | 3153679114 | 299697 | 258 |
-| `rle_decoder` | 1363166933 | 4317352 | 263 |
+| `frame_parser` | 2775129280 | 2121132 | 260 |
+| `fse_decoder` | 2791441193 | 161429 | 253 |
+| `huffman_decoder` | 2773939590 | 1735182 | 257 |
+| `lz77_decoder` | 2775499173 | 4349088 | 259 |
+| `lz78_decoder` | 2779753583 | 2620513 | 261 |
+| `lzss_decoder` | 2776464155 | 4412452 | 259 |
+| `lzw_decoder` | 2780060721 | 3279801 | 265 |
+| `models_round_trip` | 597366171 | 75574 | 176 |
+| `ppm3_decoder` | 2783189527 | 80210 | 117 |
+| `ppm_decoder` | 2782262497 | 92719 | 142 |
+| `rle_decoder` | 2774299859 | 2778747 | 259 |
 
 ## Remaining work
 
