@@ -1,6 +1,7 @@
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/detail/arithmetic/range/static/codec.hpp>
+#include <dacoexec/detail/model/entropy_table.hpp>
 
 #include <array>
 #include <initializer_list>
@@ -249,6 +250,49 @@ TEST_CASE("Static range adapter checks payload termination and output limits", "
   auto const empty = arithmetic::encode_block(std::vector<std::byte>{}, probabilities);
   REQUIRE(empty == bytes({ 0, 0, 0, 0, 0 }));
   REQUIRE(arithmetic::decode_block(empty, probabilities, 0, 0).empty());
+}
+
+TEST_CASE("DAC1 sparse model accepts every split and names the offending field", "[arithmetic][model]")
+{
+  using dacoexec::failure;
+  using dacoexec::field;
+  using dacoexec::errc;
+  namespace codec = dacoexec::detail::codec;
+  for (auto precision : { 1U, 8U, 12U, 16U }) {
+    auto const original =
+      arithmetic::make_static_model(std::array{ std::byte{ 1 }, std::byte{ 3 }, std::byte{ 3 } }, precision);
+    auto const bytes = arithmetic::serialize_model(original);
+    for (std::size_t split = 0; split <= bytes.size(); ++split) {
+      model::metadata_reader reader;
+      codec::session state{};
+      state.final_bytes_ = bytes.size();
+      codec::step_io pages{ state, std::span(bytes).first(split), {} };
+      auto const first = reader.read(pages, model::model_layout::sparse, 0);
+      REQUIRE(first.value_if());
+      CHECK(*first.value_if() == (split == bytes.size()));
+      pages.input_ = std::span(bytes).subspan(split);
+      REQUIRE(*reader.read(pages, model::model_layout::sparse, 0).value_if());
+      model::entropy_table table;
+      REQUIRE(table.parse(reader.bytes(), 0).has_value());
+      CHECK(table.frequencies_ == original.frequencies());
+      CHECK(table.cumulative_ == original.cumulative());
+      for (auto slot : { 0U, table.total() / 2, table.total() - 1 }) {
+        CHECK(table.symbol_at(slot) == arithmetic::find_symbol(original, slot));
+      }
+    }
+    for (std::size_t offset : { 0U, 1U, 4U, 6U }) {
+      auto invalid = bytes;
+      invalid.at(offset) = std::byte{};
+      if (offset == 4) {
+        invalid.at(4) = std::byte{ 255 };
+        invalid.at(5) = std::byte{ 255 };
+      }
+      model::entropy_table table;
+      auto const rejected = table.parse(invalid, 168);
+      REQUIRE(rejected.error_if());
+      CHECK(*rejected.error_if() == failure{ errc::invalid_frame, field::normalized_counts, 168 + 8 * offset });
+    }
+  }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
