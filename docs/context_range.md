@@ -70,3 +70,20 @@ during growth. At most two normalization shifts per byte yield at most
 2N + 5 logical candidate bytes. No extra candidate copy is required.
 Caller storage and the result of a collecting API are additional.
 See the [independent fixtures](../test/fixtures/models/README.md).
+
+## Checked decoding design
+
+The current vector and stream readers use throwing range initialization,
+interval selection, normalization and final-state checks. A checked range
+state can read a byte at a time, keeping a partial code across input pages
+and advancing one model interval per work unit when normalized. Accept
+tag 01 and tag 02 independently in each frame. Reject a bad leading zero,
+out-of-model code, short normalization, nonzero terminal code and surplus
+data. Verify CRC over the restored bytes before publication.
+
+For frame limit B use B bytes of caller plaintext and up to min(B, 65793)
+rows. Keep a fixed pair presence bitmap, plus a two-byte index per
+possible pair in caller workspace. Construct only rows visited this
+frame, reserving room for alignment. Test both profiles against the
+independent startup and rescaling intervals, the mixed archives and the
+[fixture generator](../test/fixtures/models/generate.py).
