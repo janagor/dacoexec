@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
@@ -7,6 +8,7 @@
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/lz77/checked_match.hpp>
 #include <dacoexec/detail/lz77/history.hpp>
+#include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/errc.hpp>
@@ -120,6 +122,7 @@ auto check_tokens(bytes const &plain, bytes const &body) -> void
 {
   CHECK(encode_tokens(plain) == body);
   CHECK(decode_tokens(body, plain.size()) == plain);
+  CHECK(dacoexec::test::valid_body<dacoexec::detail::lz77::packed_body>(body, plain.size()) == plain);
 }
 }// namespace
 
@@ -186,6 +189,7 @@ TEST_CASE("LZ77 serializes distance 32768 little endian and forgets older matche
   CHECK(body.at(body.size() - 2) == high_bit);
   CHECK(body.back() == std::byte{});
   CHECK(decode_tokens(body, plain.size()) == plain);
+  CHECK(dacoexec::test::valid_body<dacoexec::detail::lz77::packed_body>(body, plain.size()) == plain);
   plain.insert(plain.begin() + 1, byte_b);
   CHECK(decode_tokens(encode_tokens(plain), plain.size()) == plain);
 }
@@ -193,6 +197,7 @@ TEST_CASE("LZ77 serializes distance 32768 little endian and forgets older matche
 TEST_CASE("LZ77 rejects short groups, invalid matches, unused flags and trailing input", "[lz77]")
 {
   auto const rejects = [](bytes const &body, std::size_t size) -> void {
+    CHECK(dacoexec::test::invalid_body<dacoexec::detail::lz77::packed_body>(body, size));
     CHECK_THROWS_MATCHES(
       decode_tokens(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   };
