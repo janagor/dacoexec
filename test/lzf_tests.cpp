@@ -4,6 +4,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/detail/lz/encode_block.hpp>
+#include <dacoexec/detail/lzf/block.hpp>
+#include <dacoexec/encoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/lzf_decoder.hpp>
@@ -178,4 +181,31 @@ TEST_CASE("LZF damaged packets have schedule-independent diagnostics", "[lzf]")
       }
     }
   }
+}
+
+TEST_CASE("LZF callback writer accepts a separate EOF at the exact limit", "[lzf]")
+{
+  constexpr std::size_t count = 8193;
+  bytes const plain(count, letter);
+  auto const expected = lzf::compress(plain);
+  auto remaining = std::span(plain);
+  auto read = [&](std::span<std::byte> page) -> dacoexec::read_result {
+    if (remaining.empty()) { return { .final_ = true }; }
+    page.front() = remaining.front();
+    remaining = remaining.subspan(1);
+    return { .count_ = 1 };
+  };
+  bytes actual;
+  auto write = [&](std::span<std::byte const> page) -> dacoexec::write_result {
+    actual.insert(actual.end(), page.begin(), page.end());
+    return { .accepted_ = page.size() };
+  };
+  auto const encoded = dacoexec::detail::lz::encode_block(read,
+    write,
+    lzf::limits{ .max_input_bytes_ = count, .max_output_bytes_ = expected.size() },
+    {},
+    dacoexec::detail::lzf::pack);
+  REQUIRE(encoded.has_value());
+  CHECK(encoded.value_if()->blocks_ == 1);
+  CHECK(actual == expected);
 }

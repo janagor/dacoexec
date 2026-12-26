@@ -4,17 +4,19 @@
 #include <cstddef>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lzf/format.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::lzf {
-[[nodiscard]] inline auto encode(std::span<std::byte const> input) -> std::vector<std::byte>
+[[nodiscard]] inline auto pack(std::span<std::byte const> input, std::vector<std::byte> &output) -> result<void>
 {
-  std::vector<std::byte> output;
+  output.clear();
   // A match saves at least one byte, paying for a possible extra literal run.
   auto const overhead = (input.size() / literal_limit) + static_cast<std::size_t>(input.size() % literal_limit != 0);
-  if (input.size() > output.max_size() - overhead) { throw exception(errc::numeric_overflow, "LZF block too large"); }
+  if (input.size() > output.max_size() - overhead) {
+    return result<void>::fail({ errc::numeric_overflow, field::payload_size });
+  }
   output.reserve(input.size() + overhead);
   std::size_t literals = 0;
   lz77::bounded_matcher<window, longest>(input, {}).parse([&](lz77::token const &next) -> void {
@@ -33,7 +35,7 @@ namespace dacoexec::detail::lzf {
     if (length >= extended) { output.push_back(static_cast<std::byte>(length - extended)); }
     output.push_back(static_cast<std::byte>(offset & ((1U << low_bits) - 1)));
   });
-  return output;
+  return result<void>::success();
 }
 
 }// namespace dacoexec::detail::lzf

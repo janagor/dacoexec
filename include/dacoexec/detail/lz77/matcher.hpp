@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/lz77/window.hpp>
-#include <dacoexec/error.hpp>
 #include <limits>
 #include <map>
 #include <span>
@@ -93,7 +92,8 @@ public:
   bounded_matcher(std::span<std::byte const> input, std::span<std::byte const> prefix)
     : history_(prefix.last(std::min(prefix.size(), window))), input_(input), end_(input.size())
   {
-    if (end_ > absent - history_.size()) { throw exception(errc::numeric_overflow, "LZ77 input too large"); }
+    // Only DEFLATE supplies a prefix. Its caller checks block + window
+    // before constructing the matcher. Other formats start at position zero.
     end_ += history_.size();
     previous_.resize(std::min(end_, window));
   }
