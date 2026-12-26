@@ -131,5 +131,25 @@ constexpr auto write_exp_golomb(Writer &out, std::uint64_t value, unsigned order
   return bit::write_low(out, value, order);
 }
 
+template<bit_output Writer> constexpr auto write_fibonacci(Writer &out, std::uint64_t value) -> result<void>
+{
+  if (value == 0) { return result<void>::fail({ errc::invalid_argument, field::input }); }
+  std::array<bool, weights.size()> digits{};
+  std::size_t width = weights.size();
+  while (weights.at(width - 1) > value) { --width; }
+  for (auto i = width; i > 0; --i) {
+    auto const weight = weights.at(i - 1);
+    if (weight <= value) {
+      digits.at(i - 1) = true;
+      value -= weight;
+    }
+  }
+  for (auto digit : std::span(digits).first(width)) {
+    auto const status = out.write_bit(digit);
+    if (!status.has_value()) { return status; }
+  }
+  return out.write_bit(true);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
