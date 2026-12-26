@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
+#include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
@@ -152,6 +154,7 @@ auto sample(unsigned log) -> bytes
 
 void reject(bytes const &body, std::size_t size = sample_size)
 {
+  CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size));
   CHECK_THROWS_MATCHES(payload::decode_payload(body, size),
     dacoexec::exception,
     dacoexec::test::error_is(dacoexec::errc::invalid_payload));
@@ -163,6 +166,7 @@ TEST_CASE("FSE accepts odd and even standalone blocks across all logs", "[fse]")
   for (unsigned log = payload::min_log; log <= payload::max_log; ++log) {
     auto const plain = sample(log);
     auto const body = fixture("log" + std::to_string(log) + ".body");
+    CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
     CHECK(payload::decode_payload(body, plain.size()) == plain);
     CHECK(payload::decode_payload(payload::encode_payload(plain), plain.size()) == plain);
     reject(body, plain.size() - 1);
@@ -173,6 +177,7 @@ TEST_CASE("FSE accepts odd and even standalone blocks across all logs", "[fse]")
     std::span(expected).subspan(body_offset, expected.size() - body_offset - end_size)));
   for (std::size_t size = 3; size < sample_size; ++size) {
     auto const plain = binary(size);
+    CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), size) == plain);
     CHECK(payload::decode_payload(payload::encode_payload(plain), size) == plain);
   }
 }

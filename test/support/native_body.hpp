@@ -50,7 +50,8 @@ auto unpack_body(std::span<std::byte const> input,
   auto const extra = frame.extra_size(std::max(input.size(), plain.size()));
   std::vector<std::byte> workspace(extra == 0 ? 0 : plain.size() + extra);
   auto const storage = extra == 0 ? plain : std::span(workspace);
-  // DPC1 can select ESC in four successive orders without fetching
+  // DFE1 initializes its decoder after staging. DPC1 can select
+  // ESC in four successive orders without fetching
   // a normalization byte. The next interval must emit or fail.
   constexpr unsigned max_escapes = 4;
   unsigned escapes = 0;

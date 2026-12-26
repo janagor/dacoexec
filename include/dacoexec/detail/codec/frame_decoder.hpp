@@ -107,6 +107,17 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
     return outcome::success(state_.final_ ? step_status::done : step_status::need_input);
   }
 
+  [[nodiscard]] auto missing_input() const noexcept -> outcome
+  {
+    if (!state_.final_) { return outcome::success(step_status::need_input); }
+    // Staged reverse fields can lag behind prefetched bytes. Physical
+    // truncation always names the first byte the caller could not supply.
+    std::uint64_t end = 0;
+    auto const checked = advance_bytes_as_bits(end, state_.progress_.input_bytes_);
+    if (auto const *error = checked.error_if()) { return outcome::fail(*error); }
+    return outcome::fail({ errc::truncated_archive, missing_field(), end });
+  }
+
   auto run(step_io pages, work_quota work) noexcept -> outcome
   {
     while (work != 0) {
@@ -115,7 +126,7 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
       case stage::signature:
       case stage::header:
       case stage::body: {
-        if (pages.input_.empty() && awaits_input()) { return pages.missing(errc::truncated_archive, missing_field()); }
+        if (pages.input_.empty() && awaits_input()) { return missing_input(); }
         auto const status = advance_input(pages);
         if (auto const *error = status.error_if()) { return outcome::fail(*error); }
         break;
