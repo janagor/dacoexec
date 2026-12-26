@@ -1,9 +1,9 @@
 # Integer range engine
 
-The internal `dacoexec::detail::arithmetic::range_encoder` and `range_decoder`
+The internal `dacoexec::detail::arithmetic::range_writer` and `range_code`
 operate on caller-supplied cumulative intervals. They do not count frequencies,
 choose symbols, serialize models, or frame archives. A fresh object starts an
-independent stream. The decoder borrows its input span.
+independent stream. The driver supplies bytes through `feed`.
 
 The internal archive adapter wraps static range blocks in [DAC1](dac1.md),
 using shared RAW fallback, bounded framing, and verified stream output.
@@ -34,23 +34,23 @@ engine, not a PPMd or LZMA codec.
 The decoder requires at least five bytes: a zero prefix followed by a four-byte
 big-endian code, strictly smaller than `0xFFFFFFFF`. For each symbol, compute
 `u = range / T` and `slot = code / u`; reject `slot >= T`. The caller finds the
-symbol interval containing `slot`, then calls `decode(C, f, T)`. The decoder
+symbol interval containing `slot`, then calls `select(C, f, T, position)`. The decoder
 sets `code -= u * C`, `range = u * f`, and while `range < 0x01000000` shifts
 range by eight and sets `code = (code << 8) | next_byte`. Missing input is an
-error; there is no implicit zero padding. `cumulative(T)` does not mutate state.
+error; there is no implicit zero padding. `cumulative(T, position)` does not mutate state.
 
 The symbol count is external: there is no end symbol. After exactly that many
-symbols the caller must call `finish()`, which requires all input consumed and
+symbols the caller must call `finish(remaining, position)`, which requires all input consumed and
 code zero. These checks do not replace a checksum or validate the model/count;
 some changes to data or symbol count can still form valid streams.
 
 The total bound ensures `u >= 1` after normalization. Products fit in 32 bits;
 low additions use 64 bits, with at most one carry bit. Low shifts explicitly
-retain only the low 32 bits. No floating point is used. Encoding and
-decoding after successful finalization, or finalizing twice, reports
+retain only the low 32 bits. No floating point is used. Reusing a
+finished range writer reports
 `errc::invalid_state`. Invalid model intervals report `errc::invalid_argument`;
 malformed, truncated, or trailing payloads report `errc::invalid_payload`.
-Discard an engine after an exception other than an argument validation failure.
+Reset the archive decoder after a failure.
 
 Golden vectors in `test/arithmetic_range_tests.cpp` freeze the byte convention,
 including delayed carries, normalization boundaries, and finalization.
@@ -95,16 +95,15 @@ The model owns fixed-size tables and allocates no memory. Updates adjust the
 cumulative entries after the changed symbol; lookup uses binary search. Tests
 check exact threshold behavior, odd and even rounding, repeated rescaling against
 an independent frequency history, and synchronization through the existing range
-engine. `adaptive_range_codec.hpp` combines this model with the same range
-encoder and decoder. Select `entropy_coder::adaptive_range` through the public
-facade, streaming options, views, or optional parallel options. DAC1 tag `02`
+engine. The DAC1 payload adapters use this model with the same range
+writer and incremental decoder. Select `entropy_coder::adaptive_range` through the public
+sequential or optional parallel encoder options. DAC1 tag `02`
 contains only the range payload, with no model metadata.
 
-`fenwick_adaptive_model.hpp` provides an alternative representation with the
+`fenwick_model.hpp` provides an alternative representation with the
 same initialization, updates and rescaling. Both expose `interval_for(symbol)`
 (cumulative, frequency, total) and member `find_symbol(slot)`, so callers need
-not depend on cumulative-table storage. The original array accessors and free
-`find_symbol` overloads remain available for internal compatibility.
+not depend on cumulative-table storage. The checked `adaptive_symbol` helper validates the slot.
 
 The tree stores one-based partial sums: prefix queries and updates take
 O(log 256), and symbol lookup uses binary lifting rather than repeated prefix
@@ -113,32 +112,28 @@ rule and threshold with the array model. Tests run the same model checks for
 both representations, compare arbitrary slots and every slot at checkpoints,
 and require identical encoded range payloads through repeated rescaling.
 The [model comparison](adaptive-model-comparison.md) measures isolated and
-combined transitions; the array remains the default internal model.
+combined transitions. DAC1 uses the Fenwick model.
 
 ## Static order-0 model
 
-`detail/arithmetic/range/static/model.hpp` reuses the shared 256-symbol
-`model::frequency_model` and its integer normalization. `make_static_model`
+DAC1 reuses the shared 256-symbol `model::entropy_table` and its integer
+normalization. `model::normalized_table`
 counts the input once, defaults to 12-bit precision (total 4096), and preserves
 positive frequencies for every observed byte. Absent symbols stay at zero.
 Empty input has no distribution and reports `invalid_argument`. Shared model
 precisions from 1 through 16 bits are supported when the alphabet fits.
 
-`static_range_codec.hpp` combines that immutable model with a fresh range
-engine per block. `encode_block(input, model)` reads the input once in forward
-order; counting and encoding a single-pass source require separate passes or
-caller-owned buffering. Encoding a symbol absent from the model reports
-`invalid_argument`. `decode_block(payload, model, count, limit)` checks the
-required explicit output limit before allocation and validates engine termination. An empty block
-can use an existing model and produces the engine's five zero bytes.
+The encoder counts and encodes a buffered frame in separate passes. The
+decoder checks the declared size against the output limit before expanding
+into scratch, then validates range termination before frame verification.
 
-Models and payloads are separate. `serialize_model` writes one precision byte,
+Models and payloads are separate. `entropy_output::sparse` writes one precision byte,
 a little-endian uint16 nonzero-entry count, then entries in ascending symbol
 order: one symbol byte and a little-endian uint16 frequency-minus-one. This
 matches the existing ANS metadata representation, including a single frequency
-of 65536 at 16-bit precision. `deserialize_model` accepts exactly one metadata
+of 65536 at 16-bit precision. `entropy_table::parse` accepts exactly one metadata
 span, rejects unsorted or duplicate entries, invalid totals, truncation and
-trailing bytes with `invalid_payload`. These helpers do not add archive framing.
+trailing bytes with `invalid_frame`. These helpers do not add archive framing.
 
 Decoding uses binary search over cumulative frequencies, skipping zero-width
 intervals. The optional `dacoexec_arithmetic_model_benchmarks` target compares
@@ -146,7 +141,7 @@ this with a 4096-entry byte lookup table and measures table construction
 separately. It queries identical, uniformly distributed cumulative slots for
 2-, 16-, and 256-symbol models, with uniform or skewed histograms.
 
-`make_symbol_lookup(model)` builds the optional direct table used by the
+The test driver `intervals::lookup(model)` builds the optional direct table used by the
 benchmarks. It uses one byte per cumulative slot: 256 bytes at precision 8,
 4 KiB at precision 12, and 64 KiB at precision 16. Tests compare its results
 against binary search for every slot at every supported precision.

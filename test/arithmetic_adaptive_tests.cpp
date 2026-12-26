@@ -1,11 +1,10 @@
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
+#include "support/range_cases.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/detail/arithmetic/range/adaptive/codec.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <iterator>
 #include <sstream>
@@ -15,10 +14,10 @@
 using dac_reader = dacoexec::arithmetic::decoder;
 
 namespace {
+namespace ranges_test = dacoexec::test::intervals;
 namespace impl = dacoexec::detail::arithmetic;
 namespace api = dacoexec::arithmetic;
 using bytes = std::vector<std::byte>;
-using dacoexec::test::error_is;
 constexpr auto adaptive = api::entropy_coder::adaptive_range;
 }// namespace
 
@@ -30,8 +29,8 @@ TEST_CASE("Adaptive range golden payload freezes initial probabilities and updat
   std::vector<unsigned> const golden{ 0, 65, 67, 16, 71, 200, 41, 27, 249, 222, 99, 133, 231, 152 };
   bytes expected;
   for (auto value : golden) { expected.push_back(static_cast<std::byte>(value)); }
-  CHECK(impl::encode_adaptive_block(input) == expected);
-  auto const decoded = impl::decode_adaptive_block(expected, input.size(), input.size());
+  CHECK(ranges_test::pack(input) == expected);
+  auto const decoded = ranges_test::decoded(expected, input.size());
   CHECK(std::ranges::equal(decoded, input | std::views::transform([](char c) { return static_cast<std::byte>(c); })));
 }
 
@@ -121,12 +120,11 @@ TEST_CASE("Adaptive model representations share range bytes across rescaling", "
       if (pattern == 1) { source[index] = static_cast<std::byte>(index % 256); }
       if (pattern == 2) { source[index] = static_cast<std::byte>((index / 8192) % 256); }
     }
-    auto const array_payload = impl::encode_adaptive_block(source);
-    auto const fenwick_payload = impl::encode_adaptive_block<impl::fenwick_adaptive_model>(source);
+    auto const array_payload = ranges_test::pack(source);
+    auto const fenwick_payload = ranges_test::pack<impl::fenwick_adaptive_model>(source);
     CHECK(array_payload == fenwick_payload);
-    CHECK(
-      impl::decode_adaptive_block<impl::fenwick_adaptive_model>(array_payload, source.size(), source.size()) == source);
-    CHECK(impl::decode_adaptive_block(fenwick_payload, source.size(), source.size()) == source);
+    CHECK(ranges_test::decoded<impl::fenwick_adaptive_model>(array_payload, source.size()) == source);
+    CHECK(ranges_test::decoded(fenwick_payload, source.size()) == source);
   }
 }
 
@@ -139,22 +137,22 @@ TEST_CASE("Adaptive range synchronizes unseen symbols and rescaling boundaries",
     for (std::size_t index = 32513; index < input.size(); ++index) {
       input[index] = static_cast<std::byte>(index % 256);
     }
-    auto const payload = impl::encode_adaptive_block(input);
-    CHECK(impl::decode_adaptive_block(payload, input.size(), input.size()) == input);
-    CHECK(impl::encode_adaptive_block(input) == payload);
+    auto const payload = ranges_test::pack(input);
+    CHECK(ranges_test::decoded(payload, input.size()) == input);
+    CHECK(ranges_test::pack(input) == payload);
   }
   std::istringstream source("new symbols: abcXYZ");
-  auto const payload = impl::encode_adaptive_block(
-    std::ranges::subrange(std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>()));
+  auto const payload =
+    ranges_test::pack(std::ranges::subrange(std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>()));
   std::string const expected = "new symbols: abcXYZ";
-  auto const output = impl::decode_adaptive_block(payload, expected.size(), expected.size());
+  auto const output = ranges_test::decoded(payload, expected.size());
   CHECK(std::ranges::equal(output, expected | std::views::transform([](char c) { return static_cast<std::byte>(c); })));
 }
 
 TEST_CASE("Adaptive DAC1 uses tag two without metadata and resets per frame", "[arithmetic][adaptive]")
 {
   bytes const block(4096, std::byte{ 'A' });
-  auto const payload = impl::encode_adaptive_block(block);
+  auto const payload = ranges_test::pack(block);
   auto const archive =
     dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(block, { .coder_ = adaptive });
   REQUIRE(archive.at(8) == std::byte{ 2 });
@@ -231,8 +229,6 @@ TEST_CASE("Adaptive DAC1 rejects corruption before committing a frame", "[arithm
   }
   CHECK(dacoexec::test::archive_error<dac_reader>(archive, { .max_output_bytes_ = 1023 })
         == dacoexec::errc::output_limit_exceeded);
-  CHECK_THROWS_MATCHES(
-    impl::decode_adaptive_block({}, 1024, 1023), dacoexec::exception, error_is(dacoexec::errc::output_limit_exceeded));
 }
 
 TEST_CASE("Adaptive estimation improves long changing distributions", "[arithmetic][adaptive]")

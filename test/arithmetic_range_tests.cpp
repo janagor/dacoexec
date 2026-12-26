@@ -1,12 +1,10 @@
-#include "error_test_utils.hpp"
+#include "support/range_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/code.hpp>
-#include <dacoexec/detail/arithmetic/range/decoder.hpp>
-#include <dacoexec/detail/arithmetic/range/encoder.hpp>
 #include <dacoexec/detail/arithmetic/range/writer.hpp>
 #include <dacoexec/result.hpp>
 #include <initializer_list>
@@ -18,6 +16,7 @@
 // Literals are explicit model intervals, golden bytes, and malformed inputs.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
+namespace ranges_test = dacoexec::test::intervals;
 namespace arithmetic = dacoexec::detail::arithmetic;
 
 auto bytes(std::initializer_list<unsigned> values) -> std::vector<std::byte>
@@ -36,9 +35,11 @@ struct interval
 
 auto encode(std::span<interval const> intervals) -> std::vector<std::byte>
 {
-  arithmetic::range_encoder encoder;
-  for (auto [cumulative, frequency, total] : intervals) { encoder.encode(cumulative, frequency, total); }
-  return encoder.finish();
+  arithmetic::range_writer encoder;
+  for (auto [cumulative, frequency, total] : intervals) {
+    ranges_test::valid(encoder.encode(cumulative, frequency, total));
+  }
+  return ranges_test::collect(encoder);
 }
 
 // Independent arbitrary-width lower endpoint, stored least-significant byte
@@ -69,30 +70,26 @@ auto reference_encode(std::span<interval const> intervals) -> std::vector<std::b
 
 void check_intervals(std::span<interval const> intervals, std::span<std::byte const> payload)
 {
-  arithmetic::range_decoder decoder(payload);
-  arithmetic::range_code stream;
-  auto const feed = [&]() -> void {
-    while (stream.needs_byte()) {
-      REQUIRE_FALSE(payload.empty());
-      REQUIRE(stream.feed(payload.front(), 0).has_value());
-      payload = payload.subspan(1);
-    }
-  };
-  feed();
-  for (auto [cumulative, frequency, total] : intervals) {
-    auto const incremental = stream.cumulative(total, { 0 });
-    REQUIRE(incremental.value_if());
-    REQUIRE(*incremental.value_if() == decoder.cumulative(total));
-    REQUIRE(stream.select(cumulative, frequency, total, { 0 }).has_value());
+  ranges_test::reader decoder{ payload };
+  for (auto [lower, frequency, total] : intervals) {
     auto const slot = decoder.cumulative(total);
-    REQUIRE(slot >= cumulative);
-    REQUIRE(slot - cumulative < frequency);
-    REQUIRE(decoder.cumulative(total) == slot);
-    decoder.decode(cumulative, frequency, total);
-    feed();
+    REQUIRE(slot.value_if());
+    REQUIRE(*slot.value_if() >= lower);
+    REQUIRE(*slot.value_if() - lower < frequency);
+    REQUIRE(ranges_test::valid(decoder.cumulative(total)) == *slot.value_if());
+    REQUIRE(decoder.decode(lower, frequency, total).has_value());
   }
-  decoder.finish();
-  REQUIRE(stream.finish(payload.size(), { 0 }).has_value());
+  REQUIRE(decoder.finish().has_value());
+}
+
+auto parse(std::span<interval const> intervals, std::span<std::byte const> payload) -> dacoexec::result<void>
+{
+  ranges_test::reader decoder{ payload };
+  for (auto [lower, frequency, total] : intervals) {
+    auto const status = decoder.decode(lower, frequency, total);
+    if (!status.has_value()) { return status; }
+  }
+  return decoder.finish();
 }
 
 auto make_intervals(std::span<unsigned const> symbols, std::span<std::uint32_t const> cumulative)
@@ -167,14 +164,14 @@ TEST_CASE("Range engine decodes explicit cumulative tables", "[arithmetic][range
     auto const intervals = make_intervals(symbols, table);
     auto const payload = encode(intervals);
     REQUIRE(encode(intervals) == payload);
-    arithmetic::range_decoder decoder(payload);
+    ranges_test::reader decoder(payload);
     for (auto symbol : symbols) {
-      auto const slot = decoder.cumulative(table.back());
+      auto const slot = ranges_test::valid(decoder.cumulative(table.back()));
       auto const decoded = std::upper_bound(table.begin(), table.end(), slot) - table.begin() - 1;
       REQUIRE(static_cast<unsigned>(decoded) == symbol);
-      decoder.decode(table[symbol], table[symbol + 1] - table[symbol], table.back());
+      ranges_test::valid(decoder.decode(table[symbol], table[symbol + 1] - table[symbol], table.back()));
     }
-    decoder.finish();
+    REQUIRE(decoder.finish().has_value());
   }
 
   // Exercise every byte, with an explicitly supplied uniform 256-symbol table.
@@ -259,8 +256,8 @@ TEST_CASE("Range engine supports changing totals and extreme intervals", "[arith
 
 TEST_CASE("Range engine rejects invalid intervals and finalized use", "[arithmetic][range]")
 {
-  arithmetic::range_encoder encoder;
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
+  arithmetic::range_writer encoder;
+  auto const invalid = dacoexec::errc::invalid_argument;
   std::array const invalid_intervals{ interval{ 0, 1, 0 },
     interval{ 0, 0, 2 },
     interval{ 2, 1, 2 },
@@ -268,51 +265,52 @@ TEST_CASE("Range engine rejects invalid intervals and finalized use", "[arithmet
     interval{ 0, 1, 0x1000001 },
     interval{ 1, std::numeric_limits<std::uint32_t>::max(), 2 } };
   auto const empty = bytes({ 0, 0, 0, 0, 0 });
-  arithmetic::range_decoder decoder(empty);
+  ranges_test::reader decoder(empty);
   for (auto [cumulative, frequency, total] : invalid_intervals) {
-    REQUIRE_THROWS_MATCHES(encoder.encode(cumulative, frequency, total), dacoexec::exception, invalid);
-    REQUIRE_THROWS_MATCHES(decoder.decode(cumulative, frequency, total), dacoexec::exception, invalid);
+    REQUIRE(encoder.encode(cumulative, frequency, total).error_if()->code_ == invalid);
+    REQUIRE(decoder.decode(cumulative, frequency, total).error_if()->code_ == invalid);
   }
-  REQUIRE_THROWS_MATCHES(decoder.cumulative(0), dacoexec::exception, invalid);
-  REQUIRE_THROWS_MATCHES(decoder.cumulative(0x1000001), dacoexec::exception, invalid);
-  REQUIRE(encoder.finish() == empty);
-  decoder.finish();
-  auto const finished = dacoexec::test::error_is(dacoexec::errc::invalid_state);
-  REQUIRE_THROWS_MATCHES(encoder.finish(), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(encoder.encode(0, 1, 2), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(decoder.finish(), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(decoder.cumulative(2), dacoexec::exception, finished);
-  REQUIRE_THROWS_MATCHES(decoder.decode(0, 1, 2), dacoexec::exception, finished);
+  REQUIRE(decoder.cumulative(0).error_if()->code_ == invalid);
+  REQUIRE(decoder.cumulative(0x1000001).error_if()->code_ == invalid);
+  REQUIRE(ranges_test::collect(encoder) == empty);
+  REQUIRE(decoder.finish().has_value());
+  auto const finished = dacoexec::errc::invalid_state;
+  std::vector<std::byte> output;
+  REQUIRE(encoder.finish(output).error_if()->code_ == finished);
+  REQUIRE(encoder.encode(0, 1, 2).error_if()->code_ == finished);
+  REQUIRE(decoder.finish().error_if()->code_ == finished);
+  REQUIRE(decoder.cumulative(2).error_if()->code_ == finished);
+  REQUIRE(decoder.decode(0, 1, 2).error_if()->code_ == finished);
 }
 
 TEST_CASE("Range engine rejects malformed payload and termination", "[arithmetic][range]")
 {
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_payload);
+  auto const invalid = dacoexec::errc::invalid_payload;
   auto const payload = bytes({ 0, 0x68, 0xff, 0xff, 0xfc, 0 });
   std::array const cumulative{ 0U, 1U, 2U };
   std::array const symbols{ 0U, 1U, 1U, 0U, 1U, 0U, 0U, 1U };
   auto const intervals = make_intervals(symbols, cumulative);
   for (std::size_t size = 0; size < payload.size(); ++size) {
-    REQUIRE_THROWS_MATCHES(check_intervals(intervals, std::span(payload).first(size)), dacoexec::exception, invalid);
+    REQUIRE(parse(intervals, std::span(payload).first(size)).error_if()->code_ == invalid);
   }
   auto trailing = payload;
   trailing.push_back(std::byte{ 0 });
-  REQUIRE_THROWS_MATCHES(check_intervals(intervals, trailing), dacoexec::exception, invalid);
+  REQUIRE(parse(intervals, trailing).error_if()->code_ == invalid);
   auto bad_prefix = payload;
   bad_prefix.front() = std::byte{ 1 };
-  REQUIRE_THROWS_MATCHES(arithmetic::range_decoder{ bad_prefix }, dacoexec::exception, invalid);
+  REQUIRE(ranges_test::reader{ bad_prefix }.normalize().error_if()->code_ == invalid);
   auto const bad_initial = bytes({ 0, 0xff, 0xff, 0xff, 0xff });
-  REQUIRE_THROWS_MATCHES(arithmetic::range_decoder{ bad_initial }, dacoexec::exception, invalid);
+  REQUIRE(ranges_test::reader{ bad_initial }.normalize().error_if()->code_ == invalid);
   auto const bad_terminal = bytes({ 0, 0, 0, 0, 1 });
-  arithmetic::range_decoder terminal(bad_terminal);
-  REQUIRE_THROWS_MATCHES(terminal.finish(), dacoexec::exception, invalid);
-  arithmetic::range_decoder wrong_interval(payload);
-  REQUIRE_THROWS_MATCHES(wrong_interval.decode(1, 1, 2), dacoexec::exception, invalid);
+  ranges_test::reader terminal(bad_terminal);
+  REQUIRE(terminal.finish().error_if()->code_ == invalid);
+  ranges_test::reader wrong_interval(payload);
+  REQUIRE(wrong_interval.decode(1, 1, 2).error_if()->code_ == invalid);
   // Valid initial code in the division remainder, outside all symbol intervals.
   auto const remainder = bytes({ 0, 0xff, 0xff, 0xff, 0xfe });
-  arithmetic::range_decoder outside(remainder);
-  REQUIRE_THROWS_MATCHES(outside.cumulative(2), dacoexec::exception, invalid);
-  REQUIRE_THROWS_MATCHES(outside.decode(1, 1, 2), dacoexec::exception, invalid);
+  ranges_test::reader outside(remainder);
+  REQUIRE(outside.cumulative(2).error_if()->code_ == invalid);
+  REQUIRE(outside.decode(1, 1, 2).error_if()->code_ == invalid);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

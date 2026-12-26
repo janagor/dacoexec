@@ -1,9 +1,8 @@
+#include "support/range_cases.hpp"
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/model.hpp>
-#include <dacoexec/detail/arithmetic/range/decoder.hpp>
-#include <dacoexec/detail/arithmetic/range/encoder.hpp>
 
 #include <array>
 #include <numeric>
@@ -12,6 +11,7 @@
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
+namespace ranges_test = dacoexec::test::intervals;
 namespace arithmetic = dacoexec::detail::arithmetic;
 
 template<class Model> void check_intervals(Model const &probabilities)
@@ -36,13 +36,13 @@ template<class Model = arithmetic::adaptive_model>
 auto encode(std::vector<std::uint8_t> const &input) -> std::vector<std::byte>
 {
   Model probabilities;
-  arithmetic::range_encoder encoder;
+  arithmetic::range_writer encoder;
   for (auto symbol : input) {
     auto const interval = probabilities.interval_for(symbol);
-    encoder.encode(interval.cumulative_, interval.frequency_, interval.total_);
+    ranges_test::valid(encoder.encode(interval.cumulative_, interval.frequency_, interval.total_));
     probabilities.update(symbol);
   }
-  return encoder.finish();
+  return ranges_test::collect(encoder);
 }
 }// namespace
 
@@ -150,16 +150,17 @@ TEMPLATE_TEST_CASE("Adaptive models synchronize through the existing range engin
   REQUIRE(payload == encode<arithmetic::fenwick_adaptive_model>(input));
   REQUIRE(encode<TestType>(input) == payload);
   TestType probabilities;
-  arithmetic::range_decoder decoder(payload);
+  ranges_test::reader decoder(payload);
   for (auto expected : input) {
     auto const symbol =
-      *arithmetic::adaptive_symbol(probabilities, decoder.cumulative(probabilities.total())).value_if();
+      *arithmetic::adaptive_symbol(probabilities, ranges_test::valid(decoder.cumulative(probabilities.total())))
+         .value_if();
     REQUIRE(symbol == expected);
     auto const interval = probabilities.interval_for(symbol);
-    decoder.decode(interval.cumulative_, interval.frequency_, interval.total_);
+    ranges_test::valid(decoder.decode(interval.cumulative_, interval.frequency_, interval.total_));
     probabilities.update(symbol);
   }
-  decoder.finish();
+  ranges_test::valid(decoder.finish());
   REQUIRE(encode<TestType>({}) == std::vector<std::byte>(5, std::byte{ 0 }));
   TestType fresh;
   REQUIRE(fresh.total() == 256);

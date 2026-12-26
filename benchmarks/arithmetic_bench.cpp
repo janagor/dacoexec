@@ -1,13 +1,12 @@
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
+#include "../test/support/range_cases.hpp"
 #include "fixtures.hpp"
 #include <benchmark/benchmark.h>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/detail/arithmetic/range/adaptive/codec.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
-#include <dacoexec/detail/arithmetic/range/static/codec.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 
@@ -24,6 +23,7 @@
 #include <vector>
 
 namespace {
+namespace ranges_test = dacoexec::test::intervals;
 namespace arithmetic = dacoexec::detail::arithmetic;
 namespace model = dacoexec::detail::model;
 enum class stage { histogram, normalization, encode, decode, serialize };
@@ -79,38 +79,38 @@ void micro(benchmark::State &state, stage operation)
 {
   auto const input =
     fixtures::make(static_cast<std::size_t>(state.range(0)), static_cast<fixtures::dataset>(state.range(1)));
-  auto const counts = model::count_frequencies(input);
-  auto const probabilities = model::make_model(counts);
-  auto const payload = arithmetic::encode_block(input, probabilities);
-  auto const metadata = arithmetic::serialize_model(probabilities);
-  if (arithmetic::decode_block(payload, probabilities, input.size(), input.size()) != input) {
+  auto const counts = ranges_test::count(input);
+  auto const probabilities = ranges_test::from_counts(counts);
+  auto const payload = ranges_test::pack(input, probabilities);
+  auto const metadata = ranges_test::metadata(probabilities);
+  if (ranges_test::decoded(payload, input.size(), probabilities) != input) {
     state.SkipWithError("Range block round trip failed");
     return;
   }
   for (auto unused : state) {
     switch (operation) {
     case stage::histogram: {
-      auto output = model::count_frequencies(input);
+      auto output = ranges_test::count(input);
       benchmark::DoNotOptimize(output);
       break;
     }
     case stage::normalization: {
-      auto output = model::make_model(counts);
+      auto output = ranges_test::from_counts(counts);
       benchmark::DoNotOptimize(output);
       break;
     }
     case stage::encode: {
-      auto output = arithmetic::encode_block(input, probabilities);
+      auto output = ranges_test::pack(input, probabilities);
       benchmark::DoNotOptimize(output);
       break;
     }
     case stage::decode: {
-      auto output = arithmetic::decode_block(payload, probabilities, input.size(), input.size());
+      auto output = ranges_test::decoded(payload, input.size(), probabilities);
       benchmark::DoNotOptimize(output);
       break;
     }
     case stage::serialize: {
-      auto output = arithmetic::serialize_model(probabilities);
+      auto output = ranges_test::metadata(probabilities);
       benchmark::DoNotOptimize(output);
       break;
     }
@@ -130,15 +130,13 @@ template<class Model> void adaptive_micro(benchmark::State &state, bool decoding
 {
   auto const input =
     fixtures::make(static_cast<std::size_t>(state.range(0)), static_cast<fixtures::dataset>(state.range(1)));
-  auto const payload = arithmetic::encode_adaptive_block<Model>(input);
-  if (payload != arithmetic::encode_adaptive_block(input)
-      || arithmetic::decode_adaptive_block<Model>(payload, input.size(), input.size()) != input) {
+  auto const payload = ranges_test::pack<Model>(input);
+  if (payload != ranges_test::pack(input) || ranges_test::decoded<Model>(payload, input.size()) != input) {
     state.SkipWithError("Adaptive range model compatibility or round trip failed");
     return;
   }
   for (auto unused : state) {
-    auto output = decoding ? arithmetic::decode_adaptive_block<Model>(payload, input.size(), input.size())
-                           : arithmetic::encode_adaptive_block<Model>(input);
+    auto output = decoding ? ranges_test::decoded<Model>(payload, input.size()) : ranges_test::pack<Model>(input);
     benchmark::DoNotOptimize(output);
   }
   throughput(state, input.size());
