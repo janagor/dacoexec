@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/detail/lzss/input_frame.hpp>
+#include <dacoexec/detail/lzss/pack.hpp>
 #include <dacoexec/detail/lzss/tokens.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lzss.hpp>
@@ -140,4 +141,19 @@ TEST_CASE("DSS1 uses RAW on ties and verifies independent frames before publicat
   CHECK(bad.error_if()->code_ == dacoexec::errc::invalid_payload);
   CHECK(sink.data_ == bytes(sample_size, letter));
   CHECK(dacoexec::test::archive_error<lzss::decoder>(fixture("flags.dss")) == dacoexec::errc::invalid_payload);
+}
+
+TEST_CASE("lzss packs exact and undersized candidate buffers against independent byte layouts", "[lzss]")
+{
+  constexpr std::size_t trials = 65;
+  for (std::size_t i = 1; i < trials; ++i) {
+    bytes plain(i);
+    for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
+    auto const expected = dacoexec::detail::lzss::encode_tokens(plain);
+    bytes actual(expected.size(), std::byte{ 0xff });
+    REQUIRE(dacoexec::detail::lzss::pack(plain, actual) == expected.size());
+    REQUIRE(actual == expected);
+    CHECK(dacoexec::test::valid_body<dacoexec::detail::lzss::packed_body>(actual, plain.size()) == plain);
+    REQUIRE(dacoexec::detail::lzss::pack(plain, std::span(actual).first(actual.size() - 1)) == 0);
+  }
 }
