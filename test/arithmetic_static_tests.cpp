@@ -1,6 +1,9 @@
 #include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <dacoexec/detail/arithmetic/binary/codec.hpp>
+#include <dacoexec/detail/arithmetic/binary/probabilities.hpp>
 #include <dacoexec/detail/arithmetic/range/static/codec.hpp>
+#include <dacoexec/detail/model/entropy_output.hpp>
 #include <dacoexec/detail/model/entropy_table.hpp>
 
 #include <array>
@@ -293,6 +296,33 @@ TEST_CASE("DAC1 sparse model accepts every split and names the offending field",
       CHECK(*rejected.error_if() == failure{ errc::invalid_frame, field::normalized_counts, 168 + 8 * offset });
     }
   }
+}
+
+TEST_CASE("DAC1 normalized metadata matches independent block helpers", "[arithmetic][model]")
+{
+  model::entropy_output output;
+  model::entropy_table table;
+  for (auto count : { 1U, 2U, 127U, 256U }) {
+    std::vector<std::byte> source;
+    for (unsigned symbol = 0; symbol < count; ++symbol) {
+      source.insert(source.end(), 1 + symbol % 5, static_cast<std::byte>(symbol));
+    }
+    for (auto precision : { 8U, 12U, 16U }) {
+      auto const expected = arithmetic::make_static_model(source, precision);
+      REQUIRE(model::normalized_table(source, table, precision).has_value());
+      CHECK(table.frequencies_ == expected.frequencies());
+      output.sparse(table);
+      CHECK(std::ranges::equal(output.bytes(), arithmetic::serialize_model(expected)));
+      auto const fixed = arithmetic::binary_probabilities(source, precision);
+      REQUIRE(fixed.value_if());
+      REQUIRE(arithmetic::binary_metadata(*fixed.value_if(), output).has_value());
+      CHECK(std::ranges::equal(
+        output.bytes(), arithmetic::serialize_binary_model(arithmetic::make_binary_model(source, precision))));
+    }
+  }
+  CHECK_FALSE(arithmetic::binary_probabilities({}, 0).has_value());
+  CHECK_FALSE(arithmetic::binary_metadata({ 0, 1 }, output).has_value());
+  CHECK_FALSE(model::normalized_table({}, table).has_value());
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
