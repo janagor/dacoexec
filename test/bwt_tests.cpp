@@ -46,6 +46,11 @@ auto check_rotations(bytes input) -> void
     last.push_back(rotation.back());
   }
   REQUIRE(impl::rotation_order(input) == offsets);
+  bytes column(input.size());
+  auto const row = impl::write_column(input, column);
+  REQUIRE(row.value_if());
+  REQUIRE(*row.value_if() == primary);
+  REQUIRE(column == last);
   auto const result = dacoexec::bwt::transform(input);
   REQUIRE(result.last_column_ == last);
   REQUIRE(result.primary_index_ == primary);
@@ -142,4 +147,18 @@ TEST_CASE("BWT inversion validates both capacities before publishing", "[bwt]")
   REQUIRE(dacoexec::bwt::inverse(column, 0, output, storage).has_value());
   CHECK(output == bytes{ byte{}, byte{ 1 }, byte{ 2 } });
   CHECK(dacoexec::bwt::workspace_size(impl::block_limit + 1) == 0);
+}
+
+TEST_CASE("BWT forward checks capacity before writing the last column", "[bwt]")
+{
+  bytes const input{ byte{ 1 }, byte{} };
+  bytes output(3, byte{ 2 });
+  auto const short_column = impl::write_column(input, std::span(output).first(1));
+  REQUIRE(short_column.error_if());
+  CHECK(*short_column.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
+  CHECK(output == bytes(3, byte{ 2 }));
+  auto const row = impl::write_column(input, output);
+  REQUIRE(row.value_if());
+  CHECK(*row.value_if() == 1);
+  CHECK(output == bytes{ byte{ 1 }, byte{}, byte{ 2 } });
 }

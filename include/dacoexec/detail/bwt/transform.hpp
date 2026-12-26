@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <dacoexec/detail/bwt/inverse.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
@@ -87,16 +88,36 @@ struct block
   std::uint32_t primary_index_{};
 };
 
+inline auto emit_column(std::span<std::byte const> input, indices const &order, auto emit) -> std::uint32_t
+{
+  std::uint32_t row = 0;
+  std::uint32_t primary = 0;
+  for (auto offset : order) {
+    if (offset == 0) { primary = row; }
+    emit(offset == 0 ? input.back() : input.subspan(offset - 1).front());
+    ++row;
+  }
+  return primary;
+}
+
 [[nodiscard]] inline auto transform_block(std::span<std::byte const> input) -> block
 {
   auto const order = rotation_order(input);
-  block result;
-  result.last_column_.reserve(input.size());
-  for (auto offset : order) {
-    if (offset == 0) { result.primary_index_ = static_cast<std::uint32_t>(result.last_column_.size()); }
-    result.last_column_.push_back(offset == 0 ? input.back() : input.subspan(offset - 1).front());
-  }
-  return result;
+  block output;
+  output.last_column_.reserve(input.size());
+  output.primary_index_ =
+    emit_column(input, order, [&](std::byte value) -> void { output.last_column_.push_back(value); });
+  return output;
+}
+
+[[nodiscard]] inline auto write_column(std::span<std::byte const> input, std::span<std::byte> output)
+  -> result<std::uint32_t>
+{
+  using outcome = result<std::uint32_t>;
+  if (input.size() > block_limit) { return outcome::fail({ errc::invalid_argument, field::plain_size }); }
+  if (output.size() < input.size()) { return outcome::fail({ errc::capacity_exceeded, field::output }); }
+  auto next = output.begin();
+  return outcome::success(emit_column(input, rotation_order(input), [&](std::byte value) -> void { *next++ = value; }));
 }
 
 [[nodiscard]] inline auto transform(std::span<std::byte const> input) -> block
