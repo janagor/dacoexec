@@ -1,6 +1,7 @@
 #include "support/encode_cases.hpp"
 #include "support/lz4_linked.hpp"
 #include "support/lz_cases.hpp"
+#include "support/lz_contract.hpp"
 #include "support/lz_schedules.hpp"
 #include "support/lz_writer.hpp"
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <dacoexec/detail/lz4/input_block.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz4.hpp>
+#include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -158,7 +160,9 @@ TEST_CASE("LZ4 can emit the largest offset and never wraps the next one", "[lz4]
 
 TEST_CASE("LZ4 block boundaries and independent limits come from the caller", "[lz4]")
 {
-
+  bytes const literals{ tail, letter, letter, letter, letter, letter };
+  dacoexec::test::check_raw_block_limit<dacoexec::lz4::block_decoder>(
+    literals, dacoexec::field::literal_length, std::span(literals).subspan(1));
   constexpr std::size_t count = 300;
   std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "lz4" / "repeat.bin", std::ios::binary);
   REQUIRE(file.is_open());

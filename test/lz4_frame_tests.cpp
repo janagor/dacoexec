@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/input_descriptor.hpp>
@@ -18,6 +19,7 @@
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz4.hpp>
+#include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -392,6 +394,91 @@ TEST_CASE("LZ4 rejects damaged blocks before publishing and streams history acro
   CHECK(plain.at(180000) == std::byte{ 'B' });
   CHECK(plain.at(180006) == std::byte{ 'B' });
   CHECK(plain.back() == std::byte{ 'Z' });
+}
+
+TEST_CASE("LZ4 checks the block maximum before reading the first block", "[lz4][frame]")
+{
+  wrapped::decoder decoder;
+  for (auto limit : { 0U, 4194305U }) {
+    wrapped::limits const invalid{ .max_block_size_ = limit };
+    CHECK(wrapped::decoder::workspace_size(invalid) == 0);
+    auto const reset = decoder.reset(invalid, {});
+    REQUIRE(reset.error_if());
+    CHECK(*reset.error_if() == dacoexec::failure{ errc::invalid_argument, dacoexec::field::limits });
+    auto const inactive = decoder.step({}, true, {}, 1);
+    REQUIRE(inactive.error_if());
+    CHECK(inactive.error_if()->code_ == errc::invalid_state);
+  }
+  auto const wire = pack(bytes{ std::byte{ 'A' } });
+  REQUIRE(wire.at(5) == std::byte{ 0x40 });
+  constexpr wrapped::limits short_limit{ .max_block_size_ = 65535 };
+  bytes scratch(wrapped::decoder::workspace_size(short_limit));
+  bytes output(1);
+  REQUIRE(decoder.reset(short_limit, scratch).has_value());
+  auto const failed = decoder.step(wire, true, output, 64);
+  REQUIRE(failed.error_if());
+  CHECK(*failed.error_if() == dacoexec::failure{ errc::capacity_exceeded, dacoexec::field::window, 40 });
+  CHECK(decoder.progress().input_bytes_ == 7);
+  CHECK(decoder.progress().decoded_bytes_ == 0);
+  CHECK(decoder.progress().delivered_bytes_ == 0);
+}
+
+TEST_CASE("LZ4 content checks advance only a contiguous verified prefix", "[lz4][frame]")
+{
+  auto const checked = pack(bytes{ std::byte{ 'A' } });
+  REQUIRE(checked.at(4) == std::byte{ 0x64 });
+  constexpr wrapped::limits limits{ .max_block_size_ = 65536 };
+  wrapped::decoder decoder;
+  bytes scratch(wrapped::decoder::workspace_size(limits));
+  bytes output(1);
+  REQUIRE(decoder.reset(limits, scratch).has_value());
+  auto const incomplete = decoder.step(std::span(checked).first(checked.size() - 1), false, output, 64);
+  REQUIRE(incomplete.value_if());
+  CHECK(*incomplete.value_if() == dacoexec::step_status::need_input);
+  CHECK(output.front() == std::byte{ 'A' });
+  CHECK(decoder.progress().delivered_bytes_ == 1);
+  CHECK(decoder.progress().verified_bytes_ == 0);
+  CHECK(decoder.progress().frames_ == 0);
+  auto const complete = decoder.step(std::span(checked).last(1), false, {}, 64);
+  REQUIRE(complete.value_if());
+  CHECK(*complete.value_if() == dacoexec::step_status::need_input);
+  CHECK(decoder.progress().verified_bytes_ == 1);
+  CHECK(decoder.progress().frames_ == 1);
+
+  SECTION("A damaged second checksum preserves the verified first frame")
+  {
+    auto damaged = checked;
+    damaged.back() ^= std::byte{ 1 };
+    auto const failed = decoder.step(damaged, true, output, 64);
+    REQUIRE(failed.error_if());
+    CHECK(*failed.error_if()
+          == dacoexec::failure{
+            errc::checksum_mismatch, dacoexec::field::checksum, (checked.size() + damaged.size() - 4) * 8 });
+    CHECK(decoder.progress().delivered_bytes_ == 2);
+    CHECK(decoder.progress().verified_bytes_ == 1);
+    CHECK(decoder.progress().frames_ == 1);
+  }
+
+  SECTION("A later content checksum cannot verify an intervening unchecked frame")
+  {
+    auto unchecked = header(impl::version, 1);
+    append(unchecked, 0x80000001);
+    unchecked.push_back(std::byte{ 'B' });
+    append(unchecked, 0);
+    auto const middle = decoder.step(unchecked, false, output, 64);
+    REQUIRE(middle.value_if());
+    CHECK(*middle.value_if() == dacoexec::step_status::need_input);
+    CHECK(output.front() == std::byte{ 'B' });
+    CHECK(decoder.progress().delivered_bytes_ == 2);
+    CHECK(decoder.progress().verified_bytes_ == 1);
+    auto const done = decoder.step(checked, true, output, 64);
+    REQUIRE(done.value_if());
+    CHECK(*done.value_if() == dacoexec::step_status::done);
+    CHECK(output.front() == std::byte{ 'A' });
+    CHECK(decoder.progress().frames_ == 3);
+    CHECK(decoder.progress().delivered_bytes_ == 3);
+    CHECK(decoder.progress().verified_bytes_ == 1);
+  }
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

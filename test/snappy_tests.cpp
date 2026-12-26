@@ -1,5 +1,6 @@
 #include "support/encode_cases.hpp"
 #include "support/lz_cases.hpp"
+#include "support/lz_contract.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <dacoexec/detail/snappy/input_block.hpp>
 #include <dacoexec/detail/snappy/prefix.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/snappy_decoder.hpp>
 #include <initializer_list>
@@ -69,6 +71,8 @@ TEST_CASE("Snappy collection stops after one excess byte at the smaller input li
 
 TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
 {
+  dacoexec::test::check_raw_block_limit<dacoexec::snappy::block_decoder>(
+    wire({ 5, 0, 65, 1, 1 }), dacoexec::field::plain_size, bytes(5, std::byte{ 65 }));
   for (auto count : { 0U, 127U, 128U, 16383U, 16384U, 0xffffffffU }) {
     bytes prefix;
     raw::write_size(prefix, count);
