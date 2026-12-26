@@ -6,10 +6,13 @@
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/parallel_decoder.hpp>
 #include <dacoexec/detail/arithmetic/payload.hpp>
+#include <dacoexec/detail/codec/checked_encode_source.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
+#include <dacoexec/encoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <random>
 #include <span>
 #include <string>
@@ -179,5 +182,74 @@ TEST_CASE("DAC1 capped candidates reproduce complete legacy frame bytes", "[arit
         CHECK(std::ranges::equal(output.bytes_, std::span(expected).subspan(8, expected.size() - 21)));
       }
     }
+  }
+}
+
+TEST_CASE("DAC1 staged writes and workers share profile checks before the header", "[arithmetic][compatibility]")
+{
+  namespace impl = dacoexec::detail::arithmetic;
+  namespace codec = dacoexec::detail::codec;
+  using coder = dacoexec::arithmetic::entropy_coder;
+
+  struct options
+  {
+    std::size_t block_size_ = 1024;
+    coder coder_ = coder::static_range;
+    std::uint64_t max_input_bytes_ = 4096;
+    std::uint64_t max_output_bytes_ = 8192;
+  };
+
+  struct sink
+  {
+    std::vector<std::byte> bytes_;
+
+    void write(std::span<std::byte const> page) { bytes_.insert(bytes_.end(), page.begin(), page.end()); }
+  };
+
+  std::vector<std::byte> const plain(2200);
+  for (auto selected :
+    { coder::static_range, coder::adaptive_range, coder::binary, coder::context_binary, static_cast<coder>(255) }) {
+    options const opts{ .coder_ = selected };
+    auto page = std::span(plain);
+    auto read = [&](std::span<std::byte> target) -> dacoexec::read_result {
+      auto const part = page.first(std::min(page.size(), std::min(target.size(), std::size_t{ 19 })));
+      std::ranges::copy(part, target.begin());
+      page = page.subspan(part.size());
+      return { .count_ = part.size(), .final_ = part.empty() };
+    };
+    sink direct;
+    auto write = [&](std::span<std::byte const> part) -> dacoexec::write_result {
+      direct.write(part);
+      return { .accepted_ = part.size() };
+    };
+    auto const encoded = codec::encode_archive<impl::packed_candidate, impl::signature>(read, write, opts, {});
+    sink batch;
+    codec::checked_encode_source<decltype(page), sink, impl::packed_candidate, impl::signature, options> source{
+      std::span(plain), &batch, opts
+    };
+    source.initialize();
+    if (selected > coder::context_binary) {
+      REQUIRE(source.diagnostic_);
+      REQUIRE(encoded.error_if());
+      CHECK(*source.diagnostic_ == *encoded.error_if());
+      CHECK(source.diagnostic_->code_ == dacoexec::errc::unsupported_coder);
+      CHECK(page.size() == plain.size());
+      CHECK(batch.bytes_.empty());
+      CHECK(direct.bytes_.empty());
+      continue;
+    }
+    REQUIRE(encoded.has_value());
+    REQUIRE_FALSE(source.diagnostic_);
+    while (auto block = source.next()) {
+      auto staged = codec::prepare_frame<impl::packed_candidate, options>{ opts }(std::move(*block));
+      REQUIRE_FALSE(staged.diagnostic_);
+      source.commit(std::move(staged));
+    }
+    auto const stats = source.finish();
+    REQUIRE_FALSE(source.diagnostic_);
+    CHECK(stats.frames_ == 3);
+    CHECK(batch.bytes_ == direct.bytes_);
+    CHECK(
+      batch.bytes_ == dacoexec::arithmetic::compress(plain, { .block_size_ = opts.block_size_, .coder_ = selected }));
   }
 }

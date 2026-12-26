@@ -27,11 +27,20 @@ template<class Payload> struct staged_frame
   std::optional<failure> diagnostic_;
 };
 
-template<class Payload> struct prepare_frame
+struct default_profile
 {
+};
+
+template<class Payload, class Options = default_profile> struct prepare_frame
+{
+  Options options_{};
+
   auto operator()(byte_block block) const -> staged_frame<Payload>
   {
     staged_frame<Payload> output;
+    if constexpr (requires { output.frame_.candidate_.configure(options_); }) {
+      output.frame_.candidate_.configure(options_);
+    }
     auto const status = output.frame_.prepare(block.bytes_);
     if (auto const *error = status.error_if()) {
       output.diagnostic_ = *error;
@@ -71,6 +80,13 @@ struct checked_encode_source
     if (options_.block_size_ == 0 || options_.block_size_ > native_max_frame) {
       diagnostic_ = failure{ errc::invalid_argument, field::limits };
       return;
+    }
+    if constexpr (requires { Payload::validate(options_); }) {
+      auto const valid = Payload::validate(options_);
+      if (auto const *error = valid.error_if()) {
+        diagnostic_ = *error;
+        return;
+      }
     }
     auto const status = write(signature);
     if (auto const *error = status.error_if()) {

@@ -72,8 +72,16 @@ template<class Payload, native_signature signature>
 auto encode_archive(encode_source auto &source, encode_sink auto &sink, auto options, std::stop_token const &stop)
   -> encode_result
 {
-  return encode_stream(source, sink, options, stop, { .maximum_ = native_max_frame }, [](auto output) -> auto {
-    return archive_writer<decltype(output), Payload, signature>{ .destination_ = output };
+  if constexpr (requires { Payload::validate(options); }) {
+    auto const checked = Payload::validate(options);
+    if (auto const *error = checked.error_if()) { return encode_result::fail(*error); }
+  }
+  return encode_stream(source, sink, options, stop, { .maximum_ = native_max_frame }, [&](auto output) -> auto {
+    archive_writer<decltype(output), Payload, signature> writer{ .destination_ = output };
+    if constexpr (requires { writer.frame_.candidate_.configure(options); }) {
+      writer.frame_.candidate_.configure(options);
+    }
+    return writer;
   });
 }
 }// namespace dacoexec::detail::codec
