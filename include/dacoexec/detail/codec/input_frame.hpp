@@ -38,7 +38,14 @@ template<class Payload> struct input_frame
   }
 
   [[nodiscard]] auto missing_field() const noexcept -> field
-  { return payload_ ? payload_->missing_field() : field::body; }
+  {
+    if (!payload_) { return field::body; }
+    if constexpr (requires { payload_->missing_field(header_.kind_); }) {
+      return payload_->missing_field(header_.kind_);
+    } else {
+      return payload_->missing_field();
+    }
+  }
 
   // A phrase already read from the wire can need multiple copy units.
   [[nodiscard]] auto pending() const noexcept -> bool

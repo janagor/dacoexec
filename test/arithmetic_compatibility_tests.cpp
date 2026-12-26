@@ -1,7 +1,9 @@
+#include "support/archive_schedules.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/detail/arithmetic/input_frame.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -46,10 +48,56 @@ TEST_CASE("Committed DAC1 archives preserve decoding and exact encoding", "[arit
     auto const plain = read(directory / (std::string(name) + ".bin"));
     auto const expected = std::as_bytes(std::span(plain));
     auto const archive = std::as_bytes(std::span(wire));
+    using reader = dacoexec::detail::arithmetic::input_decoder;
+    static_assert(sizeof(reader) < 16384);
+    CHECK(dacoexec::test::check_archive_input<reader>(archive));
+    reader decoder;
+    std::vector<std::byte> scratch(65536);
+    std::vector<std::byte> actual(expected.size());
+    REQUIRE(decoder.reset({ .max_frame_size_ = scratch.size() }, scratch).has_value());
+    auto const status = decoder.step(archive, true, actual, 1000000);
+    REQUIRE(status.value_if());
+    REQUIRE(*status.value_if() == dacoexec::step_status::done);
+    CHECK(std::ranges::equal(actual, expected));
     CHECK(std::ranges::equal(dacoexec::arithmetic::decompress(wire), expected));
     REQUIRE(archive.size() > 8);
     REQUIRE(std::to_integer<unsigned>(archive[8]) == tag);
     // The independent uniform binary seed deliberately bypasses RAW fallback.
     if (exact) { CHECK(std::ranges::equal(dacoexec::arithmetic::compress(plain, { .coder_ = selected }), archive)); }
   }
+}
+
+TEST_CASE("DAC1 mixed profiles dispatch and verify independently at every split", "[arithmetic][compatibility]")
+{
+  auto const directory = std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "dac1";
+  std::vector<char> wire;
+  std::vector<char> plain;
+  for (auto const *name : { "static-golden",
+         "binary-uniform",
+         "raw",
+         "adaptive-repeated",
+         "context-zeros",
+         "binary-ones",
+         "static-golden" }) {
+    auto const archive = read(directory / (std::string(name) + ".dac"));
+    auto const source = read(directory / (std::string(name) + ".bin"));
+    wire.insert(wire.end(), archive.begin() + (wire.empty() ? 0 : 8), archive.end() - 13);
+    plain.insert(plain.end(), source.begin(), source.end());
+  }
+  auto const empty = read(directory / "empty.dac");
+  wire.insert(wire.end(), empty.end() - 13, empty.end());
+  using reader = dacoexec::detail::arithmetic::input_decoder;
+  auto const bytes = std::as_bytes(std::span(wire));
+  for (std::size_t split = 0; split <= bytes.size(); ++split) {
+    REQUIRE(dacoexec::test::compare_archive_schedules<reader>(bytes, 17, split, plain.size()));
+  }
+  reader decoder;
+  std::vector<std::byte> scratch(plain.size(), std::byte{ 0xff });
+  std::vector<std::byte> output(plain.size());
+  REQUIRE(decoder.reset({ plain.size(), plain.size() }, scratch).has_value());
+  auto const done = decoder.step(bytes, true, output, 1000000);
+  REQUIRE(done.value_if());
+  CHECK(*done.value_if() == dacoexec::step_status::done);
+  CHECK(decoder.progress().frames_ == 7);
+  CHECK(std::ranges::equal(output, std::as_bytes(std::span(plain))));
 }
