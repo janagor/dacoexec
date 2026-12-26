@@ -68,3 +68,14 @@ provides N bytes of frame scratch (at most 16 MiB) including the history.
 The decoder consumes one body byte and reconstruct at most 18 bytes
 per work unit. Invalid distance, excessive length and unused flags are
 reported separately. Independent vectors cover a cross-frame reference, padding and a RAW tie.
+
+## DSS1 writer migration
+
+The native callback writer replaces both stream and vector encoders.
+The D771 bounded group builder can serialize DSS1 tokens with the
+opposite flag polarity and one packed word per match. Candidate storage
+shrinks to N − 1 bytes, removing the extra flags reservation and its
+overflow path. The greedy matcher still uses the 4096-byte window.
+Callback errors and byte limits are checked before reporting success.
+The exact tie and repeat fixtures exercise the RAW decision and packed
+layout, including the distance and length biases.
