@@ -281,3 +281,8 @@ TEST_CASE("Checked Fibonacci emission matches exact bits and stops at capacity",
 {
   check_integer_encoding("0000011", [](auto &writer) { return ic::write_fibonacci(writer, 13); });
 }
+
+TEST_CASE("Checked Omega emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("1111010", [](auto &writer) { return ic::write_omega(writer, 13); });
+}

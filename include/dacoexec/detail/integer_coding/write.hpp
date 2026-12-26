@@ -151,5 +151,23 @@ template<bit_output Writer> constexpr auto write_fibonacci(Writer &out, std::uin
   return out.write_bit(true);
 }
 
+template<bit_output Writer> constexpr auto write_omega(Writer &out, std::uint64_t value) -> result<void>
+{
+  if (value == 0) { return result<void>::fail({ errc::invalid_argument, field::input }); }
+  // The longest chain is UINT64_MAX -> 63 -> 5 -> 2 -> 1.
+  std::array<std::uint64_t, 4> chain{};
+  std::size_t count = 0;
+  while (value > 1) {
+    chain.at(count++) = value;
+    value = static_cast<std::uint64_t>(std::bit_width(value)) - 1U;
+  }
+  while (count != 0) {
+    auto const part = chain.at(--count);
+    auto const written = bit::write_low(out, part, static_cast<unsigned>(std::bit_width(part)));
+    if (!written.has_value()) { return written; }
+  }
+  return out.write_bit(false);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
