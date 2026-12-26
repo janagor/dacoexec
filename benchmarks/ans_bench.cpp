@@ -1,3 +1,4 @@
+#include "../test/support/ans_frames.hpp"
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
 #include "../test/support/huffman_frames.hpp"
@@ -7,7 +8,6 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/views/ans_frames.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <fstream>
@@ -44,21 +44,22 @@ void report_frames(benchmark::State &state, std::span<std::byte const> archive, 
       }
     }
   } else {
-    for (auto const &frame : archive | dacoexec::detail::views::ans_frames()) {
-      switch (frame.header_.kind_) {
-      case dacoexec::detail::ans::frame_kind::raw:
+    for (auto const &frame : dacoexec::test::dan_headers(archive)) {
+      switch (frame.kind_) {
+      case dacoexec::detail::codec::native_kind::raw:
         ++raw;
         break;
-      case dacoexec::detail::ans::frame_kind::rans:
+      case dacoexec::detail::codec::native_kind::compressed:
         ++rans;
         break;
-      case dacoexec::detail::ans::frame_kind::rans4:
+      case dacoexec::detail::codec::native_kind::third:
         ++rans4;
         break;
-      case dacoexec::detail::ans::frame_kind::tans:
+      case dacoexec::detail::codec::native_kind::alternate:
         ++tans;
         break;
-      case dacoexec::detail::ans::frame_kind::end:
+      case dacoexec::detail::codec::native_kind::fourth:
+      case dacoexec::detail::codec::native_kind::end:
         break;
       }
     }
@@ -125,7 +126,7 @@ void archive_decode(benchmark::State &state)
     static_cast<void>(iteration);
     auto decoded = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
                                   encoded, { dacoexec::huffman::encode_options{}.block_size_ })
-                              : dacoexec::ans::decompress(encoded);
+                              : dacoexec::test::valid_archive<dacoexec::ans::decoder>(encoded);
     benchmark::DoNotOptimize(decoded.data());
   }
   report_frames(state, encoded, coder == 2);
@@ -215,7 +216,7 @@ void file_archive(benchmark::State &state, bool decoding)
     if (decoding) {
       output = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
                               encoded, { dacoexec::huffman::encode_options{}.block_size_ })
-                          : dacoexec::ans::decompress(encoded);
+                          : dacoexec::test::valid_archive<dacoexec::ans::decoder>(encoded);
     } else {
       output = encode();
     }

@@ -387,14 +387,9 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
     return static_cast<std::byte>(static_cast<unsigned char>(value));
   });
   checking_sink<decltype(generate)> decoded{ .expected_ = generate };
-  auto const statistics = [&]() -> auto {
-    if constexpr (use_ans) {
-      return dacoexec::ans::decompress_stream(archive, decoded);
-    } else {
-      return dacoexec::test::checked_stats(
-        dacoexec::test::read_archive<dacoexec::huffman::decoder>(archive, decoded, { memory_block_size, size }));
-    }
-  }();
+  using decoder_type = std::conditional_t<use_ans, dacoexec::ans::decoder, dacoexec::huffman::decoder>;
+  auto const statistics = dacoexec::test::checked_stats(
+    dacoexec::test::read_archive<decoder_type>(archive, decoded, { memory_block_size, size }));
   if (statistics.input_bytes_ != compressed.count_ || statistics.output_bytes_ != size || decoded.count_ != size
       || statistics.frames_ != expected_frames) {
     throw std::logic_error("Decompression statistics mismatch");
@@ -404,34 +399,6 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
 
 // Measure both archive production alone and an encode/decode pipeline, without
 // storing the input, archive, or restored output.
-template<class Encode, class Decode>
-auto exercise_view(std::uint64_t size, bool high_entropy, bool round_trip, Encode encode, Decode decode) -> std::size_t
-{
-  auto const baseline = allocation_statistics().retained_;
-  allocation_statistics().peak_ = baseline;
-  {
-    generated_bytes source(size, [high_entropy](std::uint64_t offset) -> std::byte {
-      return source_byte(offset % view_memory_block_size, high_entropy);
-    });
-    auto archive = source | encode;
-    std::uint64_t count = 0;
-    if (round_trip) {
-      auto decoded = std::move(archive) | decode;
-      for (auto byte : decoded) {
-        if (byte != source_byte((count++) % view_memory_block_size, high_entropy)) {
-          throw std::logic_error("View decoded content mismatch");
-        }
-      }
-      if (count != size) { throw std::logic_error("View decoded size mismatch"); }
-    } else {
-      for ([[maybe_unused]] auto byte : archive) { ++count; }
-      if (count == 0) { throw std::logic_error("View produced no archive"); }
-    }
-  }
-  if (allocation_statistics().retained_ != baseline) { throw std::logic_error("Archive view leaked storage"); }
-  return allocation_statistics().peak_ - baseline;
-}
-
 auto check_block_lifetime() -> void
 {
   auto source =
@@ -448,28 +415,6 @@ auto check_block_lifetime() -> void
   ++cursor;
   if (cursor != blocks.end() || !storage.released()) {
     throw std::logic_error("Block buffer retained after exhaustion");
-  }
-}
-
-auto check_view_memory() -> void
-{
-  namespace dv = dacoexec::views;
-  auto check = [](auto encode, auto decode) -> void {
-    for (bool const high_entropy : { false, true }) {
-      for (bool const round_trip : { false, true }) {
-        auto const small = exercise_view(view_memory_block_size * 2U, high_entropy, round_trip, encode, decode);
-        auto const large = exercise_view(view_memory_block_size * 32U, high_entropy, round_trip, encode, decode);
-        if (large > small + view_memory_block_size) {
-          std::cerr << "view peaks=" << small << ',' << large << " high_entropy=" << high_entropy
-                    << " round_trip=" << round_trip << '\n';
-          throw std::logic_error("Archive view memory grows with input length");
-        }
-      }
-    }
-  };
-  for (auto coder :
-    { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::rans4, dacoexec::ans::entropy_coder::tans }) {
-    check(dv::encode::ans({ .block_size_ = view_memory_block_size, .coder_ = coder }), dv::decode::ans());
   }
 }
 
@@ -882,7 +827,6 @@ auto main(int argc, char **argv) -> int
       check_codec_memory(false);
       check_codec_memory(true);
       check_block_lifetime();
-      check_view_memory();
       constexpr auto smaller_size = memory_block_size * 2U;
       constexpr auto larger_size = memory_block_size * 16U;
       for (bool const high_entropy : { false, true }) {

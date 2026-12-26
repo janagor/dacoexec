@@ -132,25 +132,23 @@ template<codec_family family> auto check_failures() -> void
                         std::size_t limit = frame_size) -> void {
     output.bytes_.clear();
     auto sender = codec<family>::decode(pool.get_scheduler(), std::move(source), output, capacity, output_limit, limit);
-    if constexpr (family != codec_family::ans) {
-      std::optional<dacoexec::failure> seen;
-      auto handle = [&seen](auto const &reason) -> std::conditional_t<family == codec_family::huffman,
-                                                  dacoexec::huffman::stream_statistics,
-                                                  dacoexec::arithmetic::stream_statistics> {
-        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
-          seen = reason;
-        } else {
-          std::rethrow_exception(reason);
-        }
-        return {};
-      };
-      REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
-      REQUIRE(seen);
-      CHECK(seen->code_ == error);
-    } else {
-      REQUIRE_THROWS_MATCHES(
-        stdexec::sync_wait(std::move(sender)), dacoexec::exception, dacoexec::test::error_is(error));
-    }
+
+    std::optional<dacoexec::failure> seen;
+    auto handle = [&seen](auto const &reason) -> std::conditional_t<family == codec_family::huffman,
+                                                dacoexec::huffman::stream_statistics,
+                                                std::conditional_t<family == codec_family::arithmetic,
+                                                  dacoexec::arithmetic::stream_statistics,
+                                                  dacoexec::ans::stream_statistics>> {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+        seen = reason;
+      } else {
+        std::rethrow_exception(reason);
+      }
+      return {};
+    };
+    REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
+    REQUIRE(seen);
+    CHECK(seen->code_ == error);
   };
   expect_error(archive, dacoexec::errc::invalid_argument, 0);
   CHECK(output.bytes_.empty());

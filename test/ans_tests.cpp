@@ -1,7 +1,9 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include "support/archive_schedules.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
+#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/detail/ans/block.hpp>
 #include <dacoexec/detail/ans/encoded_block.hpp>
 #include <dacoexec/detail/ans/format.hpp>
@@ -16,7 +18,6 @@
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/detail/views/ans.hpp>
-#include <dacoexec/detail/views/ans_frames.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
 #include <dacoexec/error.hpp>
 
@@ -60,7 +61,8 @@ auto restore(bytes const &input, std::uint64_t limit = std::numeric_limits<std::
 {
   bytes output;
   dacoexec::detail::io::iterator_sink sink{ std::back_inserter(output) };
-  auto const stats = ans::decompress_stream(input, sink, { .max_frame_size_ = block_size, .max_output_bytes_ = limit });
+  auto const stats = dacoexec::test::checked_stats(
+    dacoexec::test::read_archive<dacoexec::ans::decoder>(input, sink, { block_size, limit }));
   REQUIRE(stats.input_bytes_ == input.size());
   REQUIRE(stats.output_bytes_ == output.size());
   return output;
@@ -126,17 +128,9 @@ TEST_CASE("ANS blocks choose RAW based on complete model cost", "[ans]")
   bytes repeated(block_size, std::byte{ 'A' });
   auto encoded = ans::compress_block({ sequence, repeated });
   REQUIRE(encoded.encoding_ == ans::block_encoding::rans);
-  auto decoded = ans::decompress_block(std::move(encoded), repeated.size());
-  REQUIRE(decoded.sequence_ == sequence);
-  REQUIRE(decoded.bytes_ == repeated);
   bytes tiny{ std::byte{ 'A' } };
   auto raw = ans::compress_block({ sequence, tiny });
   REQUIRE(raw.encoding_ == ans::block_encoding::raw);
-  auto const decoded_raw = ans::decompress_block(std::move(raw), tiny.size());
-  REQUIRE(decoded_raw.bytes_ == tiny);
-  auto empty = ans::compress_block({ sequence, {} });
-  auto const decoded_empty = ans::decompress_block(std::move(empty), 0);
-  REQUIRE(decoded_empty.bytes_.empty());
 }
 
 TEST_CASE("DAN1 validates framing, checksums, models and output limits", "[ans]")
@@ -145,47 +139,27 @@ TEST_CASE("DAN1 validates framing, checksums, models and output limits", "[ans]"
   auto const encoded = archive(input);
   REQUIRE(restore(encoded) == input);
   REQUIRE(restore(archive({})).empty());
-  REQUIRE_THROWS_MATCHES(restore(encoded, input.size() - 1),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(encoded, { .max_output_bytes_ = input.size() - 1 })
+          == dacoexec::errc::output_limit_exceeded);
   auto trailing = encoded;
   trailing.push_back(std::byte{ 0 });
-  REQUIRE_THROWS_MATCHES(
-    restore(trailing), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(trailing) == dacoexec::errc::invalid_archive);
   for (std::size_t size = 0; size < encoded.size(); ++size) {
-    REQUIRE_THROWS_MATCHES(restore(bytes(encoded.begin(), encoded.begin() + static_cast<std::ptrdiff_t>(size))),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::truncated_archive));
+    REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(
+              bytes(encoded.begin(), encoded.begin() + static_cast<std::ptrdiff_t>(size)))
+            == dacoexec::errc::truncated_archive);
   }
   auto corrupt = encoded;
   corrupt.at(ans::archive_header_size + ans::crc_field_offset) ^= std::byte{ 1 };
-  REQUIRE_THROWS_MATCHES(
-    restore(corrupt), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::checksum_mismatch));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(corrupt) == dacoexec::errc::checksum_mismatch);
   corrupt = encoded;
   corrupt.at(ans::archive_header_size + ans::frame_header_size) = std::byte{ 0 };
-  REQUIRE_THROWS_MATCHES(
-    restore(corrupt), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(corrupt) == dacoexec::errc::invalid_frame);
   corrupt = encoded;
   auto const first_frequency =
     ans::archive_header_size + ans::frame_header_size + ans::metadata_prefix_size + sizeof(std::uint8_t);
   corrupt.at(first_frequency) = std::byte{ 1 };
-  REQUIRE_THROWS_MATCHES(
-    restore(corrupt), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
-}
-
-TEST_CASE("ANS adaptors consume independent owned blocks", "[ans]")
-{
-  bytes input(block_size + 1, std::byte{ 'A' });
-  auto model = dacoexec::detail::model::make_model(dacoexec::detail::model::count_frequencies(input));
-  auto blocks = input | dacoexec::detail::views::blocks(block_size) | dacoexec::detail::views::encode::rans(model)
-                | dacoexec::detail::views::decode::rans(block_size);
-  bytes decoded;
-  std::uint64_t next = 0;
-  for (auto const &block : blocks) {
-    REQUIRE(block.sequence_ == next++);
-    decoded.insert(decoded.end(), block.bytes_.begin(), block.bytes_.end());
-  }
-  REQUIRE(decoded == input);
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(corrupt) == dacoexec::errc::invalid_frame);
 }
 
 TEST_CASE("rANS rejects invalid decoder states", "[ans]")
@@ -242,23 +216,6 @@ TEST_CASE("ANS block views stage once and preserve borrowed dereferences", "[ans
   REQUIRE((*cursor).sequence_ == 1);
 }
 
-TEST_CASE("ANS decoded views preserve the staged decoded block", "[ans][ranges]")
-{
-  bytes input(block_size, std::byte{ 'A' });
-  auto const model = dacoexec::detail::model::make_model(dacoexec::detail::model::count_frequencies(input));
-  auto view = input | dacoexec::detail::views::blocks(block_size) | dacoexec::detail::views::encode::rans(model)
-              | dacoexec::detail::views::decode::rans(block_size);
-  auto cursor = view.begin();
-  auto const *first = &*cursor;
-  REQUIRE(first->bytes_ == input);
-  REQUIRE(&*cursor == first);
-  REQUIRE((*cursor).bytes_ == input);
-  auto owned = std::ranges::iter_move(cursor);
-  REQUIRE(owned.bytes_ == input);
-  ++cursor;
-  REQUIRE(cursor == view.end());
-}
-
 TEST_CASE("DAN1 sparse model cost includes only present symbols", "[ans]")
 {
   constexpr std::size_t single_symbol_model_size = 6;
@@ -278,8 +235,7 @@ TEST_CASE("DAN1 sparse model cost includes only present symbols", "[ans]")
   auto const model_offset = ans::archive_header_size + ans::frame_header_size;
   auto const entry_count_offset = model_offset + sizeof(std::uint8_t);
   corrupt.at(entry_count_offset) = std::byte{ 0 };
-  REQUIRE_THROWS_MATCHES(
-    restore(corrupt), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(corrupt) == dacoexec::errc::invalid_frame);
   auto const maximum_model = dacoexec::detail::model::make_model(
     dacoexec::detail::model::count_frequencies(input), dacoexec::detail::model::max_precision_bits);
   ans::encoded_frame frame;
@@ -310,19 +266,16 @@ TEST_CASE("DAN1 sparse models require unique sorted symbols", "[ans]")
   auto const second_symbol_offset = first_symbol_offset + ans::metadata_entry_size;
   auto duplicate = encoded;
   duplicate.at(second_symbol_offset) = duplicate.at(first_symbol_offset);
-  REQUIRE_THROWS_MATCHES(
-    restore(duplicate), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(duplicate) == dacoexec::errc::invalid_frame);
   auto unordered = encoded;
   std::swap(unordered.at(first_symbol_offset), unordered.at(second_symbol_offset));
-  REQUIRE_THROWS_MATCHES(
-    restore(unordered), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(unordered) == dacoexec::errc::invalid_frame);
   auto oversized = encoded;
   auto const count_offset = model_offset + sizeof(std::uint8_t);
   auto const invalid_count =
     dacoexec::detail::support::write_u16_le(static_cast<std::uint16_t>(dacoexec::detail::model::alphabet_size + 1));
   std::ranges::copy(invalid_count, oversized.begin() + static_cast<std::ptrdiff_t>(count_offset));
-  REQUIRE_THROWS_MATCHES(
-    restore(oversized), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(oversized) == dacoexec::errc::invalid_frame);
 }
 
 TEST_CASE("ANS staged views leave failed passes ended", "[ans][ranges]")
@@ -524,30 +477,6 @@ TEST_CASE("DAN1 serialization matches golden wire vectors", "[ans][wire]")
   REQUIRE(restore(two_symbol_wire) == input);
 }
 
-TEST_CASE("ANS frame dereference borrows until explicit ownership transfer", "[ans][ranges]")
-{
-  auto const encoded = archive(bytes(block_size + 1, std::byte{ 'A' }));
-  auto frames = encoded | dacoexec::detail::views::ans_frames();
-  auto cursor = frames.begin();
-  auto const &first = *cursor;
-  auto const *staged = &first;
-  auto const payload = first.block_.payload_;
-  REQUIRE(payload.size() == sizeof(std::uint32_t));
-  REQUIRE(&*cursor == staged);
-  REQUIRE((*cursor).block_.payload_ == payload);
-  REQUIRE(&*frames.begin() == staged);
-  auto moved = std::move(frames);
-  REQUIRE(&*moved.begin() == staged);
-  auto owned = std::ranges::iter_move(cursor);
-  REQUIRE(owned.block_.payload_ == payload);
-  ++cursor;
-  REQUIRE((*cursor).block_.sequence_ == 1);
-  REQUIRE((*cursor).block_.payload_ == bytes{ std::byte{ 'A' } });
-  REQUIRE(owned.block_.payload_ == payload);
-  ++cursor;
-  REQUIRE(cursor == moved.end());
-}
-
 TEST_CASE("rANS produces identical payloads across range categories", "[ans][ranges]")
 {
   bytes input(block_size);
@@ -596,7 +525,7 @@ TEST_CASE("DAN1 mixed profiles dispatch and verify independently at every split"
 {
   namespace api = dacoexec::ans;
   using coder = api::entropy_coder;
-  using reader = dacoexec::detail::ans::input_decoder;
+  using reader = dacoexec::ans::decoder;
   std::vector<std::byte> expected;
   auto wire = api::compress(std::vector<std::byte>{});
   auto const append = [&](coder selected, unsigned log, std::size_t size, unsigned tag) {

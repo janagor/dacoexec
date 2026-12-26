@@ -31,18 +31,13 @@ constexpr std::uint64_t unary_limit = 128;
 template<class R>
 concept facade_byte_range = requires(R &&source, std::vector<std::byte> &output) {
   dacoexec::ans::compress(std::forward<R>(source));
-  dacoexec::ans::decompress(std::forward<R>(source));
   dacoexec::ans::compress_stream(std::forward<R>(source), std::back_inserter(output));
-  dacoexec::ans::decompress_stream(std::forward<R>(source), std::back_inserter(output));
 };
 template<class R>
 concept facade_rejects_range =
   (!requires(R &&source, std::vector<std::byte> &output) { dacoexec::ans::compress(std::forward<R>(source)); })
-  && (!requires(R &&source, std::vector<std::byte> &output) { dacoexec::ans::decompress(std::forward<R>(source)); })
   && (!requires(R &&source, std::vector<std::byte> &output) {
        dacoexec::ans::compress_stream(std::forward<R>(source), std::back_inserter(output));
-     }) && (!requires(R &&source, std::vector<std::byte> &output) {
-       dacoexec::ans::decompress_stream(std::forward<R>(source), std::back_inserter(output));
      });
 static_assert(facade_byte_range<std::vector<std::byte> &>);
 static_assert(facade_byte_range<std::vector<char> &>);
@@ -84,11 +79,12 @@ TEST_CASE("Public codecs round trip complete archives with bounded streaming out
     CHECK(statistics.frames_ == 9);
     CHECK(statistics.input_bytes_ == text.size());
     CHECK(statistics.output_bytes_ == archive.size());
-    auto decoded = dacoexec::ans::decompress(archive);
+    auto decoded = dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive);
     CHECK(decoded == std::vector<std::byte>(text.size(), std::byte{ 'a' }));
-    CHECK_THROWS_AS(dacoexec::ans::decompress(archive, { .max_output_bytes_ = 100 }), dacoexec::exception);
+    CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive, { .max_output_bytes_ = 100 })
+          == dacoexec::errc::output_limit_exceeded);
     archive.push_back(std::byte{ 0 });
-    CHECK_THROWS_AS(dacoexec::ans::decompress(archive), dacoexec::exception);
+    CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive) == dacoexec::errc::invalid_archive);
   }
 }
 
@@ -98,7 +94,7 @@ TEST_CASE("Public codecs handle empty input and validate options before sink wri
   CHECK(dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
     dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(empty))
       .empty());
-  CHECK(dacoexec::ans::decompress(dacoexec::ans::compress(empty)).empty());
+  CHECK(dacoexec::test::valid_archive<dacoexec::ans::decoder>(dacoexec::ans::compress(empty)).empty());
   std::ostringstream sink;
   auto const rejected =
     dacoexec::test::write_stream(empty, sink, dacoexec::huffman::encode_options{ .block_size_ = 0 });
@@ -108,7 +104,7 @@ TEST_CASE("Public codecs handle empty input and validate options before sink wri
   CHECK_THROWS_AS(dacoexec::ans::compress_stream(empty, sink, { .block_size_ = 0 }), dacoexec::exception);
   CHECK(sink.str().empty());
   CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(empty) == dacoexec::errc::truncated_archive);
-  CHECK_THROWS_AS(dacoexec::ans::decompress(empty), dacoexec::exception);
+  CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(empty) == dacoexec::errc::truncated_archive);
 }
 
 TEST_CASE("Public integer adaptors and bit iterators compose without integer primitives", "[facade]")

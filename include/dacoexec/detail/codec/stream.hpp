@@ -1,11 +1,10 @@
 //! \file
-//! Shared incremental archive compression and verified decompression.
+//! Shared incremental archive compression.
 #ifndef DACOEXEC_CODEC_STREAM_HPP
 #define DACOEXEC_CODEC_STREAM_HPP
 
 #include <cstddef>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
-#include <dacoexec/detail/codec/verified_frame.hpp>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
@@ -40,27 +39,6 @@ template<class Format, std::ranges::viewable_range R, io::byte_output_sink S>
     Format::write_frame(sink, frame);
   }
   Format::write_end(sink);
-  return statistics;
-}
-
-template<class Format, std::ranges::viewable_range R, io::byte_output_sink S>
-  requires byte_input_range<std::views::all_t<R>>
-[[nodiscard]] auto decompress_stream(R &&source, S &sink, typename Format::decode_options_type const &options)
-  -> stream_statistics
-{
-  stream_statistics statistics{ .input_bytes_ = Format::archive_header_size + Format::frame_header_size };
-  auto frames = Format::frames(std::forward<R>(source), options.max_frame_size_);
-  for (auto cursor = frames.begin(); cursor != frames.end(); ++cursor) {
-    // Both parsers transfer ownership through iter_move, even when ordinary
-    // dereference borrows a const frame. Decode before advancing the parser.
-    auto frame = std::ranges::iter_move(cursor);
-    auto const archive_bytes = Format::frame_header_size + frame.block_.payload_.size() + Format::metadata_size(frame);
-    auto decoded = decode_verified_frame<Format>(frame, options, statistics.output_bytes_);
-    checked_add(statistics.input_bytes_, archive_bytes);
-    checked_add(statistics.output_bytes_, frame.header_.uncompressed_size_);
-    checked_add(statistics.frames_, 1);
-    io::write_bytes(sink, decoded.bytes_);
-  }
   return statistics;
 }
 

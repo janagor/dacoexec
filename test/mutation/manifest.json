@@ -302,5 +302,12 @@
     "replacement": "write_binary<false>(plain, capacity)",
     "assertion": 121,
     "probe": "encoder"
+  },
+  {
+    "name": "DAN1 all rANS lanes must finish at the lower bound",
+    "header": "detail/ans/rans/reader.hpp",
+    "pattern": "states_\\.at\\(lane\\)\\ !=\\ lower_bound",
+    "replacement": "states_.at(lane) < lower_bound",
+    "assertion": 147
   }
 ]

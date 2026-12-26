@@ -7,6 +7,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/ans_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/detail/ans/coder.hpp>// IWYU pragma: export
 #include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/concepts.hpp>
@@ -30,13 +31,6 @@ struct stream_options
   entropy_coder coder_ = entropy_coder::rans;
   //! Used only by tANS.
   unsigned table_log_ = ::dacoexec::detail::ans::tans::default_table_log;
-};
-
-//! Bounds checked before publishing each decoded frame. Zero total output permits empty archives only.
-struct decode_options
-{
-  std::size_t max_frame_size_ = ::dacoexec::detail::ans::max_frame_size;
-  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };
 
 //! Successful operation counts; archive byte counts include headers and checksums.
@@ -66,24 +60,6 @@ template<std::ranges::viewable_range R, class Destination>
   return { statistics.input_bytes_, statistics.output_bytes_, statistics.frames_ };
 }
 
-//! One-pass verified decompression. Each frame is validated before its output is written.
-//! Missing END, trailing input, bad checksums, and configured limits throw. Earlier writes remain on failure.
-template<std::ranges::viewable_range R, class Destination>
-  requires ::dacoexec::detail::byte_input_range<std::views::all_t<R>>
-    && (std::derived_from<std::remove_reference_t<Destination>, std::ostream>
-    || std::output_iterator<std::remove_cvref_t<Destination>, std::byte>
-    || requires(Destination &sink, std::span<std::byte const> bytes) { { sink.write(bytes) } -> std::same_as<void>; })
-[[nodiscard]] auto decompress_stream(R &&source, Destination &&destination, decode_options options = {})
-  -> stream_statistics
-{
-  auto statistics = ::dacoexec::detail::with_byte_sink(std::forward<Destination>(destination), [&](auto &sink) -> auto {
-    return ::dacoexec::detail::ans::decompress_stream(std::forward<R>(source),
-      sink,
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ });
-  });
-  return { statistics.input_bytes_, statistics.output_bytes_, statistics.frames_ };
-}
-
 //! Returns a complete archive. Empty input produces a valid empty archive.
 template<std::ranges::viewable_range R>
   requires ::dacoexec::detail::byte_input_range<std::views::all_t<R>>
@@ -94,15 +70,6 @@ template<std::ranges::viewable_range R>
   return result;
 }
 
-//! Returns verified bytes from one complete archive. No result is returned on failure.
-template<std::ranges::viewable_range R>
-  requires ::dacoexec::detail::byte_input_range<std::views::all_t<R>>
-[[nodiscard]] auto decompress(R &&source, decode_options options = {}) -> std::vector<std::byte>
-{
-  std::vector<std::byte> result;
-  static_cast<void>(decompress_stream(std::forward<R>(source), std::back_inserter(result), options));
-  return result;
-}
 }// namespace dacoexec::ans
 
 #endif// DACOEXEC_ANS_HPP

@@ -18,12 +18,7 @@
   std::vector<std::uint64_t> values;
   for (auto value : output) { values.push_back(value); }
   std::array<char, 5> text{ 'h', 'e', 'l', 'l', 'o' };
-  auto ans = text | dacoexec::views::encode::ans({ .coder_ = dacoexec::ans::entropy_coder::tans })
-             | dacoexec::views::decode::ans({ .max_output_bytes_ = text.size() });
   auto const first = std::as_bytes(std::span(text));
-  std::vector<std::byte> second;
-
-  std::ranges::copy(ans, std::back_inserter(second));
   namespace dv = dacoexec::views;
   auto encoded =
     text | dv::bytes() | dv::blocks(3) | dv::encode::bwt() | dv::decode::bwt() | std::views::join | dv::encode::mtf();
@@ -37,6 +32,5 @@
   auto const status = decoder.step(wire, true, plain, 256);
   if (!status.has_value() || *status.value_if() != dacoexec::step_status::done) { return false; }
   auto round_trip = plain | dv::decode::mtf();
-  return std::ranges::equal(values, input) && std::ranges::equal(first, second) && first.size() == text.size()
-         && std::ranges::equal(round_trip, first);
+  return std::ranges::equal(values, input) && first.size() == text.size() && std::ranges::equal(round_trip, first);
 }

@@ -1,13 +1,10 @@
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/detail/ans/archive_format.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/codec/stream.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 
@@ -24,8 +21,6 @@ namespace {
 namespace arithmetic = dacoexec::detail::arithmetic;
 namespace codec = dacoexec::detail::codec;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 using bytes = std::vector<std::byte>;
 
 struct recording_sink
@@ -487,34 +482,3 @@ TEST_CASE("DAC1 bounded randomized mutations preserve error categories", "[arith
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
-TEST_CASE("Shared owning frame views preserve cursors and terminal failure", "[ans][archive][ranges]")
-{
-  auto check = []<class Format>() {
-    recording_sink sink;
-    auto const stats = codec::compress_stream<Format>(bytes(2048, std::byte{ 'A' }), sink, { .block_size_ = 1024 });
-    REQUIRE(stats.frames_ == 2);
-    // Construction reads nothing, even when the archive header is malformed.
-    auto invalid = sink.bytes_;
-    invalid.front() = std::byte{ 0 };
-    auto lazy = Format::frames(invalid, 1024);
-    REQUIRE_THROWS_MATCHES(lazy.begin(), exception, error_is(errc::invalid_archive));
-    REQUIRE(lazy.begin() == lazy.end());
-
-    sink.bytes_.resize(sink.bytes_.size() - Format::frame_header_size);
-    auto original = Format::frames(sink.bytes_, 1024);
-    auto cursor = original.begin();
-    auto copied = cursor;
-    auto moved = std::move(original);
-    REQUIRE(original.begin() == original.end());
-    REQUIRE((*cursor).block_.sequence_ == 0);
-    ++cursor;
-    REQUIRE((*copied).block_.sequence_ == 1);
-    REQUIRE((*moved.begin()).block_.sequence_ == 1);
-    REQUIRE_THROWS_MATCHES(++cursor, exception, error_is(errc::truncated_archive));
-    REQUIRE(copied == moved.end());
-    REQUIRE_NOTHROW(++cursor);
-    REQUIRE(cursor == moved.end());
-  };
-  check.template operator()<dacoexec::detail::ans::stream_format>();
-}

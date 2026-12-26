@@ -1,52 +1,39 @@
-#include "error_policy.hpp"
+#include "../test/support/archive_schedules.hpp"
+#include "../test/support/native_body.hpp"
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/ans/rans/codec.hpp>
-#include <dacoexec/detail/ans/stream.hpp>
-#include <dacoexec/error.hpp>
+#include <cstdlib>
+#include <dacoexec/ans_decoder.hpp>
+#include <dacoexec/detail/ans/input_frame.hpp>
+#include <dacoexec/detail/model/entropy_output.hpp>
 #include <span>
-#include <stdexcept>
-
-namespace {
-struct discard_sink
-{
-  auto write(std::span<std::byte const>) -> void {}
-};
-
-constexpr std::size_t output_limit = 64U << 10U;
-}// namespace
+#include <vector>
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int
 {
-  auto const bytes = std::as_bytes(std::span(data, std::min(size, output_limit)));
-  discard_sink sink;
-  try {
-    static_cast<void>(dacoexec::detail::ans::decompress_stream(
-      bytes, sink, { .max_frame_size_ = output_limit, .max_output_bytes_ = output_limit }));
-  } catch (dacoexec::exception const &error) {
-    if (!dacoexec::fuzz::expected_archive_error(error.code())) { throw; }
-  }
+  namespace impl = dacoexec::detail::ans;
+  namespace model = dacoexec::detail::model;
+  namespace codec = dacoexec::detail::codec;
+  auto const bytes = std::as_bytes(std::span(data, std::min(size, dacoexec::test::schedule_limit)));
+  if (!dacoexec::test::check_archive_input<dacoexec::ans::decoder>(bytes)) { std::abort(); }
   if (bytes.empty()) { return 0; }
-  dacoexec::detail::model::frequency_table counts{};
-  counts[0] = 1;
-  counts[1] = 3;
-  auto byte_model = dacoexec::detail::model::make_model(counts, 10);
-  try {
-    static_cast<void>(dacoexec::detail::ans::tans::decode_block(bytes, byte_model, 1024, output_limit));
-  } catch (dacoexec::exception const &error) {
-    if (!dacoexec::fuzz::expected_ans_block_error(error.code())) { throw; }
-  }
+
+  // Also exercise arbitrary payloads directly with a fixed precision-10 model.
   constexpr std::size_t symbols = 1024;
-  try {
-    static_cast<void>(dacoexec::detail::ans::rans::decode_block(bytes, byte_model, symbols, output_limit));
-  } catch (dacoexec::exception const &error) {
-    if (!dacoexec::fuzz::expected_ans_block_error(error.code())) { throw; }
-  }
-  try {
-    static_cast<void>(dacoexec::detail::ans::rans::decode_block<4>(bytes, byte_model, symbols, output_limit));
-  } catch (dacoexec::exception const &error) {
-    if (!dacoexec::fuzz::expected_ans_block_error(error.code())) { throw; }
+  std::array<std::byte, symbols> output{};
+  model::entropy_table table{ .frequencies_ = { 256, 768 }, .precision_ = 10 };
+  model::entropy_output metadata;
+  metadata.sparse(table);
+  std::vector<std::byte> body(metadata.bytes().begin(), metadata.bytes().end());
+  body.insert(body.end(), bytes.begin(), bytes.end());
+  for (auto kind : { codec::native_kind::compressed, codec::native_kind::alternate, codec::native_kind::third }) {
+    if (bytes.size() < impl::minima.at(static_cast<std::size_t>(kind) - 1)) { continue; }
+    auto const status = dacoexec::test::unpack_body<impl::packed_body>(body, output, kind, metadata.bytes().size());
+    if (auto const *error = status.error_if(); error && error->code_ != dacoexec::errc::invalid_payload) {
+      std::abort();
+    }
   }
   return 0;
 }

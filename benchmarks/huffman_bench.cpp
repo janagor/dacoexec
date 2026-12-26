@@ -1,6 +1,7 @@
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
 #include "fixtures.hpp"
+#include <dacoexec/ans.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/ans/metadata.hpp>
 #include <dacoexec/huffman.hpp>
@@ -151,44 +152,38 @@ auto bm_ans_normalize(benchmark::State &state) -> void
 auto bm_ans_compress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const reference = ans::compress_block({ 0, input });
-  auto validation = ans::compress_block({ 0, input });
-  if (ans::decompress_block(std::move(validation), input.size()).bytes_ != input) {
+  auto validation = dacoexec::ans::compress(input, { .block_size_ = input.size() });
+  if (dacoexec::test::valid_archive<dacoexec::ans::decoder>(validation, { input.size() }) != input) {
     state.SkipWithError("Block round trip differs");
     return;
   }
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    state.PauseTiming();
-    dacoexec::detail::byte_block copy{ 0, input };
-    state.ResumeTiming();
-    auto encoded = ans::compress_block(std::move(copy));
-    benchmark::DoNotOptimize(encoded.payload_.data());
+    auto encoded = dacoexec::ans::compress(input, { .block_size_ = input.size() });
+    benchmark::DoNotOptimize(encoded.data());
   }
-  metrics(state,
-    input.size(),
-    reference.payload_.size() + (reference.model_.has_value() ? ans::metadata_size(*reference.model_) : 0U));
+  metrics(state, input.size(), validation.size());
 }
 
 auto bm_ans_decompress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const encoded = ans::compress_block({ 0, input });
+  auto const encoded = dacoexec::ans::compress(input, { .block_size_ = input.size() });
+  bytes scratch(input.size());
+  bytes output(input.size());
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    state.PauseTiming();
-    ans::encoded_block copy;
-    copy.encoding_ = encoded.encoding_;
-    copy.uncompressed_size_ = encoded.uncompressed_size_;
-    copy.payload_ = encoded.payload_;
-    copy.model_ = encoded.model_;
-    state.ResumeTiming();
-    auto decoded = ans::decompress_block(std::move(copy), input.size());
-    benchmark::DoNotOptimize(decoded.bytes_.data());
+    dacoexec::ans::decoder decoder;
+    if (!decoder.reset({ input.size(), input.size() }, scratch).has_value()
+        || !decoder.step(encoded, true, output, std::numeric_limits<dacoexec::work_quota>::max()).has_value()
+        || !decoder.progress().complete_) {
+      state.SkipWithError("DAN1 decoding failed");
+      return;
+    }
+    benchmark::DoNotOptimize(output.data());
+    benchmark::ClobberMemory();
   }
-  metrics(state,
-    input.size(),
-    encoded.payload_.size() + (encoded.model_.has_value() ? ans::metadata_size(*encoded.model_) : 0U));
+  metrics(state, input.size(), encoded.size());
 }
 
 auto bm_ans_compress_stream(benchmark::State &state) -> void
@@ -216,7 +211,8 @@ auto bm_ans_decompress_stream(benchmark::State &state) -> void
   for (auto iteration : state) {
     static_cast<void>(iteration);
     counting_sink sink;
-    auto statistics = ans::decompress_stream(archive, sink);
+    auto statistics =
+      dacoexec::test::checked_stats(dacoexec::test::read_archive<dacoexec::ans::decoder>(archive, sink, {}));
     benchmark::DoNotOptimize(statistics.output_bytes_);
   }
   metrics(state, input.size(), archive.size());
@@ -290,7 +286,8 @@ auto bm_ans_compress_parallel(benchmark::State &state) -> void
     }
     bytes decoded;
     dacoexec::detail::io::iterator_sink plain{ std::back_inserter(decoded) };
-    static_cast<void>(ans::decompress_stream(parallel, plain));
+    static_cast<void>(
+      dacoexec::test::checked_stats(dacoexec::test::read_archive<dacoexec::ans::decoder>(parallel, plain, {})));
     if (decoded != input) {
       state.SkipWithError("Parallel archive round trip differs");
       return;

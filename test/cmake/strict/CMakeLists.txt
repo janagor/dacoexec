@@ -14,6 +14,7 @@ foreach(
         trace
         rle_decoder
         huffman_decoder
+        ans_decoder
         arithmetic_decoder
         fse_decoder
         ppm3_decoder
@@ -51,6 +52,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          ans
           arithmetic
           fse
           ppm3

@@ -10,7 +10,7 @@ archive uses one magic, even when frames select different coders.
 | --- | --- | --- | --- | --- |
 | [DHF1](dhf1.md) | Shipped | `huffman` | `01` canonical Huffman | `huffman` |
 | [DAH1](adaptive_huffman.md) | Shipped | `adaptive_huffman` | `01` adaptive Huffman (FGK) | `adaptive-huffman` |
-| [DAN1](tans.md) | Shipped | `ans` | `01` rANS (default), `02` tANS, `03` [rANS4](rans4.md) | `rans`, `rans4`, `tans` |
+| [DAN1](dan1.md) | Shipped | `ans` | `01` rANS (default), `02` tANS, `03` [rANS4](rans4.md) | `rans`, `rans4`, `tans` |
 | [DAC1](dac1.md) | Shipped | `arithmetic` | `01` static range (default), `02` adaptive range, `03` binary, `04` context binary | `arithmetic` (static range) |
 | [DRL1](rle.md) | Shipped | `rle` | `01` run-length encoding | `rle` |
 | [D771](lz77.md) | Shipped | `lz77` | `01` LZ77 | `lz77` |
@@ -108,7 +108,7 @@ before reading any body bytes. The encoder reports declared I/O failures
 and byte limits through its result. Require `encode_status::complete`
 before publishing an archive.
 
-Both DAN1 directions report
+[DAN1](dan1.md) also uses the strict decoder. Its encoder reports
 [structured errors](../include/dacoexec/error.hpp) through
 `dacoexec::exception`. Host callbacks and allocating operations can
 propagate exceptions.
@@ -167,8 +167,8 @@ allocations during vector growth.
 | [FSE](fse.md) | N bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codes and a fixed prefix tree on decode |
 | Adaptive Huffman | N − 1 bytes, T = 0 | 513 nodes, 256 symbol indexes and a 256-edge encoder path |
-| rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
-| [rANS4](rans4.md) | 16 bytes plus at most 2N renormalization bytes, T = 0 | Same model and lookup as scalar rANS, four states |
+| rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model. Decoding uses cumulative search |
+| [rANS4](rans4.md) | 16 bytes plus at most 2N renormalization bytes, T = 0 | Same model and search as scalar rANS, four states |
 | tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |
 | Static range | Range bytes including flush, T = 0 | Byte histogram and fixed frequency and cumulative tables |
 | Adaptive range | Range bytes including flush, T = 0 | Two 256-entry tables and total |

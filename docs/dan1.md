@@ -31,3 +31,20 @@ traces, tANS transition tests and bitwise reference packer cover the profiles.
 Use mixed-profile archives, all splits, strict consumers, bounded allocation
 and ordered publication tests to verify their integration. Performance runs
 are deferred at the user's request. This inventory covers native builds.
+
+### Checked reader
+
+Include `<dacoexec/ans_decoder.hpp>` and test `ans::decoder_revision == 1`.
+Supply `ans::decoder::workspace_size(B)` bytes at reset. Use the
+[strict step contract](strict-decoding.md) through END and physical EOF.
+The native Clang x86-64 decoder object occupies 19,568 bytes, separate from
+the caller workspace. No step allocates. The decoder searches cumulative
+frequencies for rANS, and constructs the transition table only for tANS.
+
+Malformed models name the offending normalized-count field. Invalid initial
+or terminal states name the relevant LE32 lane. A tANS count inconsistent
+with P names the bit-count field. Missing or surplus packed data names the
+current logical cursor, and nonzero low padding names the first padding bit.
+No failed frame reaches the caller. The ordered decoder reports codec
+failures through `set_error(failure)`, host exceptions through
+`set_error(std::exception_ptr)` and cancellation through `set_stopped()`.

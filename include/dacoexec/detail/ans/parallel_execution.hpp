@@ -4,7 +4,9 @@
 #ifndef DACOEXEC_ANS_PARALLEL_EXECUTION_HPP
 #define DACOEXEC_ANS_PARALLEL_EXECUTION_HPP
 
+#include <dacoexec/detail/ans/parallel_decoder.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
+#include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/parallel_execution.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
 
@@ -100,11 +102,11 @@ template<stdexec::scheduler Scheduler, std::ranges::viewable_range R, io::byte_o
   requires byte_input_range<std::views::all_t<R>>
 [[nodiscard]] auto decode_parallel_on(Scheduler scheduler, R &&source, S &sink, parallel_decode_options options = {})
 {
-  decode_options limits{ .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ };
+  codec::native_limits limits{ .max_frame_size_ = options.max_frame_size_,
+    .max_output_bytes_ = options.max_output_bytes_ };
   return execution::ordered_parallel_on(std::move(scheduler),
-    codec::parallel_decode_source<std::views::all_t<R>, S, stream_format>{
-      std::views::all(std::forward<R>(source)), &sink, limits },
-    codec::frame_worker<stream_format>{ limits },
+    batch_source<std::views::all_t<R>, S>{ std::views::all(std::forward<R>(source)), &sink, limits },
+    batch_worker{},
     options.max_in_flight_);
 }
 

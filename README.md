@@ -21,7 +21,8 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/huffman_decoder.hpp>` | [Verified DHF1 decoding](docs/dhf1.md) |
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
 | `<dacoexec/adaptive_huffman_decoder.hpp>` | [Verified DAH1 decoding](docs/adaptive_huffman.md) |
-| `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
+| `<dacoexec/ans.hpp>` | ANS archive compression |
+| `<dacoexec/ans_decoder.hpp>` | Checked [DAN1](docs/dan1.md) decoding |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
 | `<dacoexec/encoder.hpp>` | [Native source, sink and completion contracts](docs/encoding.md) |
 | `<dacoexec/rle.hpp>` | Run-length archive encoding and decoder |
@@ -73,18 +74,8 @@ and low-level namespaces have been removed; there are no compatibility wrappers.
 See the [native operation inventory](docs/codec-migration.md) for checked
 operations and the remaining throwing interfaces.
 
-```cpp
-#include <dacoexec/ans.hpp>
-#include <string>
-
-std::string input = "hello hello hello";
-auto compressed = dacoexec::ans::compress(input);
-auto restored = dacoexec::ans::decompress(compressed); // vector<byte>
-```
-
-`ans::compress` and `ans::decompress` read and
-write complete archives, including empty archives, and estimate models
-automatically. Custom ANS probability distributions are not currently public.
+For ANS use [DAN1](docs/dan1.md). Every frame selects its own coder and
+starts with fresh model state. The writer estimates probabilities automatically.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
 
@@ -146,7 +137,7 @@ single-pass ranges. As with standard C++20 adaptors, move a move-only
 view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
+For DHF1, DAH1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
 raw DEFLATE, zlib and gzip,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
@@ -159,50 +150,11 @@ Choose a limit that accommodates both plaintext and payload sizes in
 each frame.
 
 Throwing stream encoders use `compress_stream(input, destination, options)`.
-Codecs with throwing decoders, such as ANS, also provide
-`decompress_stream(archive, destination, options)`. These destinations can
-be output iterators accepting `std::byte`, `std::ostream` objects, or lvalue
+Destinations can be output iterators accepting `std::byte`, `std::ostream` objects, or lvalue
 sink objects providing `void write(std::span<std::byte const>)`.
 
-```cpp
-#include <dacoexec/ans.hpp>
-#include <iterator>
-#include <vector>
-
-std::vector<std::byte> archive;
-auto encoded = dacoexec::ans::compress_stream(input, std::back_inserter(archive),
-    { .block_size_ = 64 * 1024 });
-std::vector<std::byte> output;
-auto decoded = dacoexec::ans::decompress_stream(archive, std::back_inserter(output),
-    { .max_frame_size_ = 16 * 1024 * 1024, .max_output_bytes_ = 1024 * 1024 });
-```
-
-The throwing stream APIs have their own public `stream_options`, `decode_options`, and
-`stream_statistics` value types. Options use the fields shown above. Block size
-defaults to 1 MiB; block and frame limits must be between 1 and 16 MiB. Total
-decoded output defaults to unrestricted; zero permits an empty archive only.
-Statistics contain `input_bytes_`, `output_bytes_`, and `frames_` and are returned
-only on success. Archive counts include framing; plain counts exclude it.
-Streaming stages data per frame. Decoding verifies each frame before publishing
-it. Source and destination exceptions propagate, and earlier accepted writes
-remain after a later failure.
-
-With those APIs, library-detected failures throw `dacoexec::exception`, derived from
-`std::system_error`. Compare `code()` with the stable `dacoexec::errc` values:
-
-```cpp
-#include <dacoexec/error.hpp>
-
-try {
-    auto output = dacoexec::ans::decompress(archive);
-} catch (dacoexec::exception const& error) {
-    if (error.code() == dacoexec::errc::checksum_mismatch) {
-        // A frame failed verification; its output was not published.
-    } else {
-        throw;
-    }
-}
-```
+All native archive decoders, including ANS, use the checked step API.
+Each decoder verifies a frame before publishing any of its output.
 
 All library error codes use `dacoexec::category()`, named `"dacoexec"`.
 `invalid_archive`, `truncated_archive`, and `invalid_frame` describe framing;
@@ -299,69 +251,6 @@ namespace dv = dacoexec::views;
 std::array<std::uint64_t, 3> values{1, 2, 13};
 auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
-
-The `views::encode` and `views::decode` namespaces both offer
-`ans(options)`. They accept the
-same byte ranges and codec option types as the corresponding stream functions,
-and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
-
-```cpp
-#include <dacoexec/views.hpp>
-#include <algorithm>
-#include <cstddef>
-#include <iterator>
-#include <string>
-#include <vector>
-
-namespace dv = dacoexec::views;
-std::string input = "hello hello hello";
-auto archive = input | dv::encode::ans({ .block_size_ = 64 * 1024 });
-std::vector<std::byte> stored;
-std::ranges::copy(archive, std::back_inserter(stored));
-
-auto decoded = stored | dv::decode::ans({ .max_output_bytes_ = 1024 * 1024 });
-std::vector<std::byte> restored;
-std::ranges::copy(decoded, std::back_inserter(restored));
-
-// Direct pipelines need no complete intermediate archive buffer.
-auto round_trip = input
-    | dv::encode::ans({ .coder_ = dacoexec::ans::entropy_coder::tans })
-    | dv::decode::ans();
-```
-
-Archive views require bounded additional working memory, proportional to the
-configured frame size and codec workspace. Storage owned by the input range is
-excluded. Creating an adaptor validates options; applying it performs no
-source iteration. Calling `begin()` only returns a cursor and performs no
-producer work. The first dereference, increment, or end comparison prepares the
-initial chunk: the archive header when encoding, or a verified frame when
-decoding. Decoding verifies an entire frame, including its checksum and output
-limit, before yielding any of that frame's bytes.
-
-Advancing past a chunk's final byte does not prepare the next chunk. The next
-dereference, increment, or end comparison prepares it when needed; those
-operations can propagate processing exceptions. A counted consumer such as
-`std::views::take` can stop exactly at a frame or archive-header boundary without
-processing the next chunk. `std::views::take(0)` performs no producer work,
-including on malformed archives or sources that throw when iteration starts.
-Option validation still happens when creating the adaptor.
-
-These are move-only, non-const, single-pass views. Iterator copies share the
-current position; repeated `begin()` resumes the pass. Moving a view preserves
-its iterators; destruction or replacing its state invalidates them. Ordinary
-lvalue containers are borrowed and movable rvalue containers are owned through
-`std::views::all`; any borrowed storage must survive iteration. Move a move-only
-view when transferring it into another adaptor. Default and moved-from views
-are empty. Both `range | adaptor` and `adaptor(range)` are supported; standalone
-adaptor-to-adaptor composition is not provided.
-
-Exhaust an encoding view to obtain a complete archive including END. Exhaust a
-decoding view to validate END and reject trailing input. A consumer that stops
-early, such as `std::views::take`, may leave later corruption undetected.
-Destruction never drains a view. Processing exceptions propagate and permanently
-end the pass; previously consumed bytes remain with the caller. Exceptions in
-downstream consumers are outside this failure handling. The convenience codec
-functions continue to materialize their complete result.
 
 ### Byte and block views
 

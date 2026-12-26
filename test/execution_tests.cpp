@@ -1,11 +1,13 @@
 #include "cmake/strict/huffman_cases.hpp"
 #include "error_test_utils.hpp"
+#include "support/ans_frames.hpp"
 #include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
 #include "support/stream_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/ans.hpp>
+#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/detail/ans/archive_format.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/parallel_execution.hpp>
@@ -21,7 +23,6 @@
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
-#include <dacoexec/detail/views/ans_frames.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/execution.hpp>
@@ -1047,7 +1048,7 @@ TEST_CASE("Parallel ANS archives match sequential encoding", "[ans][execution]")
   REQUIRE(parallel == sequential);
   bytes decoded;
   dacoexec::detail::io::iterator_sink decoded_sink{ std::back_inserter(decoded) };
-  static_cast<void>(ans::decompress_stream(parallel, decoded_sink));
+  REQUIRE(dacoexec::test::read_archive<dacoexec::ans::decoder>(parallel, decoded_sink, {}).has_value());
   REQUIRE(decoded == input);
 }
 
@@ -1065,11 +1066,12 @@ TEST_CASE("Parallel ANS preserves mixed frame kinds and short final blocks", "[a
   input.insert(input.end(), final_size, std::byte{ 'Z' });
   vector_sink sequential;
   static_cast<void>(ans::compress_stream(input, sequential, { ans_block_size }));
-  std::vector<ans::frame_kind> kinds;
-  for (auto const &frame : sequential.bytes_ | dacoexec::detail::views::ans_frames()) {
-    kinds.push_back(frame.header_.kind_);
-  }
-  REQUIRE(kinds == std::vector<ans::frame_kind>{ ans::frame_kind::rans, ans::frame_kind::raw, ans::frame_kind::raw });
+  std::vector<dacoexec::detail::codec::native_kind> kinds;
+  for (auto const &frame : dacoexec::test::dan_headers(sequential.bytes_)) { kinds.push_back(frame.kind_); }
+  REQUIRE(kinds
+          == std::vector<dacoexec::detail::codec::native_kind>{ dacoexec::detail::codec::native_kind::compressed,
+            dacoexec::detail::codec::native_kind::raw,
+            dacoexec::detail::codec::native_kind::raw });
   for (auto count : workers) {
     exec::static_thread_pool pool{ count };
     for (auto capacity : capacities) {
@@ -1079,7 +1081,7 @@ TEST_CASE("Parallel ANS preserves mixed frame kinds and short final blocks", "[a
       REQUIRE(result.has_value());
       REQUIRE(parallel.bytes_ == sequential.bytes_);
       vector_sink decoded;
-      static_cast<void>(ans::decompress_stream(parallel.bytes_, decoded));
+      REQUIRE(dacoexec::test::read_archive<dacoexec::ans::decoder>(parallel.bytes_, decoded, {}).has_value());
       REQUIRE(decoded.bytes_ == input);
     }
   }
@@ -1457,19 +1459,15 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
       static_cast<void>(
         dacoexec::test::encode_checked(input, archive, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
     } else {
-      static_cast<void>(
-        dacoexec::detail::codec::compress_stream<Format>(input, archive, { .block_size_ = block_size }));
+      static_cast<void>(dacoexec::detail::ans::compress_stream(input, archive, { .block_size_ = block_size }));
     }
     auto source = std::views::all(archive.bytes_);
-    using source_type = std::conditional_t<checked,
-      dacoexec::detail::huffman::batch_source<decltype(source), vector_sink>,
-      dacoexec::detail::codec::parallel_decode_source<decltype(source), vector_sink, Format>>;
+    using source_type = dacoexec::detail::codec::checked_decode_source<decltype(source), vector_sink, Format>;
     vector_sink output;
     timed_gate entered(capacity);
     timed_gate release(1);
     std::atomic<std::size_t> finished{ 0 };
-    std::conditional_t<checked, dacoexec::detail::huffman::batch_worker, dacoexec::detail::codec::frame_worker<Format>>
-      decode{};
+    dacoexec::detail::codec::verify_body<Format> decode{};
     auto worker = [&](typename source_type::input_type frame) -> typename source_type::result_type {
       entered.arrive();
       if (!release.wait()) { throw std::runtime_error("Decode gate timed out"); }
@@ -1494,7 +1492,7 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
     REQUIRE(output.bytes_.empty());
   };
   check.operator()<dacoexec::detail::huffman::batch_format>();
-  check.operator()<dacoexec::detail::ans::stream_format>();
+  check.operator()<dacoexec::detail::ans::batch_format>();
 }
 
 TEST_CASE("Parallel decompression stopped before start reads and writes nothing", "[execution][decode]")

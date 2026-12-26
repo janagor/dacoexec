@@ -70,7 +70,13 @@ int main()
   namespace ans = dacoexec::ans;
   std::vector<std::byte> input(4096, std::byte{'A'});
   auto wire = ans::compress(input, {.coder_ = ans::entropy_coder::rans4});
-  return wire.at(8) == std::byte{3} && ans::decompress(wire) == input ? 0 : 1;
+  ans::decoder decoder;
+  std::vector<std::byte> scratch(input.size());
+  std::vector<std::byte> output(input.size());
+  if (!decoder.reset({input.size(), input.size()}, scratch).has_value()) { return 1; }
+  auto const result = decoder.step(wire, true, output, 65536);
+  return wire.at(8) == std::byte{3} && result.has_value() && decoder.progress().complete_
+         && output == input ? 0 : 1;
 }
 ```
 

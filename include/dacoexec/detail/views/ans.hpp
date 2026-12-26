@@ -29,14 +29,6 @@ struct rans_block_encoder
   }
 };
 
-struct rans_block_decoder
-{
-  std::size_t limit_;
-
-  auto operator()(ans::encoded_block block) const -> byte_block
-  { return ans::decompress_block(std::move(block), limit_); }
-};
-
 template<std::ranges::view V, class Operation>
 class ans_block_view : public std::ranges::view_interface<ans_block_view<V, Operation>>
 {
@@ -175,9 +167,4 @@ namespace dacoexec::detail::views::encode {
 { return { ::dacoexec::detail::views::rans_block_encoder{ model } }; }
 }// namespace dacoexec::detail::views::encode
 
-namespace dacoexec::detail::views::decode {
-[[nodiscard]] inline auto rans(std::size_t max_output_bytes)
-  -> ::dacoexec::detail::views::ans_closure<::dacoexec::detail::views::rans_block_decoder>
-{ return { ::dacoexec::detail::views::rans_block_decoder{ max_output_bytes } }; }
-}// namespace dacoexec::detail::views::decode
 #endif// DACOEXEC_VIEWS_ANS_HPP

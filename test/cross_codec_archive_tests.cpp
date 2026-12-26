@@ -94,7 +94,7 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     CAPTURE(coder);
     check(dacoexec::ans::compress(input, { .block_size_ = block_size, .coder_ = coder }),
       tag,
-      [](auto const &archive) -> auto { return dacoexec::ans::decompress(archive); });
+      [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive); });
   }
   check(dacoexec::test::encode_bytes<dacoexec::rle::encode_options>(input, { .block_size_ = block_size }),
     0x01U,
@@ -147,25 +147,6 @@ auto read_fixture(std::filesystem::path const &path) -> bytes
   return { view.begin(), view.end() };
 }
 
-// Each fixture ends in padding, a terminal state or a bit count. The low
-// bit of its last body byte specifically violates the payload contract.
-void check_legacy(dacoexec::test::archive::known_archives const &known, std::size_t tie, auto const &api)
-{
-  namespace contract = dacoexec::test::archive;
-  contract::check_contract(api, known);
-  auto damaged = known.compressed_;
-  damaged.at(damaged.size() - contract::frame_header - 1) ^= std::byte{ 1 };
-  contract::check_publication(api, damaged, {}, api.limits_, dacoexec::errc::invalid_payload);
-
-  // The repeated-zero candidate costs exactly tie bytes including metadata.
-  // One additional zero makes the compressed representation strictly cheaper.
-  auto const tag = [&](std::size_t size) -> std::byte {
-    bytes const input(size);
-    return api.compress_(input, api.options_).at(contract::archive_header);
-  };
-  CHECK(tag(tie) == known.raw_.at(contract::archive_header));
-  CHECK(tag(tie + 1) == known.compressed_.at(contract::archive_header));
-}
 }// namespace
 
 TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[codec][archive][compatibility]")
@@ -173,7 +154,6 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
   namespace huffman = dacoexec::huffman;
   namespace ans = dacoexec::ans;
   namespace arithmetic = dacoexec::arithmetic;
-  namespace views = dacoexec::views;
   namespace contract = dacoexec::test::archive;
   auto const root = std::filesystem::path(DACOEXEC_FIXTURE_DIR);
   SECTION("DHF1")
@@ -217,23 +197,21 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
         example{ .coder_ = ans::entropy_coder::tans, .wire_ = root / "tans-repeated.dan", .tie_ = 14 },
         example{ .coder_ = ans::entropy_coder::rans4, .wire_ = root / "rans4" / "repeated.dan", .tie_ = 22 } }) {
       CAPTURE(coder);
-      check_legacy({ .empty_ = read_fixture(corpus / "empty.dan"),
-                     .raw_ = read_fixture(corpus / "raw.dan"),
-                     .compressed_ = read_fixture(wire),
-                     .plain_ = bytes(repeated, std::byte{ 'A' }) },
-        tie,
-        contract::facade{ .options_ = ans::stream_options{ .coder_ = coder },
-          .limits_ = ans::decode_options{},
-          .compress_ = [](auto &source, auto options) -> auto { return ans::compress(source, options); },
-          .decompress_ = [](auto &source, auto options) -> auto { return ans::decompress(source, options); },
-          .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-            return ans::compress_stream(source, sink, options);
-          },
-          .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-            return ans::decompress_stream(source, sink, options);
-          },
-          .encode_ = views::encode::ans,
-          .decode_ = views::decode::ans });
+      contract::known_archives const known{ .empty_ = read_fixture(corpus / "empty.dan"),
+        .raw_ = read_fixture(corpus / "raw.dan"),
+        .compressed_ = read_fixture(wire),
+        .plain_ = bytes(repeated, std::byte{ 'A' }) };
+      dacoexec::test::check_native_contract<ans::decoder, 3>(known);
+      auto damaged = known.compressed_;
+      damaged.at(damaged.size() - contract::frame_header - 1) ^= std::byte{ 1 };
+      CHECK(dacoexec::test::archive_error<ans::decoder>(damaged) == dacoexec::errc::invalid_payload);
+      for (auto size : { tie, tie + 1 }) {
+        CHECK(ans::compress(bytes(size), { .coder_ = coder }).at(contract::archive_header)
+              == (size == tie ? std::byte{} : known.compressed_.at(contract::archive_header)));
+      }
+      CHECK(ans::compress(bytes{}, { .coder_ = coder }) == known.empty_);
+      CHECK(ans::compress(bytes{ std::byte{ 'A' } }, { .coder_ = coder }) == known.raw_);
+      CHECK(ans::compress(known.plain_, { .coder_ = coder }) == known.compressed_);
     }
   }
   SECTION("DAC1")
@@ -354,16 +332,14 @@ TEST_CASE("DAN1 interleaves rANS4 with legacy coders and rejects a bad lane befo
   for (unsigned i = 0; i < repetitions; ++i) { input += "ABBAABAB"; }
   REQUIRE(ans::compress(input, { .coder_ = ans::entropy_coder::rans4 }) == four);
   for (std::size_t length = 0; length < four.size(); ++length) {
-    CHECK_THROWS_MATCHES(ans::decompress(std::span(four).first(length)),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::truncated_archive));
+    CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(std::span(four).first(length))
+          == dacoexec::errc::truncated_archive);
   }
   auto short_header = four;
   constexpr std::size_t payload_size_offset = contract::archive_header + 5;
   constexpr std::byte short_state_prefix{ 15 };
   short_header.at(payload_size_offset) = short_state_prefix;
-  CHECK_THROWS_MATCHES(
-    ans::decompress(short_header), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_frame));
+  CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(short_header) == dacoexec::errc::invalid_frame);
   std::string const first(input.size(), 'X');
   std::string const last(input.size(), 'Z');
   auto mixed = ans::compress(first);
@@ -378,15 +354,15 @@ TEST_CASE("DAN1 interleaves rANS4 with legacy coders and rejects a bad lane befo
   append(table);
   auto const plain = first + input + last;
   bytes output;
-  auto const stats = ans::decompress_stream(mixed, std::back_inserter(output));
+  auto const stats = dacoexec::test::checked_stats(dacoexec::test::read_plain<ans::decoder>(mixed, output));
   CHECK(stats.frames_ == 3);
   CHECK(stats.input_bytes_ == mixed.size());
   CHECK(stats.output_bytes_ == plain.size());
   CHECK(std::ranges::equal(output, std::as_bytes(std::span(plain))));
   append(read_fixture(corpus / "rans4-invalid.dan"));
   bytes prefix;
-  CHECK_THROWS_MATCHES(ans::decompress_stream(mixed, std::back_inserter(prefix)),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  auto const failed = dacoexec::test::read_plain<ans::decoder>(mixed, prefix);
+  REQUIRE(failed.error_if());
+  CHECK(failed.error_if()->code_ == dacoexec::errc::invalid_payload);
   CHECK(prefix == output);
 }

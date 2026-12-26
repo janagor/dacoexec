@@ -3,6 +3,7 @@
 #include "native_cases.hpp"
 #include <array>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
+#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range_decoder.hpp>
@@ -41,6 +42,37 @@ auto check_range_errors(std::array<unsigned char, size> wire) noexcept -> bool
 
 inline auto native_checks() noexcept -> int
 {
+  static_assert(ans::decoder_revision == 1);
+  // One-symbol models leave the initial states unchanged. CRC32("A" x 32).
+  // clang-format off
+  constexpr std::array<unsigned char, 44> dan_1{
+    0x44, 0x41, 0x4e, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00,
+    0x00, 0x04, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x0c, 0x01, 0x00,
+    0x41, 0xff, 0x0f, 0x00, 0x00, 0x80, 0x00, 0xff,
+  };
+  constexpr std::array<unsigned char, 48> dan_2{
+    0x44, 0x41, 0x4e, 0x31, 0x00, 0x00, 0x00, 0x00, 0x02, 0x20, 0x00, 0x00,
+    0x00, 0x08, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x0a, 0x01, 0x00,
+    0x41, 0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff,
+  };
+  constexpr std::array<unsigned char, 56> dan_3{
+    0x44, 0x41, 0x4e, 0x31, 0x00, 0x00, 0x00, 0x00, 0x03, 0x20, 0x00, 0x00,
+    0x00, 0x10, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x0c, 0x01, 0x00,
+    0x41, 0xff, 0x0f, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00,
+    0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0xff,
+  };
+  // clang-format on
+  if (!check_native<ans::decoder, 32>(dan_1) || !check_native<ans::decoder, 32>(dan_2)
+      || !check_native<ans::decoder, 32>(dan_3)) {
+    return 146;
+  }
+  if (!check_bad_native<ans::decoder, 32>(dan_1, 29, 0, { errc::invalid_payload, field::entropy_state, 216 }, 0)
+      || !check_bad_native<ans::decoder, 32>(dan_3, 39, 1, { errc::invalid_payload, field::entropy_state, 312 }, 32)
+      || !check_bad_native<ans::decoder, 32>(dan_2, 31, 1, { errc::invalid_payload, field::payload_size, 248 }, 0)
+      || !check_bad_native<ans::decoder, 32>(dan_2, 27, 1, { errc::invalid_payload, field::entropy_state, 216 }, 32)
+      || !check_bad_native<ans::decoder, 32>(dan_2, 21, 0, { errc::invalid_frame, field::normalized_counts, 168 }, 0)) {
+    return 147;
+  }
   static_assert(arithmetic::decoder_revision == 1);
   // Four independent tags from test/fixtures/dac1, with zero END fields.
   constexpr std::array<unsigned char, 1> zeros{};

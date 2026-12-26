@@ -1,9 +1,11 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/ans.hpp>
+#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/detail/ans/encoder.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
@@ -75,7 +77,7 @@ TEST_CASE("tANS standalone and archive round trips", "[ans][tans]")
         dacoexec::test::error_is(dacoexec::errc::invalid_payload));
       auto archive = dacoexec::ans::compress(
         input, { .block_size_ = 1024, .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = precision });
-      REQUIRE(dacoexec::ans::decompress(archive) == input);
+      REQUIRE(dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive) == input);
     }
   }
   std::vector<std::byte> empty;
@@ -83,7 +85,8 @@ TEST_CASE("tANS standalone and archive round trips", "[ans][tans]")
   counts.at(0) = 1;
   auto byte_model = dacoexec::detail::model::make_model(counts, 10);
   REQUIRE(ans::tans::decode_block(ans::tans::encode_block(empty, byte_model), byte_model, 0).empty());
-  REQUIRE(dacoexec::ans::decompress(dacoexec::ans::compress(empty, { .coder_ = dacoexec::ans::entropy_coder::tans }))
+  REQUIRE(dacoexec::test::valid_archive<dacoexec::ans::decoder>(
+    dacoexec::ans::compress(empty, { .coder_ = dacoexec::ans::entropy_coder::tans }))
       .empty());
   REQUIRE_THROWS_MATCHES(
     dacoexec::ans::compress(empty, { .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 7 }),
@@ -133,13 +136,10 @@ TEST_CASE("tANS frames verify checksum padding and output bounds", "[ans][tans]"
     dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
   auto archive = dacoexec::ans::compress(input, { .coder_ = dacoexec::ans::entropy_coder::tans });
   REQUIRE(archive.at(ans::archive_header_size) == std::byte{ 2 });
-  REQUIRE_THROWS_MATCHES(dacoexec::ans::decompress(archive, { .max_output_bytes_ = 1 }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive, { .max_output_bytes_ = 1 })
+          == dacoexec::errc::output_limit_exceeded);
   archive.at(ans::archive_header_size + ans::crc_field_offset) ^= std::byte{ 1 };
-  REQUIRE_THROWS_MATCHES(dacoexec::ans::decompress(archive),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::checksum_mismatch));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive) == dacoexec::errc::checksum_mismatch);
 }
 
 TEST_CASE("tANS two-symbol golden payload", "[ans][tans]")
@@ -290,10 +290,9 @@ TEST_CASE("One DAN1 archive mixes RAW rANS and tANS", "[ans][tans]")
     expected.insert(expected.end(), input.begin(), input.end());
   }
   ans::write_frame_header(sink, {});
-  REQUIRE(dacoexec::ans::decompress(archive) == expected);
+  REQUIRE(dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive) == expected);
   archive.push_back(std::byte{ 0 });
-  REQUIRE_THROWS_MATCHES(
-    dacoexec::ans::decompress(archive), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive) == dacoexec::errc::invalid_archive);
 }
 
 TEST_CASE("tANS archive metadata rejects invalid precision counts and frequencies", "[ans][tans]")
@@ -305,13 +304,11 @@ TEST_CASE("tANS archive metadata rejects invalid precision counts and frequencie
   for (auto offset : { model_offset, model_offset + 1, model_offset + 4 }) {
     auto damaged = archive;
     damaged.at(offset) = std::byte{ 0 };
-    REQUIRE_THROWS(dacoexec::ans::decompress(damaged));
+    REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(damaged) == dacoexec::errc::invalid_frame);
   }
   auto damaged = archive;
   damaged.resize(damaged.size() - 1);
-  REQUIRE_THROWS_MATCHES(dacoexec::ans::decompress(damaged),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::truncated_archive));
+  REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(damaged) == dacoexec::errc::truncated_archive);
 }
 
 TEST_CASE("tANS skewed golden vectors retain the original wire format", "[ans][tans]")

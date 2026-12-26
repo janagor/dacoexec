@@ -118,7 +118,7 @@ try {
         probe(
           coder == dacoexec::ans::entropy_coder::rans ? "rans" : "tans",
           [&] { return dacoexec::ans::compress(input, { .block_size_ = size, .coder_ = coder }); },
-          [](auto const &archive) { return dacoexec::ans::decompress(archive); });
+          [](auto const &archive) { return dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive); });
       }
       probe(
         "huffman",

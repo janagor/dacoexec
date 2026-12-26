@@ -91,7 +91,7 @@ int main()
   std::vector<std::byte> const block_input(block_size);
   try {
     auto const four = dacoexec::ans::compress(block_input, { .coder_ = dacoexec::ans::entropy_coder::rans4 });
-    if (dacoexec::ans::decompress(four) != block_input) { return 1; }
+    if (!decode_fixture<dacoexec::ans::decoder>(four, block_input)) { return 1; }
   } catch (dacoexec::exception const &error) {
     std::cerr << error.what() << '\n';
     return 1;

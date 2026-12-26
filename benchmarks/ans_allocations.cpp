@@ -1,4 +1,5 @@
 #include "../test/support/encode_cases.hpp"
+#include <dacoexec/ans.hpp>
 #include <dacoexec/decoder.hpp>
 #include <limits>
 //! Allocation probe for ordinary allocations used by single-threaded codecs.
@@ -86,20 +87,25 @@ try {
                   << fixtures::names.at(static_cast<std::size_t>(kind)) << ',' << statistics.calls_ << ','
                   << statistics.bytes_ << '\n';
       };
-      dacoexec::detail::ans::encoded_block ans_encoded;
+      std::vector<std::byte> ans_encoded;
       std::vector<std::byte> huffman_encoded;
       allocation_statistics statistics;
       {
-        dacoexec::detail::byte_block block{ 0, input };
         measurement const guard{ statistics };
-        ans_encoded = dacoexec::detail::ans::compress_block(std::move(block));
+        ans_encoded = dacoexec::ans::compress(input, { .block_size_ = size });
       }
       report("rans", "encode", statistics);
       statistics = {};
       {
+        std::vector<std::byte> scratch(size);
+        std::vector<std::byte> output(size);
         measurement const guard{ statistics };
-        auto decoded = dacoexec::detail::ans::decompress_block(std::move(ans_encoded), size);
-        if (decoded.bytes_ != input) { return 1; }
+        dacoexec::ans::decoder decoder;
+        if (!decoder.reset({ size, size }, scratch).has_value()
+            || !decoder.step(ans_encoded, true, output, std::numeric_limits<dacoexec::work_quota>::max()).has_value()
+            || !decoder.progress().complete_ || output != input) {
+          return 1;
+        }
       }
       report("rans", "decode", statistics);
       statistics = {};

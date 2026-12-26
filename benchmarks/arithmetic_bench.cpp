@@ -67,7 +67,7 @@ auto decompress(bytes const &archive, codec coder) -> bytes
     return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive);
   case codec::rans:
   case codec::tans:
-    return dacoexec::ans::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive);
   }
   std::terminate();
 }

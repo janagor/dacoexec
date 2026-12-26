@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
-#include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bwt.hpp>
@@ -100,14 +99,6 @@ namespace decode {
   //! Subtracts one from positive unsigned integers, yielding uint64_t.
   //! Zero throws errc::invalid_argument on dereference.
   [[nodiscard]] constexpr auto positive() { return ::dacoexec::detail::views::decode::positive(); }
-
-  //! Decodes either rANS or tANS DAN1 frames with the same verification contract.
-  [[nodiscard]] inline auto ans(::dacoexec::ans::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::ans::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
 
   [[nodiscard]] constexpr auto gamma(std::uint64_t count) { return ::dacoexec::detail::views::decode::gamma(count); }
 

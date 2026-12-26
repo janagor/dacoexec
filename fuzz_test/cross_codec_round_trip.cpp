@@ -60,6 +60,18 @@ void check(std::span<std::byte const> input, Encode encode, Decode decode, unsig
   if (!std::ranges::equal(input, restored)) { std::abort(); }
 }
 
+constexpr auto strict = []<class Decoder>(auto const &archive) {
+  constexpr std::size_t limit = 4096;
+  std::vector<std::byte> scratch(Decoder::workspace_size(limit));
+  std::vector<std::byte> output(limit);
+  Decoder decoder;
+  if (!decoder.reset({ limit, limit }, scratch).has_value()) { std::abort(); }
+  auto const status = decoder.step(archive, true, output, 4 * limit);
+  if (!status.has_value() || !decoder.progress().complete_) { std::abort(); }
+  output.resize(decoder.progress().written_);
+  return output;
+};
+
 void check_ans(std::span<std::byte const> input, std::size_t block_size)
 {
   using coder = dacoexec::ans::entropy_coder;
@@ -70,10 +82,7 @@ void check_ans(std::span<std::byte const> input, std::size_t block_size)
       [=](auto source) -> auto {
         return dacoexec::ans::compress(source, { .block_size_ = block_size, .coder_ = selected });
       },
-      [](auto const &archive) -> auto {
-        constexpr std::size_t limit = 64U << 10U;
-        return dacoexec::ans::decompress(archive, { .max_frame_size_ = limit, .max_output_bytes_ = limit });
-      },
+      [](auto const &archive) -> auto { return strict.template operator()<dacoexec::ans::decoder>(archive); },
       tag);
   }
   // Also force a private payload when RAW wins.
@@ -126,17 +135,6 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const input = std::as_bytes(std::span(data, std::min(size, std::size_t{ 4096 })));
   // Keep frame count bounded while covering partial frames and model resets.
   auto const block_size = input.empty() ? 1024U : 1024U << (std::to_integer<unsigned>(input.front()) % 4U);
-  auto strict = []<class Decoder>(auto const &archive) {
-    constexpr std::size_t limit = 4096;
-    std::vector<std::byte> scratch(Decoder::workspace_size(limit));
-    std::vector<std::byte> output(limit);
-    Decoder decoder;
-    if (!decoder.reset({ limit, limit }, scratch).has_value()) { std::abort(); }
-    auto const status = decoder.step(archive, true, output, 4 * limit);
-    if (!status.has_value() || !decoder.progress().complete_) { std::abort(); }
-    output.resize(decoder.progress().written_);
-    return output;
-  };
   for (auto coder : { dacoexec::arithmetic::entropy_coder::static_range,
          dacoexec::arithmetic::entropy_coder::adaptive_range,
          dacoexec::arithmetic::entropy_coder::binary,

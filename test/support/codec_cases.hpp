@@ -9,6 +9,7 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
+#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle.hpp>
@@ -65,17 +66,17 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("rans",
     "DAN1",
     ans::compress_stream<Source &, WireSink &>,
-    ans::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<ans::decoder>{},
     ans::stream_options{ .coder_ = ans::entropy_coder::rans });
   visit("rans4",
     "DAN1",
     ans::compress_stream<Source &, WireSink &>,
-    ans::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<ans::decoder>{},
     ans::stream_options{ .coder_ = ans::entropy_coder::rans4 });
   visit("tans",
     "DAN1",
     ans::compress_stream<Source &, WireSink &>,
-    ans::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<ans::decoder>{},
     ans::stream_options{ .coder_ = ans::entropy_coder::tans });
   visit("arithmetic",
     "DAC1",

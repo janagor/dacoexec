@@ -115,15 +115,10 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
                        : dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = 1 });
     auto expect = [&](errc expected, bytes const &data, bytes &output, std::uint64_t limit = 100) -> void {
       auto sink = std::back_inserter(output);
-      if (ans) {
-        check_error(expected, [&]() -> void {
-          static_cast<void>(dacoexec::ans::decompress_stream(data, sink, { .max_output_bytes_ = limit }));
-        });
-      } else {
-        auto const status = dacoexec::test::read_archive<dacoexec::huffman::decoder>(data, sink, { 1, limit });
-        REQUIRE(status.error_if());
-        CHECK(status.error_if()->code_ == expected);
-      }
+      auto const status = ans ? dacoexec::test::read_archive<dacoexec::ans::decoder>(data, sink, { 1, limit })
+                              : dacoexec::test::read_archive<dacoexec::huffman::decoder>(data, sink, { 1, limit });
+      REQUIRE(status.error_if());
+      CHECK(status.error_if()->code_ == expected);
     };
     bytes output;
     auto damaged = archive;
@@ -179,14 +174,6 @@ TEST_CASE("Invalid options fail before publishing archive headers", "[error]")
   CHECK(output.empty());
 }
 
-TEST_CASE("Malformed codec blocks have payload errors", "[error]")
-{
-  dacoexec::detail::ans::encoded_block ans;
-  ans.uncompressed_size_ = 1;
-  check_error(
-    errc::invalid_payload, [&] { static_cast<void>(dacoexec::detail::ans::decompress_block(std::move(ans), 1)); });
-}
-
 TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[error]")
 {
   bytes output;
@@ -240,7 +227,7 @@ TEST_CASE("Archive metadata validators translate internal argument errors", "[er
     auto ans = dacoexec::ans::compress(input, { .coder_ = coder });
     constexpr auto ans_metadata = dacoexec::detail::ans::archive_header_size + dacoexec::detail::ans::frame_header_size;
     ans.at(ans_metadata) = std::byte{ 0 };// Invalid model precision.
-    check_error(errc::invalid_frame, [&] { static_cast<void>(dacoexec::ans::decompress(ans)); });
+    CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(ans) == errc::invalid_frame);
   }
 }
 
