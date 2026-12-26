@@ -108,7 +108,10 @@ try {
       for (auto const &[name, coder] : configurations) {
         probe(
           name,
-          [&] { return dacoexec::arithmetic::compress(input, { .block_size_ = size, .coder_ = coder }); },
+          [&] {
+            return dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
+              input, { .block_size_ = size, .coder_ = coder });
+          },
           [](auto const &archive) { return dacoexec::test::valid_archive<dacoexec::arithmetic::decoder>(archive); });
       }
       for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {

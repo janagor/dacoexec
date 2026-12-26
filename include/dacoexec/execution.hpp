@@ -228,13 +228,22 @@ template<stdexec::scheduler Scheduler, std::ranges::viewable_range R, class Dest
 }// namespace dacoexec::ans
 
 namespace dacoexec::arithmetic {
+//! Successful operation counts; archive byte counts include headers and checksums.
+struct stream_statistics
+{
+  std::uint64_t input_bytes_ = 0;
+  std::uint64_t output_bytes_ = 0;
+  std::uint64_t frames_ = 0;
+};
+
 struct parallel_options
 {
-  std::size_t block_size_ = ::dacoexec::detail::arithmetic::default_block_size;
+  std::size_t block_size_ = encode_options{}.block_size_;
   std::size_t max_in_flight_ = ::dacoexec::detail::execution::default_max_in_flight;
   entropy_coder coder_ = entropy_coder::static_range;
 };
 
+//! Codec failures use set_error(failure). Host exceptions use std::exception_ptr.
 //! Returns a lazy single-use sender completing with public stream_statistics.
 //! Lvalue sources are borrowed; rvalue sources are owned. Borrowed sources, sinks,
 //! ostream objects, and scheduler contexts must outlive completion.
@@ -275,7 +284,7 @@ template<stdexec::scheduler Scheduler, std::ranges::viewable_range R, class Dest
 //! Limits checked before decoded output allocation; positive decode batch capacity.
 struct parallel_decode_options
 {
-  std::size_t max_frame_size_ = ::dacoexec::detail::arithmetic::max_frame_size;
+  std::size_t max_frame_size_ = limits{}.max_frame_size_;
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::size_t max_in_flight_ = ::dacoexec::detail::execution::default_max_in_flight;
 };

@@ -52,7 +52,7 @@ template<codec_family family> struct codec
   static auto compress(bytes const &input, coder_variant variant = coder_variant::primary) -> bytes
   {
     if constexpr (family == codec_family::arithmetic) {
-      return dacoexec::arithmetic::compress(input, { .block_size_ = frame_size });
+      return dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(input, { .block_size_ = frame_size });
     } else if constexpr (family == codec_family::ans) {
       using coder = dacoexec::ans::entropy_coder;
       auto selected = coder::rans;
@@ -179,10 +179,10 @@ template<codec_family family> auto check_failures() -> void
 
   // Corrupt the CRC of the third frame without affecting parsing.
   auto damaged = archive;
-  std::size_t const header_size = family == codec_family::arithmetic ? dacoexec::detail::arithmetic::archive_header_size
+  std::size_t const header_size = family == codec_family::arithmetic ? dacoexec::detail::codec::native_archive_size
                                   : family == codec_family::ans      ? dacoexec::detail::ans::archive_header_size
                                                                      : dacoexec::detail::codec::native_archive_size;
-  std::size_t const frame_header = family == codec_family::arithmetic ? dacoexec::detail::arithmetic::frame_header_size
+  std::size_t const frame_header = family == codec_family::arithmetic ? dacoexec::detail::codec::frame_header_size
                                    : family == codec_family::ans      ? dacoexec::detail::ans::frame_header_size
                                                                       : dacoexec::detail::codec::frame_header_size;
   // Identical input blocks produce identical serialized frame lengths.

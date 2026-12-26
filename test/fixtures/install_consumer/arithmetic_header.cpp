@@ -1,4 +1,5 @@
 #include "../decode.hpp"
+#include "../encode.hpp"
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <span>
@@ -9,7 +10,11 @@
   using coder = dacoexec::arithmetic::entropy_coder;
   std::vector<std::byte> input(4096);
   for (auto profile : { coder::static_range, coder::adaptive_range, coder::binary, coder::context_binary }) {
-    auto const archive = dacoexec::arithmetic::compress(input, { .block_size_ = 1024, .coder_ = profile });
+    std::vector<std::byte> archive;
+    if (!encode_fixture(input, archive, dacoexec::arithmetic::encode_options{ .block_size_ = 1024, .coder_ = profile })
+          .has_value()) {
+      return false;
+    }
     if (!decode_fixture<dacoexec::arithmetic::decoder>(archive, input)) { return false; }
   }
   return true;

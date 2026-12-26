@@ -1,4 +1,5 @@
 #include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/fse.hpp>
@@ -263,6 +264,30 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::fse::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_fse;
+    }
+  }
+  {
+    // Imported context-mixed.dac freezes the adaptive binary tag and payload.
+    constexpr int incorrect_dac = 121;
+    // clang-format off
+  constexpr std::array<unsigned char,49> expected{
+    0x44, 0x41, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x04, 0x40, 0x00, 0x00,
+    0x00, 0x0f, 0x00, 0x00, 0x00, 0xdb, 0xc4, 0x55, 0x2b, 0x69, 0x96, 0x5b,
+    0x69, 0x62, 0x71, 0xc6, 0x7f, 0x50, 0x13, 0xe0, 0x00, 0x00, 0x00, 0x00,
+    0xff
+  };
+    // clang-format on
+    std::array<std::byte, 64> plain{};
+    for (std::size_t index = 0; index < plain.size(); ++index) {
+      plain.at(index) = index % 2 == 0 ? std::byte{ 0x69 } : std::byte{ 0x96 };
+    }
+    wire.clear();
+    if (!encode_fixture(plain,
+          wire,
+          dacoexec::arithmetic::encode_options{ .coder_ = dacoexec::arithmetic::entropy_coder::context_binary })
+          .has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_dac;
     }
   }
   return 0;

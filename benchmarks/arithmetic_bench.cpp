@@ -5,6 +5,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
+#include <dacoexec/detail/arithmetic/range/adaptive/codec.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/detail/arithmetic/range/static/codec.hpp>
 #include <dacoexec/huffman.hpp>
@@ -33,15 +34,15 @@ auto compress(bytes const &input, codec coder, std::size_t block_size) -> bytes
 {
   switch (coder) {
   case codec::static_range:
-    return dacoexec::arithmetic::compress(input, { .block_size_ = block_size });
+    return dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(input, { .block_size_ = block_size });
   case codec::context_binary:
-    return dacoexec::arithmetic::compress(
+    return dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
       input, { .block_size_ = block_size, .coder_ = dacoexec::arithmetic::entropy_coder::context_binary });
   case codec::binary:
-    return dacoexec::arithmetic::compress(
+    return dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
       input, { .block_size_ = block_size, .coder_ = dacoexec::arithmetic::entropy_coder::binary });
   case codec::adaptive_range:
-    return dacoexec::arithmetic::compress(
+    return dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
       input, { .block_size_ = block_size, .coder_ = dacoexec::arithmetic::entropy_coder::adaptive_range });
   case codec::huffman:
     return dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size });

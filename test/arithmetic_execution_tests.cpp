@@ -1,9 +1,13 @@
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/execution.hpp>
+#include <exception>
 #include <exec/static_thread_pool.hpp>
+#include <optional>
+#include <type_traits>
 
 #include <algorithm>
 #include <iterator>
@@ -47,7 +51,7 @@ TEST_CASE("Arithmetic parallel compression matches sequential archive bytes", "[
           CHECK(stats.input_bytes_ == input.size());
           CHECK(stats.output_bytes_ == archive.size());
           CHECK(stats.frames_ == (size + 4095) / 4096);
-          CHECK(archive == arithmetic::compress(input, { .block_size_ = 4096 }));
+          CHECK(archive == dacoexec::test::encode_bytes<arithmetic::encode_options>(input, { .block_size_ = 4096 }));
           CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == input);
         }
       }
@@ -55,18 +59,28 @@ TEST_CASE("Arithmetic parallel compression matches sequential archive bytes", "[
   }
   bytes output;
   auto scheduler = stdexec::inline_scheduler{};
-  REQUIRE_THROWS_MATCHES(
-    stdexec::sync_wait(arithmetic::compress_parallel_on(
-      scheduler, bytes{}, std::back_inserter(output), { .coder_ = static_cast<arithmetic::entropy_coder>(255) })),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::unsupported_coder));
-  CHECK(output.empty());
-  REQUIRE_THROWS_AS(stdexec::sync_wait(arithmetic::compress_parallel_on(
-                      scheduler, bytes{}, std::back_inserter(output), { .max_in_flight_ = 0 })),
-    dacoexec::exception);
+  auto expect_error = [&](arithmetic::parallel_options options, dacoexec::errc expected) {
+    auto sender = arithmetic::compress_parallel_on(scheduler, bytes{}, std::back_inserter(output), options);
+    std::optional<dacoexec::failure> seen;
+    auto handle = [&seen](auto const &reason) -> arithmetic::stream_statistics {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+        seen = reason;
+      } else {
+        std::rethrow_exception(reason);
+      }
+      return {};
+    };
+    REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
+    REQUIRE(seen);
+    CHECK(seen->code_ == expected);
+    CHECK(output.empty());
+  };
+  expect_error({ .coder_ = static_cast<arithmetic::entropy_coder>(255) }, dacoexec::errc::unsupported_coder);
+  expect_error({ .max_in_flight_ = 0 }, dacoexec::errc::invalid_argument);
+  expect_error({ .block_size_ = 0 }, dacoexec::errc::invalid_argument);
   std::ostringstream stream;
   REQUIRE(stdexec::sync_wait(arithmetic::compress_parallel_on(scheduler, bytes{}, stream)).has_value());
-  CHECK(stream.str().size() == arithmetic::compress(bytes{}).size());
+  CHECK(stream.str().size() == dacoexec::test::encode_bytes<arithmetic::encode_options>(bytes{}).size());
 }
 
 TEST_CASE("Arithmetic parallel compression preserves committed frames on sink failure", "[arithmetic][execution]")
@@ -101,9 +115,10 @@ TEST_CASE("Arithmetic parallel compression preserves committed frames on sink fa
       for (auto committed_frames : { 1U, 3U }) {
         CAPTURE(workers, capacity, committed_frames);
         auto const prefix_input = std::span(input).first(block_size * committed_frames);
-        auto prefix = arithmetic::compress(prefix_input, { .block_size_ = block_size });
+        auto prefix =
+          dacoexec::test::encode_bytes<arithmetic::encode_options>(prefix_input, { .block_size_ = block_size });
         // Strip END to obtain precisely the bytes of the successfully committed frames.
-        prefix.resize(prefix.size() - dacoexec::detail::arithmetic::frame_header_size);
+        prefix.resize(prefix.size() - dacoexec::detail::codec::frame_header_size);
         failing_sink output{ prefix.size(), {}, 0 };
         REQUIRE_THROWS_WITH(
           stdexec::sync_wait(arithmetic::compress_parallel_on(
@@ -131,7 +146,8 @@ TEST_CASE("Adaptive and binary parallel streams reproduce sequential bytes and d
   for (auto coder : { arithmetic::entropy_coder::adaptive_range,
          arithmetic::entropy_coder::binary,
          arithmetic::entropy_coder::context_binary }) {
-    auto const expected = arithmetic::compress(input, { .block_size_ = 4096, .coder_ = coder });
+    auto const expected =
+      dacoexec::test::encode_bytes<arithmetic::encode_options>(input, { .block_size_ = 4096, .coder_ = coder });
     for (auto workers : { 1U, 4U }) {
       exec::static_thread_pool pool{ workers };
       for (auto capacity : { 1U, 3U }) {

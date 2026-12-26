@@ -38,7 +38,13 @@ int main()
       return 1;
     }
   }
-  if (!decode_fixture<dacoexec::arithmetic::decoder>(dacoexec::arithmetic::compress(input), input)) { return 1; }
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::arithmetic::encode_options{}).has_value()
+        || !decode_fixture<dacoexec::arithmetic::decoder>(wire, input)) {
+      return 1;
+    }
+  }
   // Verify these APIs through the umbrella header.
   // NOLINTBEGIN(misc-include-cleaner)
   {

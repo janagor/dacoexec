@@ -1,13 +1,12 @@
 #include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/detail/arithmetic/archive_format.hpp>
 #include <dacoexec/detail/arithmetic/binary/codec.hpp>
-#include <dacoexec/views.hpp>
 #include <iterator>
 #include <limits>
 #include <random>
@@ -76,7 +75,7 @@ TEST_CASE("Binary DAC1 golden archive freezes model framing and termination", "[
   bytes expected;
   for (auto value : golden) { expected.push_back(static_cast<std::byte>(value)); }
   bytes const source(64, std::byte{ 0 });
-  CHECK(api::compress(source, { .coder_ = binary }) == expected);
+  CHECK(dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(source, { .coder_ = binary }) == expected);
   CHECK(dacoexec::test::valid_archive<dac_reader>(expected) == source);
 }
 
@@ -121,26 +120,20 @@ TEST_CASE("Binary block adapter preserves byte order and extreme probabilities",
 TEST_CASE("Binary archives reset models per frame and include metadata in statistics", "[arithmetic][binary][archive]")
 {
   bytes const block(1024, std::byte{ 0 });
-  auto const one = api::compress(block, { .coder_ = binary });
+  auto const one = dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(block, { .coder_ = binary });
   REQUIRE(one.at(8) == std::byte{ 3 });
   auto doubled = block;
   doubled.insert(doubled.end(), block.begin(), block.end());
-  auto const two = api::compress(doubled, { .block_size_ = block.size(), .coder_ = binary });
+  auto const two = dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
+    doubled, { .block_size_ = block.size(), .coder_ = binary });
   auto const frame_size = one.size() - 8 - 13;
   CHECK(std::ranges::equal(std::span(two).subspan(8, frame_size), std::span(two).subspan(8 + frame_size, frame_size)));
   CHECK(frame_size == 13 + 4 + impl::encode_binary_block(block, impl::make_binary_model(block)).size());
-  bytes viewed;
-  auto encoded = doubled | dacoexec::views::encode::arithmetic({ .block_size_ = block.size(), .coder_ = binary });
-  std::ranges::copy(encoded, std::back_inserter(viewed));
-  CHECK(viewed == two);
-  auto decoded = dacoexec::test::valid_archive<dac_reader>(viewed);
-  CHECK(decoded == doubled);
-
   std::istringstream input(std::string(2048, '\0'));
   auto single_pass = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
   bytes wire;
-  auto const stats =
-    api::compress_stream(single_pass, std::back_inserter(wire), { .block_size_ = 1024, .coder_ = binary });
+  auto const stats = dacoexec::test::checked_stats(dacoexec::test::write_stream<api::encode_options>(
+    single_pass, std::back_inserter(wire), { .block_size_ = 1024, .coder_ = binary }));
   CHECK(wire == two);
   CHECK(stats.frames_ == 2);
   CHECK(stats.input_bytes_ == doubled.size());
@@ -158,7 +151,8 @@ TEST_CASE("Binary archives fall back to RAW and decode mixed variants", "[arithm
   for (auto size : { 0U, 1U, 8U, 256U, 4096U }) {
     bytes source;
     for (unsigned i = 0; i < size; ++i) { source.push_back(static_cast<std::byte>(i % 256)); }
-    auto const archive = api::compress(source, { .coder_ = binary });
+    auto const archive =
+      dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(source, { .coder_ = binary });
     CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == source);
     if (size != 0) { CHECK(archive.at(8) == std::byte{ 0 }); }
   }
@@ -169,29 +163,36 @@ TEST_CASE("Binary archives fall back to RAW and decode mixed variants", "[arithm
       auto const word = random();
       value = static_cast<std::byte>(pattern == 0 ? word % 256 : (pattern == 1 ? word % 4 : word % 2));
     }
-    auto const archive = api::compress(source, { .block_size_ = 1024, .coder_ = binary });
+    auto const archive = dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
+      source, { .block_size_ = 1024, .coder_ = binary });
     CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == source);
-    CHECK(api::compress(source, { .block_size_ = 1024, .coder_ = binary }) == archive);
+    CHECK(dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
+            source, { .block_size_ = 1024, .coder_ = binary })
+          == archive);
   }
   bytes wire;
-  dacoexec::detail::io::iterator_sink sink{ std::back_inserter(wire) };
-  impl::write_archive_header(sink);
+  auto const append = [&](bytes const &block, api::entropy_coder selected) {
+    auto const next = dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(block, { .coder_ = selected });
+    if (!wire.empty()) { wire.resize(wire.size() - 13); }
+    wire.insert(wire.end(), next.begin() + (wire.empty() ? 0 : 8), next.end());
+  };
   bytes expected;
-  for (auto coder : { api::entropy_coder::static_range, api::entropy_coder::adaptive_range, binary }) {
-    bytes const source(1024, std::byte{ 0xff });
-    impl::write_frame(sink, impl::encode_frame({ 0, source }, coder));
-    expected.insert(expected.end(), source.begin(), source.end());
+  for (auto coder :
+    { api::entropy_coder::static_range, api::entropy_coder::adaptive_range, api::entropy_coder::binary }) {
+    bytes const block(1024, std::byte{ 0xff });
+    append(block, coder);
+    expected.insert(expected.end(), block.begin(), block.end());
   }
-  impl::write_frame(sink, impl::encode_frame({ 0, bytes{ std::byte{ 0x69 } } }, binary));
+  append(bytes{ std::byte{ 0x69 } }, binary);
   expected.push_back(std::byte{ 0x69 });
-  impl::write_frame_header(sink, {});
   CHECK(dacoexec::test::valid_archive<dac_reader>(wire) == expected);
 }
 
 TEST_CASE("Binary archives reject invalid models and noncanonical streams before output",
   "[arithmetic][binary][archive]")
 {
-  auto const archive = api::compress(bytes(64, std::byte{ 0 }), { .coder_ = binary });
+  auto const archive =
+    dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(bytes(64, std::byte{ 0 }), { .coder_ = binary });
   for (std::size_t offset = 25; offset < archive.size() - 13; ++offset) {
     for (unsigned bit = 0; bit < 8; ++bit) {
       auto corrupt = archive;
@@ -229,7 +230,8 @@ TEST_CASE("Binary archives reject invalid models and noncanonical streams before
 
 TEST_CASE("Binary archives reject valid but incorrect model metadata before output", "[arithmetic][binary][archive]")
 {
-  auto const archive = api::compress(bytes(64, std::byte{ 0 }), { .coder_ = binary });
+  auto const archive =
+    dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(bytes(64, std::byte{ 0 }), { .coder_ = binary });
   REQUIRE(archive.at(8) == std::byte{ 3 });
   for (auto probabilities : { impl::binary_model{ 9, 4087 }, impl::binary_model{ 2048, 2048 } }) {
     auto corrupt = archive;
@@ -243,22 +245,6 @@ TEST_CASE("Binary archives reject valid but incorrect model metadata before outp
     CHECK((rejected.error_if()->code_ == dacoexec::errc::invalid_payload
            || rejected.error_if()->code_ == dacoexec::errc::checksum_mismatch));
     CHECK(output.empty());
-  }
-}
-
-TEST_CASE("Binary owned blocks and frame writers validate model ownership", "[arithmetic][binary][archive]")
-{
-  bytes const input(64, std::byte{ 0 });
-  for (unsigned field : { 0U, 1U, 2U }) {
-    auto frame = impl::encode_frame({ 0, input }, binary);
-    if (field == 0) { frame.block_.binary_model_.reset(); }
-    if (field == 1) { frame.block_.model_ = impl::make_static_model(input); }
-    if (field == 2) { frame.block_.binary_model_->zero_frequency_ = 0; }
-
-    bytes wire;
-    dacoexec::detail::io::iterator_sink sink{ std::back_inserter(wire) };
-    CHECK_THROWS_AS(impl::write_frame(sink, frame), dacoexec::exception);
-    CHECK(wire.empty());
   }
 }
 

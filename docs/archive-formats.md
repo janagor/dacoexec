@@ -100,7 +100,7 @@ configured limits.
 
 [DRL1](rle.md), [DHF1](dhf1.md), [DAH1](adaptive_huffman.md),
 [D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md), [DLW1](lzw.md), [DBR1](bwt_rle.md),
-[DCR1](context_range.md), [DPP1](ppm.md), [DPC1](ppm3.md) and [DFE1](fse.md)
+[DAC1](dac1.md), [DCR1](context_range.md), [DPP1](ppm.md), [DPC1](ppm3.md) and [DFE1](fse.md)
 use the [strict decoder](strict-decoding.md) and
 [native encoder](encoding.md). The decoder reports failures and progress
 through the step API. It checks both sizes and the remaining output budget
@@ -108,7 +108,7 @@ before reading any body bytes. The encoder reports declared I/O failures
 and byte limits through its result. Require `encode_status::complete`
 before publishing an archive.
 
-DAC1 also uses the strict decoder. Its encoder and both DAN1 directions report
+Both DAN1 directions report
 [structured errors](../include/dacoexec/error.hpp) through
 `dacoexec::exception`. Host callbacks and allocating operations can
 propagate exceptions.

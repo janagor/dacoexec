@@ -6,6 +6,7 @@
 #include <dacoexec/detail/arithmetic/range/adaptive/model.hpp>
 #include <dacoexec/detail/arithmetic/range/decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/encoder.hpp>
+#include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <ranges>
 #include <span>

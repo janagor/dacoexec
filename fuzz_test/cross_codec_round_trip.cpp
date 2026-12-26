@@ -143,8 +143,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
          dacoexec::arithmetic::entropy_coder::context_binary }) {
     check(
       input,
-      [=](
-        auto source) { return dacoexec::arithmetic::compress(source, { .block_size_ = block_size, .coder_ = coder }); },
+      [=](auto source) {
+        return dacoexec::test::encode_schedules(
+          source, dacoexec::arithmetic::encode_options{ .block_size_ = block_size, .coder_ = coder });
+      },
       [&](auto const &archive) { return strict.template operator()<dacoexec::arithmetic::decoder>(archive); },
       coder == dacoexec::arithmetic::entropy_coder::static_range     ? 1U
       : coder == dacoexec::arithmetic::entropy_coder::adaptive_range ? 2U

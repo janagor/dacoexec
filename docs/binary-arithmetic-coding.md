@@ -122,7 +122,7 @@ and check changes of model between bits.
 
 ## DAC1 binary frames
 
-Select `dacoexec::arithmetic::entropy_coder::binary` through `stream_options::coder_`
+Select `dacoexec::arithmetic::entropy_coder::binary` through `encode_options::coder_`
 for owning, streaming, lazy view, or parallel compression. Decoding selects the
 codec from each frame tag, allowing mixed static range, adaptive range, binary,
 and RAW frames. The CLI automatically recognizes these archives on decompression.

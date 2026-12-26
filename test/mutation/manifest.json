@@ -294,5 +294,13 @@
     "pattern": "adaptive_\\->update\\(symbol\\);",
     "replacement": "adaptive_->update(symbol ^ 1U);",
     "assertion": 120
+  },
+  {
+    "name": "DAC1 context model",
+    "header": "detail/arithmetic/payload.hpp",
+    "pattern": "write_binary<true>\\(plain,\\ capacity\\)",
+    "replacement": "write_binary<false>(plain, capacity)",
+    "assertion": 121,
+    "probe": "encoder"
   }
 ]

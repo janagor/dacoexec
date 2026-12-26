@@ -32,16 +32,18 @@ template<auto pack> auto pack_body(std::span<std::byte const> input) -> std::vec
 template<class Payload>
 auto unpack_body(std::span<std::byte const> input,
   std::span<std::byte> plain,
-  detail::codec::native_kind kind = detail::codec::native_kind::compressed) -> result<void>
+  detail::codec::native_kind kind = detail::codec::native_kind::compressed,
+  std::size_t metadata = 0) -> result<void>
 {
   namespace codec = detail::codec;
-  if (input.size() > codec::native_max_frame || plain.size() > codec::native_max_frame) {
+  if (metadata > input.size() || input.size() - metadata > codec::native_max_frame
+      || plain.size() > codec::native_max_frame) {
     return result<void>::fail({ errc::invalid_payload, field::payload_size });
   }
   constexpr auto offset = codec::frame_header_size * detail::support::bits_per_byte;
   codec::input_frame<Payload> frame{ .header_ = { .kind_ = kind,
                                        .uncompressed_size_ = static_cast<std::uint32_t>(plain.size()),
-                                       .payload_size_ = static_cast<std::uint32_t>(input.size()) },
+                                       .payload_size_ = static_cast<std::uint32_t>(input.size() - metadata) },
     .body_start_ = offset };
   codec::session state{};
   state.final_bytes_ = input.size();

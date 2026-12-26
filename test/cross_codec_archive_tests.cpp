@@ -82,7 +82,8 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
          std::pair{ arithmetic::binary, 0x03U },
          std::pair{ arithmetic::context_binary, 0x04U } }) {
     CAPTURE(coder);
-    check(dacoexec::arithmetic::compress(input, { .block_size_ = block_size, .coder_ = coder }),
+    check(dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
+            input, { .block_size_ = block_size, .coder_ = coder }),
       tag,
       [](
         auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::arithmetic::decoder>(archive); });
@@ -262,7 +263,8 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
       damaged.at(damaged.size() - contract::frame_header - 1) ^= std::byte{ 1 };
       CHECK(dacoexec::test::archive_error<arithmetic::decoder>(damaged) == dacoexec::errc::invalid_payload);
       for (auto size : { tie, tie + 1 }) {
-        CHECK(arithmetic::compress(bytes(size), { .coder_ = selected }).at(contract::archive_header)
+        CHECK(dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(bytes(size), { .coder_ = selected })
+                .at(contract::archive_header)
               == (size == tie ? std::byte{} : known.compressed_.at(contract::archive_header)));
       }
     }

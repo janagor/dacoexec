@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/ans.hpp>
-#include <dacoexec/arithmetic.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
@@ -73,14 +72,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::ans::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_, .table_log_ = options.table_log_ }
-    };
-  }
-
-  //! Produces a complete DAC1 archive using static order-0 range coding.
-  [[nodiscard]] inline auto arithmetic(::dacoexec::arithmetic::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
-      { .block_size_ = options.block_size_, .coder_ = options.coder_ }
     };
   }
 

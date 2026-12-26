@@ -79,18 +79,18 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     ans::stream_options{ .coder_ = ans::entropy_coder::tans });
   visit("arithmetic",
     "DAC1",
-    arithmetic::compress_stream<Source &, WireSink &>,
+    encode_checked<arithmetic::encode_options, Source, WireSink>,
     archive_reader<arithmetic::decoder>{},
-    arithmetic::stream_options{});
+    arithmetic::encode_options{});
   using coder = arithmetic::entropy_coder;
   for (auto const &[name, mode] : { std::pair{ "adaptive-range", coder::adaptive_range },
          std::pair{ "binary", coder::binary },
          std::pair{ "context-binary", coder::context_binary } }) {
     visit(name,
       "DAC1",
-      arithmetic::compress_stream<Source &, WireSink &>,
+      encode_checked<arithmetic::encode_options, Source, WireSink>,
       archive_reader<arithmetic::decoder>{},
-      arithmetic::stream_options{ .coder_ = mode });
+      arithmetic::encode_options{ .coder_ = mode });
   }
   visit("rle",
     "DRL1",

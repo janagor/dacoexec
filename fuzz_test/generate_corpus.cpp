@@ -2,9 +2,11 @@
 // Optional developer utility: regenerate valid seeds through the public encoder.
 #include "../benchmarks/fixtures.hpp"
 
+#include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
 #include <dacoexec/ans.hpp>
-#include <dacoexec/detail/arithmetic/archive_format.hpp>
+#include <dacoexec/arithmetic.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/stream.hpp>
 
 #include <array>
@@ -54,7 +56,7 @@ auto main(int argc, char **argv) -> int
         dacoexec::test::encode_checked(input, sink, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
       save(root / "frame_parser" / (name + "-blocks-" + std::to_string(block_size)), archive);
       archive.clear();
-      static_cast<void>(dacoexec::detail::codec::compress_stream<dacoexec::detail::arithmetic::stream_format>(
+      static_cast<void>(dacoexec::test::encode_checked<dacoexec::arithmetic::encode_options>(
         input, sink, { .block_size_ = block_size }));
       save(root / "arithmetic_decoder" / (name + "-blocks-" + std::to_string(block_size) + ".dac"), archive);
     }
@@ -68,15 +70,15 @@ auto main(int argc, char **argv) -> int
     auto const name = count == 64 ? "adaptive-repeated" : "adaptive-rescale-unseen";
     std::vector<std::byte> archive;
     dacoexec::detail::io::iterator_sink sink{ std::back_inserter(archive) };
-    static_cast<void>(dacoexec::detail::codec::compress_stream<arithmetic::stream_format>(
+    static_cast<void>(dacoexec::test::encode_checked<dacoexec::arithmetic::encode_options>(
       input, sink, { .coder_ = arithmetic::entropy_coder::adaptive_range }));
-    if (archive.size() <= arithmetic::archive_header_size
-        || archive.at(arithmetic::archive_header_size) != std::byte{ 0x02 }) {
+    if (archive.size() <= dacoexec::detail::codec::native_archive_size
+        || archive.at(dacoexec::detail::codec::native_archive_size) != std::byte{ 0x02 }) {
       throw std::runtime_error("Expected adaptive DAC1 frame");
     }
     save(root / "arithmetic_decoder" / (std::string(name) + ".dac"), archive);
-    auto const payload = arithmetic::encode_adaptive_block(input);
-    if (arithmetic::decode_adaptive_block(payload, count, count) != input) {
+    auto const payload = std::span(archive).subspan(21, archive.size() - 34);
+    if (dacoexec::test::valid_archive<dacoexec::arithmetic::decoder>(archive) != input) {
       throw std::runtime_error("Invalid adaptive fuzz seed");
     }
     std::vector<std::byte> envelope{ static_cast<std::byte>(count & 255U), static_cast<std::byte>(count >> 8U) };

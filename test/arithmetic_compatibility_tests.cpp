@@ -1,4 +1,5 @@
 #include "support/archive_schedules.hpp"
+#include "support/encode_cases.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <dacoexec/detail/arithmetic/payload.hpp>
 #include <dacoexec/detail/codec/checked_encode_source.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
+#include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/encoder.hpp>
 #include <filesystem>
 #include <fstream>
@@ -70,7 +72,10 @@ TEST_CASE("Committed DAC1 archives preserve decoding and exact encoding", "[arit
     REQUIRE(archive.size() > 8);
     REQUIRE(std::to_integer<unsigned>(archive[8]) == tag);
     // The independent uniform binary seed deliberately bypasses RAW fallback.
-    if (exact) { CHECK(std::ranges::equal(dacoexec::arithmetic::compress(plain, { .coder_ = selected }), archive)); }
+    if (exact) {
+      CHECK(std::ranges::equal(
+        dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(plain, { .coder_ = selected }), archive));
+    }
   }
 }
 
@@ -151,36 +156,42 @@ TEST_CASE("DAC1 acquired batches finish pending symbols and diagnose malformed m
 
 TEST_CASE("DAC1 capped candidates reproduce complete legacy frame bytes", "[arithmetic][compatibility]")
 {
-  namespace impl = dacoexec::detail::arithmetic;
   using coder = dacoexec::arithmetic::entropy_coder;
 
-  struct destination
-  {
-    std::vector<std::byte> bytes_;
-
-    auto write(std::span<std::byte const> part) -> dacoexec::result<void>
-    {
-      bytes_.insert(bytes_.end(), part.begin(), part.end());
-      return dacoexec::result<void>::success();
-    }
+  // CRCs over concatenated legacy archives for each profile and alphabet, captured before cutover.
+  constexpr std::array expected{
+    94137035U,
+    47832141U,
+    1159994969U,
+    2651819875U,
+    287954462U,
+    1373607788U,
+    3852276967U,
+    1278792463U,
+    1278132858U,
+    658198183U,
+    3438544906U,
+    3718388333U,
+    2118236338U,
+    3553664205U,
+    2945827566U,
+    431083970U,
   };
-
-  dacoexec::detail::codec::output_frame<impl::packed_candidate> frame;
+  std::size_t next = 0;
   std::mt19937 random{ 69 };
   for (auto selected : { coder::static_range, coder::adaptive_range, coder::binary, coder::context_binary }) {
-    frame.candidate_.coder_ = selected;
+
     for (auto alphabet : { 1U, 3U, 17U, 256U }) {
+      std::vector<std::byte> combined;
       for (auto size : { 1U, 4U, 5U, 7U, 8U, 9U, 10U, 11U, 12U, 15U, 16U, 256U, 4096U, 33000U }) {
         CAPTURE(selected, alphabet, size);
         std::vector<std::byte> source(size);
         for (auto &value : source) { value = static_cast<std::byte>(random() % alphabet); }
-        auto const expected = dacoexec::arithmetic::compress(source, { .coder_ = selected });
-        REQUIRE(frame.prepare(source).has_value());
-        CHECK(frame.candidate_.payload_.size() <= size);
-        destination output;
-        REQUIRE(frame.emit(output, source).has_value());
-        CHECK(std::ranges::equal(output.bytes_, std::span(expected).subspan(8, expected.size() - 21)));
+        auto const archive =
+          dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(source, { .coder_ = selected });
+        combined.insert(combined.end(), archive.begin(), archive.end());
       }
+      CHECK(dacoexec::detail::support::crc32(combined) == expected.at(next++));
     }
   }
 }
@@ -249,7 +260,8 @@ TEST_CASE("DAC1 staged writes and workers share profile checks before the header
     REQUIRE_FALSE(source.diagnostic_);
     CHECK(stats.frames_ == 3);
     CHECK(batch.bytes_ == direct.bytes_);
-    CHECK(
-      batch.bytes_ == dacoexec::arithmetic::compress(plain, { .block_size_ = opts.block_size_, .coder_ = selected }));
+    CHECK(batch.bytes_
+          == dacoexec::test::encode_bytes<dacoexec::arithmetic::encode_options>(
+            plain, { .block_size_ = opts.block_size_, .coder_ = selected }));
   }
 }

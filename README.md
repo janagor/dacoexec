@@ -301,7 +301,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer
-`ans(options)`. The encoding namespace also offers `arithmetic(options)`. They accept the
+`ans(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
@@ -712,22 +712,23 @@ Arithmetic coding uses the DAC1 archive format and static or adaptive order-0
 integer range coding, or fixed and context-adaptive binary arithmetic coding.
 Use `<dacoexec/arithmetic_decoder.hpp>` for the
 [verified step decoder](docs/dac1.md). Supply one frame of scratch.
-Include `<dacoexec/arithmetic.hpp>` for `arithmetic::compress` and `compress_stream`. `stream_options::coder_` defaults to `entropy_coder::static_range`;
-select `entropy_coder::adaptive_range` for a model updated after each byte,
+Include `<dacoexec/arithmetic.hpp>` for [`arithmetic::encode`](docs/encoding.md).
+`encode_options::coder_` defaults to `entropy_coder::static_range`.
+Select `entropy_coder::adaptive_range` for a model updated after each byte,
 with no transmitted frequency table. Select `entropy_coder::binary` for MSB-first
 bit coding with one fixed binary model per frame. Select `entropy_coder::context_binary`
 for 32 adaptive binary models selected by bit position and two-bit history,
 with no transmitted model metadata. All models reset at frame boundaries.
 
 ```cpp
-auto archive = dacoexec::arithmetic::compress(input, { .block_size_ = 65536 });
-auto adaptive = dacoexec::arithmetic::compress(
-    input, { .coder_ = dacoexec::arithmetic::entropy_coder::adaptive_range });
-auto binary = dacoexec::arithmetic::compress(
-    input, { .coder_ = dacoexec::arithmetic::entropy_coder::binary });
-auto contextual = dacoexec::arithmetic::compress(
-    input, { .coder_ = dacoexec::arithmetic::entropy_coder::context_binary });
-auto lazy = input | dacoexec::views::encode::arithmetic();
+dacoexec::arithmetic::encode_options options{
+    .block_size_ = 65536,
+    .coder_ = dacoexec::arithmetic::entropy_coder::adaptive_range};
+auto encoded = dacoexec::arithmetic::encode(source, sink, options);
+if (auto const* stats = encoded.value_if();
+    stats && stats->status_ == dacoexec::encode_status::complete) {
+    // All frames and END were accepted by the sink.
+}
 ```
 
 With `<dacoexec/execution.hpp>` and `dacoexec::execution`, arithmetic also exposes
