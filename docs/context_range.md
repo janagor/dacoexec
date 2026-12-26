@@ -54,9 +54,10 @@ O(256N), including row setup and rescaling.
 
 A work unit takes one range initialization or normalization byte, or
 selects one symbol from the active model. The range code persists across
-page boundaries. Errors in the leading byte report its position. A missing
-normalization byte, surplus data or a nonzero terminal code reports the
-cursor at the failed transition. See the [independent fixtures](../test/fixtures/models/README.md).
+page boundaries. An invalid initial code, impossible interval or nonzero
+terminal code reports the start of the coded body. A missing initialization
+or normalization byte reports the first missing byte. Surplus data reports
+the first unused byte. See the [independent fixtures](../test/fixtures/models/README.md).
 
 ## Encoder workspace
 

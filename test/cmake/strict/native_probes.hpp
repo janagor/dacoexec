@@ -15,6 +15,29 @@
 
 namespace dacoexec::test {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// Each vector encodes a single run with a zero final payload byte.
+template<class Decoder, std::size_t count, std::size_t size>
+auto check_range_errors(std::array<unsigned char, size> wire) noexcept -> bool
+{
+  constexpr failure body{ errc::invalid_payload, field::body, 168 };
+  constexpr auto end = size - 13U;
+  // A nonzero terminal code fails after reconstructing the full run.
+  if (!check_bad_native<Decoder, count>(wire, end - 1, 1, body, count)) { return false; }
+  // Missing bytes and surplus bytes have a specific location.
+  if (!check_bad_native<Decoder, count>(wire, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)
+      || !check_bad_native<Decoder, count>(wire,
+        13,
+        static_cast<unsigned char>(wire.at(13) + 1U),
+        { errc::invalid_payload, field::body, end * 8U },
+        count)) {
+    return false;
+  }
+  // 0xfffffffe fits inside the initial range but falls outside all 256
+  // intervals of width floor(0xffffffff / 256).
+  wire.at(22) = wire.at(23) = wire.at(24) = 0xff;
+  return check_bad_native<Decoder, count>(wire, 25, 0xfe, body, 0);
+}
+
 inline auto native_checks() noexcept -> int
 {
   // Independent repeat.dah from test/fixtures/adaptive_huffman. The END fields are zero.
@@ -131,10 +154,7 @@ inline auto native_checks() noexcept -> int
         context_range_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
     return 111;
   }
-  if (!check_bad_native<context_range::decoder, 32>(
-        context_range_repeat, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
-    return 111;
-  }
+  if (!check_range_errors<context_range::decoder, 32>(context_range_repeat)) { return 111; }
   // Independent repeat.dpp from test/fixtures/ppm. The END fields are zero.
   static_assert(ppm::decoder_revision == 1);
   // clang-format off
@@ -148,9 +168,7 @@ inline auto native_checks() noexcept -> int
   if (!check_bad_native<ppm::decoder, 16>(ppm_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
     return 112;
   }
-  if (!check_bad_native<ppm::decoder, 16>(ppm_repeat, 26, 1, { errc::invalid_payload, field::body, 216 }, 16)) {
-    return 112;
-  }
+  if (!check_range_errors<ppm::decoder, 16>(ppm_repeat)) { return 112; }
   // 32 ASCII A bytes, calculated by test/fixtures/models/generate.py. The END fields are zero.
   static_assert(ppm3::decoder_revision == 1);
   // clang-format off
@@ -175,9 +193,7 @@ inline auto native_checks() noexcept -> int
   if (!check_bad_native<ppm3::decoder, 32>(ppm3_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
     return 113;
   }
-  if (!check_bad_native<ppm3::decoder, 40>(ppm3_second, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
-    return 113;
-  }
+  if (!check_range_errors<ppm3::decoder, 32>(ppm3_repeat)) { return 113; }
   // Independent binary.dfe from test/fixtures/fse. The END fields are zero.
   static_assert(fse::decoder_revision == 1);
   // clang-format off

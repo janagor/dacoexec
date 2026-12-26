@@ -33,16 +33,17 @@ template<class Model> struct range_body
     std::span<std::byte> plain,
     std::span<std::byte> workspace) noexcept -> result<void>
   {
-    auto const position = pages.state_.progress_.bit_offset_;
+    // The code and interval describe the body as a whole. Only a missing
+    // or surplus byte has a location at the current input cursor.
     if (code_.needs_byte()) {
       auto const value = pages.input_.front();
       auto const moved = pages.consume(1);
       if (!moved.has_value()) { return moved; }
       --frame.left_;
-      auto const accepted = code_.feed(value, position);
+      auto const accepted = code_.feed(value, frame.body_start_);
       if (!accepted.has_value()) { return accepted; }
     } else {
-      auto const symbol = model_.decode(code_, frame.header_, workspace, position);
+      auto const symbol = model_.decode(code_, frame.header_, workspace, frame.body_start_);
       if (auto const *error = symbol.error_if()) { return result<void>::fail(*error); }
       if (auto byte = *symbol.value_if()) { plain.subspan(frame.produced_++).front() = static_cast<std::byte>(*byte); }
     }
@@ -51,7 +52,7 @@ template<class Model> struct range_body
     }
     if (!code_.needs_byte() && frame.produced_ == plain.size()) {
       finished_ = true;
-      return code_.finish(frame.left_, { pages.state_.progress_.bit_offset_ });
+      return code_.finish(frame.left_, { frame.left_ == 0 ? frame.body_start_ : pages.state_.progress_.bit_offset_ });
     }
     return result<void>::success();
   }

@@ -68,8 +68,10 @@ DPP1 uses DCR1 byte normalization and dense byte/pair storage. An escape
 updates the exclusion set and suffix cursor without producing output.
 These survive page boundaries and yields. One work unit takes a range
 byte or selects one interval, scanning at most four suffixes of 256
-symbols each. An impossible escape to an empty order −1 reports
-`invalid_payload` at the range cursor.
+symbols each. Invalid initial codes, impossible intervals or escapes
+and nonzero terminal codes report `invalid_payload` at the start of
+the coded body. Missing or surplus range bytes report the first missing
+or unused byte.
 
 For frame limit B use `decoder::workspace_size(B)` bytes. This includes
 B bytes of plaintext, a two-byte index for each of 65536 byte pairs,

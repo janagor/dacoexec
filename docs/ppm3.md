@@ -44,9 +44,11 @@ Readers accept expanded frames within limits. END (ff and three zero
 fields) must be followed by EOF.
 
 The size limits and verified publication
-rules match [DCR1](context_range.md#limits-and-publication). Impossible
-escapes, short range data within P or surplus range bytes report
-`invalid_payload`. A physical short read reports `truncated_archive`.
+rules match [DCR1](context_range.md#limits-and-publication). Invalid
+initial codes, impossible intervals or escapes and nonzero terminal
+codes report `invalid_payload` at the start of the coded body. Short
+or surplus range data within P reports the first missing or unused byte.
+A physical short read reports `truncated_archive`.
 CRC failure reports `checksum_mismatch` before the frame reaches the sink.
 Earlier verified frames can already have been delivered.
 
