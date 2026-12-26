@@ -12,7 +12,7 @@
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
-#include <dacoexec/detail/fse/payload.hpp>
+#include <dacoexec/detail/fse/pack.hpp>
 #include <dacoexec/detail/lz77/pack.hpp>
 #include <dacoexec/detail/lz78/pack.hpp>
 #include <dacoexec/detail/lzss/pack.hpp>
@@ -182,7 +182,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
-    [=](auto source) { return dacoexec::fse::compress(source, { .block_size_ = block_size }); },
+    [=](auto source) {
+      return dacoexec::test::encode_schedules(source, dacoexec::fse::encode_options{ .block_size_ = block_size });
+    },
     [&](auto const &archive) { return strict.template operator()<dacoexec::fse::decoder>(archive); },
     0U);
   // RAW fallback can hide errors in packets that are larger than their source.
@@ -227,7 +229,12 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::ppm::packed_body>(range, input.size()))) {
     std::abort();
   }
-  auto const fse = dacoexec::detail::fse::encode_payload(input);
+  dacoexec::detail::fse::candidate entropy;
+  constexpr std::size_t max_header = 417;
+  auto const limit =
+    max_header + ((dacoexec::detail::fse::encoder_log * input.size()) / dacoexec::detail::fse::octet) + 1;
+  if (!entropy.pack(input, limit).has_value()) { std::abort(); }
+  auto const &fse = entropy.payload_;
   if (!fse.empty()
       && !std::ranges::equal(
         input, dacoexec::test::valid_body<dacoexec::detail::fse::packed_body>(fse, input.size()))) {

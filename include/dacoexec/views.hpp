@@ -18,7 +18,6 @@
 #include <dacoexec/detail/views/positive.hpp>
 #include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
-#include <dacoexec/fse.hpp>
 #include <limits>
 
 namespace dacoexec::views {
@@ -82,14 +81,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_ }
-    };
-  }
-
-  //! Produces a DFE1 archive with an independent FSE model per frame.
-  [[nodiscard]] inline auto fse(::dacoexec::fse::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::fse::stream_format>{
-      { .block_size_ = options.block_size_ }
     };
   }
 

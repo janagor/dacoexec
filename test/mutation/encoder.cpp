@@ -1,6 +1,7 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/context_range.hpp>
+#include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
@@ -239,6 +240,24 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::ppm3::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_ppm3;
+    }
+  }
+  {
+    // Independent DFE1 binary frame, including a zero-filled END.
+    constexpr int incorrect_fse = 119;
+    // clang-format off
+    constexpr std::array<unsigned char, 48> expected{
+      0x44, 0x46, 0x45, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x40, 0x00, 0x00,
+      0x00, 0x0e, 0x00, 0x00, 0x00, 0xcf, 0xbb, 0x16, 0xcf, 0x15, 0xe0, 0xff,
+      0x10, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xd5, 0x05, 0x00, 0x04, 0xff
+    };
+    // clang-format on
+    std::array<std::byte, 64> plain{};
+    for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % 2); }
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::fse::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_fse;
     }
   }
   return 0;

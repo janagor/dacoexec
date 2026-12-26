@@ -125,10 +125,10 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/lz78_decoder.hpp>`](lz78.md) | `lz78::decoder_revision == 1` | Each D781 frame |
 | [`<dacoexec/lzw_decoder.hpp>`](lzw.md) | `lzw::decoder_revision == 1` | Each DLW1 frame |
 | [`<dacoexec/bwt_rle_decoder.hpp>`](bwt_rle.md) | `bwt_rle::decoder_revision == 1` | Each DBR1 frame |
-| `<dacoexec/context_range_decoder.hpp>` | `context_range::decoder_revision == 1` | Each DCR1 frame |
-| `<dacoexec/ppm_decoder.hpp>` | `ppm::decoder_revision == 1` | Each DPP1 frame |
-| `<dacoexec/ppm3_decoder.hpp>` | `ppm3::decoder_revision == 1` | Each DPC1 frame |
-| `<dacoexec/fse_decoder.hpp>` | `fse::decoder_revision == 1` | Each DFE1 frame |
+| [`<dacoexec/context_range_decoder.hpp>`](context_range.md) | `context_range::decoder_revision == 1` | Each DCR1 frame |
+| [`<dacoexec/ppm_decoder.hpp>`](ppm.md) | `ppm::decoder_revision == 1` | Each DPP1 frame |
+| [`<dacoexec/ppm3_decoder.hpp>`](ppm3.md) | `ppm3::decoder_revision == 1` | Each DPC1 frame |
+| [`<dacoexec/fse_decoder.hpp>`](fse.md) | `fse::decoder_revision == 1` | Each DFE1 frame |
 | [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
@@ -137,7 +137,10 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 Native archive decoders provide `decoder::workspace_size(max_frame_size)`.
 An invalid limit returns zero. Reset checks the frame limit independently
 of scratch size. DBR1 needs six times the frame limit, including its
-last column and unaligned occurrence indices.
+last column and unaligned occurrence indices. DFE1 stages a reverse
+stream and needs twice the limit. The three context models also reserve
+their row and index storage in caller scratch. Use the workspace query
+for the exact amount, including any alignment padding.
 
 A package reporting version 0.0.2 can predate these declarations. Require
 the selected revision and compile real calls with the same options as the
@@ -162,7 +165,7 @@ ctest --test-dir out/probe --output-on-failure --no-tests=error
 
 On Linux x86-64 with the baseline Clang shell, `failure` occupies 16 bytes.
 Both `result<void>` and `result<step_status>` occupy 24 bytes and are
-trivially copyable. The decoder occupies 248 bytes with alignment 8.
+trivially copyable. The decoder occupies 256 bytes with alignment 8.
 These are measurements, not ABI guarantees. Its reset, step, cancellation
 and progress operations use fixed fields, spans, bounded copies and a
 constant CRC table. They call no C allocator or host I/O. The
@@ -212,25 +215,29 @@ and the embedded strict probes link only `dacoexec::dacoexec`.
 
 ### Storage
 
-The first four decoders were measured in the Clang build above.
-[DHF1](dhf1.md#decoder-qualification) was added later. The next five
-native archives were measured on Linux x86-64 with Clang 22.1.5, all
-with alignment 8. Keep D781 outside small stacks. Its dictionary occupies
-most of the object and is initialized one entry at a time. Sizes can
-change across builds.
+Native archives were measured on Linux x86-64 with Clang 22.1.5,
+all with alignment 8. B is the configured maximum frame size. The
+context model figures give the total scratch at B = 1 MiB. Keep
+D781 outside small stacks. Its dictionary occupies most of the object
+and is initialized one entry at a time. Sizes can change across builds.
 
 | Decoder | Object bytes | Caller scratch | Output policy |
 | --- | ---: | --- | --- |
-| DRL1 | 248 | One frame, up to 16 MiB | Cumulative plaintext |
-| DAH1 | 6912 | One frame, up to 16 MiB | Cumulative plaintext |
-| D771 | 272 | One frame, up to 16 MiB | Cumulative plaintext |
-| DSS1 | 272 | One frame, up to 16 MiB | Cumulative plaintext |
-| D781 | 524560 | One frame, up to 16 MiB | Cumulative plaintext |
-| DLW1 | 30976 | One frame, up to 16 MiB | Cumulative plaintext |
+| DRL1 | 256 | One frame, up to 16 MiB | Cumulative plaintext |
+| DAH1 | 6920 | One frame, up to 16 MiB | Cumulative plaintext |
+| D771 | 280 | One frame, up to 16 MiB | Cumulative plaintext |
+| DSS1 | 280 | One frame, up to 16 MiB | Cumulative plaintext |
+| D781 | 524568 | One frame, up to 16 MiB | Cumulative plaintext |
+| DLW1 | 30984 | One frame, up to 16 MiB | Cumulative plaintext |
+| DBR1 | 1576 | 6B | Cumulative plaintext |
+| DCR1 | 9512 | 35128323 bytes at 1 MiB | Cumulative plaintext |
+| DPP1 | 9576 | 36444167 bytes at 1 MiB | Cumulative plaintext |
+| DPC1 | 9576 | 45619217 bytes at 1 MiB | Cumulative plaintext |
+| DFE1 | 24872 | 2B | Cumulative plaintext |
 | Raw DEFLATE | 38840 | None | Cumulative plaintext |
 | zlib | 38872 | None | Cumulative plaintext |
 | gzip | 38920 | None | Cumulative across all members |
-| DHF1 | 1520 | One frame, up to 16 MiB | Cumulative plaintext |
+| DHF1 | 1528 | One frame, up to 16 MiB | Cumulative plaintext |
 
 Set `max_output_bytes_` explicitly when processing untrusted streams.
 The default is `UINT64_MAX`. Zero admits empty plaintext. The benchmark

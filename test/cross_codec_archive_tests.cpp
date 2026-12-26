@@ -123,9 +123,9 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
   check(dacoexec::test::encode_bytes<dacoexec::ppm::encode_options>(input, { .block_size_ = block_size }),
     0x01U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ppm::decoder>(archive); });
-  check(dacoexec::fse::compress(input, { .block_size_ = block_size }), 0x00U, [](auto const &archive) -> auto {
-    return dacoexec::test::valid_archive<dacoexec::fse::decoder>(archive);
-  });
+  check(dacoexec::test::encode_bytes<dacoexec::fse::encode_options>(input, { .block_size_ = block_size }),
+    0x00U,
+    [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::fse::decoder>(archive); });
   check(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size }),
     0x01U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive); });

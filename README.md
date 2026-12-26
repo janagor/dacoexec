@@ -44,7 +44,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/context_range.hpp>` | [Order-one and order-two range archives](docs/context_range.md) |
 | `<dacoexec/ppm3.hpp>` | [Order-three PPM-C and PPM-D archives](docs/ppm3.md) |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
-| `<dacoexec/fse.hpp>` | Finite State Entropy archive compression and decompression |
+| `<dacoexec/fse.hpp>` | Finite State Entropy archive encoding and verified decoding |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
@@ -135,7 +135,7 @@ stream per compressed frame. Sixteen ASCII A bytes give `00 40 ff ff bf 00`.
 The order-two model resets per frame. This project-specific variant uses
 the DRL1 block limits and requires a DPP1 reader.
 
-For Finite State Entropy use `dacoexec::fse::compress` and
+For Finite State Entropy use `dacoexec::fse::encode` and
 `dacoexec::fse::decoder`. [DFE1](docs/fse.md) stores a standalone FSE
 block in each compressed frame. The encoder uses table log 10 and two
 interleaved states. Singleton alphabets and ties use RAW. DFE1 uses the
@@ -147,7 +147,7 @@ single-pass ranges. As with standard C++20 adaptors, move a move-only
 view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1,
+For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
 raw DEFLATE, zlib and gzip,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
@@ -302,8 +302,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer
-`ans(options)`, `arithmetic(options)`,
-and `fse(options)`. They accept the
+`ans(options)` and `arithmetic(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 

@@ -4,6 +4,7 @@ Use DFE1 to exchange compressed frame bodies with the
 [pinned standalone FSE implementation](../test/fixtures/fse/README.md).
 The C++20 library itself has no dependency on that implementation.
 
+Use `fse::encode` from `<dacoexec/fse.hpp>` with [source and sink callbacks](encoding.md).
 Use `fse::decoder` from `<dacoexec/fse_decoder.hpp>` with
 [caller-owned scratch](strict-decoding.md). For a configured frame limit B
 allocate `fse::decoder::workspace_size(B)` bytes once before reset.
@@ -83,13 +84,12 @@ For staged block size B, budget B plus candidate capacity and workspace
 on encode. At log 10 the count header fits in 417 bytes (four log bits
 plus at most 13 bits per symbol including zero runs). Two flushed states
 and at most ten bits per other symbol plus the marker need at most
-ceil((10N + 1)/8) bytes. Allow for vector growth above the initial N-byte
-reservation. The encoder uses 1024 unsigned states, three unsigned values
+ceil((10N + 1)/8) bytes. Stop at N bytes when deciding RAW. The encoder uses 1024 unsigned states, three unsigned values
 per symbol, up to 1024 spread bytes and fixed 256-entry histogram,
-normalization and occurrence arrays. Decode needs P + N bytes plus at
+normalization and occurrence arrays. Decoding uses two B-byte buffers plus at
 most 4096 transition rows, 4096 spread bytes and fixed 256-entry counts
-and occurrence arrays. Each transition stores a byte, two unsigned values
-and a flag with platform padding. See the [memory accounting rules](archive-formats.md#sequential-working-memory)
+and occurrence arrays. Each transition stores a byte, a 16-bit base,
+an 8-bit width and a flag with platform padding. See the [memory accounting rules](archive-formats.md#sequential-working-memory)
 for vector capacities and caller-owned output.
 
 ## Checked decoding
@@ -106,13 +106,11 @@ report the wire bit position while charging logical progress in decoding
 order. Use the independent [FSE blocks](../test/fixtures/fse) at all eight
 logs, both lane parities and the malformed [decoder corpus](../fuzz_test/corpus/fse_decoder).
 
-## Checked encoding design
+## Checked encoding
 
-The current encoder uses throwing model construction, normalized counts
-and table initialization. Reuse the native checked writer for sequential
-source and sink callbacks. Count a bounded byte frame, normalize to 1024
-slots, place states in a fixed table and write header and two lanes into
-one candidate. Stop at N bytes, including when a partial field fills
+The writer counts a bounded frame, normalizes to 1024 slots, places
+states in a fixed table and writes the header and both lanes into one
+candidate. It stops at N bytes, including when a partial field fills
 the last byte. The encoder then has enough information to choose RAW.
 This bounds requested frame buffers by 2B without changing any emitted
 bytes. Verify against the pinned count headers, the exact binary archive,

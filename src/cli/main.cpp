@@ -236,7 +236,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(dacoexec::ppm3::encode(
       reader, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }));
   } else if (options.algorithm_ == "fse") {
-    static_cast<void>(dacoexec::fse::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::fse::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz4") {
     static_cast<void>(dacoexec::lz4::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "snappy") {

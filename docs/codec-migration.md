@@ -2,7 +2,7 @@
 
 ## Available operations
 
-Ten codecs expose the [bounded decoder](strict-decoding.md)
+Fifteen codecs expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. The encoder header is `<dacoexec/<name>.hpp>`.
@@ -19,11 +19,16 @@ propagate as host exceptions outside that profile.
 | `lzss` | Each DSS1 frame | None |
 | `lz78` | Each D781 frame | None |
 | `lzw` | Each DLW1 frame | None |
+| `bwt_rle` | Each DBR1 frame | None |
+| `context_range` | Each DCR1 frame, order one or two | None |
+| `ppm` | Each DPP1 frame | None |
+| `ppm3` | Each DPC1 frame, method C or D | None |
+| `fse` | Each DFE1 frame | None |
 | `deflate` | No checksum in the raw format | None |
 | `zlib` | One Adler-32 stream at EOF | None |
 | `gzip` | Each member after CRC32 and ISIZE | None |
 
-The seven native archives share signature and field checks, work accounting,
+The twelve native archives share signature and field checks, work accounting,
 RAW path, scratch-backed CRC pass and publication state machine. DHF1 also
 provides a reusable checked writer for native frame headers, optional
 metadata, RAW fallback and END. Its ordered senders supply typed codec
@@ -42,18 +47,15 @@ do not establish relative workload frequency.
 
 | Order | Family | Evidence and dependency |
 | --- | --- | --- |
-| 1 | DBR1 BWT-RLE | Nine seeds. Preserve DRL1 packet checks, bound the inverse permutation and retain the independent BWT vectors. |
-| 2 | DPP1 PPM, DCR1 range and DPC1 PPM3 | 10, 8 and 8 seeds. Convert shared range and probability model helpers first. Check escapes, rescaling and bounded context storage. |
-| 3 | DFE1 FSE | 15 seeds. Check normalized counts, interleaved states and the reverse bitstream, with a measured bound on staged compressed data. |
-| 4 | DAC1 arithmetic and DAN1 ANS | 28 and 8 archive or payload seeds, plus 10 binary seeds. Include every tag, mixed profiles, RAW and empty frames, both senders and their installed consumers. |
-| 5 | LZF, LZ4 and Snappy | 4 LZF, 12 LZ4 and 6 Snappy block and frame seeds. Split raw block operations from framing. Cover linked history, checksums and skipped chunks. |
-| 6 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
-| 7 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
+| 1 | DAC1 arithmetic and DAN1 ANS | 28 and 8 archive or payload seeds, plus 10 binary seeds. Include every tag, mixed profiles, RAW and empty frames, both senders and their installed consumers. |
+| 2 | LZF, LZ4 and Snappy | 4 LZF, 12 LZ4 and 6 Snappy block and frame seeds. Split raw block operations from framing. Cover linked history, checksums and skipped chunks. |
+| 3 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
+| 4 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
 
-### Exception users after DLW1
+### Exception users after DFE1
 
-A source search at the DLW1 cutover finds direct references in 88 library
-headers, 2 CLI sources, 52 test files and 19 fuzz sources. These counts
+A source search at the DFE1 cutover finds direct references in 83 library
+headers, 2 CLI sources, 46 test files and 14 fuzz sources. These counts
 include declarations and header comments. The benchmark sources have no
 direct references. Recheck with the following command and follow the
 include paths to account for indirect callers.
@@ -65,11 +67,12 @@ rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src te
 * The throwing native and external codec families above still own their
   payload and framing errors. Public references also remain in `bit.hpp`,
   `lzf.hpp`, `lz4.hpp`, `snappy.hpp`, `packing.hpp` and `timeseries.hpp`.
-* Shared users include the byte frequency model, RLE packet helpers,
+* Shared users include the byte frequency model, BWT transform wrappers, RLE packet helpers,
   LZ history and matcher, frame parser, verified-frame and stream drivers,
   counters, archive and transform views, integer views, frame reader and
-  output sink. The LZ matcher and RLE packet helpers also serve migrated
-  callers through checked operations. Keep their regression suites active.
+  output sink. The BWT, frequency normalization, range coding, LZ matcher and
+  RLE packet helpers also serve migrated callers through checked operations.
+  Keep their regression suites active.
 * Execution still supports the older arithmetic and ANS sender sources.
   Remove obsolete branches from the ordered sender only after the remaining
   public senders and internal sender tests have migrated.

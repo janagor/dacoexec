@@ -1,22 +1,24 @@
 #include "archive_contract.hpp"
+#include "support/encode_cases.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
 #include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/fse/normalize.hpp>
 #include <dacoexec/detail/fse/output_table.hpp>
 #include <dacoexec/detail/fse/pack.hpp>
-#include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/fse_decoder.hpp>
@@ -166,6 +168,15 @@ auto sample(unsigned log) -> bytes
   return plain;
 }
 
+auto complete_payload(std::span<std::byte const> plain) -> bytes
+{
+  payload::candidate frame;
+  constexpr std::size_t max_header = 417;
+  auto const limit = max_header + ((payload::encoder_log * plain.size()) / payload::octet) + 1;
+  REQUIRE(frame.pack(plain, limit).has_value());
+  return std::move(frame.payload_);
+}
+
 void reject(bytes const &body, std::size_t size = sample_size)
 { CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size)); }
 }// namespace
@@ -176,22 +187,22 @@ TEST_CASE("FSE accepts odd and even standalone blocks across all logs", "[fse]")
     auto const plain = sample(log);
     auto const body = fixture("log" + std::to_string(log) + ".body");
     CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
-    CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), plain.size()) == plain);
+    CHECK(dacoexec::test::valid_body<payload::packed_body>(complete_payload(plain), plain.size()) == plain);
     reject(body, plain.size() - 1);
     reject(body, plain.size() + 1);
   }
   auto const expected = fixture("binary.dfe");
-  CHECK(std::ranges::equal(payload::encode_payload(binary()),
-    std::span(expected).subspan(body_offset, expected.size() - body_offset - end_size)));
+  CHECK(std::ranges::equal(
+    complete_payload(binary()), std::span(expected).subspan(body_offset, expected.size() - body_offset - end_size)));
   for (std::size_t size = 3; size < sample_size; ++size) {
     auto const plain = binary(size);
-    CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), size) == plain);
+    CHECK(dacoexec::test::valid_body<payload::packed_body>(complete_payload(plain), size) == plain);
   }
 }
 
 TEST_CASE("FSE requires two complete states, their initial rows and exact exhaustion", "[fse]")
 {
-  auto const body = payload::encode_payload(binary());
+  auto const body = complete_payload(binary());
   payload::distribution freq;
   std::uint64_t cursor = 0;
   auto const parsed = payload::parse_counts(body, freq, cursor);
@@ -224,13 +235,13 @@ namespace contract = dacoexec::test::archive;
 TEST_CASE("DFE1 uses RAW for singletons, ties and incompressible data", "[fse][archive]")
 {
   constexpr std::size_t tie = 7;
-  CHECK(payload::encode_payload(binary(tie)).size() == tie);
+  CHECK(complete_payload(binary(tie)).size() == tie);
   bytes all;
   for (unsigned index = 0; index < dacoexec::detail::model::alphabet_size; ++index) {
     all.push_back(static_cast<std::byte>(index));
   }
   for (auto const &plain : { bytes(sample_size, std::byte{ 1 }), binary(tie), all }) {
-    auto const wire = fse::compress(plain);
+    auto const wire = dacoexec::test::encode_bytes<fse::encode_options>(plain);
     CHECK(wire.at(contract::archive_header) == std::byte{});
     CHECK(dacoexec::test::valid_archive<fse::decoder>(wire) == plain);
   }
@@ -239,7 +250,7 @@ TEST_CASE("DFE1 uses RAW for singletons, ties and incompressible data", "[fse][a
   CHECK(dacoexec::test::archive_error<fse::decoder>(larger, { .max_frame_size_ = 4 })
         == dacoexec::errc::output_limit_exceeded);
   auto const tiny = binary(3);
-  auto const expanded = payload::encode_payload(tiny);
+  auto const expanded = complete_payload(tiny);
   REQUIRE(expanded.size() > tiny.size());
   CHECK(dacoexec::test::valid_body<payload::packed_body>(expanded, tiny.size()) == tiny);
 }
@@ -276,7 +287,7 @@ TEST_CASE("DFE1 follows the archive contract", "[fse][archive]")
     .empty_ = fixture("empty.dfe"), .raw_ = fixture("raw.dfe"), .compressed_ = fixture("binary.dfe"), .plain_ = binary()
   };
   dacoexec::test::check_native_contract<fse::decoder>(known);
-  CHECK(fse::compress(known.plain_) == known.compressed_);
+  dacoexec::test::check_native_writer<fse::decoder, fse::encode_options>(known);
 }
 
 TEST_CASE("DFE1 resets the model at full block boundaries", "[fse][archive]")
@@ -284,7 +295,7 @@ TEST_CASE("DFE1 resets the model at full block boundaries", "[fse][archive]")
   for (auto size : { contract::default_block, contract::max_block }) {
     auto const plain = binary(size + 1);
     contract::span_sink encoded;
-    auto const stats = dacoexec::fse::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, fse::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());
@@ -472,7 +483,7 @@ TEST_CASE("FSE candidate prefixes agree at every capacity, including the RAW tie
   constexpr std::size_t tie = 7;
   for (auto size : { std::size_t{ 3 }, tie, tie + 1, sample_size - 1, sample_size }) {
     auto const plain = binary(size);
-    auto const full = payload::encode_payload(plain);
+    auto const full = complete_payload(plain);
     for (std::size_t capacity = 0; capacity <= full.size(); ++capacity) {
       REQUIRE(frame.pack(plain, capacity).has_value());
       CHECK(std::ranges::equal(frame.payload_, std::span(full).first(capacity)));

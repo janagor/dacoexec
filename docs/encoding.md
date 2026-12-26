@@ -16,6 +16,7 @@ only during its callback.
 | `context_range` | `<dacoexec/context_range.hpp>` | 1048576 | 16777216 | `frames_` |
 | `ppm` | `<dacoexec/ppm.hpp>` | 1048576 | 16777216 | `frames_` |
 | `ppm3` | `<dacoexec/ppm3.hpp>` | 1048576 | 16777216 | `frames_` |
+| `fse` | `<dacoexec/fse.hpp>` | 1048576 | 16777216 | `frames_` |
 | `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |

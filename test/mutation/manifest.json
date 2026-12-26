@@ -279,5 +279,13 @@
     "pattern": "frame\\.produced_\\ %\\ lanes",
     "replacement": "(frame.produced_ + 1U) % lanes",
     "assertion": 109
+  },
+  {
+    "name": "DFE1 terminal marker",
+    "header": "detail/fse/pack.hpp",
+    "pattern": "writer\\.put\\(1,\\ 1\\);",
+    "replacement": "writer.put(0, 1);",
+    "assertion": 119,
+    "probe": "encoder"
   }
 ]
