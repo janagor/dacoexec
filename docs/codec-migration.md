@@ -467,14 +467,18 @@ installation. MSVC and Apple Clang were unavailable. Benchmark targets
 built without performance runs.
 
 The broader sanitizer suite passed all 110 tests. Both exception-disabled
-consumers passed 524 generated corpus replays each, including repeat
+consumers passed 580 generated corpus replays each, including repeat
 runs for integer and time-series inputs. Two complete [mutation
 passes](../test/mutation/manifest.json) caught all 74 changes at their
 designated assertions. A further two passes over 45 changes, including
 all 16 utility cases, passed with the final headers. The Clang 22.1.5
 campaigns used ASan, UBSan and `dacoexec_FUZZ_SECONDS=900`. The table
 lists the last run per target.
-The MTF campaign also checks byte block boundaries.
+The MTF campaign also checks byte block boundaries. Integer fuzzing
+checks the permitted error codes per family. It exercises all seven
+counted sequence codecs with truncated input and short destinations,
+and checks the positive mapping at both ends of the unsigned range.
+Each compiler passed 122 focused tests after the single-pass proxy fix.
 
 | Target | Seed | Executions | Peak RSS (MiB) |
 | --- | ---: | ---: | ---: |
@@ -490,8 +494,8 @@ The MTF campaign also checks byte block boundaries.
 | `packing_round_trip` | 1942005163 | 12785527 | 258 |
 | `timeseries_round_trip` | 1751207165 | 2686008 | 296 |
 | `timeseries_decoder` | 1739221181 | 21995680 | 265 |
-| `integer_round_trip` | 1735541014 | 524858 | 258 |
-| `integer_decoder` | 1741205414 | 50928413 | 269 |
+| `integer_round_trip` | 1921680817 | 1719534 | 258 |
+| `integer_decoder` | 1922235026 | 190048629 | 269 |
 
 ## Remaining work
 

@@ -102,25 +102,27 @@ inline auto check_integer(std::span<std::byte const> input) -> bool
   auto const order = std::to_integer<unsigned>(input.front()) % orders;
   auto const payload = input.subspan(1);
   auto const valid = (payload.size() * bits) - (payload.empty() ? 0U : std::to_integer<unsigned>(input.back()) % bits);
-  auto const check = [&](auto decode) -> bool {
+  enum class family : std::uint8_t { ordinary, leb128, unary };
+  auto const check = [&](auto decode, family kind = family::ordinary) -> bool {
     bit_reader reader;
     if (!reader.reset(payload, valid).has_value()) { return false; }
     auto const status = decode(reader);
     if (status.has_value()) { return reader.remaining_bits() < valid; }
     auto const error = *status.error_if();
     if (!error.has_offset_ || error.bit_offset_ > valid) { return false; }
-    if (error.code_ == errc::truncated_input) { return error.bit_offset_ == valid; }
-    return error.code_ == errc::numeric_overflow || error.code_ == errc::invalid_payload
-           || error.code_ == errc::codeword_limit_exceeded;
+    if (error.code_ == errc::truncated_input) { return error.field_ == field::input && error.bit_offset_ == valid; }
+    if (error.field_ != field::integer) { return false; }
+    if (error.code_ == errc::invalid_payload) { return kind == family::leb128; }
+    if (error.code_ == errc::codeword_limit_exceeded) { return kind == family::unary; }
+    return error.code_ == errc::numeric_overflow;
   };
-  for (auto decode :
-    { codes::read_varint, codes::read_fibonacci, codes::read_omega, codes::read_delta, codes::read_gamma }) {
-    if (!check(decode)) { return false; }
-  }
-  return check(codes::read_sleb128) && check(codes::read_zigzag_uleb128)
+  return check(codes::read_varint, family::leb128) && check(codes::read_sleb128, family::leb128)
+         && check(codes::read_zigzag_uleb128, family::leb128) && check(codes::read_fibonacci)
+         && check(codes::read_omega) && check(codes::read_delta) && check(codes::read_gamma)
          && check([order](auto &reader) -> auto { return codes::read_exp_golomb(reader, order); })
-         && check([order](auto &reader) -> auto { return codes::read_golomb(reader, order + 1, { orders }); })
-         && check([order](auto &reader) -> auto { return codes::read_rice(reader, order, { orders }); });
+         && check(
+           [order](auto &reader) -> auto { return codes::read_golomb(reader, order + 1, { orders }); }, family::unary)
+         && check([order](auto &reader) -> auto { return codes::read_rice(reader, order, { orders }); }, family::unary);
 }
 }// namespace dacoexec::test
 #endif
