@@ -7,16 +7,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/common.hpp>
+#include <dacoexec/detail/ppm/distribution.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <istream>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -53,9 +56,7 @@ TEST_CASE("DPP1 orders eligible symbols by byte and puts ESC last", "[ppm]")
   CHECK(payload::distribution(&row, excluded).total() == 0);
   CHECK(payload::distribution(nullptr, excluded).for_slot('A').symbol_ == 'D');
   excluded.set();
-  CHECK_THROWS_MATCHES(payload::distribution(nullptr, excluded),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK(payload::distribution(nullptr, excluded).total() == 0);
 }
 
 TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible escapes", "[ppm]")
@@ -73,10 +74,22 @@ TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible esc
   });
   CHECK(found == 'B');
   CHECK(steps == 2);
-  CHECK_THROWS_MATCHES(
-    payload::walk(suffixes, [](auto const &values) -> auto { return values.for_slot(values.total() - 1).symbol_; }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  payload::suffix_cursor cursor;
+  constexpr std::uint64_t position = 128;
+  auto const descend = [&] {
+    return cursor.advance(suffixes, payload::method::c, position, [](auto const &values) {
+      return dacoexec::result<std::optional<std::uint8_t>>::success(values.for_slot(values.total() - 1).symbol_);
+    });
+  };
+  auto const first = descend();
+  REQUIRE(first.value_if());
+  CHECK_FALSE(*first.value_if());
+  auto const second = descend();
+  REQUIRE(second.value_if());
+  CHECK_FALSE(*second.value_if());
+  auto const exhausted = descend();
+  REQUIRE(exhausted.error_if());
+  CHECK(*exhausted.error_if() == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::body, position });
 }
 
 namespace {
