@@ -17,17 +17,6 @@
 namespace dacoexec {
 
 
-/**
- * Low bits of a value and their width for MSB-first packing.
- * Widths above 32 and values with set bits outside the width are rejected by bit_writer.
- */
-struct bit_sequence
-{
-  std::uint32_t value_ = 0;
-  unsigned bit_count_ = 0;
-};
-
-
 template<class Out>
   requires std::output_iterator<Out, std::byte>
 class bit_writer;

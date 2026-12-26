@@ -3,6 +3,20 @@
 #define DACOEXEC_DETAIL_BIT_CODEWORD_HPP
 #include <cstdint>
 
+namespace dacoexec {
+/**
+ * Low bits of a value and their width for MSB-first packing.
+ * Widths above 32 and values with set bits outside the width are rejected by bit_writer.
+ */
+struct bit_sequence
+{
+  std::uint32_t value_ = 0;
+  unsigned bit_count_ = 0;
+};
+
+
+}// namespace dacoexec
+
 namespace dacoexec::detail::bit {
 
 

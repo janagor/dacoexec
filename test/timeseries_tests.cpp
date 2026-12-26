@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
+#include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/detail/timeseries/value.hpp>
 #include <dacoexec/error.hpp>
@@ -72,6 +73,29 @@ TEST_CASE("Shared bit input keeps split fields atomic", "[timeseries]")
   CHECK(*complete.value_if() == 0x4b4b4b4b4b4b4b4bULL);
   CHECK_FALSE(reader.reset(wire, 73).has_value());
   CHECK_FALSE(reader.read_bit().has_value());
+}
+
+TEST_CASE("Shared output spans report short final bytes", "[timeseries]")
+{
+  namespace bit = dacoexec::detail::bit;
+  bytes wire(9);
+  bit::bounded_output writer(wire);
+  REQUIRE(writer.write_bit(true).has_value());
+  REQUIRE(bit::write_low(writer, 0x4b4b4b4b4b4b4b4bULL, 64).has_value());
+  CHECK(writer.remaining_bytes() == 1);
+  auto const padding = writer.finish();
+  REQUIRE(padding.value_if());
+  CHECK(*padding.value_if() == 7);
+  CHECK(wire.back() == std::byte{ 0x80 });
+  wire.pop_back();
+  CHECK(wire == bytes(8, std::byte{ 0xa5 }));
+  bit::bounded_output short_writer(wire);
+  REQUIRE(bit::write_low(short_writer, 0, 64).has_value());
+  REQUIRE(short_writer.write_bit(true).has_value());
+  auto const small = short_writer.finish();
+  REQUIRE(small.error_if());
+  CHECK(*small.error_if() == dacoexec::failure{ errc::capacity_exceeded, dacoexec::field::output });
+  CHECK_FALSE(short_writer.finish().has_value());
 }
 
 TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
