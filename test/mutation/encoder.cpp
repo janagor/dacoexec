@@ -41,6 +41,21 @@ auto matches(auto options, auto const &expected) -> bool
 
 auto main() -> int
 try {
+  constexpr int exact_limit_failure = 61;
+  constexpr int raw_failure = 62;
+  constexpr int adler_failure = 63;
+  constexpr int crc_failure = 64;
+  constexpr int position_failure = 65;
+  // A three-byte run saves one byte, exactly filling a 36-byte archive.
+  constexpr auto repeat = std::byte{ 'A' };
+  constexpr std::array input{ repeat, repeat, repeat };
+  constexpr std::size_t exact = 36;
+  std::vector<std::byte> wire;
+  if (!encode_fixture(input, wire, dacoexec::rle::encode_options{ .max_output_bytes_ = exact }).has_value()
+      || wire.size() != exact) {
+    return exact_limit_failure;
+  }
+  // Run the shared budget check before codec-specific exact-size cases.
   constexpr std::array<unsigned char, 2> lzf{ 0, 0x41 };
   if (!matches(dacoexec::lzf::encode_options{}, lzf)) { return 124; }
   constexpr std::array<unsigned char, 2> lz4_raw{ 0x10, 0x41 };
@@ -64,20 +79,6 @@ try {
         || !std::ranges::equal(bytes, std::as_bytes(std::span(empty)))) {
       return 83;
     }
-  }
-  constexpr int exact_limit_failure = 61;
-  constexpr int raw_failure = 62;
-  constexpr int adler_failure = 63;
-  constexpr int crc_failure = 64;
-  constexpr int position_failure = 65;
-  // A three-byte run saves one byte, exactly filling a 36-byte archive.
-  constexpr auto repeat = std::byte{ 'A' };
-  constexpr std::array input{ repeat, repeat, repeat };
-  constexpr std::size_t exact = 36;
-  std::vector<std::byte> wire;
-  if (!encode_fixture(input, wire, dacoexec::rle::encode_options{ .max_output_bytes_ = exact }).has_value()
-      || wire.size() != exact) {
-    return exact_limit_failure;
   }
   // Fixed block for 'A', then the same bytes with RFC 1950 and RFC 1952 framing.
   constexpr std::array<unsigned char, 3> raw{ 0x73, 4, 0 };

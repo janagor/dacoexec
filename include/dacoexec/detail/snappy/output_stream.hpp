@@ -18,7 +18,7 @@ namespace dacoexec::detail::snappy {
 template<class Output> struct frame_writer
 {
   Output output_;
-  buffer encoded_{};
+  buffer encoded_;
 
   auto header(unsigned type, std::size_t length) -> result<void>
   {
@@ -32,7 +32,7 @@ template<class Output> struct frame_writer
     return output_.write(magic);
   }
 
-  auto write(block plain, bool) -> result<void>
+  auto write(block plain, bool /* final */) -> result<void>
   {
     auto const candidate = pack(plain, encoded_);
     if (!candidate.has_value()) { return candidate; }
@@ -47,13 +47,14 @@ template<class Output> struct frame_writer
     return output_.write(bytes);
   }
 
-  static auto finish(encode_statistics const &) -> result<void> { return result<void>::success(); }
+  static auto finish(encode_statistics const & /* statistics */) -> result<void> { return result<void>::success(); }
 };
 
 template<encode_source Source, encode_sink Sink>
 auto write_frame(Source &source, Sink &sink, auto options, std::stop_token const &stop) -> codec::encode_result
 {
-  return lz::encode_frame(source, sink, options, stop, chunk_limit, [](auto output) { return frame_writer{ output }; });
+  return lz::encode_frame(
+    source, sink, options, stop, chunk_limit, [](auto output) -> auto { return frame_writer{ output, {} }; });
 }
 }// namespace dacoexec::detail::snappy
 #endif

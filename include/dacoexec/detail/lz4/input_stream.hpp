@@ -74,7 +74,7 @@ class input_stream
       return status::fail({ errc::capacity_exceeded, field::window, fields_.position_ + support::bits_per_byte });
     }
     frame_start_ = pages.state_.progress_.decoded_bytes_;
-    size_bit_ = fields_.position_ + basic_descriptor * support::bits_per_byte;
+    size_bit_ = fields_.position_ + (basic_descriptor * support::bits_per_byte);
     if (header_.size_ && *header_.size_ > options_.max_output_bytes_ - frame_start_) {
       return status::fail({ errc::output_limit_exceeded, field::plain_size, size_bit_ });
     }
@@ -115,7 +115,7 @@ class input_stream
     block_.left_ = size;
     block_.stored_ = (value & stored_flag) != 0;
     block_.plain_.bytes_ = scratch_.first(bound);
-    block_.plain_.history_ = { ring_.first(available_), available_ == window ? head_ : 0 };
+    block_.plain_.history_ = { .bytes_ = ring_.first(available_), .oldest_ = available_ == window ? head_ : 0 };
     if (block_.stored_) {
       if (size > bound) {
         return status::fail({ errc::output_limit_exceeded, field::payload_size, fields_.position_ });
@@ -225,7 +225,7 @@ class input_stream
       return field::extra;
     case stage::fields: {
       auto const parsed = parse_descriptor(std::span(fields_.bytes_).first(fields_.filled_), fields_.position_);
-      return parsed.error_if() ? parsed.error_if()->field_ : field::header_checksum;
+      return parsed.error_if() != nullptr ? parsed.error_if()->field_ : field::header_checksum;
     }
     case stage::block_hash:
     case stage::content_hash:

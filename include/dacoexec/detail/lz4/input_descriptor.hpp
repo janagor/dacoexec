@@ -43,10 +43,12 @@ inline constexpr std::size_t sized_descriptor = basic_descriptor + sizeof(std::u
   -> result<descriptor>
 {
   using outcome = result<descriptor>;
-  constexpr std::byte version_mask{ 0xc0 }, reserved{ 2 }, dictionary_id{ 1 };
+  constexpr std::byte version_mask{ 0xc0 };
+  constexpr std::byte reserved{ 2 };
+  constexpr std::byte dictionary_id{ 1 };
   constexpr auto bits = support::bits_per_byte;
   auto const missing = [&](field operation) noexcept -> outcome {
-    return outcome::fail({ errc::truncated_input, operation, start + bytes.size() * bits });
+    return outcome::fail({ errc::truncated_input, operation, start + (bytes.size() * bits) });
   };
   if (bytes.size() < basic_descriptor) { return missing(bytes.empty() ? field::flags : field::window); }
   descriptor parsed{ .flags_ = bytes.front(), .size_ = std::nullopt };
@@ -65,7 +67,7 @@ inline constexpr std::size_t sized_descriptor = basic_descriptor + sizeof(std::u
   }
   if (bytes.size() == size) { return missing(field::header_checksum); }
   if (bytes.subspan(size).front() != header_check(bytes.first(size))) {
-    return outcome::fail({ errc::checksum_mismatch, field::header_checksum, start + size * bits });
+    return outcome::fail({ errc::checksum_mismatch, field::header_checksum, start + (size * bits) });
   }
   return outcome::success(parsed);
 }

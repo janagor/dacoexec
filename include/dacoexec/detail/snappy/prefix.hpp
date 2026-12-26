@@ -15,6 +15,7 @@ struct length_prefix
   unsigned shift_ = 0;
   bool complete_ = false;
 
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) The wire byte and prefix start have different widths.
   auto append(std::uint32_t byte, std::uint64_t start) noexcept -> result<void>
   {
     if (byte > (std::numeric_limits<std::uint32_t>::max() >> shift_)) {

@@ -79,9 +79,9 @@ public:
   {
     if (plain.remaining_ != 0) { return result<void>::fail({ errc::truncated_input, field::body, end }); }
     if (next_ != stage::low) {
-      auto const operation = next_ == stage::high    ? field::match_distance
-                             : next_ == stage::match ? field::match_length
-                                                     : field::literal_length;
+      auto operation = field::literal_length;
+      if (next_ == stage::high) { operation = field::match_distance; }
+      if (next_ == stage::match) { operation = field::match_length; }
       return result<void>::fail({ errc::truncated_input, operation, end });
     }
     if (last_match_ != 0 && (literals_ < last_literals || last_match_ + literals_ < match_margin)) {

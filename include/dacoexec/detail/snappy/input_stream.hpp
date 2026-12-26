@@ -59,7 +59,7 @@ class input_stream
       return status::fail({ errc::unsupported_coder, field::frame_tag, fields_.position_ });
     }
     // A single plaintext byte can cost five literal header bytes plus the literal.
-    constexpr auto largest = max_prefix + (max_prefix + 1) * chunk_limit;
+    constexpr auto largest = max_prefix + ((max_prefix + 1) * chunk_limit);
     if (size < width || size - width > (type == stored ? chunk_limit : largest)) {
       return status::fail({ errc::invalid_payload, field::payload_size, position });
     }

@@ -28,8 +28,8 @@ struct encode_options
 
 //! Encode one raw block through EOF.
 template<encode_source Source, encode_sink Sink>
-// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
 [[nodiscard]] auto
+  // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
   encode_block(Source &&source, Sink &&sink, block_encode_options options = {}, std::stop_token const &stop = {})
     -> result<encode_statistics>
 { return detail::lz::encode_block(source, sink, options, stop, detail::lz4::pack); }

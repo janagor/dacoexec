@@ -26,6 +26,7 @@ template<std::uint32_t maximum = std::numeric_limits<std::uint32_t>::max()> clas
   unsigned width_ = 0;
   std::size_t length_ = 0;
 
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) The wire byte and its bit position have different widths.
   auto size(lz::expansion &plain, std::uint32_t value, std::uint64_t position) noexcept -> status
   {
     if (prefix_.shift_ == 0) { start_ = position; }

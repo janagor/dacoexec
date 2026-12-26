@@ -16,7 +16,7 @@ template<class Engine> class decoder
   Engine engine_{};
 
 public:
-  using limits_type = typename Engine::limits_type;
+  using limits_type = Engine::limits_type;
   decoder() = default;
   decoder(decoder const &) = delete;
   auto operator=(decoder const &) -> decoder & = delete;

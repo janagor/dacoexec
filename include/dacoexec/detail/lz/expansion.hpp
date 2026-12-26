@@ -34,6 +34,7 @@ struct expansion
 
   [[nodiscard]] auto available() const noexcept -> std::size_t { return bytes_.size() - produced_; }
 
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Length and optional backward distance follow LZ token order.
   auto reserve(decode_progress &progress, std::size_t length, std::size_t distance = 0) noexcept -> void
   {
     remaining_ = length;
