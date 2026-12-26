@@ -103,6 +103,15 @@ TEST_CASE("Value windows persist across unchanged samples and reuse contained XO
   for (auto bits : words) { encoder.write(writer, bits); }
   auto const padding = writer.finish();
   CHECK((wire.size() * 8) - padding == 64 + 18 + 1 + 6 + 6 + 78 + 66);
+  dacoexec::detail::bit::input cursor;
+  REQUIRE(cursor.reset(wire, (wire.size() * 8) - padding).has_value());
+  fields::values checked;
+  for (auto bits : words) {
+    auto const value = checked.read(cursor);
+    REQUIRE(value.value_if());
+    CHECK(*value.value_if() == bits);
+  }
+  CHECK(cursor.remaining_bits() == 0);
   dacoexec::bit_reader reader(wire, (wire.size() * 8) - padding);
   fields::values decoder;
   for (auto bits : words) { CHECK(decoder.read(reader) == bits); }
@@ -115,6 +124,15 @@ TEST_CASE("Value windows reject reuse before definition and impossible width sum
     bytes wire(8);
     wire.push_back(tag);
     wire.push_back(std::byte{ 0xff });
+    dacoexec::detail::bit::input cursor;
+    REQUIRE(cursor.reset(wire, 80).has_value());
+    fields::values checked;
+    REQUIRE(checked.read(cursor).has_value());
+    auto const invalid = checked.read(cursor);
+    REQUIRE(invalid.error_if());
+    CHECK(*invalid.error_if()
+          == dacoexec::failure{
+            errc::invalid_payload, dacoexec::field::value_window, tag == std::byte{ 0x80 } ? 64U : 66U });
     dacoexec::bit_reader reader(wire, 80);
     fields::values decoder;
     CHECK(decoder.read(reader) == 0);
