@@ -84,10 +84,10 @@ configured limits.
   Both `block_size_` and `max_frame_size_` must be between 1 byte and
   16 MiB inclusive. The default frame limit is 16 MiB.
 - For data frames require N and P individually in that same range and
-  no larger than the configured frame limit. Validate sizes before staging
+  no larger than the configured frame limit. Validate sizes before reading
   a body. Bound metadata separately where it is excluded from P.
 - `max_output_bytes_` defaults to `UINT64_MAX`. Zero permits only empty
-  output. Check N against the remaining cumulative budget before decoding.
+  decoded output. Check N against the remaining cumulative budget before decoding.
   Check additions, products and narrowing conversions. Bound each run,
   match or phrase by the remaining frame output before expansion.
 - Require exactly N decoded bytes and exact payload consumption including
@@ -98,16 +98,24 @@ configured limits.
   count input and output bytes, including all archive overhead on the wire
   side, and data frames only. Counters use checked 64-bit arithmetic.
 
-The [DRL1](rle.md) and [DHF1](dhf1.md) decoders report failures and
-progress through the step API. Both check each size and the remaining
-output budget before reading body bytes.
-Other native readers report [structured errors](../include/dacoexec/error.hpp)
-through `dacoexec::exception`. Source, sink and allocation exceptions
-propagate unchanged.
+[DRL1](rle.md), [DHF1](dhf1.md), [DAH1](adaptive_huffman.md),
+[D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md) and [DLW1](lzw.md)
+use the [strict decoder](strict-decoding.md) and
+[native encoder](encoding.md). The decoder reports failures and progress
+through the step API. It checks both sizes and the remaining output budget
+before reading any body bytes. The encoder reports declared I/O failures
+and byte limits through its result. Require `encode_status::complete`
+before publishing an archive.
+
+DAN1, DAC1, DBR1, DPP1, DCR1, DPC1 and DFE1 report
+[structured errors](../include/dacoexec/error.hpp) through
+`dacoexec::exception`. Host callbacks and allocating operations can
+propagate exceptions.
 
 | Condition | `dacoexec::errc` |
 | --- | --- |
 | Invalid options, including zero block or frame size | `invalid_argument` |
+| Strict decoder scratch shorter than the configured frame limit | `capacity_exceeded` |
 | Unsupported coder selector | `unsupported_coder` |
 | Bad magic, nonzero flags or reserved bytes, or data after END | `invalid_archive` |
 | Short archive read, including missing or partial END | `truncated_archive` |
@@ -115,34 +123,44 @@ propagate unchanged.
 | Malformed complete payload, including bad padding or termination | `invalid_payload` |
 | Decoded bytes fail the CRC check | `checksum_mismatch` |
 | Configured frame limit or cumulative output limit exceeded | `output_limit_exceeded` |
+| Checked encoder input limit exceeded | `input_limit_exceeded` |
+| Checked encoder callback reports failure or a short write | `io_error` |
 | Counter overflow | `numeric_overflow` |
 
 ## Sequential working memory
 
-DRL1 and DHF1 decoding use one caller-owned plaintext buffer of the configured
-frame limit plus fixed state. Both consume the body in fragments. For the other
-readers and all encoders, budget **B + C + T + W** bytes to encode and
-**P + N + W** to decode, plus fixed framing storage. B is the staged input
-block limit, C the candidate payload buffer before RAW selection, T any
-temporary payload buffer and W the workspace below. Include metadata in W
-for codecs that exclude it from P. Use peak buffer capacities when budgeting allocations,
-including overlapping allocations during vector growth. Logical payload
-lengths alone exclude allocator overhead and unused capacity.
+For the seven strict decoders listed above, budget one fixed
+[decoder object](strict-decoding.md#storage) and caller-owned plaintext
+scratch of at least `max_frame_size_` bytes. Choose this limit to cover
+both N and P in every frame, including expanded compressed bodies where
+P exceeds N. The decoder consumes the body incrementally and verifies
+plaintext in that same scratch. It allocates no separate payload buffer.
+For the remaining native readers budget **P + N + W** plus fixed framing
+storage.
+
+For encoding budget **B + C + T + W** plus fixed framing storage. B is
+the staged input block limit, C the candidate payload buffer before RAW
+selection, T any temporary payload buffer and W the workspace below.
+Include metadata in W for codecs that exclude it from P. The table gives
+candidate sizes for a frame of N bytes. A reusable buffer may retain
+capacity from a larger frame, so use B for N when budgeting a stream.
+Account for unused capacity, allocator overhead and overlapping
+allocations during vector growth.
 
 | Coder | C and T | Workspace W |
 | --- | --- | --- |
 | RLE | N + ceil(N / 128) bytes reserved, T = 0 | Constant packet counters and spans |
-| LZSS | N + ceil(N / 8) bytes reserved, T = 0 | Up to 4096 predecessor positions and prefix nodes on encode, 4 KiB ring on decode |
-| LZ77 | N + ceil(N / 8) bytes reserved, T = 0 | Up to 32768 predecessor positions and prefix nodes on encode, 32 KiB ring on decode |
-| LZ78 | 3N bytes reserved, T = 0 | Up to 65535 prefix nodes, plus a bounded parent table on decode |
-| LZW | ceil(3N / 2) bytes reserved, T = 0 | Up to 3840 prefix nodes on encode, 4096 parent entries on decode |
+| LZSS | N − 1 bytes, T = 0 | Up to 4096 predecessor positions and prefix nodes on encode. Decode uses the preceding 4096 plaintext bytes in scratch. |
+| LZ77 | N − 1 bytes, T = 0 | Up to 32768 predecessor positions and prefix nodes on encode. Decode uses the preceding 32768 plaintext bytes in scratch. |
+| LZ78 | N − 1 bytes, T = 0 | Up to 65535 prefix nodes on encode. The decoder holds 65535 phrase endpoints and child links. |
+| LZW | N − 1 bytes, T = 0 | Up to 3840 prefix nodes on encode. The decoder holds 3840 plaintext slices and represents literals implicitly. |
 | [BWT-RLE](bwt_rle.md) | 4 + N + ceil(N / 128) bytes reserved, T = 0 | 12N + 4 × max(N, 256) bytes for sorting, 5N bytes on decode, plus fixed tables |
 | [Context range](context_range.md) | Up to 2N + 5 bytes, T = 0 | At most 65793 rows of 256 u16 counters and a u32 total plus up to 66048 index pointers |
 | [PPM3](ppm3.md) | Up to 10N + 5 bytes, T = 0 | DPP1 storage plus at most 16384 ordered map nodes with a triple key and row |
 | [PPM](ppm.md) | At most 8N + 5 range bytes including flush, T = 0 | Up to 65793 rows of 256 u16 counters with totals and scan bounds, plus up to 66048 index pointers |
 | [FSE](fse.md) | At most 417 + ceil((10N + 1) / 8) bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codes and a fixed prefix tree on decode |
-| Adaptive Huffman | N + 33 bytes reserved, T = 0 | 513 nodes, 256 symbol indexes and a 256-edge encoder path |
+| Adaptive Huffman | N − 1 bytes, T = 0 | 513 nodes, 256 symbol indexes and a 256-edge encoder path |
 | rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model, plus a byte per model slot on decode |
 | [rANS4](rans4.md) | 16 bytes plus at most 2N renormalization bytes, T = 0 | Same model and lookup as scalar rANS, four states |
 | tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |
@@ -178,29 +196,32 @@ rows, 256 order-one rows and their indices on this input size. The
 [raw DEFLATE](deflate.md#memory) encoder can fill its 32 KiB history
 even at this smaller block size. Its decoder keeps the window and pending
 output in the object itself. The probe excludes stack storage, C library
-file buffers, allocator overhead and caller storage. The ceilings apply only to this test configuration.
+file buffers, allocator overhead and caller storage. For strict decoders,
+the test preallocates scratch and requires zero allocation attempts. Their
+effective heap ceiling below is zero even where a looser byte ceiling
+also exists. The ceilings apply only to this test configuration.
 
 | Codec | Encode KiB | Decode KiB |
 | --- | ---: | ---: |
-| Huffman | 128 | 128 |
-| Adaptive Huffman | 32 | 32 |
+| Huffman | 128 | 0 |
+| Adaptive Huffman | 32 | 0 |
 | rANS and rANS4 | 64 | 64 |
 | tANS | 96 | 96 |
 | All four arithmetic modes | 64 | 64 |
-| RLE | 32 | 32 |
-| LZSS | 448 | 32 |
-| LZ77 | 896 | 32 |
-| LZ78 | 896 | 320 |
-| LZW | 448 | 64 |
+| RLE | 32 | 0 |
+| LZSS | 448 | 0 |
+| LZ77 | 896 | 0 |
+| LZ78 | 896 | 0 |
+| LZW | 448 | 0 |
 | BWT-RLE | 160 | 64 |
 | Range1 | 192 | 192 |
 | Range2 | 5376 | 5376 |
 | PPM-C and PPM-D | 10240 | 10240 |
 | PPM | 5376 | 5376 |
 | FSE | 64 | 96 |
-| Raw DEFLATE / inflate | 4096 | 16 |
-| zlib | 4096 | 16 |
-| gzip | 4096 | 16 |
+| Raw DEFLATE / inflate | 4096 | 0 |
+| zlib | 4096 | 0 |
+| gzip | 4096 | 0 |
 | Snappy streams | 52 | 16 |
 | LZ4 frames (64 KiB blocks) | 645 | 128 |
 | bzip2 level 1 | 1728 | 656 |
@@ -218,8 +239,11 @@ ctest --test-dir out/plan -R 'Legacy archives' --output-on-failure --no-tests=er
 
 The [cross-codec tests](../test/cross_codec_archive_tests.cpp)
 splice reviewed frames into mixed and multiframe archives and compare exact
-bytes. The [shared checks](../test/archive_contract.hpp) exercise vectors,
-streams and exhausted views. They flip a known second-frame CRC bit to check
+bytes. The [strict archive checks](../test/support/native_contract.hpp)
+exercise DAH1, D771, DSS1, D781 and DLW1 with full and fragmented input.
+The [range checks](../test/archive_contract.hpp) exercise vectors,
+streams and exhausted views for codecs that still expose them. Both
+suites flip a known second-frame CRC bit to check
 that only the first frame is published, then separately remove the last END
 byte from a valid archive to check truncation. Fixture notes cover
 [DHF1](../test/fixtures/dhf1.md), [DAN1](../test/fixtures/dan1.md) and

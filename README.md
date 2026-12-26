@@ -141,18 +141,22 @@ block in each compressed frame. The encoder uses table log 10 and two
 interleaved states. Singleton alphabets and ties use RAW. DFE1 uses the
 same block limits as DRL1 and requires a DFE1 reader.
 
-Inputs are viewable ranges of `std::byte`, `char`, `signed char`, `unsigned char`,
-or `char8_t`, including unsized and single-pass ranges. As with standard C++20
-adaptors, move a move-only view when transferring ownership. Convenience
+Range-based codecs accept viewable ranges of `std::byte`, `char`,
+`signed char`, `unsigned char` or `char8_t`, including unsized and
+single-pass ranges. As with standard C++20 adaptors, move a move-only
+view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DHF1, DRL1, raw DEFLATE, zlib and gzip, use the
-[native encoder](docs/encoding.md) with source and sink callbacks.
+For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, raw DEFLATE, zlib and gzip,
+use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
 [strict decoder](docs/strict-decoding.md#strict-headers-and-capability-checks)
 with input and output spans. The [step loop](docs/rle.md) shows how to
-supply new pages, handle failures and check completion.
+supply new pages, handle failures and check completion. For the seven
+native archives, supply scratch of at least `max_frame_size_` bytes.
+Choose a limit that accommodates both plaintext and payload sizes in
+each frame.
 
 Throwing stream encoders use `compress_stream(input, destination, options)`.
 Codecs with throwing decoders, such as ANS, also provide

@@ -1,4 +1,6 @@
 #include "archive_contract.hpp"
+#include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
 #include "support/native_encode.hpp"
@@ -104,6 +106,22 @@ TEST_CASE("DSS1 follows the archive contract", "[lzss][archive]")
   dacoexec::test::check_native_writer<lzss::decoder, lzss::encode_options>(known);
 }
 
+TEST_CASE("DSS1 frame limits must accommodate an expanded literal group", "[lzss][archive]")
+{
+  // Preserve the independent RAW fixture's plaintext size and checksum.
+  // Its single literal Z becomes the two-byte compressed body 01 5a.
+  auto wire = fixture("raw.dss");
+  constexpr auto body = contract::archive_header + contract::frame_header;
+  constexpr std::size_t payload_offset = 5;
+  wire.at(contract::archive_header) = one;
+  wire.at(contract::archive_header + payload_offset) = std::byte{ 2 };
+  wire.insert(wire.begin() + body, one);
+  CHECK(dacoexec::test::valid_archive<lzss::decoder>(wire, { .max_frame_size_ = 2, .max_output_bytes_ = 1 })
+        == bytes{ std::byte{ 'Z' } });
+  CHECK(dacoexec::test::archive_error<lzss::decoder>(std::span(wire).first(body), { .max_frame_size_ = 1 })
+        == dacoexec::errc::output_limit_exceeded);
+}
+
 TEST_CASE("DSS1 resets history at full block boundaries", "[lzss][archive]")
 {
   for (auto size : { contract::default_block, contract::max_block }) {
@@ -149,11 +167,12 @@ TEST_CASE("DSS1 uses RAW on ties and verifies independent frames before publicat
 TEST_CASE("lzss packs exact and undersized candidate buffers", "[lzss]")
 {
   constexpr std::size_t trials = 65;
+  constexpr std::size_t alphabets = 9;
   for (std::size_t i = 1; i < trials; ++i) {
     bytes plain(i);
-    for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
+    for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + (i % alphabets))); }
     auto const expected = encode_tokens(plain);
-    bytes actual(expected.size(), std::byte{ 0xff });
+    bytes actual(expected.size(), full);
     REQUIRE(dacoexec::detail::lzss::pack(plain, actual) == expected.size());
     REQUIRE(actual == expected);
     CHECK(dacoexec::test::valid_body<dacoexec::detail::lzss::packed_body>(actual, plain.size()) == plain);

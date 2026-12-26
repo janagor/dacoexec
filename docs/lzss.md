@@ -38,14 +38,14 @@ a length-five copy at distance one. For four copies the candidate
 expanded compressed bodies within its limits.
 
 The block size defaults to 1 MiB and the decode frame cap to 16 MiB.
-Both accept 1 through 16 MiB in bytes. Invalid options return
+Both accept 1 byte through 16 MiB. Invalid options return
 `invalid_argument`. N and P must each be positive and at most 16 MiB.
 The decoder checks both against `max_frame_size_` before reading a body
 and checks N against the remaining `max_output_bytes_` before expansion.
 The latter defaults to UINT64_MAX. Zero allows only empty archives.
 See the [native errors](archive-formats.md) for header, truncation,
 checksum, limit and EOF failures. Any malformed group inside a complete
-payload raises `invalid_payload`.
+payload returns `invalid_payload`.
 
 ## Cost
 
@@ -63,12 +63,18 @@ reference that must fail after the first frame has been written.
 
 ## DSS1 reader
 
-The reader shares the D771 grouped decoder and uses DSS1 polarity, a two-byte match and a 4096-byte window. The
-decoder stores the partial group and a match in fixed space. The caller
-provides N bytes of frame scratch (at most 16 MiB) including the history.
-The decoder consumes one body byte and reconstruct at most 18 bytes
-per work unit. Invalid distance, excessive length and unused flags are
-reported separately. Independent vectors cover a cross-frame reference, padding and a RAW tie.
+The reader shares the D771 grouped decoder and uses DSS1 polarity,
+a two-byte match and a 4096-byte window. It stores a partial group and
+match in fixed space. Supply at least `max_frame_size_` bytes of scratch
+and choose that limit to accommodate both N and P, up to 16 MiB.
+For example, the compressed body `01 5a` reconstructs one Z, so it
+requires a frame limit of at least two bytes even though N is one.
+The reader uses plaintext already in scratch for history.
+
+One token-body work unit consumes one byte and reconstructs at most
+18 bytes. Invalid distance, excessive length and unused flags are
+reported separately. Independent vectors cover a cross-frame reference,
+padding and a RAW tie.
 
 ## DSS1 writer
 
