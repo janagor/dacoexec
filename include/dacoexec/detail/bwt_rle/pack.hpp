@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <dacoexec/detail/bwt/transform.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/mtf/block.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -26,8 +27,8 @@ struct candidate
       return outcome::fail({ errc::invalid_argument, field::plain_size });
     }
     auto block = bwt::transform_block(input);
-    mtf::list symbols;
-    for (auto &symbol : block.last_column_) { symbol = symbols.encode(symbol); }
+    auto const transformed = mtf::map_block<&mtf::list::encode>(block.last_column_, block.last_column_);
+    if (auto const *error = transformed.error_if()) { return outcome::fail(*error); }
     auto const encoded = rle::build_packets(block.last_column_, support::write_u32_le(block.primary_index_), payload_);
     if (auto const *error = encoded.error_if()) { return outcome::fail(*error); }
     return outcome::success(payload_.size() < input.size() ? codec::native_kind::compressed : codec::native_kind::raw);

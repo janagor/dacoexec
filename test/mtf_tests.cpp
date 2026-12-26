@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <dacoexec/detail/mtf/block.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/result.hpp>
@@ -86,4 +87,18 @@ TEST_CASE("MTF preflights output and permits decoding in place", "[mtf]")
   CHECK(ranks == copy);
   REQUIRE(dacoexec::mtf::decode(ranks, ranks).has_value());
   CHECK(ranks == unrank(copy));
+}
+
+TEST_CASE("MTF forward writes only the checked destination prefix", "[mtf]")
+{
+  namespace impl = dacoexec::detail::mtf;
+  bytes input;
+  for (std::size_t i = 0; i < alphabet_size; ++i) { input.push_back(static_cast<byte>(i)); }
+  std::ranges::reverse(input);
+  auto const expected = dacoexec::mtf::encode(input);
+  auto const short_buffer = impl::map_block<&impl::list::encode>(input, std::span(input).subspan(1));
+  REQUIRE(short_buffer.error_if());
+  CHECK(*short_buffer.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
+  REQUIRE(impl::map_block<&impl::list::encode>(input, input).has_value());
+  CHECK(input == expected);
 }
