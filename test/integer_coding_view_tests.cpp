@@ -1,15 +1,19 @@
 #include "error_test_utils.hpp"
 #include <dacoexec/bit.hpp>
+#include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/detail/integer_coding/delta.hpp>
 #include <dacoexec/detail/integer_coding/gamma.hpp>
 #include <dacoexec/detail/integer_coding/golomb.hpp>
+#include <dacoexec/detail/integer_coding/read.hpp>
 #include <dacoexec/detail/integer_coding/rice.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/integer_decode.hpp>
 #include <dacoexec/detail/views/integer_encode.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
+#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -362,4 +366,34 @@ TEST_CASE("source failures permanently end integer views", "[integer_coding][vie
   auto decoded = input | dv::decode::delta(1);
   REQUIRE_THROWS_AS(decoded.begin(), std::runtime_error);
   REQUIRE(decoded.begin() == decoded.end());
+}
+
+namespace {
+namespace ic = dacoexec::detail::integer_coding::checked;
+
+auto check_integer_prefix(std::string_view wire, std::uint64_t expected, auto decode) -> void
+{
+  constexpr std::size_t bits = 8;
+  std::vector<std::byte> bytes((wire.size() + bits - 1) / bits);
+  for (std::size_t i = 0; i < wire.size(); ++i) {
+    if (wire.at(i) == '1') { bytes.at(i / bits) |= std::byte{ 1 } << (bits - 1 - i % bits); }
+  }
+  dacoexec::detail::bit::input reader;
+  for (std::size_t cut = 0; cut < wire.size(); ++cut) {
+    REQUIRE(reader.reset(bytes, cut).has_value());
+    auto const missing = decode(reader);
+    REQUIRE(missing.error_if());
+    CHECK(*missing.error_if() == dacoexec::failure{ dacoexec::errc::truncated_input, dacoexec::field::input, cut });
+  }
+  REQUIRE(reader.reset(bytes, wire.size()).has_value());
+  auto const actual = decode(reader);
+  REQUIRE(actual.value_if());
+  CHECK(*actual.value_if() == expected);
+  CHECK(reader.remaining_bits() == 0);
+}
+}// namespace
+
+TEST_CASE("Checked Gamma fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("0001101", 13, [](auto &reader) { return ic::read_gamma(reader); });
 }
