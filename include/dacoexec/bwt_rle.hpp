@@ -6,6 +6,7 @@
 #include <dacoexec/bwt_rle_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
+#include <dacoexec/detail/codec/native_candidate.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/result.hpp>
@@ -15,7 +16,7 @@
 namespace dacoexec::bwt_rle {
 struct encode_options
 {
-  std::size_t block_size_ = 1U << 20U;
+  std::size_t block_size_ = detail::codec::native_default_block;
   std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };

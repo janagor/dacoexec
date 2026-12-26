@@ -9,7 +9,8 @@ namespace dacoexec::detail::arithmetic {
 inline constexpr unsigned range_byte_bits = 8;
 inline constexpr std::uint32_t range_byte_mask = 0xFFU;
 inline constexpr std::uint32_t range_initial = std::numeric_limits<std::uint32_t>::max();
-inline constexpr std::uint32_t range_normalization = 1U << 24U;
+inline constexpr unsigned range_high_shift = 3 * range_byte_bits;
+inline constexpr std::uint32_t range_normalization = 1U << range_high_shift;
 inline constexpr std::uint32_t range_max_total = range_normalization;
 inline constexpr std::size_t range_flush_bytes = 5;
 

@@ -55,6 +55,7 @@ struct packed_body
 
   auto expand(codec::input_frame<packed_body> &frame,
     codec::step_io &pages,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Shared frame driver supplies plaintext then workspace.
     std::span<std::byte> plain,
     std::span<std::byte> workspace) noexcept -> result<void>
   {

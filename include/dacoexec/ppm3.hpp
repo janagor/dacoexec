@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/candidate.hpp>
+#include <dacoexec/detail/codec/native_candidate.hpp>
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/ppm3/pack.hpp>
 #include <dacoexec/encoder.hpp>// IWYU pragma: export
@@ -17,7 +18,7 @@ enum class entropy_coder : std::uint8_t { ppm_c = 1, ppm_d = 2 };
 
 struct encode_options
 {
-  std::size_t block_size_ = 1U << 20U;
+  std::size_t block_size_ = detail::codec::native_default_block;
   entropy_coder coder_ = entropy_coder::ppm_c;
   std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();

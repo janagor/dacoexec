@@ -77,6 +77,34 @@ struct count_code
   unsigned cutoff_;
 };
 
+// Advance to the next nonzero symbol, accounting for repeated groups of three.
+[[nodiscard]] inline auto skip_zeros(std::size_t symbol, auto &read, std::uint64_t const &position) noexcept
+  -> result<std::size_t>
+{
+  using outcome = result<std::size_t>;
+  for (;;) {
+    auto const start = position;
+    auto const run = read(2);
+    if (!run) { return outcome::fail({ errc::invalid_payload, field::normalized_counts, position }); }
+    symbol += *run;
+    if (symbol >= model::alphabet_size) {
+      return outcome::fail({ errc::invalid_payload, field::normalized_counts, start });
+    }
+    if (*run != run_group) { return outcome::success(symbol); }
+  }
+}
+
+[[nodiscard]] inline auto read_count(auto &read, unsigned remaining) noexcept -> std::optional<unsigned>
+{
+  count_code const code(remaining);
+  auto value = read(code.width_);
+  if (!value || *value < code.cutoff_) { return value; }
+  auto const high = read(1);
+  if (!high) { return std::nullopt; }
+  if (*high != 0) { *value += code.threshold_ - code.cutoff_; }
+  return value;
+}
+
 // Return the byte length of the count section. An incomplete field
 // reports the first missing bit even if its first bits are available.
 [[nodiscard]] inline auto parse_counts(std::span<std::byte const> input,
@@ -88,7 +116,7 @@ struct count_code
   auto end = begin;
   auto const checked = codec::advance_bytes_as_bits(end, input.size());
   if (auto const *error = checked.error_if()) { return outcome::fail(*error); }
-  auto const reject = [](std::uint64_t bit) {
+  auto const reject = [](std::uint64_t bit) -> outcome {
     return outcome::fail({ errc::invalid_payload, field::normalized_counts, bit });
   };
   std::size_t offset = 0;
@@ -110,32 +138,21 @@ struct count_code
   std::size_t symbol = 0;
   while (remaining != 0) {
     if (symbol >= freq.counts_.size()) { return reject(position); }
-    count_code const code(remaining);
-    auto value = read(code.width_);
+    auto const value = read_count(read, remaining);
     if (!value) { return reject(end); }
-    if (*value >= code.cutoff_) {
-      auto const high = read(1);
-      if (!high) { return reject(end); }
-      if (*high != 0) { *value += code.threshold_ - code.cutoff_; }
-    }
     freq.counts_.at(symbol++) = static_cast<int>(*value) - 1;
     auto const slots = *value == 0 ? 1U : *value - 1;
     if (slots > remaining) { return reject(begin); }
     remaining -= slots;
     if (slots == 0) {
-      for (;;) {
-        auto const start = position;
-        auto const run = read(2);
-        if (!run) { return reject(end); }
-        symbol += *run;
-        if (symbol >= freq.counts_.size()) { return reject(start); }
-        if (*run != run_group) { break; }
-      }
+      auto const next = skip_zeros(symbol, read, position);
+      if (auto const *error = next.error_if()) { return outcome::fail(*error); }
+      symbol = *next.value_if();
     }
   }
   if (!freq.valid()) { return reject(begin); }
   auto const bytes = (offset + octet - 1) / octet;
-  position = begin + bytes * octet;
+  position = begin + (bytes * octet);
   return outcome::success(bytes);
 }
 }// namespace dacoexec::detail::fse

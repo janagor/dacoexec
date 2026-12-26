@@ -14,7 +14,8 @@
 namespace dacoexec::detail::ppm {
 template<class Extension> struct suffix_output : suffix_model<Extension>
 {
-  [[nodiscard]] static constexpr auto output_bytes(std::size_t count, codec::native_kind) noexcept -> std::size_t
+  [[nodiscard]] static constexpr auto output_bytes(std::size_t count, codec::native_kind /*kind*/) noexcept
+    -> std::size_t
   { return suffix_model<Extension>::bytes(count); }
 
   auto

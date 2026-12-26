@@ -23,7 +23,7 @@ struct packed_body
   std::array<std::byte, width> row_{};
   std::size_t filled_ = 0;
   rle::packet_reader packet_{};
-  mtf::list symbols_{};
+  mtf::list symbols_;
   bwt::reverse_walk walk_{};
   std::size_t recorded_ = 0;
   std::size_t remaining_ = 0;

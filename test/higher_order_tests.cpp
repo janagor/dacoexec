@@ -16,6 +16,7 @@
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/ppm3/pack.hpp>
 #include <dacoexec/detail/ppm3/triples.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <map>
 #include <random>
@@ -47,7 +48,7 @@ struct trace
   std::vector<interval> parts_;
   std::size_t cursor_ = 0;
 
-  void encode(std::uint32_t low, std::uint32_t weight, std::uint32_t total)
+  void record(std::uint32_t low, std::uint32_t weight, std::uint32_t total)
   { parts_.push_back({ .low_ = low, .weight_ = weight, .total_ = total }); }
 
   [[nodiscard]] auto cumulative(std::uint32_t total) const -> std::uint32_t
@@ -65,28 +66,29 @@ struct checked_trace : trace
 {
   auto encode(std::uint32_t low, std::uint32_t weight, std::uint32_t total) -> dacoexec::result<void>
   {
-    trace::encode(low, weight, total);
+    trace::record(low, weight, total);
     return dacoexec::result<void>::success();
   }
 };
 
 template<dacoexec::detail::ppm::method policy> void check_trace(history const &input, trace const &expected)
 {
-  namespace model = dacoexec::detail::ppm3;
-  namespace suffix = dacoexec::detail::ppm;
   using tag = dacoexec::detail::codec::native_kind;
-  constexpr auto profile = policy == suffix::method::c ? tag::compressed : tag::alternate;
+  constexpr auto profile = policy == dacoexec::detail::ppm::method::c ? tag::compressed : tag::alternate;
   checked_trace encoded;
-  model::output_model encoder;
+  dacoexec::detail::ppm3::output_model encoder;
   std::vector<std::byte> workspace(encoder.bytes(input.size()));
   for (auto value : input) { REQUIRE(encoder.encode(value, encoded, workspace, input.size(), profile).has_value()); }
   REQUIRE(encoded.parts_ == expected.parts_);
-  suffix::suffix_model<model::triples> decoder;
+  dacoexec::detail::ppm::suffix_model<dacoexec::detail::ppm3::triples> decoder;
   auto source = expected;
   for (auto value : input) {
     for (;;) {
-      auto const symbol_step =
-        decoder.advance(workspace, input.size(), profile, 0, [&](suffix::distribution const &values) {
+      auto const symbol_step = decoder.advance(workspace,
+        input.size(),
+        profile,
+        0,
+        [&](dacoexec::detail::ppm::distribution const &values) -> engine::interval_result {
           auto const part = values.for_slot(source.cumulative(values.total()));
           source.decode(part.cumulative_, part.frequency_, part.total_);
           return engine::interval_result::success(part.symbol_);
@@ -112,7 +114,7 @@ template<dacoexec::detail::ppm::method policy> void check_trace(history const &i
   REQUIRE(candidate.pack(plain, payload.size() - 1).has_value());
   CHECK(std::ranges::equal(candidate.payload_, std::span(payload).first(payload.size() - 1)));
   std::vector<std::byte> restored(plain.size());
-  auto const unpack = [&] {
+  auto const unpack = [&]() -> dacoexec::result<void> {
     return dacoexec::test::unpack_body<dacoexec::detail::ppm3::packed_body>(payload, restored, profile);
   };
   REQUIRE(unpack().has_value());
@@ -136,7 +138,7 @@ auto range_reference(history const &input, std::size_t order) -> trace
       if (byte < value) { low += count; }
       total += count;
     }
-    result.encode(low, 1 + counts[value], total);
+    result.record(low, 1 + counts[value], total);
     ++counts[value];
     if (total == threshold) {
       for (auto &entry : counts) { entry.second /= 2; }
@@ -154,7 +156,7 @@ TEST_CASE("DCR1 matches independent context intervals at startup and rescaling",
   for (unsigned i = 0; i < run_length; ++i) { input.push_back(3); }
   for (unsigned i = 0; i < alphabet; ++i) { input.push_back(static_cast<symbol>(i)); }
   auto const plain = std::as_bytes(std::span(input));
-  auto const check = [&]<unsigned order>() {
+  auto const check = [&]<unsigned order>() -> void {
     using tag = dacoexec::detail::codec::native_kind;
     constexpr auto kind = order == 1 ? tag::compressed : tag::alternate;
     context::output_model model;
@@ -175,7 +177,9 @@ TEST_CASE("DCR1 matches independent context intervals at startup and rescaling",
     REQUIRE(candidate.pack(plain, payload.size() - 1).has_value());
     CHECK(std::ranges::equal(candidate.payload_, std::span(payload).first(payload.size() - 1)));
     std::vector<std::byte> restored(plain.size());
-    auto const decode = [&] { return dacoexec::test::unpack_body<context::packed_body>(payload, restored, kind); };
+    auto const decode = [&]() -> dacoexec::result<void> {
+      return dacoexec::test::unpack_body<context::packed_body>(payload, restored, kind);
+    };
     REQUIRE(decode().has_value());
     CHECK(std::ranges::equal(plain, restored));
     payload.push_back(std::byte{});
@@ -233,9 +237,9 @@ auto ppm_reference(history const &input, bool doubled) -> trace
           }
           found = frequency != 0;
           if (found) {
-            result.encode(low, frequency, width + escape);
+            result.record(low, frequency, width + escape);
           } else if (escape != 0) {
-            result.encode(width, escape, width + escape);
+            result.record(width, escape, width + escape);
           }
         }
         learn(row, value);
@@ -248,7 +252,7 @@ auto ppm_reference(history const &input, bool doubled) -> trace
       for (auto byte : excluded) {
         if (byte < value) { --low; }
       }
-      result.encode(low, 1, alphabet - static_cast<unsigned>(excluded.size()));
+      result.record(low, 1, alphabet - static_cast<unsigned>(excluded.size()));
     }
     key.push_back(value);
     if (key.size() > 3) { key.erase(key.begin()); }
@@ -272,8 +276,8 @@ TEST_CASE("DPC1 intervals agree through all escape depths and rescaling", "[mode
   std::array const suffixes{ &full };
   for (auto method : { ppm::method::c, ppm::method::d }) {
     ppm::suffix_cursor cursor;
-    auto const escape = [&] {
-      return cursor.advance(suffixes, method, 0, [](ppm::distribution const &values) {
+    auto const escape = [&]() -> engine::interval_result {
+      return cursor.advance(suffixes, method, 0, [](ppm::distribution const &values) -> engine::interval_result {
         return engine::interval_result::success(values.for_slot(values.total() - 1).symbol_);
       });
     };
@@ -320,7 +324,7 @@ TEST_CASE("DPC1 freezes only new triples at capacity", "[models]")
 TEST_CASE("Byte context storage covers every pair and forgets rows on frame reset", "[models]")
 {
   using rows = dacoexec::detail::model::contexts<std::uint64_t>;
-  constexpr std::size_t count = alphabet * alphabet;
+  constexpr std::size_t count = std::size_t{ alphabet } * alphabet;
   constexpr std::byte guard{ 0xff };
   std::vector<std::byte> bytes(rows::bytes(count) + 2, guard);
   auto const storage = std::span(bytes).subspan(1, bytes.size() - 2);
@@ -332,13 +336,13 @@ TEST_CASE("Byte context storage covers every pair and forgets rows on frame rese
       single = i + 1;
     }
     for (std::size_t key = 0; key < count; ++key) {
-      auto &pair = table.pair(storage, count, static_cast<symbol>(key / alphabet), static_cast<symbol>(key));
+      auto &pair = table.pair(count, storage, static_cast<symbol>(key / alphabet), static_cast<symbol>(key));
       REQUIRE(pair == 0);
       pair = key + 1;
     }
     for (std::size_t end = count; end != 0; --end) {
       auto const key = end - 1;
-      REQUIRE(table.pair(storage, count, static_cast<symbol>(key / alphabet), static_cast<symbol>(key)) == end);
+      REQUIRE(table.pair(count, storage, static_cast<symbol>(key / alphabet), static_cast<symbol>(key)) == end);
     }
     for (unsigned i = 0; i < alphabet; ++i) { REQUIRE(table.single(storage, static_cast<symbol>(i)) == i + 1); }
     CHECK(bytes.front() == guard);
@@ -356,7 +360,7 @@ TEST_CASE("DPC1 retains the earliest triple rows after capacity and distinguishe
   std::map<unsigned, std::uint32_t> expected;
   for (unsigned i = 0; i < triple_limit; ++i) {
     auto const key = (i * stride) & mask;
-    auto *row = trie.current(storage, triple_limit, key);
+    auto *row = trie.current(triple_limit, storage, key);
     REQUIRE(row);
     REQUIRE(row->sum_ == 0);
     row->sum_ = i + 1;
@@ -364,10 +368,10 @@ TEST_CASE("DPC1 retains the earliest triple rows after capacity and distinguishe
   }
   CHECK(trie.count() == triple_limit);
   for (unsigned i = 0; i < alphabet; ++i) {
-    CHECK_FALSE(trie.current(storage, triple_limit, ((triple_limit + i) * stride) & mask));
+    CHECK_FALSE(trie.current(triple_limit, storage, ((triple_limit + i) * stride) & mask));
   }
   for (auto const &[key, count] : expected) {
-    auto const *row = trie.current(storage, triple_limit, key);
+    auto const *row = trie.current(triple_limit, storage, key);
     REQUIRE(row);
     CHECK(row->sum_ == count);
   }

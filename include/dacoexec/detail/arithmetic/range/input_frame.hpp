@@ -29,6 +29,7 @@ template<class Model> struct range_body
 
   auto expand(codec::input_frame<range_body> &frame,
     codec::step_io &pages,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Shared frame driver supplies plaintext then workspace.
     std::span<std::byte> plain,
     std::span<std::byte> workspace) noexcept -> result<void>
   {
@@ -50,7 +51,7 @@ template<class Model> struct range_body
     }
     if (!code_.needs_byte() && frame.produced_ == plain.size()) {
       finished_ = true;
-      return code_.finish(frame.left_, pages.state_.progress_.bit_offset_);
+      return code_.finish(frame.left_, { pages.state_.progress_.bit_offset_ });
     }
     return result<void>::success();
   }

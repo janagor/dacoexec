@@ -56,13 +56,14 @@ private:
     auto const carry = static_cast<std::uint32_t>(low_ >> 32U);
     // A leading 0xFF is ambiguous until the next carry is known. Cache it and
     // propagate that carry through the entire pending run before emitting.
-    if (low < (range_byte_mask << 24U) || carry != 0) {
+    if (low < (range_byte_mask << range_high_shift) || carry != 0) {
       auto byte = cache_;
-      do {
+      while (pending_ != 0) {
         if (!full()) { output_.push_back(static_cast<std::byte>((byte + carry) & range_byte_mask)); }
         byte = range_byte_mask;
-      } while (--pending_ != 0);
-      cache_ = low >> 24U;
+        --pending_;
+      }
+      cache_ = low >> range_high_shift;
     }
     ++pending_;
     // Discard shifted-out high bits: they have already been cached above.

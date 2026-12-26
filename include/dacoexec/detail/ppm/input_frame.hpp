@@ -16,9 +16,11 @@
 namespace dacoexec::detail::ppm {
 struct pair_history
 {
-  [[nodiscard]] static constexpr auto bytes(std::size_t) noexcept -> std::size_t { return 0; }
+  [[nodiscard]] static constexpr auto bytes(std::size_t /*size*/) noexcept -> std::size_t { return 0; }
 
-  static auto current(std::span<std::byte>, std::size_t, std::uint32_t) noexcept -> context * { return nullptr; }
+  static auto current(std::size_t /*size*/, std::span<std::byte> /*storage*/, std::uint32_t /*history*/) noexcept
+    -> context *
+  { return nullptr; }
 };
 
 template<class Extension> struct suffix_model
@@ -44,8 +46,8 @@ template<class Extension> struct suffix_model
     auto const older = static_cast<std::uint8_t>(history_ >> support::bits_per_byte);
     constexpr unsigned max_order = 3;
     std::array const suffixes{
-      length_ == max_order ? extension_.current(storage.subspan(working.size()), size, history_) : nullptr,
-      length_ >= 2 ? &rows_.pair(working, size, older, recent) : nullptr,
+      length_ == max_order ? extension_.current(size, storage.subspan(working.size()), history_) : nullptr,
+      length_ >= 2 ? &rows_.pair(size, working, older, recent) : nullptr,
       length_ != 0 ? &rows_.single(working, recent) : nullptr,
       &rows_.root_
     };
@@ -74,10 +76,10 @@ template<class Extension> struct suffix_model
       header.kind_,
       position,
       [&](distribution const &values) noexcept -> arithmetic::interval_result {
-        auto const slot = code.cumulative(values.total(), position);
+        auto const slot = code.cumulative(values.total(), { position });
         if (auto const *error = slot.error_if()) { return arithmetic::interval_result::fail(*error); }
         auto const part = values.for_slot(*slot.value_if());
-        auto const chosen = code.select(part.cumulative_, part.frequency_, part.total_, position);
+        auto const chosen = code.select(part.cumulative_, part.frequency_, part.total_, { position });
         if (auto const *error = chosen.error_if()) { return arithmetic::interval_result::fail(*error); }
         return arithmetic::interval_result::success(part.symbol_);
       });

@@ -1,4 +1,6 @@
 #include "archive_contract.hpp"
+#include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
 #include "support/native_encode.hpp"
@@ -12,19 +14,19 @@
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/rle/frame.hpp>
+#include <dacoexec/detail/rle/packet_reader.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/detail/support/endian.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/mtf.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
-#include <ranges>
 #include <span>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace {

@@ -42,7 +42,7 @@ public:
 
   // Only called after at least three input symbols. Branch masks decrease
   // strictly along each path, so each pass takes at most 24 branches.
-  auto current(std::span<std::byte> storage, std::size_t size, std::uint32_t key) noexcept -> ppm::context *
+  auto current(std::size_t size, std::span<std::byte> storage, std::uint32_t key) noexcept -> ppm::context *
   {
     auto const capacity = std::min(size, row_limit);
     auto const values = storage.subspan(nodes::bytes(2 * capacity));

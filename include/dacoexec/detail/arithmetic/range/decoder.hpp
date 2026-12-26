@@ -20,7 +20,7 @@ public:
   {
     require_active();
     validate_range_total(total);
-    auto const slot = code_.cumulative(total, 0);
+    auto const slot = code_.cumulative(total, { 0 });
     if (!slot.has_value()) { invalid_payload(); }
     return *slot.value_if();
   }
@@ -29,7 +29,7 @@ public:
   {
     require_active();
     validate_range_interval(cumulative, frequency, total);
-    if (!code_.select(cumulative, frequency, total, 0).has_value()) { invalid_payload(); }
+    if (!code_.select(cumulative, frequency, total, { 0 }).has_value()) { invalid_payload(); }
     normalize();
   }
 
@@ -38,7 +38,7 @@ public:
   void finish()
   {
     require_active();
-    if (!code_.finish(payload_.size(), 0).has_value()) { invalid_payload(); }
+    if (!code_.finish(payload_.size(), { 0 }).has_value()) { invalid_payload(); }
     finished_ = true;
   }
 

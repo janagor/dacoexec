@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <random>
 #include <span>
 #include <stop_token>
@@ -22,7 +23,7 @@ void check_native_writer(archive::known_archives const &known, Options configure
   constexpr unsigned seed = 42;
   constexpr unsigned alphabet_size = 256;
   std::mt19937 engine{ seed };
-  bytes random(2 * small + 1);
+  bytes random((2 * small) + 1);
   std::ranges::generate(random, [&]() -> std::byte { return static_cast<std::byte>(engine() % alphabet_size); });
   bytes alphabet;
   for (unsigned index = 0; index != alphabet_size; ++index) { alphabet.push_back(static_cast<std::byte>(index)); }
@@ -38,7 +39,8 @@ void check_native_writer(archive::known_archives const &known, Options configure
       CHECK(valid_archive<Decoder>(wire, { input->size(), input->size() }) == *input);
     }
   }
-  auto const run = [&](Options options, std::size_t capacity, std::stop_token stop = {}) {
+  auto const run =
+    [&](Options options, std::size_t capacity, std::stop_token const &stop = {}) -> result<encode_statistics> {
     page_source source{ .remaining_ = known.plain_ };
     bytes output(capacity);
     bounded_sink sink{ .storage_ = output };
@@ -60,7 +62,7 @@ void check_native_writer(archive::known_archives const &known, Options configure
   auto const complete = run(exact, size);
   REQUIRE(complete.has_value());
   CHECK(complete.value_if()->status_ == encode_status::complete);
-  auto const check_error = [&](Options options, std::size_t cap, errc expected) {
+  auto const check_error = [&](Options options, std::size_t cap, errc expected) -> void {
     if constexpr (requires { options.coder_; }) { options.coder_ = configured.coder_; }
     auto const status = run(options, cap);
     REQUIRE(status.error_if());
@@ -71,7 +73,7 @@ void check_native_writer(archive::known_archives const &known, Options configure
   check_error({ .max_input_bytes_ = count - 1 }, size, errc::input_limit_exceeded);
   check_error({ .max_output_bytes_ = size - 1 }, size, errc::output_limit_exceeded);
   check_error(exact, size - 1, errc::io_error);
-  std::stop_source stop;
+  std::stop_source const stop;
   stop.request_stop();
   auto const cancelled = run(exact, size, stop.get_token());
   REQUIRE(cancelled.has_value());

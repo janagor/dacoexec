@@ -1,4 +1,5 @@
 #include "archive_contract.hpp"
+#include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
@@ -19,7 +20,7 @@
 #include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/result.hpp>
@@ -28,7 +29,6 @@
 #include <ios>
 #include <iterator>
 #include <limits>
-#include <ranges>
 #include <span>
 #include <string>
 #include <utility>
@@ -60,7 +60,7 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
     REQUIRE(count.value_if());
     auto const &freq = parsed;
     REQUIRE(freq.log_ == log);
-    CHECK(cursor == origin + payload::octet * (*count.value_if()));
+    CHECK(cursor == origin + (payload::octet * (*count.value_if())));
     bytes header;
     payload::bit_writer writer(header);
     REQUIRE(payload::write_counts(writer, freq).has_value());
@@ -99,7 +99,7 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
       REQUIRE(incomplete.error_if());
       CHECK(*incomplete.error_if()
             == dacoexec::failure{
-              dacoexec::errc::invalid_payload, dacoexec::field::normalized_counts, origin + payload::octet * end });
+              dacoexec::errc::invalid_payload, dacoexec::field::normalized_counts, origin + (payload::octet * end) });
     }
   }
 }
@@ -318,15 +318,15 @@ TEST_CASE("FSE charges reverse reads in decoding order while retaining absolute 
   payload::reverse_stream reverse;
   auto logical = start;
   REQUIRE(reverse.open(stream, logical).has_value());
-  CHECK(logical == start + (2 * octet) - (2 * width));
-  auto const a = reverse.pop(stream, width, logical);
-  REQUIRE(a.value_if());
-  CHECK(*a.value_if() == first);
+  CHECK(logical == start + (2 * octet) - (2ULL * width));
+  auto const even = reverse.pop(stream, width, logical);
+  REQUIRE(even.value_if());
+  CHECK(*even.value_if() == first);
   CHECK(reverse.offset() == start + width);
   CHECK_FALSE(reverse.finish().has_value());
-  auto const b = reverse.pop(stream, width, logical);
-  REQUIRE(b.value_if());
-  CHECK(*b.value_if() == second);
+  auto const odd = reverse.pop(stream, width, logical);
+  REQUIRE(odd.value_if());
+  CHECK(*odd.value_if() == second);
   CHECK(reverse.offset() == start);
   CHECK(logical == start + (2 * octet));
   CHECK(reverse.finish().has_value());
@@ -418,22 +418,22 @@ TEST_CASE("FSE normalization preserves support and gives tied remainders to lowe
       if (histogram.at(i) != 0) { active.push_back(i); }
     }
     auto const slots = freq.size() - active.size();
-    std::ranges::stable_sort(active, [&](auto a, auto b) {
-      return (histogram.at(a) * slots) % plain.size() > (histogram.at(b) * slots) % plain.size();
+    std::ranges::stable_sort(active, [&](auto lhs, auto rhs) -> bool {
+      return (histogram.at(lhs) * slots) % plain.size() > (histogram.at(rhs) * slots) % plain.size();
     });
     auto remaining = slots;
     decltype(freq.counts_) expected{};
-    for (auto i : active) {
-      auto const share = histogram.at(i) * slots / plain.size();
-      expected.at(i) = 1 + static_cast<int>(share);
+    for (auto index : active) {
+      auto const share = histogram.at(index) * slots / plain.size();
+      expected.at(index) = 1 + static_cast<int>(share);
       remaining -= share;
     }
-    for (auto i : std::span(active).first(remaining)) { ++expected.at(i); }
+    for (auto index : std::span(active).first(remaining)) { ++expected.at(index); }
     CHECK(freq.counts_ == expected);
   }
   bytes const tied{ std::byte{ 2 }, std::byte{ 1 }, std::byte{ 0 } };
   REQUIRE(payload::normalize_block(tied, freq).has_value());
-  constexpr auto share = (1 << payload::encoder_log) / 3;
+  constexpr auto share = static_cast<int>(1U << payload::encoder_log) / 3;
   CHECK(freq.counts_.at(0) == share + 1);
   CHECK(freq.counts_.at(1) == share);
   CHECK(freq.counts_.at(2) == share);
@@ -469,7 +469,7 @@ TEST_CASE("FSE inverse rows preserve all log-10 states including low-probability
       CHECK(row.symbol_ == symbol);
       auto const low = payload::read_field(0, bits, row.bits_);
       REQUIRE(low.has_value());
-      CHECK(row.base_ + *low + freq.size() == state);
+      CHECK(row.base_ + low.value_or(freq.size()) + freq.size() == state);
     }
   }
   freq.log_ = payload::min_log;

@@ -125,7 +125,7 @@ private:
 //! Resume an exclusion-aware suffix search after an ESC interval.
 class suffix_cursor
 {
-  exclusions excluded_{};
+  exclusions excluded_;
   std::size_t next_ = 0;
 
 public:

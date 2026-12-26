@@ -1,4 +1,5 @@
 #include "archive_contract.hpp"
+#include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
@@ -8,13 +9,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/arithmetic/range/common.hpp>
 #include <dacoexec/detail/arithmetic/range/input_frame.hpp>
+#include <dacoexec/detail/arithmetic/range/parameters.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/ppm/distribution.hpp>
 #include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm/pack.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/result.hpp>
@@ -24,7 +25,6 @@
 #include <istream>
 #include <iterator>
 #include <optional>
-#include <ranges>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -72,8 +72,9 @@ TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible esc
   for (std::size_t i = 0; i < payload::alphabet; ++i) { root.observe(static_cast<std::uint8_t>(i)); }
   std::array const suffixes{ &pair, &single, &root };
   payload::suffix_cursor cursor;
-  auto const find_b = [&] {
-    return cursor.advance(suffixes, payload::method::c, 0, [](auto const &values) {
+  using interval = dacoexec::detail::arithmetic::interval_result;
+  auto const find_b = [&]() -> interval {
+    return cursor.advance(suffixes, payload::method::c, 0, [](auto const &values) -> interval {
       return dacoexec::result<std::optional<std::uint8_t>>::success(values.for_symbol('B').symbol_);
     });
   };
@@ -84,8 +85,8 @@ TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible esc
   REQUIRE(found.value_if());
   CHECK(*found.value_if() == 'B');
   constexpr std::uint64_t position = 128;
-  auto const descend = [&] {
-    return cursor.advance(suffixes, payload::method::c, position, [](auto const &values) {
+  auto const descend = [&]() -> interval {
+    return cursor.advance(suffixes, payload::method::c, position, [](auto const &values) -> interval {
       return dacoexec::result<std::optional<std::uint8_t>>::success(values.for_slot(values.total() - 1).symbol_);
     });
   };
@@ -109,7 +110,7 @@ auto full_candidate(std::span<std::byte const> plain) -> bytes
   payload::candidate encoded;
   constexpr auto maximum_shifts = 8U;
   REQUIRE(
-    encoded.pack(plain, maximum_shifts * plain.size() + dacoexec::detail::arithmetic::range_flush_bytes).has_value());
+    encoded.pack(plain, (maximum_shifts * plain.size()) + dacoexec::detail::arithmetic::range_flush_bytes).has_value());
   return std::move(encoded.payload_);
 }
 }// namespace
@@ -217,11 +218,15 @@ TEST_CASE("DPP1 matches the independent map model at every interval and escape d
     auto const symbol = static_cast<std::uint8_t>(value);
     REQUIRE(encoder.encode(symbol, forward, working, plain.size(), kind).has_value());
     for (;;) {
-      auto const step = decoder.advance(reading, plain.size(), kind, 0, [&](payload::distribution const &values) {
-        auto const interval = values.for_slot(inverse.cumulative(values.total()));
-        inverse.decode(interval.cumulative_, interval.frequency_, interval.total_);
-        return dacoexec::detail::arithmetic::interval_result::success(interval.symbol_);
-      });
+      auto const step = decoder.advance(reading,
+        plain.size(),
+        kind,
+        0,
+        [&](payload::distribution const &values) -> dacoexec::detail::arithmetic::interval_result {
+          auto const interval = values.for_slot(inverse.cumulative(values.total()));
+          inverse.decode(interval.cumulative_, interval.frequency_, interval.total_);
+          return dacoexec::detail::arithmetic::interval_result::success(interval.symbol_);
+        });
       REQUIRE(step.value_if());
       if (*step.value_if()) {
         CHECK(*step.value_if() == symbol);

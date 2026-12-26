@@ -29,7 +29,7 @@ struct byte_model
   {
     if (!recent_) { return table_.root_; }
     if (!older_) { return table_.single(storage, *recent_); }
-    return table_.pair(storage, size, *older_, *recent_);
+    return table_.pair(size, storage, *older_, *recent_);
   }
 
   void observe(row &active, std::uint8_t byte, codec::native_kind kind) noexcept
@@ -45,13 +45,13 @@ struct byte_model
     std::uint64_t position) noexcept -> arithmetic::interval_result
   {
     auto &active = current(storage, header.uncompressed_size_);
-    auto const slot = code.cumulative(active.total_, position);
+    auto const slot = code.cumulative(active.total_, { position });
     if (auto const *error = slot.error_if()) { return arithmetic::interval_result::fail(*error); }
     // All weights are positive and slot is strictly smaller than their sum.
     std::uint32_t lower = 0;
     std::size_t index = 0;
     while (lower + active.counts_.at(index) <= *slot.value_if()) { lower += active.counts_.at(index++); }
-    auto const chosen = code.select(lower, active.counts_.at(index), active.total_, position);
+    auto const chosen = code.select(lower, active.counts_.at(index), active.total_, { position });
     if (auto const *error = chosen.error_if()) { return arithmetic::interval_result::fail(*error); }
     auto const symbol = static_cast<std::uint8_t>(index);
     observe(active, symbol, header.kind_);

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/context_range_decoder.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/ppm3_decoder.hpp>
 #include <filesystem>
@@ -31,21 +32,30 @@ auto fixture(std::string const &name) -> bytes
   return { view.begin(), view.end() };
 }
 
-auto known_profile(std::string const &name, std::string const &profile) -> contract::known_archives
+struct profile_files
+{
+  std::string family_;
+  std::string profile_;
+};
+
+auto known_profile(profile_files const &names) -> contract::known_archives
 {
   bytes plain;
   std::string const pattern = "ABXCBYABZABYABXABZ";
   auto const chars = std::as_bytes(std::span(pattern));
   constexpr unsigned repetitions = 8;
   for (unsigned i = 0; i < repetitions; ++i) { plain.insert(plain.end(), chars.begin(), chars.end()); }
-  auto wire = fixture(profile);
-  return { .empty_ = fixture(name + "-empty"), .raw_ = fixture(name + "-raw"), .compressed_ = wire, .plain_ = plain };
+  auto wire = fixture(names.profile_);
+  return { .empty_ = fixture(names.family_ + "-empty"),
+    .raw_ = fixture(names.family_ + "-raw"),
+    .compressed_ = wire,
+    .plain_ = plain };
 }
 
 template<class Decoder, class Options>
 void check_profile(std::string const &family, auto coder, std::size_t tie, std::string const &profile)
 {
-  auto known = known_profile(family, profile);
+  auto known = known_profile({ .family_ = family, .profile_ = profile });
   dacoexec::test::check_native_contract<Decoder, true>(known);
   Options options{ .coder_ = coder };
   dacoexec::test::check_native_writer<Decoder>(known, options);

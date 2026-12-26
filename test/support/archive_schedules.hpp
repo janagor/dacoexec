@@ -37,7 +37,7 @@ auto compare_archive_schedules(std::span<std::byte const> wire,
   typename Decoder::limits_type const limits{ .max_frame_size_ = schedule_limit, .max_output_bytes_ = cap };
   if (!decoder.reset(limits, scratch).has_value()) { return false; }
   // DPC1 can visit five intervals per decoded byte, in addition to the wire bytes.
-  auto const whole = decoder.step(wire, true, expected, 4 * schedule_limit + 5 * output_limit);
+  auto const whole = decoder.step(wire, true, expected, (4 * schedule_limit) + (5 * output_limit));
   if (auto const *error = whole.error_if()) {
     if (!expected_archive_failure(error->code_) || !error->has_offset_
         || error->bit_offset_ > wire.size() * byte_bits) {

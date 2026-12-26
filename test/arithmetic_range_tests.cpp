@@ -71,7 +71,7 @@ void check_intervals(std::span<interval const> intervals, std::span<std::byte co
 {
   arithmetic::range_decoder decoder(payload);
   arithmetic::range_code stream;
-  auto const feed = [&] {
+  auto const feed = [&]() -> void {
     while (stream.needs_byte()) {
       REQUIRE_FALSE(payload.empty());
       REQUIRE(stream.feed(payload.front(), 0).has_value());
@@ -80,10 +80,10 @@ void check_intervals(std::span<interval const> intervals, std::span<std::byte co
   };
   feed();
   for (auto [cumulative, frequency, total] : intervals) {
-    auto const incremental = stream.cumulative(total, 0);
+    auto const incremental = stream.cumulative(total, { 0 });
     REQUIRE(incremental.value_if());
     REQUIRE(*incremental.value_if() == decoder.cumulative(total));
-    REQUIRE(stream.select(cumulative, frequency, total, 0).has_value());
+    REQUIRE(stream.select(cumulative, frequency, total, { 0 }).has_value());
     auto const slot = decoder.cumulative(total);
     REQUIRE(slot >= cumulative);
     REQUIRE(slot - cumulative < frequency);
@@ -92,7 +92,7 @@ void check_intervals(std::span<interval const> intervals, std::span<std::byte co
     feed();
   }
   decoder.finish();
-  REQUIRE(stream.finish(payload.size(), 0).has_value());
+  REQUIRE(stream.finish(payload.size(), { 0 }).has_value());
 }
 
 auto make_intervals(std::span<unsigned const> symbols, std::span<std::uint32_t const> cumulative)
@@ -111,7 +111,7 @@ TEST_CASE("Range engine golden payloads", "[arithmetic][range]")
   // Independently calculated using an unbounded integer lower endpoint:
   // low += (range / total) * cumulative; on normalization low <<= 8.
   // Serialize low big endian in (normalization count + 5) bytes at the end.
-  auto check = [](std::span<interval const> intervals, std::vector<std::byte> const &expected) {
+  auto check = [](std::span<interval const> intervals, std::vector<std::byte> const &expected) -> void {
     REQUIRE(encode(intervals) == expected);
     for (auto count : { expected.size(), expected.size() - 1 }) {
       arithmetic::range_writer bounded({}, count);
