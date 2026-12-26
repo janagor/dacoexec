@@ -347,6 +347,34 @@ cover the other users of the shared matcher.
 | `snappy_round_trip` | 545030127 | 2791408 | 352 |
 | `zlib_round_trip` | 688590654 | 117450 | 394 |
 
+## BZh inventory
+
+### Decoder
+
+Support byte-aligned non-randomized members at levels 1 through 9,
+including empty members and concatenation. Keep the existing rejection
+of trailing data, empty bitmap groups, unused selectors, incomplete
+trees and nonzero padding. Test the pinned bzip2 1.0.8 vectors, all
+singleton bit fields and truncations, unaligned adjacent blocks, a
+short BWT cycle, checksum failures and a level-9 block expanding to
+45900000 bytes. Check plaintext against the system bzip2 and Python
+readers on their shared profile.
+
+For level ceiling L, let B = 100000L. The decoder can reuse caller
+storage of 5B + floor(B/50) + 1 bytes for the BWT column, the forward
+permutation and selectors. Decode the first RLE twice, checking the
+remaining cumulative budget and CRC before publishing each block.
+This avoids allocating the expanded plaintext. Bound table storage,
+bit lookahead, alphabet and CRC state independently. Report wire
+field starts for malformed fields and the EOF position for missing
+bits. A later combined CRC failure preserves earlier blocks.
+
+Migrate the CLI, shared codec matrix, installed and embedded clients,
+memory probes, both fuzzers and BZh-specific tests. No execution
+sender is involved. Keep the BWT, MTF and DEFLATE package-merge
+callers covered. Retire the old stream statistics and sink helpers
+when their remaining clients are gone.
+
 ## Remaining work
 
 Each direction needs a measured workspace bound, differential primitive
