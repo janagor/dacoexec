@@ -118,7 +118,9 @@ class reader
     if (format.sample_frames_ > limits_.max_samples_ / format.channels_) {
       return outcome::fail({ errc::capacity_exceeded, field::plain_size, 172 });
     }
-    geometry_ = *pcm::measure(format).value_if();
+    auto const measured = pcm::measure(format);
+    if (auto const *bad = measured.error_if()) { return outcome::fail(*bad); }
+    geometry_ = *measured.value_if();
     if (geometry_.packed_bytes_ > limits_.max_output_bytes_) {
       return outcome::fail({ errc::output_limit_exceeded, field::output, 172 });
     }

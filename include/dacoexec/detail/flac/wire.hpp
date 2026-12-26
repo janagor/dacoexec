@@ -135,12 +135,21 @@ constexpr auto parse_stream_info(bytes file) noexcept -> result<stream_info>
     return parsed::fail({ errc::invalid_archive, field::payload_size, 120 });
   }
   bit::input reader;
-  static_cast<void>(reader.reset(file.subspan(18, 8), 64));
+  auto const reset = reader.reset(file.subspan(18, 8), 64);
+  if (auto const *bad = reset.error_if()) { return parsed::fail(*bad); }
+  auto const rate = reader.read_bits(20);
+  if (auto const *bad = rate.error_if()) { return parsed::fail(*bad); }
+  auto const channels = reader.read_bits(3);
+  if (auto const *bad = channels.error_if()) { return parsed::fail(*bad); }
+  auto const depth = reader.read_bits(5);
+  if (auto const *bad = depth.error_if()) { return parsed::fail(*bad); }
+  auto const frames = reader.read_bits(36);
+  if (auto const *bad = frames.error_if()) { return parsed::fail(*bad); }
   auto &format = info.format_;
-  format.sample_rate_ = static_cast<unsigned>(*reader.read_bits(20).value_if());
-  format.channels_ = 1 + static_cast<unsigned>(*reader.read_bits(3).value_if());
-  format.bits_per_sample_ = 1 + static_cast<unsigned>(*reader.read_bits(5).value_if());
-  format.sample_frames_ = *reader.read_bits(36).value_if();
+  format.sample_rate_ = static_cast<unsigned>(*rate.value_if());
+  format.channels_ = 1 + static_cast<unsigned>(*channels.value_if());
+  format.bits_per_sample_ = 1 + static_cast<unsigned>(*depth.value_if());
+  format.sample_frames_ = *frames.value_if();
   if (format.sample_rate_ == 0) { return parsed::fail({ errc::unsupported_coder, field::method, 144 }); }
   if (format.bits_per_sample_ < min_depth) { return parsed::fail({ errc::invalid_archive, field::flags, 167 }); }
   std::ranges::copy(file.subspan(26, 16), info.md5_.begin());

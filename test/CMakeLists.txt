@@ -155,6 +155,19 @@ set(dacoexec_infrastructure_arguments
     "-DLINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
     -DCONFIG=$<CONFIG>)
 
+# GCC's optimized null-dereference diagnostics depend on libstdc++ assertion mode.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_CROSSCOMPILING)
+  separate_arguments(flac_compiler_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+  foreach(mode IN ITEMS D U)
+    add_test(
+      NAME decoder.flac.${mode}_GLIBCXX_ASSERTIONS
+      COMMAND
+        "${CMAKE_CXX_COMPILER}" ${flac_compiler_flags} -std=c++20 -O2 -${mode}_GLIBCXX_ASSERTIONS
+        -Werror=null-dereference -isystem "${PROJECT_SOURCE_DIR}/include" -c
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/flac_step.cpp" -o "${CMAKE_CURRENT_BINARY_DIR}/flac_step_${mode}.o")
+  endforeach()
+endif()
+
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
    AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU"
    AND NOT CMAKE_CROSSCOMPILING)
