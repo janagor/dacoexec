@@ -287,3 +287,16 @@ Migrate the CLI, matrix, memory and fixture adapters, installed and
 subproject clients, both liblz4 comparisons and raw and framed fuzz
 harnesses. Preserve fixture coverage for reference blocks and frames.
 There is no execution sender for this family.
+
+## LZ4 encoder inventory
+
+Keep exact greedy matches, extension byte order and the terminal zero
+token for an empty raw block. The callback driver collects one raw
+block through EOF. The framed writer can reuse the existing bounded
+source loop with an independent block size B of 64, 256, 1024 or
+4096 KiB. Check the BD value before any read or write. The candidate
+requires at most B + floor(B/255) + 2 bytes with 65536 hash positions
+at most. Select stored data on ties and cover the entire plaintext
+with one XXH32. Test all callers in the decoder inventory, including
+the CLI's early block-size validation, exact and short callback
+budgets, concatenated frames and liblz4 cross-decoding.
