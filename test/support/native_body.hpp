@@ -29,14 +29,17 @@ template<auto Pack> auto pack_body(std::span<std::byte const> input) -> std::vec
   return packed;
 }
 
-template<class Payload> auto unpack_body(std::span<std::byte const> input, std::span<std::byte> plain) -> result<void>
+template<class Payload>
+auto unpack_body(std::span<std::byte const> input,
+  std::span<std::byte> plain,
+  detail::codec::native_kind kind = detail::codec::native_kind::compressed) -> result<void>
 {
   namespace codec = detail::codec;
   if (input.size() > codec::native_max_frame || plain.size() > codec::native_max_frame) {
     return result<void>::fail({ errc::invalid_payload, field::payload_size });
   }
   constexpr auto offset = codec::frame_header_size * detail::support::bits_per_byte;
-  codec::input_frame<Payload> frame{ .header_ = { .kind_ = codec::native_kind::compressed,
+  codec::input_frame<Payload> frame{ .header_ = { .kind_ = kind,
                                        .uncompressed_size_ = static_cast<std::uint32_t>(plain.size()),
                                        .payload_size_ = static_cast<std::uint32_t>(input.size()) },
     .body_start_ = offset };

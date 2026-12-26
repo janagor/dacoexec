@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -6,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
+#include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/context_range/model.hpp>
 #include <dacoexec/detail/model/contexts.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
@@ -108,6 +110,24 @@ TEST_CASE("DCR1 matches independent context intervals at startup and rescaling",
   for (unsigned i = 0; i < alphabet; ++i) { input.push_back(static_cast<symbol>(i)); }
   check_trace<context::probabilities<1>>(input, range_reference(input, 1));
   check_trace<context::probabilities<2>>(input, range_reference(input, 2));
+  auto const plain = std::as_bytes(std::span(input));
+  auto const check = [&]<unsigned order>() {
+    auto payload = engine::encode_model<context::probabilities<order>>(plain);
+    std::vector<std::byte> restored(plain.size());
+    auto const decode = [&] {
+      using kind = dacoexec::detail::codec::native_kind;
+      return dacoexec::test::unpack_body<context::packed_body>(
+        payload, restored, order == 1 ? kind::compressed : kind::alternate);
+    };
+    REQUIRE(decode().has_value());
+    CHECK(std::ranges::equal(plain, restored));
+    payload.push_back(std::byte{});
+    CHECK_FALSE(decode().has_value());
+    payload.resize(payload.size() - 2);
+    CHECK_FALSE(decode().has_value());
+  };
+  check.operator()<1>();
+  check.operator()<2>();
 }
 
 namespace {
