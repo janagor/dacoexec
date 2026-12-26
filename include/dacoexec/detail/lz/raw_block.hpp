@@ -1,0 +1,68 @@
+//! One exact input boundary. Keep plaintext private until structural completion.
+#ifndef DACOEXEC_DETAIL_LZ_RAW_BLOCK_HPP
+#define DACOEXEC_DETAIL_LZ_RAW_BLOCK_HPP
+#include <algorithm>
+#include <cstddef>
+#include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/lz/decoder.hpp>
+#include <dacoexec/detail/lz/expansion.hpp>
+#include <dacoexec/result.hpp>
+#include <limits>
+#include <span>
+
+namespace dacoexec::detail::lz {
+inline constexpr std::size_t default_block_size = 16U << 20U;
+
+template<class Parser, class Limits> struct raw_block
+{
+  using limits_type = Limits;
+  Parser parser_{};
+  expansion plain_{};
+  std::size_t limit_ = 0;
+
+  [[nodiscard]] static constexpr auto workspace_size(Limits options) noexcept -> std::size_t
+  { return options.capacity(); }
+
+  auto start(Limits options, std::span<std::byte> workspace) noexcept -> result<void>
+  {
+    auto const size = workspace_size(options);
+    if (size > options.max_output_bytes_) { return result<void>::fail({ errc::output_limit_exceeded, field::limits }); }
+    if (size > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max())) {
+      return result<void>::fail({ errc::numeric_overflow, field::limits });
+    }
+    if (workspace.size() < size) { return result<void>::fail({ errc::capacity_exceeded, field::workspace }); }
+    plain_.bytes_ = workspace.first(size);
+    limit_ = options.max_input_bytes_;
+    return result<void>::success();
+  }
+
+  auto advance(codec::step_io &pages) noexcept -> outcome
+  {
+    auto &progress = pages.state_.progress_;
+    if (progress.blocks_ != 0) {
+      if (plain_.drained_ == plain_.produced_) { return outcome::success(step_status::done); }
+      return plain_.drain(pages);
+    }
+    if (pages.input_.empty() && !plain_.copying()) {
+      if (!pages.state_.final_) { return outcome::success(step_status::need_input); }
+      auto const status = parser_.finish(plain_, progress.bit_offset_);
+      if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+      ++progress.blocks_;
+    } else {
+      if (limit_ == 0 && !plain_.copying()) {
+        return outcome::fail({ errc::capacity_exceeded, field::input, progress.bit_offset_ });
+      }
+      auto const size = std::min(limit_, pages.input_.size());
+      auto const offered = pages.input_;
+      pages.input_ = pages.input_.first(size);
+      auto const status = parser_.advance(pages, plain_);
+      if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+      auto const used = size - pages.input_.size();
+      limit_ -= used;
+      pages.input_ = offered.subspan(used);
+    }
+    return outcome::success(step_status::yielded);
+  }
+};
+}// namespace dacoexec::detail::lz
+#endif

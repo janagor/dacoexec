@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/detail/lzf/input_block.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzf.hpp>
 #include <filesystem>
@@ -133,4 +134,26 @@ TEST_CASE("LZF round trips independent block inputs without liblzf", "[lzf]")
   auto const chars = std::as_bytes(std::span(text));
   plain.assign(chars.begin(), chars.end());
   check();
+}
+
+TEST_CASE("LZF incremental controls agree across every split", "[lzf]")
+{
+  using dacoexec::detail::lzf::input_decoder;
+  using dacoexec::detail::lzf::longest;
+  bytes const wire{ zero, letter, extended, full, zero };
+  constexpr std::size_t count = longest + 1;
+  bytes scratch(count);
+  bytes actual(count);
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    input_decoder decoder;
+    REQUIRE(decoder.reset({ .expected_size_ = count }, scratch).has_value());
+    auto const first = decoder.step(std::span(wire).first(split), false, {}, 16);
+    REQUIRE(first.has_value());
+    REQUIRE(*first.value_if() == dacoexec::step_status::need_input);
+    REQUIRE(decoder.progress().delivered_bytes_ == 0);
+    auto const second = decoder.step(std::span(wire).subspan(split), true, actual, 16);
+    REQUIRE(second.has_value());
+    REQUIRE(*second.value_if() == dacoexec::step_status::done);
+    CHECK(actual == lzf::decompress(wire, count));
+  }
 }
