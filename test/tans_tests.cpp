@@ -10,6 +10,7 @@
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/ans/tans/codec.hpp>
+#include <dacoexec/detail/ans/tans/inverse.hpp>
 #include <dacoexec/detail/ans/tans/table.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
@@ -36,9 +37,18 @@ TEST_CASE("tANS transitions invert every state and present symbol", "[ans][tans]
     ans::tans::tables const table(model);
     ans::tans::transitions transitions;
     REQUIRE(transitions.build({ model.frequencies(), model.cumulative(), precision }, 168).has_value());
+    ans::tans::inverse inverse;
+    REQUIRE(inverse.build({ model.frequencies(), model.cumulative(), precision }).has_value());
+    CHECK(inverse.encode(model.total(), 0).error_if()->field_ == dacoexec::field::entropy_state);
+    CHECK(inverse.encode(0, 256).error_if()->field_ == dacoexec::field::normalized_counts);
     for (unsigned symbol = 0; symbol < 256; ++symbol) {
       for (std::uint32_t state = 0; state < model.total(); ++state) {
         auto transition = table.encode(state, symbol);
+        auto const checked = inverse.encode(state, symbol);
+        if (!checked.has_value() || checked.value_if()->state_ != transition.state_
+            || checked.value_if()->num_bits_ != transition.num_bits_ || checked.value_if()->bits_ != transition.bits_) {
+          FAIL("Checked inverse differs from prior profile");
+        }
         auto entry = transitions.rows_.at(transition.state_);
         if (entry.symbol_ != symbol || entry.num_bits_ != transition.num_bits_
             || entry.baseline_ + transition.bits_ != state) {
