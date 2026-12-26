@@ -11,7 +11,10 @@
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
+#include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
+#include <dacoexec/detail/fse/count_reader.hpp>
+#include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/fse/pack.hpp>
 #include <dacoexec/detail/lz77/pack.hpp>
 #include <dacoexec/detail/lz78/pack.hpp>
@@ -19,6 +22,7 @@
 #include <dacoexec/detail/lzw/pack.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
+#include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm/pack.hpp>
 #include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
@@ -81,6 +85,39 @@ void check_ans(std::span<std::byte const> input, std::size_t block_size)
     std::abort();
   }
 }
+
+// Exercise complete candidates even when they expand and RAW wins.
+void check_model_candidates(std::span<std::byte const> input)
+{
+  if (!input.empty()) {
+    dacoexec::detail::bwt_rle::candidate candidate;
+    if (!candidate.build(input).has_value()) { std::abort(); }
+    auto const &body = candidate.payload_;
+    if (!std::ranges::equal(
+          input, dacoexec::test::valid_body<dacoexec::detail::bwt_rle::packed_body>(body, input.size()))) {
+      std::abort();
+    }
+  }
+  dacoexec::detail::ppm::candidate ppm_candidate;
+  constexpr auto max_shifts = 8U;
+  constexpr auto flush_bytes = 5U;
+  if (!ppm_candidate.pack(input, (max_shifts * input.size()) + flush_bytes).has_value()) { std::abort(); }
+  auto const &range = ppm_candidate.payload_;
+  if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::ppm::packed_body>(range, input.size()))) {
+    std::abort();
+  }
+  dacoexec::detail::fse::candidate entropy;
+  constexpr std::size_t max_header = 417;
+  auto const limit =
+    max_header + ((dacoexec::detail::fse::encoder_log * input.size()) / dacoexec::detail::fse::octet) + 1;
+  if (!entropy.pack(input, limit).has_value()) { std::abort(); }
+  auto const &fse = entropy.payload_;
+  if (!fse.empty()
+      && !std::ranges::equal(
+        input, dacoexec::test::valid_body<dacoexec::detail::fse::packed_body>(fse, input.size()))) {
+    std::abort();
+  }
+}
 }// namespace
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int
@@ -118,31 +155,31 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   };
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::huffman::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::huffman::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::huffman::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::rle::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::rle::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::rle::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::lz77::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::lz77::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::lz77::decoder>(archive); },
     1U);
   check(
     input,
     [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::lzss::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::lzss::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::lzss::decoder>(archive); },
     1U);
   check(
     input,
@@ -150,42 +187,43 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       return dacoexec::test::encode_schedules(
         source, dacoexec::adaptive_huffman::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::adaptive_huffman::decoder>(archive); },
+    [&](
+      auto const &archive) -> auto { return strict.template operator()<dacoexec::adaptive_huffman::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::lz78::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::lz78::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::lz78::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::lzw::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::lzw::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::lzw::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::bwt_rle::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::bwt_rle::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::bwt_rle::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::ppm::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::ppm::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::ppm::decoder>(archive); },
     1U);
   check(
     input,
-    [=](auto source) {
+    [=](auto source) -> auto {
       return dacoexec::test::encode_schedules(source, dacoexec::fse::encode_options{ .block_size_ = block_size });
     },
-    [&](auto const &archive) { return strict.template operator()<dacoexec::fse::decoder>(archive); },
+    [&](auto const &archive) -> auto { return strict.template operator()<dacoexec::fse::decoder>(archive); },
     0U);
   // RAW fallback can hide errors in packets that are larger than their source.
   std::vector<std::byte> packets;
@@ -212,33 +250,6 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::lzw::packed_body>(codes, input.size()))) {
     std::abort();
   }
-  if (!input.empty()) {
-    dacoexec::detail::bwt_rle::candidate candidate;
-    if (!candidate.build(input).has_value()) { std::abort(); }
-    auto const &body = candidate.payload_;
-    if (!std::ranges::equal(
-          input, dacoexec::test::valid_body<dacoexec::detail::bwt_rle::packed_body>(body, input.size()))) {
-      std::abort();
-    }
-  }
-  dacoexec::detail::ppm::candidate ppm_candidate;
-  constexpr auto max_shifts = 8U;
-  constexpr auto flush_bytes = 5U;
-  if (!ppm_candidate.pack(input, max_shifts * input.size() + flush_bytes).has_value()) { std::abort(); }
-  auto const &range = ppm_candidate.payload_;
-  if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::ppm::packed_body>(range, input.size()))) {
-    std::abort();
-  }
-  dacoexec::detail::fse::candidate entropy;
-  constexpr std::size_t max_header = 417;
-  auto const limit =
-    max_header + ((dacoexec::detail::fse::encoder_log * input.size()) / dacoexec::detail::fse::octet) + 1;
-  if (!entropy.pack(input, limit).has_value()) { std::abort(); }
-  auto const &fse = entropy.payload_;
-  if (!fse.empty()
-      && !std::ranges::equal(
-        input, dacoexec::test::valid_body<dacoexec::detail::fse::packed_body>(fse, input.size()))) {
-    std::abort();
-  }
+  check_model_candidates(input);
   return 0;
 }

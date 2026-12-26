@@ -78,7 +78,8 @@ auto check_native(std::array<unsigned char, size> wire, std::span<unsigned char 
     if (status.value_if() == nullptr) { return false; }
     if (*status.value_if() == step_status::done) {
       for (std::size_t i = 0; i < count; ++i) {
-        auto const byte = pattern.empty() ? std::byte{ 'A' } : static_cast<std::byte>(pattern[i % pattern.size()]);
+        auto const byte =
+          pattern.empty() ? std::byte{ 'A' } : static_cast<std::byte>(pattern.subspan(i % pattern.size()).front());
         if (output.at(i) != byte) { return false; }
       }
       auto const progress = decoder.progress();

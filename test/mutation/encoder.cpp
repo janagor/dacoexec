@@ -179,7 +179,8 @@ try {
       0x00, 0x00, 0x41, 0x85, 0x00, 0xff
     };
     // clang-format on
-    std::array<std::byte, 9> plain{};
+    constexpr std::size_t plain_size = 9;
+    std::array<std::byte, plain_size> plain{};
     plain.fill(repeat);
     wire.clear();
     if (!encode_fixture(plain, wire, dacoexec::bwt_rle::encode_options{}).has_value()
@@ -198,7 +199,8 @@ try {
       0x7f, 0x73, 0xd6, 0xa9, 0xe1, 0x7b, 0xff, 0x00, 0xff
     };
     // clang-format on
-    std::array<std::byte, 32> plain{};
+    constexpr std::size_t plain_size = 32;
+    std::array<std::byte, plain_size> plain{};
     plain.fill(repeat);
     wire.clear();
     if (!encode_fixture(plain, wire, dacoexec::context_range::encode_options{}).has_value()
@@ -216,7 +218,8 @@ try {
       0xff, 0xbf, 0x00, 0xff
     };
     // clang-format on
-    std::array<std::byte, 16> plain{};
+    constexpr std::size_t plain_size = 16;
+    std::array<std::byte, plain_size> plain{};
     plain.fill(repeat);
     wire.clear();
     if (!encode_fixture(plain, wire, dacoexec::ppm::encode_options{}).has_value()
@@ -234,7 +237,8 @@ try {
       0xff, 0xbf, 0x00, 0xff
     };
     // clang-format on
-    std::array<std::byte, 32> plain{};
+    constexpr std::size_t plain_size = 32;
+    std::array<std::byte, plain_size> plain{};
     plain.fill(repeat);
     wire.clear();
     if (!encode_fixture(plain, wire, dacoexec::ppm3::encode_options{}).has_value()
@@ -252,7 +256,8 @@ try {
       0x10, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xd5, 0x05, 0x00, 0x04, 0xff
     };
     // clang-format on
-    std::array<std::byte, 64> plain{};
+    constexpr std::size_t plain_size = 64;
+    std::array<std::byte, plain_size> plain{};
     for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % 2); }
     wire.clear();
     if (!encode_fixture(plain, wire, dacoexec::fse::encode_options{}).has_value()

@@ -8,6 +8,7 @@
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/candidate.hpp>
+#include <dacoexec/detail/arithmetic/range/parameters.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/context_range/pack.hpp>
@@ -29,10 +30,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   if (size > limit) { return 0; }
   auto const input = std::as_bytes(std::span(data, size));
   auto const check = [&]<class Model, class Body, class Decoder, detail::codec::native_kind kind>(
-                       std::size_t shifts, auto options) {
+                       std::size_t shifts, auto options) -> void {
     detail::arithmetic::range_candidate<Model, kind> candidate;
     constexpr auto flush = detail::arithmetic::range_flush_bytes;
-    if (!candidate.pack(input, shifts * size + flush).has_value()) { std::abort(); }
+    if (!candidate.pack(input, (shifts * size) + flush).has_value()) { std::abort(); }
     std::vector<std::byte> restored(size);
     if (!dacoexec::test::unpack_body<Body>(candidate.payload_, restored, kind).has_value()
         || !std::ranges::equal(restored, input)) {
@@ -43,7 +44,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       std::abort();
     }
   };
-  auto const both = [&]<detail::codec::native_kind kind>() {
+  auto const both = [&]<detail::codec::native_kind kind>() -> void {
     constexpr std::size_t ppm_shifts = 10;
     check.
       operator()<detail::context_range::output_model, detail::context_range::packed_body, context_range::decoder, kind>(
