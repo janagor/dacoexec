@@ -74,3 +74,14 @@ input word. Retain the prior word and difference, reducing modulo the word width
 Permit in-place predictors. Byte and bit shuffles need disjoint equal-length
 buffers. Validate whole elements and destination capacity before writing. Compare
 with known modular sequences, scalar transpositions and unaligned byte spans.
+
+## Packing input
+
+`packing::unpack`, `decode_for` and `decode_simple8b` each consume one
+complete byte span, an out-of-band word count, limits and a caller destination.
+Preflight the input and word caps, representation and storage before expanding.
+Require exact extents, minimal frame widths, no reference overflow and zero
+padding. The caller supplies 8 bytes per output word. Validation may use the
+output as scratch, with only constant scalar state beyond it. Accept the output
+only on success. Compare with the bit-at-a-time oracle, 128-word frame
+boundaries and the sixteen InfluxDB selector fixtures.
