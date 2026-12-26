@@ -25,7 +25,12 @@ only during its callback.
 | `zlib` | `<dacoexec/zlib.hpp>` | 65535 | 65535 | `blocks_` |
 | `lz4` | `<dacoexec/lz4.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
 | `snappy` | `<dacoexec/snappy.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
+| `bzip2` | `<dacoexec/bzip2.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
 | `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
+
+[bzip2](bzip2.md) selects the post-RLE block capacity with `level_`
+from 1 through 9, in units of 100000 bytes. It writes one member.
+Input and output caps apply to plaintext and wire bytes respectively.
 
 [LZ4](lz4.md) permits the four standard block maxima. LZ4 and
 [Snappy](snappy.md) also provide `encode_block` with
@@ -76,7 +81,7 @@ accepted prefix is replayed. A count larger than the offered span gives
 `invalid_argument`. Unexpected callback exceptions and allocation failures
 propagate to the host. Native encoding can allocate.
 
-The framed and DEFLATE-family encoders accept a positive `block_size_`
+The native archive, LZ4, Snappy and DEFLATE-family encoders accept a positive `block_size_`
 within the table bounds. Invalid sizes fail before any callback. For these
 encoders, `max_input_bytes_` and `max_output_bytes_` default to `UINT64_MAX`.
 The output budget includes all framing. Exceeding either cap gives
@@ -108,8 +113,8 @@ decoder probe separately. Run `CXX=clang++ python3 test/mutation/run.py`
 from the Clang shell. The encoder cases check the exact DRL1 output cap,
 the DHF1 RAW tie, the final raw block bit, Adler-32 and CRC32. They also
 check exact independent DAH1, D771, DSS1, D781 and DLW1 frames, raw LZF,
-LZ4 and Snappy literals, the LZ4 content checksum and the Snappy stream
-identifier. Each mutation has a designated exit code. A failed build or
+LZ4 and Snappy literals, the LZ4 content checksum, the Snappy stream
+identifier and the BZh level and combined CRC. Each mutation has a designated exit code. A failed build or
 a different assertion cannot pass the check.
 
 The round-trip fuzzers encode each input twice. One source fills each

@@ -68,8 +68,11 @@ inline auto write_body(auto &output, symbols const &data, unsigned size) -> resu
   auto next = codes.first_;
   std::array<unsigned, max_symbols> words{};
   for (unsigned symbol = 0; symbol < size; ++symbol) { words.at(symbol) = next.at(widths.at(symbol))++; }
-  for (auto symbol : data) { output.write(words.at(symbol), widths.at(symbol)); }
-  return result<void>::success();
+  for (auto symbol : data) {
+    output.write(words.at(symbol), widths.at(symbol));
+    if (!output.status().has_value()) { return output.status(); }
+  }
+  return output.status();
 }
 
 inline auto write_block(auto &output, std::span<std::byte const> encoded, std::uint32_t crc) -> result<void>

@@ -413,5 +413,21 @@
     "pattern": "value != combined_",
     "replacement": "false",
     "assertion": 120
+  },
+  {
+    "name": "BZh writer member CRC",
+    "header": "detail/bzip2/output_stream.hpp",
+    "pattern": "output\\.write\\(combined,\\ crc_bits\\);",
+    "replacement": "output.write(0, crc_bits);",
+    "assertion": 121,
+    "probe": "encoder"
+  },
+  {
+    "name": "BZh writer level digit",
+    "header": "detail/bzip2/output_stream.hpp",
+    "pattern": "level_base\\ \\+\\ level",
+    "replacement": "level_base + max_level",
+    "assertion": 121,
+    "probe": "encoder"
   }
 ]

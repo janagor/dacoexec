@@ -1,4 +1,4 @@
-#include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_contract.hpp"
@@ -6,14 +6,13 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/bzip2_decoder.hpp>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/detail/bzip2/block.hpp>
-#include <dacoexec/detail/bzip2/encode.hpp>
+#include <dacoexec/detail/bzip2/common.hpp>
+#include <dacoexec/detail/bzip2/format.hpp>
 #include <dacoexec/detail/bzip2/forward.hpp>
 #include <dacoexec/detail/bzip2/input_bits.hpp>
 #include <dacoexec/detail/bzip2/input_block.hpp>
@@ -23,13 +22,13 @@
 #include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/output_bits.hpp>
 #include <dacoexec/detail/bzip2/output_block.hpp>
-#include <dacoexec/detail/bzip2/output_stream.hpp>
 #include <dacoexec/detail/bzip2/records.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/encoder.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
@@ -39,6 +38,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -47,15 +47,23 @@ namespace {
 namespace impl = dacoexec::detail::bzip2;
 using bytes = std::vector<std::byte>;
 using dacoexec::detail::io::iterator_sink;
+using dacoexec::encode_status;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
+using dacoexec::failure;
+using dacoexec::field;
+using dacoexec::result;
+using dacoexec::step_status;
+using dacoexec::write_result;
+namespace codec = dacoexec::detail::codec;
 using dacoexec::test::read_lz;
 using dacoexec::test::valid_lz;
 using dacoexec::test::lz_error;
 using dacoexec::test::checked_stats;
+using dacoexec::test::encode_bytes;
+using dacoexec::test::write_stream;
 namespace bz = dacoexec::bzip2;
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) bzip2 bit offsets and boundary cases.
 // Independent one-bit-at-a-time packer for synthetic Huffman descriptions.
 struct bit_fixture
 {
@@ -73,7 +81,6 @@ struct bit_fixture
 };
 }// namespace
 
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) bzip2 bit offsets and boundary cases.
 TEST_CASE("bzip2 first RLE splits only between records and checks the original bytes", "[bzip2]")
 {
   impl::block_crc crc;
@@ -84,19 +91,21 @@ TEST_CASE("bzip2 first RLE splits only between records and checks the original b
     std::string source(count, 'A');
     bytes plain;
     std::size_t blocks = 0;
-    auto const total =
-      impl::split_blocks(source, 5, [&](std::span<std::byte const> block, std::uint32_t checksum) -> void {
-        ++blocks;
-        REQUIRE(block.size() <= 5);
-        if (block.size() == 5) { CHECK(block.back() == static_cast<std::byte>(std::min(count, 255U) - 4)); }
-        auto const size = std::min(count - plain.size(), impl::max_run);
-        impl::block_crc expected;
-        expected.append(std::byte{ 'A' }, size);
-        CHECK(checksum == expected.value());
-        plain.insert(plain.end(), size, std::byte{ 'A' });
-      });
+    impl::records splitter(5);
+    auto emit = [&](std::span<std::byte const> block, std::uint32_t checksum) -> dacoexec::result<void> {
+      ++blocks;
+      REQUIRE(block.size() <= 5);
+      if (block.size() == 5) { CHECK(block.back() == static_cast<std::byte>(std::min(count, 255U) - 4)); }
+      auto const size = std::min(count - plain.size(), impl::max_run);
+      impl::block_crc expected;
+      expected.append(std::byte{ 'A' }, size);
+      CHECK(checksum == expected.value());
+      plain.insert(plain.end(), size, std::byte{ 'A' });
+      return dacoexec::result<void>::success();
+    };
+    REQUIRE(splitter.feed(std::as_bytes(std::span(source)), emit).has_value());
+    REQUIRE(splitter.finish(emit).has_value());
     CHECK(blocks == (count + 254) / 255);
-    CHECK(total == count);
     CHECK(std::ranges::equal(plain, std::as_bytes(std::span(source))));
   }
 }
@@ -113,15 +122,17 @@ TEST_CASE("bzip2 dense MTF uses bijective zero runs and shifted ranks", "[bzip2]
   for (auto limit : { 4U, 5U, 10U }) {
     bytes column(limit);
     impl::input_symbols reader;
+    bool rejected = false;
     for (auto value : symbols) {
       if (value == table.eob()) { break; }
       auto const status = reader.accept(value, table, column, 0);
       if (status.error_if() != nullptr) {
-        REQUIRE(limit < data.size());
+        rejected = true;
         CHECK(status.error_if()->code_ == errc::invalid_payload);
         break;
       }
     }
+    CHECK(rejected == (limit < data.size()));
     if (limit == data.size()) { CHECK(std::ranges::equal(column, data)); }
   }
   bytes column(900000);
@@ -230,10 +241,11 @@ auto encode_fixture(std::size_t level, bytes const &plain, std::uint64_t blocks)
 {
   bytes wire;
   iterator_sink sink(std::back_inserter(wire));
-  auto const stats = impl::encode(plain, sink, level);
+  auto const stats = checked_stats(write_stream(plain, sink, bz::encode_options{ .level_ = level }));
   CHECK(stats.input_bytes_ == plain.size());
   CHECK(stats.output_bytes_ == wire.size());
-  CHECK(stats.frames_ == blocks);
+  CHECK(stats.blocks_ == blocks);
+  CHECK(stats.members_ == 1);
   REQUIRE(wire.size() >= 14);
   CHECK(wire.at(3) == static_cast<std::byte>('0' + level));
   CHECK(decode_fixture(wire, blocks) == plain);
@@ -283,11 +295,11 @@ TEST_CASE("bzip2 counts EOB in selector groups and rejects unused or missing sel
     }
     for (unsigned i = 0; i < ranks; ++i) { output.write(2, 2); }
     output.write(3, 2);
-    using namespace dacoexec;
-    detail::codec::session state;
+
+    codec::session state;
     state.reset();
     REQUIRE(state.begin(output.wire_.size(), true, 1).has_value());
-    detail::codec::step_io pages{ .state_ = state, .input_ = output.wire_, .output_ = {} };
+    codec::step_io pages{ .state_ = state, .input_ = output.wire_, .output_ = {} };
     impl::input_bits bits;
     impl::input_block block;
     bytes scratch(102001);
@@ -321,12 +333,11 @@ TEST_CASE("bzip2 reads the maximum 20-bit Huffman codes and bounds every delta",
   output.write(0xffffe, 20);
   output.write(0xfffff, 20);
   auto const checked = [](bytes const &encoded, unsigned count) -> dacoexec::result<void> {
-    using namespace dacoexec;
     impl::input_table table;
-    detail::codec::session state;
+    codec::session state;
     state.reset();
     REQUIRE(state.begin(encoded.size(), true, 1).has_value());
-    detail::codec::step_io pages{ .state_ = state, .input_ = encoded, .output_ = {} };
+    codec::step_io pages{ .state_ = state, .input_ = encoded, .output_ = {} };
     impl::input_bits bits;
     impl::table_reader reader;
     for (;;) {
@@ -338,7 +349,7 @@ TEST_CASE("bzip2 reads the maximum 20-bit Huffman codes and bounds every delta",
     impl::code_reader code;
     for (auto expected : { 19U, 20U }) {
       for (unsigned i = 0; i < 20; ++i) {
-        REQUIRE(bits.take(pages, { 1, field::body }).has_value());
+        REQUIRE(bits.take(pages, { .width_ = 1, .operation_ = field::body }).has_value());
         auto const symbol = code.accept(bits, table);
         REQUIRE(symbol.value_if());
         REQUIRE(*symbol.value_if() == (i == 19 ? expected : impl::max_symbols));
@@ -352,12 +363,11 @@ TEST_CASE("bzip2 reads the maximum 20-bit Huffman codes and bounds every delta",
     auto const failed = checked(invalid, 3);
     REQUIRE(failed.error_if());
     CHECK(failed.error_if()->code_ == errc::invalid_payload);
-    CHECK(failed.error_if()->bit_offset_ == (value == 0xa8U ? 0 : 5));
+    CHECK(failed.error_if()->bit_offset_ == (value == 0xa8U ? 0U : 5U));
   }
 }
 
 namespace {
-
 struct span_sink
 {
   bytes output_;
@@ -377,22 +387,22 @@ TEST_CASE("bzip2 streams arbitrary byte ranges and concatenated members with exa
   std::string const plain(65537, 'Z');
   std::istringstream input(plain);
   auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
-  auto const first = bz::compress_stream(source, wire, { .level_ = 1 });
+  auto const first = checked_stats(write_stream(source, wire, bz::encode_options{ .level_ = 1 }));
   CHECK(first.input_bytes_ == plain.size());
   CHECK(first.output_bytes_ == wire.str().size());
   CHECK(first.blocks_ == 1);
-  auto const empty = bz::compress_stream(std::string_view{}, wire);
+  auto const empty = checked_stats(write_stream(std::string_view{}, wire, bz::encode_options{}));
   CHECK(empty.blocks_ == 0);
   CHECK(empty.input_bytes_ == 0);
   CHECK(empty.output_bytes_ == 14);
-  auto const last = bz::compress_stream(std::string_view("end"), wire);
+  auto const last = checked_stats(write_stream(std::string_view("end"), wire, bz::encode_options{}));
   std::istringstream archive(wire.str());
   auto members = std::ranges::subrange(std::istreambuf_iterator<char>(archive), std::istreambuf_iterator<char>{});
   auto const expected = plain + "end";
-  std::ostringstream result;
-  auto const stats = checked_stats(read_lz<bz::decoder>(members, result, { .max_output_bytes_ = expected.size() }));
+  std::ostringstream restored;
+  auto const stats = checked_stats(read_lz<bz::decoder>(members, restored, { .max_output_bytes_ = expected.size() }));
   CHECK(stats.members_ == 3);
-  CHECK(result.str() == expected);
+  CHECK(restored.str() == expected);
   CHECK(stats.input_bytes_ == first.output_bytes_ + empty.output_bytes_ + last.output_bytes_);
   CHECK(stats.output_bytes_ == expected.size());
   CHECK(stats.blocks_ == 2);
@@ -412,19 +422,20 @@ TEST_CASE("bzip2 validates levels before I/O and propagates client exceptions", 
 {
   auto broken = std::views::iota(0, 1) | std::views::transform([](int) -> char { throw std::logic_error("source"); });
   for (auto level : { 0U, 10U }) {
-    CHECK_THROWS_MATCHES(
-      bz::compress_stream(broken, broken_sink{}, { .level_ = level }), exception, error_is(errc::invalid_argument));
+    auto const invalid = write_stream(broken, broken_sink{}, bz::encode_options{ .level_ = level });
+    REQUIRE(invalid.error_if());
+    CHECK(*invalid.error_if() == dacoexec::failure{ errc::invalid_argument, dacoexec::field::level });
   }
-  CHECK_THROWS_AS(bz::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(encode_bytes<bz::encode_options>(broken), std::logic_error);
   CHECK_THROWS_AS(valid_lz<bz::decoder>(broken), std::logic_error);
   constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
   constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
   constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
   span_sink sink;
-  CHECK(bz::compress_stream(signed_bytes, sink).input_bytes_ == 3);
-  CHECK(sink.output_ == bz::compress(unsigned_bytes));
-  CHECK(sink.output_ == bz::compress(utf8_bytes));
-  CHECK_THROWS_AS(bz::compress_stream(unsigned_bytes, broken_sink{}), std::logic_error);
+  CHECK(checked_stats(write_stream(signed_bytes, sink, bz::encode_options{})).input_bytes_ == 3);
+  CHECK(sink.output_ == encode_bytes<bz::encode_options>(unsigned_bytes));
+  CHECK(sink.output_ == encode_bytes<bz::encode_options>(utf8_bytes));
+  CHECK_THROWS_AS(write_stream(unsigned_bytes, broken_sink{}, bz::encode_options{}), std::logic_error);
   CHECK_THROWS_AS(read_lz<bz::decoder>(sink.output_, broken_sink{}), std::logic_error);
   bytes plain;
   CHECK(checked_stats(read_lz<bz::decoder>(sink.output_, std::back_inserter(plain))).output_bytes_ == 3);
@@ -493,8 +504,6 @@ TEST_CASE("bzip2 publishes only earlier blocks when a later block fails its CRC"
   CHECK(std::ranges::equal(std::as_bytes(std::span(prefix)), std::span(complete).first(prefix.size())));
 }
 
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 namespace {
 struct character_proxy
 {
@@ -533,22 +542,21 @@ TEST_CASE("bzip2 preserves rvalue-only proxy conversions in single-pass sources"
 {
   constexpr std::string_view plain = "aaaabbbbba";
   auto source = std::ranges::subrange(proxy_iterator{ plain }, std::default_sentinel);
-  CHECK(bz::compress(source) == bz::compress(plain));
+  CHECK(encode_bytes<bz::encode_options>(source) == encode_bytes<bz::encode_options>(plain));
 }
 
 TEST_CASE("bzip2 MSB fields preserve partial values and exact missing positions", "[bzip2]")
 {
-  using namespace dacoexec;
   auto const wire = fixture("single");
   for (std::size_t cut = 4; cut <= 10; ++cut) {
-    detail::codec::session state;
+    codec::session state;
     impl::input_bits bits;
-    detail::codec::step_io pages{ .state_ = state, .input_ = std::span(wire).first(cut), .output_ = {} };
+    codec::step_io pages{ .state_ = state, .input_ = std::span(wire).first(cut), .output_ = {} };
     state.reset();
     REQUIRE(state.begin(cut, false, 1).has_value());
-    REQUIRE(bits.take(pages, { 32, field::signature }).has_value());
+    REQUIRE(bits.take(pages, { .width_ = 32, .operation_ = field::signature }).has_value());
     CHECK(bits.value() == 0x425a6831U);
-    auto const first = bits.take(pages, { 48, field::block_type });
+    auto const first = bits.take(pages, { .width_ = 48, .operation_ = field::block_type });
     REQUIRE(first.value_if());
     CHECK(bits.start() == 32);
     CHECK(state.progress_.bit_offset_ == 8 * cut);
@@ -556,13 +564,13 @@ TEST_CASE("bzip2 MSB fields preserve partial values and exact missing positions"
       REQUIRE(*first.value_if() == step_status::need_input);
       pages.input_ = std::span(wire).subspan(cut, 10 - cut);
       REQUIRE(state.begin(pages.input_.size(), true, 1).has_value());
-      REQUIRE(bits.take(pages, { 48, field::block_type }).has_value());
+      REQUIRE(bits.take(pages, { .width_ = 48, .operation_ = field::block_type }).has_value());
     } else {
       REQUIRE(state.begin(0, true, 1).has_value());
     }
     CHECK(bits.value() == 0x314159265359ULL);
     CHECK(bits.start() == 32);
-    auto const missing = bits.take(pages, { 32, field::checksum });
+    auto const missing = bits.take(pages, { .width_ = 32, .operation_ = field::checksum });
     REQUIRE(missing.error_if());
     CHECK(*missing.error_if() == failure{ errc::truncated_input, field::checksum, 80 });
   }
@@ -601,8 +609,8 @@ TEST_CASE("bzip2 RUNA and RUNB expand within a block in bounded slices", "[bzip2
 
 TEST_CASE("bzip2 builds the forward permutation in unaligned slices and replays bounded runs", "[bzip2]")
 {
-  auto const check = [](std::string const &column, std::string const &plain) {
-    bytes workspace(4 * column.size() + 1, std::byte{ 0xff });
+  auto const check = [](std::string const &column, std::string const &plain) -> void {
+    bytes workspace((4 * column.size()) + 1, std::byte{ 0xff });
     impl::forward_walk walk;
     walk.begin(std::as_bytes(std::span(column)), std::span(workspace).subspan(1));
     std::size_t calls = 1;
@@ -632,17 +640,16 @@ TEST_CASE("bzip2 builds the forward permutation in unaligned slices and replays 
 
 TEST_CASE("bzip2 selector ranks refer to the current table order", "[bzip2]")
 {
-  using namespace dacoexec;
   auto const decode = [](unsigned char unary) -> result<void> {
     // Groups 0 and 15, bytes 0 and 255, three tables and three selectors.
     std::array<unsigned char, 9> const bytes_in{
       0x80, 1, 0x80, 0, 0, 1, 0x60, 0, static_cast<unsigned char>(0xc0U | unary)
     };
     std::array<std::byte, 3> selectors{};
-    detail::codec::session state;
+    codec::session state;
     state.reset();
     REQUIRE(state.begin(bytes_in.size(), true, 1).has_value());
-    detail::codec::step_io pages{ .state_ = state, .input_ = std::as_bytes(std::span(bytes_in)), .output_ = {} };
+    codec::step_io pages{ .state_ = state, .input_ = std::as_bytes(std::span(bytes_in)), .output_ = {} };
     impl::input_bits bits;
     impl::input_map map;
     for (;;) {
@@ -666,14 +673,13 @@ TEST_CASE("bzip2 selector ranks refer to the current table order", "[bzip2]")
 
 TEST_CASE("bzip2 checked block ends exactly at EOB before an unaligned marker", "[bzip2]")
 {
-  using namespace dacoexec;
   auto const input = fixture("single");
   bytes scratch(102001, std::byte{ 0xff });
   for (std::size_t split = 14; split <= 27; ++split) {
-    detail::codec::session state;
+    codec::session state;
     state.reset();
     REQUIRE(state.begin(split - 14, false, 1).has_value());
-    detail::codec::step_io pages{ .state_ = state, .input_ = std::span(input).subspan(14, split - 14), .output_ = {} };
+    codec::step_io pages{ .state_ = state, .input_ = std::span(input).subspan(14, split - 14), .output_ = {} };
     impl::input_bits bits;
     impl::input_block block;
     block.begin(scratch, 100000);
@@ -697,7 +703,6 @@ TEST_CASE("bzip2 checked block ends exactly at EOB before an unaligned marker", 
 
 TEST_CASE("bzip2 checked streams agree with reference plaintext and verified prefixes", "[bzip2]")
 {
-  using namespace dacoexec;
   impl::stream_decoder decoder;
   bytes scratch(decoder.workspace_size(), std::byte{ 1 });
   for (auto const &name : { "empty", "single", "concat", "runs", "multi", "level1", "level9" }) {
@@ -728,24 +733,51 @@ TEST_CASE("bzip2 checked streams agree with reference plaintext and verified pre
   }
 }
 
+TEST_CASE("bzip2 replays long runs and multiple blocks across fragmented pages", "[bzip2]")
+{
+  for (auto const &name : { "multi", "runs" }) {
+    auto const wire = fixture(name);
+    bytes const expected = valid_lz<bz::decoder>(wire);
+    auto input = std::span(wire);
+    bytes output(expected.size());
+    auto page = std::span(output);
+    bz::decoder decoder;
+    bytes scratch(decoder.workspace_size(), std::byte{ 0xa5 });
+    REQUIRE(decoder.reset({ .max_output_bytes_ = expected.size() }, scratch).has_value());
+    for (auto calls = 0U; calls < 100000; ++calls) {
+      auto const status = decoder.step(
+        input.first(input.empty() ? 0 : 1), input.empty(), page.first(std::min<std::size_t>(page.size(), 37)), 64);
+      auto const progress = decoder.progress();
+      REQUIRE(status.value_if());
+      REQUIRE(progress.delivered_bytes_ <= progress.verified_bytes_);
+      input = input.subspan(progress.consumed_);
+      page = page.subspan(progress.written_);
+      if (*status.value_if() == step_status::done) { break; }
+    }
+    REQUIRE(decoder.progress().complete_);
+    CHECK(input.empty());
+    CHECK(page.empty());
+    CHECK(output == expected);
+  }
+}
+
 TEST_CASE("bzip2 short members keep result and prefix stable at every split", "[bzip2]")
 {
+  // Catch2 combines flags into an unnamed enumerator in its CHECK macro.
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
   dacoexec::test::check_lz_splits<bz::decoder>(
     fixture("single"), { .max_output_bytes_ = 1 }, dacoexec::test::framed_error, true);
 }
 
 TEST_CASE("bzip2 run records stay intact across every source split", "[bzip2]")
 {
-  using namespace dacoexec;
   std::string const plain = "AAA" + std::string(256, 'B') + "CCCCDD";
   auto const input = std::as_bytes(std::span(plain));
-  std::vector<bytes> expected;
-  std::vector<std::uint32_t> checksums;
-  auto const size = impl::split_blocks(input, 6, [&](auto data, auto checksum) {
-    expected.emplace_back(data.begin(), data.end());
-    checksums.push_back(checksum);
-  });
-  CHECK(size == plain.size());
+  std::array<bytes, 4> const expected{ bytes(3, std::byte{ 'A' }),
+    bytes{ std::byte{ 'B' }, std::byte{ 'B' }, std::byte{ 'B' }, std::byte{ 'B' }, std::byte{ 251 }, std::byte{ 'B' } },
+    bytes{ std::byte{ 'C' }, std::byte{ 'C' }, std::byte{ 'C' }, std::byte{ 'C' }, std::byte{} },
+    bytes(2, std::byte{ 'D' }) };
+  constexpr std::array checksums{ 0x9c70cfe8U, 0x8d3ade3fU, 0xf7b5b1c7U, 0xdca8d0ccU };
   for (std::size_t split = 0; split <= input.size(); ++split) {
     impl::records splitter(6);
     std::size_t index = 0;
@@ -773,7 +805,6 @@ TEST_CASE("bzip2 run records stay intact across every source split", "[bzip2]")
 
 TEST_CASE("bzip2 MSB output spans pages and never retries a failed write", "[bzip2]")
 {
-  using namespace dacoexec;
   auto const run = [](std::size_t capacity, bool fail) -> result<void> {
     std::uint64_t written = 0;
     bytes wire;
@@ -784,7 +815,7 @@ TEST_CASE("bzip2 MSB output spans pages and never retries a failed write", "[bzi
       wire.insert(wire.end(), data.begin(), data.end());
       return { .accepted_ = data.size() };
     };
-    impl::output_bits out(detail::codec::encode_output{ sink, capacity, written });
+    impl::output_bits out(codec::encode_output{ sink, capacity, written });
     bit_fixture expected;
     for (unsigned i = 0; i < 1000; ++i) {
       out.write(i, 10);
@@ -819,14 +850,13 @@ TEST_CASE("bzip2 MSB output spans pages and never retries a failed write", "[bzi
 
 TEST_CASE("bzip2 block fields reproduce the unaligned singleton reference", "[bzip2]")
 {
-  using namespace dacoexec;
   std::uint64_t written = 0;
   bytes wire;
   auto sink = [&](std::span<std::byte const> data) -> write_result {
     wire.insert(wire.end(), data.begin(), data.end());
     return { .accepted_ = data.size() };
   };
-  impl::output_bits out(detail::codec::encode_output{ sink, 37, written });
+  impl::output_bits out(codec::encode_output{ sink, 37, written });
   out.write(0x425a6831, 32);
   auto const empty = impl::write_block(out, {}, 0);
   REQUIRE(empty.error_if());
@@ -840,22 +870,18 @@ TEST_CASE("bzip2 block fields reproduce the unaligned singleton reference", "[bz
 
 TEST_CASE("bzip2 callback writer matches exact member bytes and honours input and output limits", "[bzip2]")
 {
-  using namespace dacoexec;
-
-  struct controls
-  {
-    std::size_t level_;
-    std::uint64_t max_input_bytes_;
-    std::uint64_t max_output_bytes_;
-  };
-
   bytes const input{ std::byte{ 'A' } };
   bytes const expected = fixture("single");
-  auto const run = [&](controls options, std::size_t capacity, bool fail = false, std::stop_token const &stop = {}) {
-    test::page_source read{ .remaining_ = input, .fail_ = fail };
+  // Both result alternatives contain values only. Neither can retain a pointer to the writer's counters.
+  // NOLINTBEGIN(clang-analyzer-core.StackAddressEscape)
+  auto const run = [&](bz::encode_options options,
+                     std::size_t capacity,
+                     bool fail = false,
+                     std::stop_token const &stop = {}) -> result<dacoexec::encode_statistics> {
+    dacoexec::test::page_source read{ .remaining_ = input, .fail_ = fail };
     bytes wire(capacity);
-    test::bounded_sink write{ .storage_ = wire };
-    auto const status = impl::write_member(read, write, options, stop);
+    dacoexec::test::bounded_sink write{ .storage_ = wire };
+    auto const status = bz::encode(read, write, options, stop);
     if (auto const *stats = status.value_if(); stats && stats->status_ == encode_status::complete) {
       CHECK(stats->members_ == 1);
       CHECK(stats->blocks_ == 1);
@@ -865,40 +891,34 @@ TEST_CASE("bzip2 callback writer matches exact member bytes and honours input an
     }
     return status;
   };
-  controls const exact{ 1, 1, expected.size() };
+  bz::encode_options const exact{ .level_ = 1, .max_input_bytes_ = 1, .max_output_bytes_ = expected.size() };
   auto const success = run(exact, expected.size());
   REQUIRE(success.value_if());
   REQUIRE(success.value_if()->status_ == encode_status::complete);
-  auto const reject = [](auto status, errc code) {
+  auto const reject = [](auto status, errc code) -> void {
     REQUIRE(status.error_if());
     CHECK(status.error_if()->code_ == code);
   };
-  reject(run({ 1, 0, expected.size() }, expected.size()), errc::input_limit_exceeded);
-  reject(run({ 1, 1, expected.size() - 1 }, expected.size()), errc::output_limit_exceeded);
+  reject(run({ .level_ = 1, .max_input_bytes_ = 0, .max_output_bytes_ = expected.size() }, expected.size()),
+    errc::input_limit_exceeded);
+  reject(run({ .level_ = 1, .max_input_bytes_ = 1, .max_output_bytes_ = expected.size() - 1 }, expected.size()),
+    errc::output_limit_exceeded);
   reject(run(exact, expected.size() - 1), errc::io_error);
   reject(run(exact, expected.size(), true), errc::io_error);
-  std::stop_source stop;
+  std::stop_source const stop;
   stop.request_stop();
   auto const cancelled = run(exact, 0, true, stop.get_token());
   REQUIRE(cancelled.value_if());
   CHECK(cancelled.value_if()->status_ == encode_status::cancelled);
+  // NOLINTEND(clang-analyzer-core.StackAddressEscape)
 }
 
 TEST_CASE("bzip2 cancellation between the last two blocks suppresses the final block and trailer", "[bzip2]")
 {
-  using namespace dacoexec;
-
-  struct controls
-  {
-    std::size_t level_;
-    std::uint64_t max_input_bytes_;
-    std::uint64_t max_output_bytes_;
-  };
-
   bytes input(100001);
   for (std::size_t i = 0; i < input.size(); ++i) { input.at(i) = static_cast<std::byte>(i % 2); }
-  test::page_source read{ .remaining_ = input };
-  std::stop_source stop;
+  dacoexec::test::page_source read{ .remaining_ = input };
+  std::stop_source const stop;
   unsigned calls = 0;
   std::size_t accepted = 0;
   auto write = [&](std::span<std::byte const> page) -> write_result {
@@ -906,12 +926,17 @@ TEST_CASE("bzip2 cancellation between the last two blocks suppresses the final b
     accepted += page.size();
     return { .accepted_ = page.size() };
   };
-  auto const result = impl::write_member(read, write, controls{ 1, input.size(), input.size() }, stop.get_token());
-  REQUIRE(result.value_if());
-  CHECK(result.value_if()->status_ == encode_status::cancelled);
-  CHECK(result.value_if()->input_bytes_ == input.size());
-  CHECK(result.value_if()->output_bytes_ == accepted);
-  CHECK(result.value_if()->blocks_ == 1);
-  CHECK(result.value_if()->members_ == 0);
+  auto const status = bz::encode(read,
+    write,
+    bz::encode_options{ .level_ = 1, .max_input_bytes_ = input.size(), .max_output_bytes_ = input.size() },
+    stop.get_token());
+  REQUIRE(status.value_if());
+  CHECK(status.value_if()->status_ == encode_status::cancelled);
+  CHECK(status.value_if()->input_bytes_ == input.size());
+  CHECK(status.value_if()->output_bytes_ == accepted);
+  CHECK(status.value_if()->blocks_ == 1);
+  CHECK(status.value_if()->members_ == 0);
   CHECK(calls == 2);
 }
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

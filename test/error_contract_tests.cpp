@@ -4,13 +4,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/integer_coding/golomb.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
 
 #include <array>
@@ -185,7 +186,9 @@ TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[
   CHECK(reader.read_bit());
   check_error(errc::truncated_input, [&] { static_cast<void>(reader.read_bit()); });
   auto counter = std::numeric_limits<std::uint64_t>::max();
-  check_error(errc::numeric_overflow, [&] { dacoexec::detail::codec::checked_add(counter, 1); });
+  auto const overflow = dacoexec::detail::codec::advance_count(counter, 1, dacoexec::field::output);
+  REQUIRE(overflow.error_if());
+  CHECK(overflow.error_if()->code_ == errc::numeric_overflow);
   CHECK(counter == std::numeric_limits<std::uint64_t>::max());
   std::ostringstream stream;
   stream.setstate(std::ios::badbit);

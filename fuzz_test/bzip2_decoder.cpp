@@ -1,3 +1,4 @@
+#include "../test/support/archive_schedules.hpp"
 #include "../test/support/lz_schedules.hpp"
 #include <cstddef>
 #include <cstdint>

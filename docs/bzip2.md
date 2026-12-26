@@ -70,7 +70,22 @@ int main()
 {
   namespace bz = dacoexec::bzip2;
   constexpr std::string_view input = "banana bandana";
-  auto wire = bz::compress(input, { .level_ = 1 });
+  auto remaining = std::as_bytes(std::span(input));
+  auto source = [&](std::span<std::byte> page) -> dacoexec::read_result {
+    auto part = remaining.first(std::min(page.size(), remaining.size()));
+    std::ranges::copy(part, page.begin());
+    remaining = remaining.subspan(part.size());
+    return { .count_ = part.size(), .final_ = remaining.empty() };
+  };
+  std::vector<std::byte> wire;
+  auto sink = [&](std::span<std::byte const> page) -> dacoexec::write_result {
+    wire.insert(wire.end(), page.begin(), page.end());
+    return { .accepted_ = page.size() };
+  };
+  auto const encoded = bz::encode(source, sink, { .level_ = 1 });
+  if (!encoded.value_if() || encoded.value_if()->status_ != dacoexec::encode_status::complete) {
+    return 1;
+  }
   bz::limits const limits{ .max_output_bytes_ = input.size(), .max_level_ = 1 };
   std::vector<std::byte> scratch(bz::decoder::workspace_size(limits));
   std::vector<std::byte> plain(input.size());
@@ -91,7 +106,13 @@ including overhead, `decoded_bytes_`, `verified_bytes_`, `delivered_bytes_`,
 `blocks_` and `members_`. Data blocks count once their CRC passes. A member
 counts after the combined CRC and padding pass.
 
-`stream_options::level_` defaults to 9. Use `compress --algorithm bzip2`
+The [native encoder](encoding.md) writes one member, including for
+empty input. `encode_options::level_` defaults to 9. The options
+`max_input_bytes_` and `max_output_bytes_` cap plaintext and wire bytes
+respectively and both default to UINT64_MAX. The writer keeps a pending
+run across reads and flushes complete wire bytes at block boundaries.
+A stop request observed between reads or blocks returns `cancelled`.
+Discard the incomplete output. Use `compress --algorithm bzip2`
 with optional `--level 1` through `--level 9`. The CLI rejects
 `--block-size` and `--table-log`. Select `decompress --format bzip2`
 explicitly. The default CLI detector only recognizes native archives.
@@ -118,16 +139,17 @@ exceptions propagate and sink writes are never retried.
 
 | Error | Condition |
 | --- | --- |
-| `invalid_argument` | Compression level outside 1–9, checked before I/O |
+| `invalid_argument` | Level or configured ceiling outside 1–9, or a callback reports an impossible count |
 | `invalid_archive` | Bad initial BZh signature or level |
 | `capacity_exceeded` | Short workspace or legal member level above the configured ceiling |
 | `truncated_input` | Short field, missing end record or incomplete next member |
 | `unsupported_coder` | Randomized block |
 | `invalid_payload` | Bad marker, row, bitmap, code, selector, run, nonzero padding or non-member suffix |
 | `checksum_mismatch` | Bad block or combined CRC |
-| `output_limit_exceeded` | Decoded run exceeds the remaining stream budget |
+| `input_limit_exceeded` | Encoder input exceeds the plaintext cap |
+| `output_limit_exceeded` | Encoder wire budget or decoder cumulative plaintext budget exceeded |
 | `numeric_overflow` | Stream statistics overflow |
-| `io_error` | Ostream write failure without a client exception |
+| `io_error` | Source or sink reports a failure or a write accepts only a prefix |
 
 The decoder requires nonempty listed bitmap groups, exactly the
 selectors consumed through EOB, complete trees and zero end padding.
@@ -155,8 +177,8 @@ No stream history or compressed candidate buffers persist across blocks.
 
 The following sizes count live requested heap storage for common
 64-bit release standard libraries, excluding allocator metadata, debug
-iterators, caller storage and the source and destination. Vector forms
-also retain their growing result. A streaming caller can avoid this.
+iterators, caller storage and the source and destination. A caller
+collecting the result in a vector also needs space for that vector.
 
 * Encoding reserves B bytes for first RLE. During sorting the four
   32-bit index arrays add 12n + 4 max(n, 256) bytes. Later the BWT
@@ -164,7 +186,8 @@ also retain their growing result. A streaming caller can avoid this.
   uses at most 15 lists of fewer than 516 items each, plus leaves,
   temporary pairs and vector descriptors. Allow 192 KiB for this
   workspace with 16-byte items. The peak is the larger of the two
-  phases, bounded by 17B plus 64 KiB for all levels.
+  phases, bounded by 17B plus 64 KiB for all levels. The input and
+  wire pages each take another 4096 bytes of automatic storage.
 * Decoding uses `decoder::workspace_size(limits)` bytes of caller
   storage. For B equal to the configured level ceiling times 100000,
   reserve exactly 5B + floor(B/50) + 1 bytes. This covers the BWT column,
@@ -178,6 +201,6 @@ also retain their growing result. A streaming caller can avoid this.
 The streaming memory test generates 45900000 equal bytes for one
 full level-9 block, then validates every decoded byte with a counting
 sink. To run live comparisons with both Python and the reference,
-[build bzip2 1.0.8](../test/fixtures/bzip2/) and configure tests
-and CLI with `-Ddacoexec_BZIP2_EXECUTABLE="$PWD/out/bzip2-1.0.8/bzip2"`.
+use bzip2 1.0.8 from the flake shell and configure tests and CLI with
+`-Ddacoexec_BZIP2_EXECUTABLE="$(command -v bzip2)"`.
 Run `ctest -R '^interop[.]bzip2$' --no-tests=error` in the build tree.

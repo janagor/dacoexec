@@ -189,8 +189,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<snappy::encode_options, Source, WireSink>,
     lz_reader<snappy::decoder>{},
     snappy::encode_options{});
-  visit(
-    "bzip2", "", bzip2::compress_stream<Source &, WireSink &>, lz_reader<bzip2::decoder>{}, bzip2::stream_options{});
+  visit("bzip2",
+    "",
+    encode_checked<bzip2::encode_options, Source, WireSink>,
+    lz_reader<bzip2::decoder>{},
+    bzip2::encode_options{});
 }
 }// namespace dacoexec::test
 #endif

@@ -4,8 +4,6 @@
 #define DACOEXEC_CODEC_STREAM_STATISTICS_HPP
 
 #include <cstdint>
-#include <dacoexec/detail/codec/count.hpp>
-#include <dacoexec/error.hpp>
 
 namespace dacoexec::detail::codec {
 
@@ -25,13 +23,6 @@ struct stream_statistics
   //! Number of data frames; excludes END and the archive header.
   std::uint64_t frames_ = 0;
 };
-
-inline auto checked_add(std::uint64_t &total, std::uint64_t amount) -> void
-{
-  if (!advance_count(total, amount, field::output).has_value()) {
-    throw ::dacoexec::exception(::dacoexec::errc::numeric_overflow, "Stream statistics overflow");
-  }
-}
 
 }// namespace dacoexec::detail::codec
 #endif// DACOEXEC_CODEC_STREAM_STATISTICS_HPP

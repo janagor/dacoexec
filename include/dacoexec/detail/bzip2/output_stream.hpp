@@ -10,7 +10,6 @@
 #include <dacoexec/detail/bzip2/output_block.hpp>
 #include <dacoexec/detail/bzip2/records.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
-#include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
@@ -25,12 +24,14 @@ auto write_member(Source &source, Sink &sink, auto options, std::stop_token cons
   if (level == 0 || level > max_level) { return outcome::fail({ errc::invalid_argument, field::level }); }
   encode_statistics stats{};
   if (stop.stop_requested()) { return outcome::success(stats); }
-  output_bits output(codec::encode_output{ sink, options.max_output_bytes_, stats.output_bytes_ });
-  for (auto value : { 'B', 'Z', 'h' }) { output.write(static_cast<unsigned>(value), support::bits_per_byte); }
-  output.write(level_base + level, support::bits_per_byte);
-  auto const header = output.flush();
+  codec::encode_output writer{ sink, options.max_output_bytes_, stats.output_bytes_ };
+  std::array const signature{
+    std::byte{ 'B' }, std::byte{ 'Z' }, std::byte{ 'h' }, static_cast<std::byte>(level_base + level)
+  };
+  auto const header = writer.write(signature);
   if (auto const *error = header.error_if()) { return outcome::fail(*error); }
   if (stop.stop_requested()) { return outcome::success(stats); }
+  output_bits output(writer);
 
   std::uint32_t combined = 0;
   auto const emit = [&](std::span<std::byte const> encoded, std::uint32_t crc) -> result<void> {

@@ -2,6 +2,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
@@ -46,6 +47,7 @@ try {
   constexpr int adler_failure = 63;
   constexpr int crc_failure = 64;
   constexpr int position_failure = 65;
+  constexpr int bzip2_failure = 121;
   // A three-byte run saves one byte, exactly filling a 36-byte archive.
   constexpr auto repeat = std::byte{ 'A' };
   constexpr std::array input{ repeat, repeat, repeat };
@@ -56,6 +58,44 @@ try {
     return exact_limit_failure;
   }
   // Run the shared budget check before codec-specific exact-size cases.
+  constexpr std::array<unsigned char, 37> bzh{ 0x42,
+    0x5a,
+    0x68,
+    0x31,
+    0x31,
+    0x41,
+    0x59,
+    0x26,
+    0x53,
+    0x59,
+    0x81,
+    0xb0,
+    0x2d,
+    0x8b,
+    0x0,
+    0x0,
+    0x0,
+    0x4,
+    0x0,
+    0x20,
+    0x0,
+    0x20,
+    0x0,
+    0x21,
+    0x18,
+    0x46,
+    0x82,
+    0xee,
+    0x48,
+    0xa7,
+    0xa,
+    0x12,
+    0x10,
+    0x36,
+    0x5,
+    0xb1,
+    0x60 };
+  if (!matches(dacoexec::bzip2::encode_options{ .level_ = 1 }, bzh)) { return bzip2_failure; }
   constexpr std::array<unsigned char, 2> lzf{ 0, 0x41 };
   if (!matches(dacoexec::lzf::encode_options{}, lzf)) { return 124; }
   constexpr std::array<unsigned char, 2> lz4_raw{ 0x10, 0x41 };

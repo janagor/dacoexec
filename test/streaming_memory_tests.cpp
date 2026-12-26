@@ -1,3 +1,4 @@
+#include "../src/decoder_driver.hpp"
 #include "../src/decoder_storage.hpp"
 #include "cmake/strict/bzip2_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
@@ -240,7 +241,9 @@ void check_bzip2_memory()
   std::vector<std::byte> wire;
   wire.reserve(overhead);
   peak_allocations const writer;
-  auto const encoded = dacoexec::bzip2::compress_stream(generated_bytes(size, generate), std::back_inserter(wire));
+  auto source = generated_bytes(size, generate);
+  auto sink = std::back_inserter(wire);
+  auto const encoded = dacoexec::test::encode_checked(source, sink, dacoexec::bzip2::encode_options{});
   auto const encoding = writer.bytes();
   if (!writer.released() || encoding > (capacity * encode_factor) + overhead || encoded.input_bytes_ != size
       || encoded.blocks_ != 1) {
@@ -284,7 +287,7 @@ void check_codec_memory(bool high_entropy)
   using sink = checking_sink<decltype(generate)>;
   dacoexec::client::decoder_storage storage;
   auto check = [&](std::string_view name, auto, auto encode, auto decode, auto options) -> void {
-    if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::stream_options>) {
+    if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::encode_options>) {
       options.level_ = 1;
       // A 16-byte run takes five post-RLE bytes. Each repetition fills one BZh1 block.
       constexpr std::size_t capacity = 100000;
@@ -313,7 +316,7 @@ void check_codec_memory(bool high_entropy)
       file_sink compressed{ .file_ = file.get() };
       peak_allocations const writer;
       auto const encoded = encode(source, compressed, options);
-      if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::stream_options>) {
+      if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::encode_options>) {
         if (encoded.blocks_ != blocks) { throw std::logic_error("Expected a complete BZh1 block per repetition"); }
       }
       auto const encoding = writer.bytes();

@@ -251,7 +251,8 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(
       dacoexec::snappy::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "bzip2") {
-    static_cast<void>(dacoexec::bzip2::compress_stream(source, output, { .level_ = options.level_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(dacoexec::bzip2::encode(reader, output, { .level_ = options.level_ }));
   } else if (options.algorithm_ == "gzip") {
     dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
@@ -373,6 +374,19 @@ auto decode_native(file_bytes &source, dacoexec::cli::temporary_output &output, 
   return decode_stream<dacoexec::huffman::decoder>(source, output, limit);
 }
 
+auto decompress_file(process_options const &options, file_bytes &source, dacoexec::cli::temporary_output &output)
+  -> dacoexec::result<void>
+{
+  auto const limit = options.output_limit_;
+  if (options.format_ == "lz4") { return decode_stream<dacoexec::lz4::decoder>(source, output, limit); }
+  if (options.format_ == "snappy") { return decode_stream<dacoexec::snappy::decoder>(source, output, limit); }
+  if (options.format_ == "bzip2") { return decode_stream<dacoexec::bzip2::decoder>(source, output, limit); }
+  if (options.format_ == "gzip") { return decode_stream<dacoexec::gzip::decoder>(source, output, limit); }
+  if (options.format_ == "zlib") { return decode_stream<dacoexec::zlib::decoder>(source, output, limit); }
+  if (options.format_ == "deflate") { return decode_stream<dacoexec::deflate::decoder>(source, output, limit); }
+  return decode_native(source, output, limit);
+}
+
 auto process(process_options const &options) -> dacoexec::result<void>
 {
   auto const input_path = fs::absolute(options.input_name_);
@@ -384,31 +398,9 @@ auto process(process_options const &options) -> dacoexec::result<void>
   input.exceptions(std::ios::badbit);
   dacoexec::cli::temporary_output output(output_path);
   file_bytes source(input);
-  if (options.compress_) {
-    auto const status = compress_file(options, source, output);
-    if (!status.has_value()) { return status; }
-  } else if (options.format_ == "lz4") {
-    auto const status = decode_stream<dacoexec::lz4::decoder>(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  } else if (options.format_ == "snappy") {
-    auto const status = decode_stream<dacoexec::snappy::decoder>(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  } else if (options.format_ == "bzip2") {
-    auto const status = decode_stream<dacoexec::bzip2::decoder>(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  } else if (options.format_ == "gzip") {
-    auto const status = decode_stream<dacoexec::gzip::decoder>(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  } else if (options.format_ == "zlib") {
-    auto const status = decode_stream<dacoexec::zlib::decoder>(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  } else if (options.format_ == "deflate") {
-    auto const status = decode_stream<dacoexec::deflate::decoder>(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  } else {
-    auto const status = decode_native(source, output, options.output_limit_);
-    if (!status.has_value()) { return status; }
-  }
+  auto const status =
+    options.compress_ ? compress_file(options, source, output) : decompress_file(options, source, output);
+  if (!status.has_value()) { return status; }
   if (input.bad()) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Input read failed"); }
   output.close();
   input.close();
@@ -431,7 +423,7 @@ try {
   std::string algorithm;
   std::string format;
   bool force = false;
-  auto level = dacoexec::bzip2::stream_options{}.level_;
+  auto level = dacoexec::bzip2::encode_options{}.level_;
   auto table_log = dacoexec::ans::encode_options{}.table_log_;
   auto block_size = dacoexec::huffman::encode_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
@@ -469,7 +461,7 @@ try {
       "snappy" }));
   auto *level_option =
     compress->add_option("--level", level, "bzip2 block size in 100000-byte units after first RLE (1-9, default 9)")
-      ->check(CLI::Range(std::size_t{ 1 }, dacoexec::bzip2::stream_options{}.level_));
+      ->check(CLI::Range(std::size_t{ 1 }, dacoexec::bzip2::encode_options{}.level_));
   auto *table_log_option =
     compress->add_option("--table-log", table_log, "tANS precision (8-12); requires --algorithm tans");
   auto *block_size_option =

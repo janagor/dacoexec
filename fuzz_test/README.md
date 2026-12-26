@@ -366,5 +366,9 @@ workspace bound applies even to short streams. Replay the reference
 single, level9 and multi fixtures from [bzip2](../test/fixtures/bzip2/)
 and a copy of single with two leading selector ones (OR byte 23 with
 0x18). The bad-cycle seed copies the forward BWT regression vector
-from `test/bzip2_tests.cpp`. The round-trip harness splits at the midpoint for concatenated
-level-1 members and checks the whole input at level 9, up to 4096 bytes.
+from `test/bzip2_tests.cpp`. The strict harness compares whole and
+fragmented input, quotas, cancellation and reset. The round-trip harness
+splits at the midpoint for concatenated level-1 members and checks the
+whole input at level 9, up to 4096 bytes. Each member must have the
+same wire bytes and final statistics with full or fragmented reads,
+including a separate EOF report.

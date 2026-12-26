@@ -60,13 +60,14 @@ inline auto bzip2_checks() -> int
     bzip2::limits const invalid{ .max_level_ = level };
     if (decoder.workspace_size(invalid) != 0) { return 120; }
     auto const reset = decoder.reset(invalid, {});
-    if (!reset.error_if() || *reset.error_if() != failure{ errc::invalid_argument, field::limits }
+    if (reset.error_if() == nullptr || *reset.error_if() != failure{ errc::invalid_argument, field::limits }
         || decoder.step({}, false, {}, 1).has_value()) {
       return 120;
     }
   }
   auto const short_reset = decoder.reset(exact, std::span(scratch).first(scratch.size() - 1));
-  if (!short_reset.error_if() || *short_reset.error_if() != failure{ errc::capacity_exceeded, field::workspace }) {
+  if (short_reset.error_if() == nullptr
+      || *short_reset.error_if() != failure{ errc::capacity_exceeded, field::workspace }) {
     return 120;
   }
   auto const reject = [&](std::size_t bit, failure expected, std::size_t verified = 0) -> bool {
@@ -87,20 +88,21 @@ inline auto bzip2_checks() -> int
   }
   if (!decoder.reset({ .max_output_bytes_ = 0, .max_level_ = 1 }, scratch).has_value()) { return 120; }
   auto const limited = decoder.step(wire, true, output, 128);
-  if (!limited.error_if() || *limited.error_if() != failure{ errc::output_limit_exceeded, field::body, 208 }
+  if (limited.error_if() == nullptr || *limited.error_if() != failure{ errc::output_limit_exceeded, field::body, 208 }
       || decoder.progress().decoded_bytes_ != 0 || decoder.progress().delivered_bytes_ != 0) {
     return 120;
   }
   if (!decoder.reset(exact, scratch).has_value()) { return 120; }
   auto const ready = decoder.step(wire, true, {}, 128);
-  if (!ready.value_if() || *ready.value_if() != step_status::need_output || decoder.progress().verified_bytes_ != 1
-      || decoder.progress().bit_offset_ != 211 || decoder.progress().input_bytes_ != 27 || !decoder.cancel().has_value()
+  if (ready.value_if() == nullptr || *ready.value_if() != step_status::need_output
+      || decoder.progress().verified_bytes_ != 1 || decoder.progress().bit_offset_ != 211
+      || decoder.progress().input_bytes_ != 27 || !decoder.cancel().has_value()
       || decoder.step({}, true, {}, 1).has_value()) {
     return 120;
   }
   if (!decoder.reset(exact, scratch).has_value()) { return 120; }
   auto const complete = decoder.step(wire, true, output, 128);
-  if (!complete.value_if() || *complete.value_if() != step_status::done || output.front() != std::byte{ 'A' }
+  if (complete.value_if() == nullptr || *complete.value_if() != step_status::done || output.front() != std::byte{ 'A' }
       || decoder.progress().delivered_bytes_ != 1 || decoder.progress().verified_bytes_ != 1
       || decoder.progress().blocks_ != 1 || decoder.progress().members_ != 1) {
     return 120;

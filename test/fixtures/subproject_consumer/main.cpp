@@ -179,9 +179,10 @@ int main()
     auto const outcome = stream.step(zlib_wire, true, plain, 512);
     if (!outcome.has_value() || *outcome.value_if() != dacoexec::step_status::done || plain != input) { return 1; }
   }
-  if (!decode_lz_fixture<dacoexec::bzip2::decoder>(dacoexec::bzip2::compress(input, { .level_ = 1 }),
-        input,
-        { .max_output_bytes_ = input.size(), .max_level_ = 1 })) {
+  std::vector<std::byte> bzip2_wire;
+  if (!encode_fixture(input, bzip2_wire, dacoexec::bzip2::encode_options{ .level_ = 1 }).has_value()
+      || !decode_lz_fixture<dacoexec::bzip2::decoder>(
+        bzip2_wire, input, { .max_output_bytes_ = input.size(), .max_level_ = 1 })) {
     return 1;
   }
   {
