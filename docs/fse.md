@@ -103,3 +103,19 @@ most 4096 transition rows, 4096 spread bytes and fixed 256-entry counts
 and occurrence arrays. Each transition stores a byte, two unsigned values
 and a flag with platform padding. See the [memory accounting rules](archive-formats.md#sequential-working-memory)
 for vector capacities and caller-owned output.
+
+## Checked decoding design
+
+The current vector, stream and view readers use exceptions from count
+parsing, table placement, reverse bit extraction and terminal lane checks.
+The reverse stream requires the end marker before reading either starting
+state. Use 2B bytes of caller workspace for a configured frame limit B.
+Stage at most P bytes in slices up to 4096, leaving N private bytes for
+the verified frame. Read bounded count fields and construct at most 4096
+transitions with a fixed 256-entry alphabet. Charge one transition per
+decoded symbol and verify CRC before publication.
+
+Track bytes taken separately from bits interpreted. For reverse fields
+report the wire bit position while charging logical progress in decoding
+order. Use the independent [FSE blocks](../test/fixtures/fse) at all eight
+logs, both lane parities and the malformed [decoder corpus](../fuzz_test/corpus/fse_decoder).
