@@ -10,7 +10,6 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
-#include <dacoexec/detail/views/arithmetic_frames.hpp>
 #include <dacoexec/error.hpp>
 
 #include <cstddef>
@@ -25,14 +24,6 @@ struct stream_options
   //! Maximum source bytes per data frame; must be in [1, max_frame_size].
   std::size_t block_size_ = default_block_size;
   entropy_coder coder_ = entropy_coder::static_range;
-};
-
-struct decode_options
-{
-  //! Limit on each payload and uncompressed size; must be in [1, max_frame_size].
-  std::size_t max_frame_size_ = arithmetic::max_frame_size;
-  //! Maximum total decoded bytes; zero permits only an archive without data frames.
-  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };
 
 using codec::stream_statistics;
@@ -59,7 +50,6 @@ struct stream_format
 {
   using frame_type = encoded_frame;
   using options_type = stream_options;
-  using decode_options_type = decode_options;
   static constexpr auto archive_header_size = arithmetic::archive_header_size;
   static constexpr auto frame_header_size = arithmetic::frame_header_size;
   static constexpr auto max_frame_size = arithmetic::max_frame_size;
@@ -81,14 +71,6 @@ struct stream_format
 
   [[nodiscard]] static auto encode_frame(byte_block block, stream_options const &options) -> encoded_frame
   { return arithmetic::encode_frame(std::move(block), options.coder_); }
-
-  template<std::ranges::viewable_range R> [[nodiscard]] static auto frames(R &&source, std::size_t limit)
-  { return std::forward<R>(source) | ::dacoexec::detail::views::arithmetic_frames(limit); }
-
-  [[nodiscard]] static auto decode_block(encoded_block block, std::size_t limit) -> byte_block
-  { return arithmetic::decompress_block(std::move(block), limit); }
-
-  [[nodiscard]] static auto checksum_message() noexcept -> char const * { return "DAC1 checksum mismatch"; }
 };
 
 

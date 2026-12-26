@@ -128,6 +128,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/context_range_decoder.hpp>`](context_range.md) | `context_range::decoder_revision == 1` | Each DCR1 frame |
 | [`<dacoexec/ppm_decoder.hpp>`](ppm.md) | `ppm::decoder_revision == 1` | Each DPP1 frame |
 | [`<dacoexec/ppm3_decoder.hpp>`](ppm3.md) | `ppm3::decoder_revision == 1` | Each DPC1 frame |
+| [`<dacoexec/arithmetic_decoder.hpp>`](dac1.md) | `arithmetic::decoder_revision == 1` | Each DAC1 frame |
 | [`<dacoexec/fse_decoder.hpp>`](fse.md) | `fse::decoder_revision == 1` | Each DFE1 frame |
 | [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
@@ -245,6 +246,7 @@ fixed-size bulk memory operations larger than a 4096-byte work slice.
 | DCR1 | 9520 | 35128323 bytes at 1 MiB | Cumulative plaintext |
 | DPP1 | 9584 | 36444167 bytes at 1 MiB | Cumulative plaintext |
 | DPC1 | 9584 | 45619217 bytes at 1 MiB | Cumulative plaintext |
+| DAC1 | 5512 | B | Cumulative plaintext |
 | DFE1 | 24880 | 2B | Cumulative plaintext |
 | Raw DEFLATE | 38840 | None | Cumulative plaintext |
 | zlib | 38872 | None | Cumulative plaintext |

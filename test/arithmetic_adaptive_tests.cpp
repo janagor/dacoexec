@@ -1,7 +1,9 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/archive_format.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/codec.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
@@ -11,6 +13,8 @@
 #include <vector>
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+using dac_reader = dacoexec::arithmetic::decoder;
+
 namespace {
 namespace impl = dacoexec::detail::arithmetic;
 namespace api = dacoexec::arithmetic;
@@ -107,7 +111,7 @@ TEST_CASE("Adaptive DAC1 complete golden archive freezes framing and CRC", "[ari
   for (auto value : golden) { expected.push_back(static_cast<std::byte>(value)); }
   bytes const source(64, std::byte{ 'A' });
   CHECK(api::compress(source, { .coder_ = adaptive }) == expected);
-  CHECK(api::decompress(expected) == source);
+  CHECK(dacoexec::test::valid_archive<dac_reader>(expected) == source);
 }
 
 TEST_CASE("Adaptive model representations share range bytes across rescaling", "[arithmetic][adaptive]")
@@ -156,9 +160,7 @@ TEST_CASE("Adaptive DAC1 uses tag two without metadata and resets per frame", "[
   REQUIRE(archive.at(8) == std::byte{ 2 });
   CHECK(archive.size() == 8 + 13 + payload.size() + 13);
   CHECK(std::ranges::equal(std::span(archive).subspan(21, payload.size()), payload));
-  CHECK(api::decompress(archive) == block);
-  auto frames = impl::stream_format::frames(archive, block.size());
-  REQUIRE_FALSE((*frames.begin()).block_.model_.has_value());
+  CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == block);
   auto doubled = block;
   doubled.insert(doubled.end(), block.begin(), block.end());
   auto const two = api::compress(doubled, { .block_size_ = block.size(), .coder_ = adaptive });
@@ -168,14 +170,13 @@ TEST_CASE("Adaptive DAC1 uses tag two without metadata and resets per frame", "[
   auto encoded = doubled | dacoexec::views::encode::arithmetic({ .block_size_ = block.size(), .coder_ = adaptive });
   std::ranges::copy(encoded, std::back_inserter(viewed));
   CHECK(viewed == two);
-  bytes decoded;
-  std::ranges::copy(viewed | dacoexec::views::decode::arithmetic(), std::back_inserter(decoded));
+  auto decoded = dacoexec::test::valid_archive<dac_reader>(viewed);
   CHECK(decoded == doubled);
   for (auto size : { 0U, 1U, 5U, 256U }) {
     bytes input;
     for (unsigned i = 0; i < size; ++i) { input.push_back(static_cast<std::byte>(i)); }
     auto const raw = api::compress(input, { .coder_ = adaptive });
-    CHECK(api::decompress(raw) == input);
+    CHECK(dacoexec::test::valid_archive<dac_reader>(raw) == input);
     if (size != 0) { CHECK(raw.at(8) == std::byte{ 0 }); }
   }
 }
@@ -194,7 +195,7 @@ TEST_CASE("DAC1 decodes mixed static adaptive and raw frames in one stream", "[a
   expected.insert(expected.end(), source.begin(), source.end());
   expected.push_back(std::byte{ 255 });
   bytes output;
-  auto const stats = api::decompress_stream(wire, std::back_inserter(output));
+  auto const stats = dacoexec::test::checked_stats(dacoexec::test::read_plain<dac_reader>(wire, output));
   CHECK(output == expected);
   CHECK(stats.frames_ == 3);
   CHECK(stats.input_bytes_ == wire.size());
@@ -208,7 +209,7 @@ TEST_CASE("DAC1 decodes mixed static adaptive and raw frames in one stream", "[a
   CHECK(encoding.input_bytes_ == 4096);
   CHECK(encoding.output_bytes_ == encoded.size());
   CHECK(encoded == api::compress(bytes(4096, std::byte{ 'D' }), { .block_size_ = 1024, .coder_ = adaptive }));
-  CHECK(api::decompress(encoded) == bytes(4096, std::byte{ 'D' }));
+  CHECK(dacoexec::test::valid_archive<dac_reader>(encoded) == bytes(4096, std::byte{ 'D' }));
 }
 
 TEST_CASE("Adaptive DAC1 rejects corruption before committing a frame", "[arithmetic][adaptive]")
@@ -220,21 +221,21 @@ TEST_CASE("Adaptive DAC1 rejects corruption before committing a frame", "[arithm
       auto corrupt = archive;
       corrupt[offset] ^= static_cast<std::byte>(1U << bit);
       bytes output;
-      CHECK_THROWS_AS(api::decompress_stream(corrupt, std::back_inserter(output)), dacoexec::exception);
+      CHECK_FALSE(dacoexec::test::read_plain<dac_reader>(corrupt, output).has_value());
       CHECK(output.empty());
     }
   }
   for (std::size_t size = 0; size < archive.size(); ++size) {
-    CHECK_THROWS_AS(api::decompress(std::span(archive).first(size)), dacoexec::exception);
+    CHECK(
+      dacoexec::test::archive_error<dac_reader>(std::span(archive).first(size)) == dacoexec::errc::truncated_archive);
   }
-  CHECK_THROWS_MATCHES(api::decompress(archive, { .max_output_bytes_ = 1023 }),
-    dacoexec::exception,
-    error_is(dacoexec::errc::output_limit_exceeded));
+  CHECK(dacoexec::test::archive_error<dac_reader>(archive, { .max_output_bytes_ = 1023 })
+        == dacoexec::errc::output_limit_exceeded);
   CHECK_THROWS_MATCHES(
     impl::decode_adaptive_block({}, 1024, 1023), dacoexec::exception, error_is(dacoexec::errc::output_limit_exceeded));
   auto frame = impl::encode_frame({ 0, input }, adaptive);
   frame.block_.model_ = impl::make_static_model(input);
-  CHECK_THROWS_AS(impl::decoder{}.decode(frame.block_, input.size()), dacoexec::exception);
+
   std::vector<std::byte> wire;
   dacoexec::detail::io::iterator_sink sink{ std::back_inserter(wire) };
   CHECK_THROWS_AS(impl::write_frame(sink, frame), dacoexec::exception);
@@ -249,7 +250,7 @@ TEST_CASE("Adaptive estimation improves long changing distributions", "[arithmet
   auto const adaptive_archive = api::compress(input, { .coder_ = adaptive });
   auto const static_archive = api::compress(input);
   CHECK(adaptive_archive.size() < static_archive.size());
-  CHECK(api::decompress(adaptive_archive) == input);
+  CHECK(dacoexec::test::valid_archive<dac_reader>(adaptive_archive) == input);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

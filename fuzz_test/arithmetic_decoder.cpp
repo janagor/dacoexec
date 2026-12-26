@@ -1,6 +1,9 @@
+#include "../test/support/archive_schedules.hpp"
 #include "error_policy.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/archive_format.hpp>
 #include <dacoexec/detail/arithmetic/binary/context/codec.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/codec.hpp>
@@ -11,34 +14,15 @@ namespace {
 namespace arithmetic = dacoexec::detail::arithmetic;
 constexpr std::size_t output_limit = 64U << 10U;
 
-struct discard_sink
-{
-  auto write(std::span<std::byte const>) -> void {}
-};
-
-// Reserved DAC1 variants are expected rejections. Argument errors are not:
-// malformed metadata must be normalized at the archive boundary.
-auto expected_archive_error(dacoexec::exception const &error) -> bool
-{ return dacoexec::fuzz::expected_archive_error(error.code()) || error.code() == dacoexec::errc::unsupported_coder; }
 }// namespace
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int
 {
   auto const bytes = std::as_bytes(std::span(data, size));
-  discard_sink sink;
-  try {
-    static_cast<void>(dacoexec::detail::codec::decompress_stream<arithmetic::stream_format>(
-      bytes, sink, { .max_frame_size_ = output_limit, .max_output_bytes_ = output_limit }));
-  } catch (dacoexec::exception const &error) {
-    if (!expected_archive_error(error)) { throw; }
-  }
-
+  if (!dacoexec::test::check_archive_input<dacoexec::arithmetic::decoder>(bytes)) { std::abort(); }
   if (bytes.size() >= arithmetic::frame_header_size) {
-    try {
-      static_cast<void>(arithmetic::read_frame_header(bytes.first<arithmetic::frame_header_size>(), output_limit));
-    } catch (dacoexec::exception const &error) {
-      if (!expected_archive_error(error)) { throw; }
-    }
+    static_cast<void>(dacoexec::detail::codec::checked_native_header<arithmetic::minima>(
+      bytes.first<arithmetic::frame_header_size>(), { output_limit }));
   }
   try {
     static_cast<void>(arithmetic::deserialize_model(bytes));

@@ -7,6 +7,7 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
@@ -17,7 +18,6 @@
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/ans/format.hpp>
-#include <dacoexec/detail/arithmetic/format.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
@@ -352,9 +352,8 @@ auto decode_native(file_bytes &source, dacoexec::cli::temporary_output &output, 
   if (matches(dacoexec::detail::rle::signature)) {
     return decode_stream<dacoexec::rle::decoder>(source, output, limit);
   }
-  if (matches(dacoexec::detail::arithmetic::archive_header_bytes)) {
-    static_cast<void>(dacoexec::arithmetic::decompress_stream(source, output, { .max_output_bytes_ = limit }));
-    return dacoexec::result<void>::success();
+  if (matches(dacoexec::detail::arithmetic::signature)) {
+    return decode_stream<dacoexec::arithmetic::decoder>(source, output, limit);
   }
   if (matches(dacoexec::detail::ans::archive_header_bytes)) {
     static_cast<void>(dacoexec::ans::decompress_stream(source, output, { .max_output_bytes_ = limit }));

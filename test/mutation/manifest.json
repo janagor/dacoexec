@@ -287,5 +287,12 @@
     "replacement": "writer.put(0, 1);",
     "assertion": 119,
     "probe": "encoder"
+  },
+  {
+    "name": "DAC1 adaptive update",
+    "header": "detail/arithmetic/input_frame.hpp",
+    "pattern": "adaptive_\\->update\\(symbol\\);",
+    "replacement": "adaptive_->update(symbol ^ 1U);",
+    "assertion": 120
   }
 ]

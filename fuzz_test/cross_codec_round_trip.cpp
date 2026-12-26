@@ -8,6 +8,7 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
@@ -125,23 +126,6 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const input = std::as_bytes(std::span(data, std::min(size, std::size_t{ 4096 })));
   // Keep frame count bounded while covering partial frames and model resets.
   auto const block_size = input.empty() ? 1024U : 1024U << (std::to_integer<unsigned>(input.front()) % 4U);
-  for (auto coder : { dacoexec::arithmetic::entropy_coder::static_range,
-         dacoexec::arithmetic::entropy_coder::adaptive_range,
-         dacoexec::arithmetic::entropy_coder::binary,
-         dacoexec::arithmetic::entropy_coder::context_binary }) {
-    check(
-      input,
-      [=](
-        auto source) { return dacoexec::arithmetic::compress(source, { .block_size_ = block_size, .coder_ = coder }); },
-      [](auto const &archive) {
-        return dacoexec::arithmetic::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
-      },
-      coder == dacoexec::arithmetic::entropy_coder::static_range     ? 1U
-      : coder == dacoexec::arithmetic::entropy_coder::adaptive_range ? 2U
-      : coder == dacoexec::arithmetic::entropy_coder::binary         ? 3U
-                                                                     : 4U);
-  }
-  check_ans(input, block_size);
   auto strict = []<class Decoder>(auto const &archive) {
     constexpr std::size_t limit = 4096;
     std::vector<std::byte> scratch(Decoder::workspace_size(limit));
@@ -153,6 +137,21 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     output.resize(decoder.progress().written_);
     return output;
   };
+  for (auto coder : { dacoexec::arithmetic::entropy_coder::static_range,
+         dacoexec::arithmetic::entropy_coder::adaptive_range,
+         dacoexec::arithmetic::entropy_coder::binary,
+         dacoexec::arithmetic::entropy_coder::context_binary }) {
+    check(
+      input,
+      [=](
+        auto source) { return dacoexec::arithmetic::compress(source, { .block_size_ = block_size, .coder_ = coder }); },
+      [&](auto const &archive) { return strict.template operator()<dacoexec::arithmetic::decoder>(archive); },
+      coder == dacoexec::arithmetic::entropy_coder::static_range     ? 1U
+      : coder == dacoexec::arithmetic::entropy_coder::adaptive_range ? 2U
+      : coder == dacoexec::arithmetic::entropy_coder::binary         ? 3U
+                                                                     : 4U);
+  }
+  check_ans(input, block_size);
   check(
     input,
     [=](auto source) -> auto {

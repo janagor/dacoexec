@@ -132,9 +132,11 @@ template<codec_family family> auto check_failures() -> void
                         std::size_t limit = frame_size) -> void {
     output.bytes_.clear();
     auto sender = codec<family>::decode(pool.get_scheduler(), std::move(source), output, capacity, output_limit, limit);
-    if constexpr (family == codec_family::huffman) {
+    if constexpr (family != codec_family::ans) {
       std::optional<dacoexec::failure> seen;
-      auto handle = [&seen](auto const &reason) -> dacoexec::huffman::stream_statistics {
+      auto handle = [&seen](auto const &reason) -> std::conditional_t<family == codec_family::huffman,
+                                                  dacoexec::huffman::stream_statistics,
+                                                  dacoexec::arithmetic::stream_statistics> {
         if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
           seen = reason;
         } else {

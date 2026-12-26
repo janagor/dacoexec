@@ -1,6 +1,8 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/binary/context/codec.hpp>
 #include <dacoexec/views.hpp>
 
@@ -13,6 +15,8 @@
 #include <vector>
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+using dac_reader = dacoexec::arithmetic::decoder;
+
 namespace {
 namespace impl = dacoexec::detail::arithmetic;
 namespace api = dacoexec::arithmetic;
@@ -72,7 +76,7 @@ TEST_CASE("Context binary DAC1 golden archive freezes metadata-free framing", "[
   for (auto value : golden) { expected.push_back(static_cast<std::byte>(value)); }
   bytes const source(64, std::byte{ 0 });
   CHECK(api::compress(source, { .coder_ = context_binary }) == expected);
-  CHECK(api::decompress(expected) == source);
+  CHECK(dacoexec::test::valid_archive<dac_reader>(expected) == source);
 }
 
 TEST_CASE("Context binary mixed-bit golden archive freezes cross-byte history", "[arithmetic][context][archive]")
@@ -136,7 +140,7 @@ TEST_CASE("Context binary mixed-bit golden archive freezes cross-byte history", 
     source.push_back(std::byte{ 0x96 });
   }
   CHECK(api::compress(source, { .coder_ = context_binary }) == expected);
-  CHECK(api::decompress(expected) == source);
+  CHECK(dacoexec::test::valid_archive<dac_reader>(expected) == source);
 }
 
 TEST_CASE("Context binary adapter synchronizes initial history and rescaling", "[arithmetic][context]")
@@ -150,7 +154,7 @@ TEST_CASE("Context binary adapter synchronizes initial history and rescaling", "
       if (pattern == 3 || i >= 70000) { source[i] = static_cast<std::byte>(random() % 256); }
     }
     auto const archive = api::compress(source, { .coder_ = context_binary });
-    CHECK(api::decompress(archive) == source);
+    CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == source);
     for (auto size : { 0U, 1U, 257U, 32767U, 32768U, 80000U }) {
       auto const input = std::span(source).first(size);
       auto const payload = impl::encode_context_binary_block(input);
@@ -191,21 +195,14 @@ TEST_CASE("Context binary frames reset probabilities history and coding state", 
   auto const frame_size = one.size() - 8 - 13;
   CHECK(std::ranges::equal(std::span(one).subspan(8, frame_size), std::span(two).subspan(8, frame_size)));
   CHECK(std::ranges::equal(std::span(two).subspan(8, frame_size), std::span(two).subspan(8 + frame_size, frame_size)));
-  CHECK(api::decompress(two) == doubled);
-  auto frames = impl::stream_format::frames(two, block.size());
-  auto const &frame = *frames.begin();
-  CHECK_FALSE(frame.block_.model_);
-  CHECK_FALSE(frame.block_.binary_model_);
-  CHECK(impl::model_metadata_size(frame.block_) == 0);
-  CHECK(frame_size == 13 + frame.block_.payload_.size());
-
+  CHECK(dacoexec::test::valid_archive<dac_reader>(two) == doubled);
+  CHECK(frame_size == 13 + impl::encode_context_binary_block(block).size());
   bytes viewed;
   std::ranges::copy(
     doubled | dacoexec::views::encode::arithmetic({ .block_size_ = block.size(), .coder_ = context_binary }),
     std::back_inserter(viewed));
   CHECK(viewed == two);
-  bytes decoded;
-  std::ranges::copy(viewed | dacoexec::views::decode::arithmetic(), std::back_inserter(decoded));
+  auto decoded = dacoexec::test::valid_archive<dac_reader>(viewed);
   CHECK(decoded == doubled);
 
   std::string text;
@@ -221,7 +218,7 @@ TEST_CASE("Context binary frames reset probabilities history and coding state", 
   CHECK(stats.output_bytes_ == wire.size());
   CHECK(stats.input_bytes_ == doubled.size());
   bytes output;
-  auto const restored = api::decompress_stream(wire, std::back_inserter(output));
+  auto const restored = dacoexec::test::checked_stats(dacoexec::test::read_plain<dac_reader>(wire, output));
   CHECK(output == doubled);
   CHECK(restored.frames_ == 2);
   CHECK(restored.input_bytes_ == wire.size());
@@ -233,7 +230,7 @@ TEST_CASE("Context binary archives support RAW fallback and mixed variants", "[a
   for (auto size : { 0U, 1U, 4U }) {
     bytes const input(size, std::byte{ 0x69 });
     auto const archive = api::compress(input, { .coder_ = context_binary });
-    CHECK(api::decompress(archive) == input);
+    CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == input);
     if (size != 0) { CHECK(archive.at(8) == std::byte{ 0 }); }
   }
   std::mt19937 random{ 42 };
@@ -241,7 +238,7 @@ TEST_CASE("Context binary archives support RAW fallback and mixed variants", "[a
   for (auto &value : noise) { value = static_cast<std::byte>(random() % 256); }
   auto const raw = api::compress(noise, { .coder_ = context_binary });
   CHECK(raw.at(8) == std::byte{ 0 });
-  CHECK(api::decompress(raw) == noise);
+  CHECK(dacoexec::test::valid_archive<dac_reader>(raw) == noise);
   bytes wire;
   dacoexec::detail::io::iterator_sink sink{ std::back_inserter(wire) };
   impl::write_archive_header(sink);
@@ -258,7 +255,7 @@ TEST_CASE("Context binary archives support RAW fallback and mixed variants", "[a
     expected.insert(expected.end(), input.begin(), input.end());
   }
   impl::write_frame_header(sink, {});
-  CHECK(api::decompress(wire) == expected);
+  CHECK(dacoexec::test::valid_archive<dac_reader>(wire) == expected);
 }
 
 TEST_CASE("Context binary archives reject corruption before publishing output", "[arithmetic][context][archive]")
@@ -273,28 +270,25 @@ TEST_CASE("Context binary archives reject corruption before publishing output", 
       auto corrupt = archive;
       corrupt[offset] ^= static_cast<std::byte>(1U << bit);
       bytes output;
-      CHECK_THROWS_AS(api::decompress_stream(corrupt, std::back_inserter(output)), dacoexec::exception);
+      CHECK_FALSE(dacoexec::test::read_plain<dac_reader>(corrupt, output).has_value());
       CHECK(output.empty());
     }
   }
   for (std::size_t size = 0; size < archive.size(); ++size) {
-    CHECK_THROWS_AS(api::decompress(std::span(archive).first(size)), dacoexec::exception);
+    CHECK(
+      dacoexec::test::archive_error<dac_reader>(std::span(archive).first(size)) == dacoexec::errc::truncated_archive);
   }
   auto short_payload = archive;
   short_payload.at(13) = std::byte{ 3 };
-  CHECK_THROWS_MATCHES(api::decompress(short_payload), dacoexec::exception, error_is(dacoexec::errc::invalid_frame));
-  CHECK_THROWS_MATCHES(api::decompress(archive, { .max_output_bytes_ = 63 }),
-    dacoexec::exception,
-    error_is(dacoexec::errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(api::decompress(archive, { .max_frame_size_ = 63 }),
-    dacoexec::exception,
-    error_is(dacoexec::errc::output_limit_exceeded));
+  CHECK(dacoexec::test::archive_error<dac_reader>(short_payload) == dacoexec::errc::invalid_frame);
+  CHECK(dacoexec::test::archive_error<dac_reader>(archive, { .max_output_bytes_ = 63 })
+        == dacoexec::errc::output_limit_exceeded);
+  CHECK(dacoexec::test::archive_error<dac_reader>(archive, { .max_frame_size_ = 63 })
+        == dacoexec::errc::output_limit_exceeded);
   auto bad_crc = archive;
   bad_crc.at(17) ^= std::byte{ 1 };
   bytes output;
-  CHECK_THROWS_MATCHES(api::decompress_stream(bad_crc, std::back_inserter(output)),
-    dacoexec::exception,
-    error_is(dacoexec::errc::checksum_mismatch));
+  CHECK(dacoexec::test::read_plain<dac_reader>(bad_crc, output).error_if()->code_ == dacoexec::errc::checksum_mismatch);
   CHECK(output.empty());
 
   for (bool fixed_model : { false, true }) {
@@ -304,7 +298,7 @@ TEST_CASE("Context binary archives reject corruption before publishing output", 
     } else {
       frame.block_.model_ = impl::make_static_model(bytes(64, std::byte{ 0 }));
     }
-    CHECK_THROWS_AS(impl::decoder{}.decode(frame.block_, 64), dacoexec::exception);
+
     bytes wire;
     dacoexec::detail::io::iterator_sink sink{ std::back_inserter(wire) };
     CHECK_THROWS_AS(impl::write_frame(sink, frame), dacoexec::exception);
@@ -342,18 +336,14 @@ TEST_CASE("Context binary validates termination padding trailing bytes and CRC s
   trailing.insert(trailing.end() - 13, std::byte{ 0 });
   trailing.at(13) = static_cast<std::byte>(std::to_integer<unsigned>(trailing.at(13)) + 1U);
   bytes output;
-  CHECK_THROWS_MATCHES(api::decompress_stream(trailing, std::back_inserter(output)),
-    dacoexec::exception,
-    error_is(dacoexec::errc::invalid_payload));
+  CHECK(dacoexec::test::read_plain<dac_reader>(trailing, output).error_if()->code_ == dacoexec::errc::invalid_payload);
   CHECK(output.empty());
 
   // A different canonical payload passes termination, but the original
   // uncompressed-data CRC must prevent publication of the changed bytes.
   auto changed = api::compress(bytes(64, std::byte{ 0xff }), { .coder_ = context_binary });
   std::copy_n(archive.begin() + 17, 4, changed.begin() + 17);
-  CHECK_THROWS_MATCHES(api::decompress_stream(changed, std::back_inserter(output)),
-    dacoexec::exception,
-    error_is(dacoexec::errc::checksum_mismatch));
+  CHECK(dacoexec::test::read_plain<dac_reader>(changed, output).error_if()->code_ == dacoexec::errc::checksum_mismatch);
   CHECK(output.empty());
 }
 

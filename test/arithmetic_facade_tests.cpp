@@ -1,6 +1,8 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/views.hpp>
 
 #include <algorithm>
@@ -13,6 +15,8 @@
 #include <vector>
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+using dac_reader = dacoexec::arithmetic::decoder;
+
 namespace {
 using bytes = std::vector<std::byte>;
 namespace arithmetic = dacoexec::arithmetic;
@@ -43,7 +47,7 @@ TEST_CASE("Arithmetic facade streams mixed frames and reports public statistics"
       input[i] = static_cast<std::byte>(i % 256);
     }
     auto archive = arithmetic::compress(input, { .block_size_ = 4096 });
-    CHECK(arithmetic::decompress(archive) == input);
+    CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == input);
     sink encoded;
     auto encoding = arithmetic::compress_stream(input, encoded, { .block_size_ = 4096 });
     CHECK(encoded.bytes_ == archive);
@@ -51,7 +55,7 @@ TEST_CASE("Arithmetic facade streams mixed frames and reports public statistics"
     CHECK(encoding.output_bytes_ == archive.size());
     CHECK(encoding.frames_ == (size + 4095) / 4096);
     bytes output;
-    auto decoding = arithmetic::decompress_stream(archive, std::back_inserter(output));
+    auto decoding = dacoexec::test::checked_stats(dacoexec::test::read_plain<dac_reader>(archive, output));
     CHECK(output == input);
     CHECK(decoding.input_bytes_ == archive.size());
     CHECK(decoding.output_bytes_ == input.size());
@@ -62,7 +66,7 @@ TEST_CASE("Arithmetic facade streams mixed frames and reports public statistics"
   auto archive = arithmetic::compress(
     std::ranges::subrange(std::istreambuf_iterator<char>(source), std::istreambuf_iterator<char>()));
   std::ostringstream output;
-  static_cast<void>(arithmetic::decompress_stream(archive, output));
+  REQUIRE(dacoexec::test::read_archive<dac_reader>(archive, output, {}).has_value());
   CHECK(output.str() == text);
 }
 
@@ -81,10 +85,12 @@ TEST_CASE("Arithmetic public entry points validate options and archives", "[arit
       error_is(dacoexec::errc::unsupported_coder));
   }
   REQUIRE_THROWS_AS(arithmetic::compress(input, { .block_size_ = 0 }), dacoexec::exception);
-  REQUIRE_THROWS_AS(arithmetic::decompress(archive, { .max_output_bytes_ = 4095 }), dacoexec::exception);
-  REQUIRE_THROWS_AS(arithmetic::decompress(archive, { .max_frame_size_ = 4095 }), dacoexec::exception);
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(archive, { .max_output_bytes_ = 4095 })
+          == dacoexec::errc::output_limit_exceeded);
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(archive, { .max_frame_size_ = 4095 })
+          == dacoexec::errc::output_limit_exceeded);
   archive.pop_back();
-  REQUIRE_THROWS_AS(arithmetic::decompress(archive), dacoexec::exception);
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(archive) == dacoexec::errc::truncated_archive);
 }
 
 TEST_CASE("Arithmetic views match streaming bytes and defer source consumption", "[arithmetic][views]")
@@ -102,14 +108,6 @@ TEST_CASE("Arithmetic views match streaming bytes and defer source consumption",
   std::ranges::copy(std::ranges::subrange(std::move(cursor), encoded.end()), std::back_inserter(archive));
   CHECK(reads == input.size());
   CHECK(archive == arithmetic::compress(input, { .block_size_ = 4096 }));
-  auto decoded = bytes(archive) | dacoexec::views::decode::arithmetic();
-  bytes output;
-  std::ranges::copy(decoded, std::back_inserter(output));
-  CHECK(output == input);
-  auto limited = archive | dacoexec::views::decode::arithmetic({ .max_output_bytes_ = 4096 });
-  output.clear();
-  REQUIRE_THROWS_AS(std::ranges::copy(limited, std::back_inserter(output)), dacoexec::exception);
-  CHECK(output == bytes(4096, std::byte{ 'A' }));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

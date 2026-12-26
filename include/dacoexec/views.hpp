@@ -118,14 +118,6 @@ namespace decode {
     };
   }
 
-  //! Decodes DAC1 frames with the same verification contract.
-  [[nodiscard]] inline auto arithmetic(::dacoexec::arithmetic::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::arithmetic::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   [[nodiscard]] constexpr auto gamma(std::uint64_t count) { return ::dacoexec::detail::views::decode::gamma(count); }
 
   [[nodiscard]] constexpr auto delta(std::uint64_t count) { return ::dacoexec::detail::views::decode::delta(count); }

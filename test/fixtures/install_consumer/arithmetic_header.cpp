@@ -1,16 +1,16 @@
-#include <array>
-#include <cstddef>
+#include "../decode.hpp"
 #include <dacoexec/arithmetic.hpp>
-#include <iterator>
-#include <sstream>
+#include <dacoexec/arithmetic_decoder.hpp>
+#include <span>
 #include <vector>
 
 [[nodiscard]] auto installed_arithmetic_round_trip() -> bool
 {
-  std::array<char, 5> input{ 'a', 'b', 'c', 'a', 'b' };
-  std::vector<std::byte> archive;
-  auto encoded = dacoexec::arithmetic::compress_stream(input, std::back_inserter(archive), { .block_size_ = 2 });
-  std::ostringstream output;
-  auto decoded = dacoexec::arithmetic::decompress_stream(archive, output);
-  return output.str() == "abcab" && encoded.frames_ == 3 && decoded.output_bytes_ == input.size();
+  using coder = dacoexec::arithmetic::entropy_coder;
+  std::vector<std::byte> input(4096);
+  for (auto profile : { coder::static_range, coder::adaptive_range, coder::binary, coder::context_binary }) {
+    auto const archive = dacoexec::arithmetic::compress(input, { .block_size_ = 1024, .coder_ = profile });
+    if (!decode_fixture<dacoexec::arithmetic::decoder>(archive, input)) { return false; }
+  }
+  return true;
 }

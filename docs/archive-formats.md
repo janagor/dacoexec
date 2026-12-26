@@ -108,7 +108,7 @@ before reading any body bytes. The encoder reports declared I/O failures
 and byte limits through its result. Require `encode_status::complete`
 before publishing an archive.
 
-DAN1 and DAC1 report
+DAC1 also uses the strict decoder. Its encoder and both DAN1 directions report
 [structured errors](../include/dacoexec/error.hpp) through
 `dacoexec::exception`. Host callbacks and allocating operations can
 propagate exceptions.

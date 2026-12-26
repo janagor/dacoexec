@@ -1,9 +1,8 @@
 # DAC1 arithmetic archives
 
 DAC1 supports static and adaptive order-0 range coding, fixed and context-adaptive
-binary arithmetic coding, and RAW frames through shared block, frame parser,
-and verified stream infrastructure. The public facade, views, and optional
-parallel streams accept all four coders.
+binary arithmetic coding, and RAW frames. The verified decoder and optional
+ordered sender accept all four coders, including mixed profiles.
 The CLI's `arithmetic` selector uses static range coding; decompression reads
 each coder from its frame tag.
 
@@ -100,3 +99,22 @@ The verified decoder checks output limits before decoding and CRC32 before
 writing each frame to the destination. Earlier verified frames may have been
 written if a later frame fails. Archive parsing requires END and rejects truncated
 headers, models, payloads, nonzero END fields, and trailing bytes.
+
+## Verified decoding
+
+Include `<dacoexec/arithmetic_decoder.hpp>` and drive `arithmetic::decoder`
+with the [strict step protocol](strict-decoding.md). Set
+`arithmetic::limits::max_frame_size_` in 1 through 16 MiB. Supply that
+many scratch bytes even when compressed input is larger than plaintext.
+The decoder stores its models inline and borrows no input across calls.
+One work unit reads a bounded metadata table, processes a range transition,
+or takes at most one binary input byte and reconstructs at most one output
+byte. RAW copies, CRC and draining use slices of at most 4096 bytes.
+
+Invalid model entries identify the symbol or frequency at its wire offset.
+A bad total names the model start. Canonical code failures use the start
+of the range or binary payload. Missing input and surplus bytes use the
+first missing or extra position. Nonzero binary padding names the first
+padding bit, after the last normalization step. The parallel decoder uses
+the same checks and reports `failure` through `set_error`, host exceptions
+as `std::exception_ptr`, and cancellation through `set_stopped`.

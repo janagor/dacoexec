@@ -118,21 +118,6 @@ inline auto validate_frame_header(frame_header const &header, std::size_t limit 
   }
 }
 
-inline auto read_archive_header(std::span<std::byte const, archive_header_size> bytes) -> void
-{
-  if (!std::ranges::equal(bytes, archive_header_bytes)) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_archive, "Invalid DAC1 header");
-  }
-}
-
-[[nodiscard]] inline auto read_frame_header(std::span<std::byte const, frame_header_size> bytes,
-  std::size_t limit = max_frame_size) -> frame_header
-{
-  auto header = codec::decode_frame_header<frame_header>(bytes);
-  validate_frame_header(header, limit);
-  return header;
-}
-
 template<io::byte_output_sink S> inline auto write_archive_header(S &sink) -> void { sink.write(archive_header_bytes); }
 
 template<io::byte_output_sink S> inline auto write_frame_header(S &sink, frame_header const &header) -> void

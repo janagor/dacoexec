@@ -3,6 +3,7 @@
 #include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
+#include "support/native_contract.hpp"
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +13,7 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range.hpp>
@@ -82,7 +84,8 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     CAPTURE(coder);
     check(dacoexec::arithmetic::compress(input, { .block_size_ = block_size, .coder_ = coder }),
       tag,
-      [](auto const &archive) -> auto { return dacoexec::arithmetic::decompress(archive); });
+      [](
+        auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::arithmetic::decoder>(archive); });
   }
   using ans = dacoexec::ans::entropy_coder;
   for (auto const &[coder, tag] :
@@ -250,23 +253,18 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
         example{ .selected_ = coder::binary, .name_ = "binary-zeros", .tie_ = 9 },
         example{ .selected_ = coder::context_binary, .name_ = "context-mixed", .tie_ = 8 } }) {
       CAPTURE(name);
-      check_legacy({ .empty_ = read_fixture(dir / "empty.dac"),
-                     .raw_ = read_fixture(dir / "raw.dac"),
-                     .compressed_ = read_fixture(dir / (std::string(name) + ".dac")),
-                     .plain_ = read_fixture(dir / (std::string(name) + ".bin")) },
-        tie,
-        contract::facade{ .options_ = arithmetic::stream_options{ .coder_ = selected },
-          .limits_ = arithmetic::decode_options{},
-          .compress_ = [](auto &source, auto options) -> auto { return arithmetic::compress(source, options); },
-          .decompress_ = [](auto &source, auto options) -> auto { return arithmetic::decompress(source, options); },
-          .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-            return arithmetic::compress_stream(source, sink, options);
-          },
-          .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-            return arithmetic::decompress_stream(source, sink, options);
-          },
-          .encode_ = views::encode::arithmetic,
-          .decode_ = views::decode::arithmetic });
+      contract::known_archives const known{ .empty_ = read_fixture(dir / "empty.dac"),
+        .raw_ = read_fixture(dir / "raw.dac"),
+        .compressed_ = read_fixture(dir / (std::string(name) + ".dac")),
+        .plain_ = read_fixture(dir / (std::string(name) + ".bin")) };
+      dacoexec::test::check_native_contract<arithmetic::decoder, 4>(known);
+      auto damaged = known.compressed_;
+      damaged.at(damaged.size() - contract::frame_header - 1) ^= std::byte{ 1 };
+      CHECK(dacoexec::test::archive_error<arithmetic::decoder>(damaged) == dacoexec::errc::invalid_payload);
+      for (auto size : { tie, tie + 1 }) {
+        CHECK(arithmetic::compress(bytes(size), { .coder_ = selected }).at(contract::archive_header)
+              == (size == tie ? std::byte{} : known.compressed_.at(contract::archive_header)));
+      }
     }
   }
 }

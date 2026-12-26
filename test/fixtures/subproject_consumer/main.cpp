@@ -38,6 +38,7 @@ int main()
       return 1;
     }
   }
+  if (!decode_fixture<dacoexec::arithmetic::decoder>(dacoexec::arithmetic::compress(input), input)) { return 1; }
   // Verify these APIs through the umbrella header.
   // NOLINTBEGIN(misc-include-cleaner)
   {

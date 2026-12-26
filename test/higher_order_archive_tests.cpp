@@ -56,7 +56,7 @@ template<class Decoder, class Options>
 void check_profile(std::string const &family, auto coder, std::size_t tie, std::string const &profile)
 {
   auto known = known_profile({ .family_ = family, .profile_ = profile });
-  dacoexec::test::check_native_contract<Decoder, true>(known);
+  dacoexec::test::check_native_contract<Decoder, 2>(known);
   Options options{ .coder_ = coder };
   dacoexec::test::check_native_writer<Decoder>(known, options);
   bytes const run(tie, std::byte{ 'A' });

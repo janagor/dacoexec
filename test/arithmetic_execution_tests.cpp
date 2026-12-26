@@ -1,5 +1,7 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/execution.hpp>
 #include <exec/static_thread_pool.hpp>
 
@@ -12,6 +14,8 @@
 #include <vector>
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+using dac_reader = dacoexec::arithmetic::decoder;
+
 TEST_CASE("Arithmetic parallel compression matches sequential archive bytes", "[arithmetic][execution]")
 {
   namespace arithmetic = dacoexec::arithmetic;
@@ -44,7 +48,7 @@ TEST_CASE("Arithmetic parallel compression matches sequential archive bytes", "[
           CHECK(stats.output_bytes_ == archive.size());
           CHECK(stats.frames_ == (size + 4095) / 4096);
           CHECK(archive == arithmetic::compress(input, { .block_size_ = 4096 }));
-          CHECK(arithmetic::decompress(archive) == input);
+          CHECK(dacoexec::test::valid_archive<dac_reader>(archive) == input);
         }
       }
     }
@@ -109,9 +113,8 @@ TEST_CASE("Arithmetic parallel compression preserves committed frames on sink fa
         CHECK(output.bytes_ == prefix);
         // Earlier frames remain readable, but END must not be appended after the failure.
         bytes restored;
-        REQUIRE_THROWS_MATCHES(arithmetic::decompress_stream(output.bytes_, std::back_inserter(restored)),
-          dacoexec::exception,
-          dacoexec::test::error_is(dacoexec::errc::truncated_archive));
+        REQUIRE(dacoexec::test::read_plain<dac_reader>(output.bytes_, restored).error_if()->code_
+                == dacoexec::errc::truncated_archive);
         CHECK(std::ranges::equal(restored, prefix_input));
       }
     }

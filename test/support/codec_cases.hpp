@@ -10,6 +10,7 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
@@ -79,7 +80,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("arithmetic",
     "DAC1",
     arithmetic::compress_stream<Source &, WireSink &>,
-    arithmetic::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<arithmetic::decoder>{},
     arithmetic::stream_options{});
   using coder = arithmetic::entropy_coder;
   for (auto const &[name, mode] : { std::pair{ "adaptive-range", coder::adaptive_range },
@@ -88,7 +89,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     visit(name,
       "DAC1",
       arithmetic::compress_stream<Source &, WireSink &>,
-      arithmetic::decompress_stream<Archive &, PlainSink &>,
+      archive_reader<arithmetic::decoder>{},
       arithmetic::stream_options{ .coder_ = mode });
   }
   visit("rle",

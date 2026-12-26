@@ -1,5 +1,7 @@
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/ans/archive_format.hpp>
 #include <dacoexec/detail/arithmetic/archive_format.hpp>
 #include <dacoexec/detail/codec/stream.hpp>
@@ -11,6 +13,8 @@
 #include <vector>
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+using dac_reader = dacoexec::arithmetic::decoder;
+
 namespace {
 namespace arithmetic = dacoexec::detail::arithmetic;
 namespace codec = dacoexec::detail::codec;
@@ -35,14 +39,6 @@ auto compress(bytes const &source, arithmetic::stream_options options = {}) -> b
   return sink.bytes_;
 }
 
-auto decompress(bytes const &archive, arithmetic::decode_options options = {}) -> bytes
-{
-  recording_sink sink;
-  auto const stats = codec::decompress_stream<arithmetic::stream_format>(archive, sink, options);
-  REQUIRE(stats.input_bytes_ == archive.size());
-  REQUIRE(stats.output_bytes_ == sink.bytes_.size());
-  return sink.bytes_;
-}
 }// namespace
 
 TEST_CASE("DAC1 block fallback includes model cost and preserves identity", "[arithmetic][archive]")
@@ -56,9 +52,6 @@ TEST_CASE("DAC1 block fallback includes model cost and preserves identity", "[ar
     REQUIRE(
       block.encoding_ == (size <= 11 ? arithmetic::block_encoding::raw : arithmetic::block_encoding::static_range));
     REQUIRE(block.model_.has_value() == (size > 11));
-    auto decoded = arithmetic::decompress_block(std::move(block), size);
-    REQUIRE(decoded.sequence_ == 42);
-    REQUIRE(decoded.bytes_ == source);
   }
   REQUIRE(arithmetic::encoder::minimum_compressed_size == 11);
   REQUIRE_FALSE(arithmetic::encoder{}.try_encode(bytes(11, std::byte{ 'A' })).has_value());
@@ -83,7 +76,7 @@ TEST_CASE("DAC1 archive bytes freeze magic tags metadata and termination", "[ari
     std::byte{ 255 } };
   expected.resize(21);
   REQUIRE(empty == expected);
-  REQUIRE(decompress(empty).empty());
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(empty).empty());
 
   auto archive = compress(bytes(12, std::byte{ 'A' }));
   // Full fixture, including the independently computed CRC32 of twelve 'A' bytes.
@@ -135,7 +128,7 @@ TEST_CASE("DAC1 archive bytes freeze magic tags metadata and termination", "[ari
   bytes golden_bytes;
   for (auto byte : golden) { golden_bytes.push_back(static_cast<std::byte>(byte)); }
   REQUIRE(archive == golden_bytes);
-  REQUIRE(decompress(golden_bytes) == bytes(12, std::byte{ 'A' }));
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(golden_bytes) == bytes(12, std::byte{ 'A' }));
   auto frame = arithmetic::encode_frame({ 0, bytes(12, std::byte{ 'A' }) });
   REQUIRE(archive.at(8) == std::byte{ 1 });
   REQUIRE(archive.at(9) == std::byte{ 12 });
@@ -147,7 +140,7 @@ TEST_CASE("DAC1 archive bytes freeze magic tags metadata and termination", "[ari
   REQUIRE(bytes(archive.begin() + 27, archive.begin() + 32) == bytes(5));
   REQUIRE(archive.at(32) == std::byte{ 255 });
   REQUIRE(archive.size() == 45);
-  REQUIRE(decompress(archive) == bytes(12, std::byte{ 'A' }));
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(archive) == bytes(12, std::byte{ 'A' }));
   REQUIRE(frame.header_.crc32_ == dacoexec::detail::support::crc32(bytes(12, std::byte{ 'A' })));
 }
 
@@ -159,24 +152,16 @@ TEST_CASE("DAC1 mixed frames round trip deterministically through single pass in
   source.insert(source.end(), 1024, std::byte{ 93 });
   auto archive = compress(source, { .block_size_ = 1024 });
   REQUIRE(compress(source, { .block_size_ = 1024 }) == archive);
-  REQUIRE(decompress(archive) == source);
-  auto frames = arithmetic::stream_format::frames(archive, 1024);
-  auto cursor = frames.begin();
-  REQUIRE((*cursor).header_.kind_ == arithmetic::frame_kind::static_range);
-  ++cursor;
-  REQUIRE((*cursor).header_.kind_ == arithmetic::frame_kind::raw);
-  ++cursor;
-  REQUIRE((*cursor).block_.sequence_ == 2);
-  REQUIRE((*cursor).header_.kind_ == arithmetic::frame_kind::static_range);
-  ++cursor;
-  REQUIRE(cursor == frames.end());
-
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(archive) == source);
+  CHECK(archive.at(8) == std::byte{ 1 });
+  CHECK(archive.at(32) == std::byte{ 0 });
+  CHECK(archive.at(32 + 13 + 1024) == std::byte{ 1 });
   std::string wire;
   for (auto byte : archive) { wire.push_back(static_cast<char>(std::to_integer<unsigned char>(byte))); }
   std::istringstream input(wire);
   auto range = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
   recording_sink sink;
-  auto stats = codec::decompress_stream<arithmetic::stream_format>(range, sink, {});
+  auto stats = dacoexec::test::checked_stats(dacoexec::test::read_archive<dac_reader>(range, sink, {}));
   REQUIRE(stats.frames_ == 3);
   REQUIRE(sink.bytes_ == source);
 }
@@ -249,7 +234,7 @@ TEST_CASE("DAC1 multi-symbol archive freezes normalization and model bytes", "[a
   bytes expected;
   for (auto value : golden) { expected.push_back(static_cast<std::byte>(value)); }
   REQUIRE(compress(source) == expected);
-  REQUIRE(decompress(expected) == source);
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(expected) == source);
 
   // Every single-bit payload corruption must fail before publishing the frame.
   for (std::size_t offset = 30; offset < 43; ++offset) {
@@ -258,7 +243,7 @@ TEST_CASE("DAC1 multi-symbol archive freezes normalization and model bytes", "[a
       auto corrupt = expected;
       corrupt.at(offset) ^= static_cast<std::byte>(1U << bit);
       recording_sink sink;
-      REQUIRE_THROWS_AS(codec::decompress_stream<arithmetic::stream_format>(corrupt, sink, {}), exception);
+      REQUIRE_FALSE(dacoexec::test::read_archive<dac_reader>(corrupt, sink, {}).has_value());
       REQUIRE(sink.bytes_.empty());
     }
   }
@@ -272,7 +257,7 @@ TEST_CASE("DAC1 multi-symbol archive freezes normalization and model bytes", "[a
   auto const second = std::span(archive).subspan(43, 35);
   REQUIRE(std::ranges::equal(first, second));
   REQUIRE(std::ranges::equal(first, std::span(expected).subspan(8, 35)));
-  REQUIRE(decompress(archive) == doubled);
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(archive) == doubled);
 }
 
 TEST_CASE("DAC1 multi-symbol models round trip across block boundaries", "[arithmetic][archive]")
@@ -287,7 +272,7 @@ TEST_CASE("DAC1 multi-symbol models round trip across block boundaries", "[arith
     for (auto size : { 257U, 1024U, 8193U }) {
       auto const archive = compress(source, { .block_size_ = size });
       if (size == source.size()) { REQUIRE(archive.at(8) == std::byte{ 1 }); }
-      REQUIRE(decompress(archive) == source);
+      REQUIRE(dacoexec::test::valid_archive<dac_reader>(archive) == source);
     }
   }
 }
@@ -296,37 +281,38 @@ TEST_CASE("DAC1 rejects corrupt framing models and payloads", "[arithmetic][arch
 {
   auto const valid = compress(bytes(1024, std::byte{ 'A' }));
   for (std::size_t length = 0; length < valid.size(); ++length) {
-    REQUIRE_THROWS_AS(decompress(bytes(valid.begin(), valid.begin() + static_cast<std::ptrdiff_t>(length))), exception);
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(
+              bytes(valid.begin(), valid.begin() + static_cast<std::ptrdiff_t>(length)))
+            == dacoexec::errc::truncated_archive);
   }
   auto broken = valid;
   broken.at(2) = std::byte{ 'N' };
-  REQUIRE_THROWS_MATCHES(decompress(broken), exception, error_is(errc::invalid_archive));
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(broken) == dacoexec::errc::invalid_archive);
   broken = valid;
   broken.push_back(std::byte{ 0 });
-  REQUIRE_THROWS_MATCHES(decompress(broken), exception, error_is(errc::invalid_archive));
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(broken) == dacoexec::errc::invalid_archive);
   for (auto tag : { 5, 254 }) {
     broken = valid;
     broken.at(8) = static_cast<std::byte>(tag);
-    REQUIRE_THROWS_MATCHES(decompress(broken), exception, error_is(errc::invalid_frame));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(broken) == dacoexec::errc::invalid_frame);
   }
   for (auto offset : { 21U, 22U, 25U }) {
     broken = valid;
     broken.at(offset) = std::byte{ 0 };
-    REQUIRE_THROWS_MATCHES(decompress(broken), exception, error_is(errc::invalid_frame));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(broken) == dacoexec::errc::invalid_frame);
   }
   broken = valid;
   broken.at(27) = std::byte{ 1 };
-  REQUIRE_THROWS_MATCHES(decompress(broken), exception, error_is(errc::invalid_payload));
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(broken) == dacoexec::errc::invalid_payload);
   broken = valid;
   broken.at(broken.size() - 12) = std::byte{ 1 };
-  REQUIRE_THROWS_MATCHES(decompress(broken), exception, error_is(errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(broken) == dacoexec::errc::invalid_frame);
 
   for (auto archive : { valid, compress(bytes{ std::byte{ 7 } }) }) {
     archive.at(17) ^= std::byte{ 1 };
     recording_sink sink;
-    REQUIRE_THROWS_MATCHES(codec::decompress_stream<arithmetic::stream_format>(archive, sink, {}),
-      exception,
-      error_is(errc::checksum_mismatch));
+    REQUIRE(dacoexec::test::read_archive<dac_reader>(archive, sink, {}).error_if()->code_
+            == dacoexec::errc::checksum_mismatch);
     REQUIRE(sink.bytes_.empty());
   }
 }
@@ -334,17 +320,19 @@ TEST_CASE("DAC1 rejects corrupt framing models and payloads", "[arithmetic][arch
 TEST_CASE("DAC1 enforces output bounds and supported options before publication", "[arithmetic][archive]")
 {
   auto const valid = compress(bytes(2048, std::byte{ 'A' }), { .block_size_ = 1024 });
-  REQUIRE_THROWS_MATCHES(
-    decompress(valid, { .max_frame_size_ = 1023 }), exception, error_is(errc::output_limit_exceeded));
-  REQUIRE_THROWS_MATCHES(
-    decompress(valid, { .max_output_bytes_ = 2047 }), exception, error_is(errc::output_limit_exceeded));
-  REQUIRE_THROWS_MATCHES(
-    decompress(valid, { .max_output_bytes_ = 0 }), exception, error_is(errc::output_limit_exceeded));
-  REQUIRE(decompress(valid, { .max_frame_size_ = 1024, .max_output_bytes_ = 2048 }).size() == 2048);
-  REQUIRE(decompress(compress({}), { .max_output_bytes_ = 0 }).empty());
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(valid, { .max_frame_size_ = 1023 })
+          == dacoexec::errc::output_limit_exceeded);
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(valid, { .max_output_bytes_ = 2047 })
+          == dacoexec::errc::output_limit_exceeded);
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(valid, { .max_output_bytes_ = 0 })
+          == dacoexec::errc::output_limit_exceeded);
+  REQUIRE(
+    dacoexec::test::valid_archive<dac_reader>(valid, { .max_frame_size_ = 1024, .max_output_bytes_ = 2048 }).size()
+    == 2048);
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(compress({}), { .max_output_bytes_ = 0 }).empty());
   for (auto limit : { std::size_t{ 0 }, arithmetic::max_frame_size + 1 }) {
-    REQUIRE_THROWS_MATCHES(
-      decompress(valid, { .max_frame_size_ = limit }), exception, error_is(errc::invalid_argument));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(valid, { .max_frame_size_ = limit })
+            == dacoexec::errc::invalid_argument);
     REQUIRE_THROWS_MATCHES(compress({}, { .block_size_ = limit }), exception, error_is(errc::invalid_argument));
   }
   for (auto coder : { static_cast<arithmetic::entropy_coder>(255) }) {
@@ -361,16 +349,6 @@ TEST_CASE("DAC1 enforces output bounds and supported options before publication"
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 TEST_CASE("DAC1 validates owned block and writer invariants", "[arithmetic][archive]")
 {
-  auto raw = arithmetic::compress_block({ 0, bytes{ std::byte{ 7 } } });
-  raw.uncompressed_size_ = 2;
-  REQUIRE_THROWS_MATCHES(arithmetic::decompress_block(raw, 2), exception, error_is(errc::invalid_payload));
-  REQUIRE_THROWS_MATCHES(arithmetic::decompress_block(raw, 1), exception, error_is(errc::output_limit_exceeded));
-  raw.model_ = arithmetic::make_static_model(bytes{ std::byte{ 7 } });
-  REQUIRE_THROWS_MATCHES(arithmetic::decompress_block(raw, 2), exception, error_is(errc::invalid_payload));
-  auto compressed = arithmetic::compress_block({ 0, bytes(1024, std::byte{ 7 }) });
-  compressed.model_.reset();
-  REQUIRE_THROWS_MATCHES(arithmetic::decompress_block(compressed, 1024), exception, error_is(errc::invalid_payload));
-
   for (auto field : { 0, 1, 2, 3, 4 }) {
     auto frame = arithmetic::encode_frame({ 0, bytes(1024, std::byte{ 7 }) });
     switch (field) {
@@ -407,21 +385,19 @@ TEST_CASE("DAC1 rejects invalid sizes and unordered model entries", "[arithmetic
     auto archive = valid;
     auto const wire_header = codec::encode_frame_header(header);
     std::ranges::copy(wire_header, archive.begin() + 8);
-    REQUIRE_THROWS_MATCHES(decompress(archive), exception, error_is(errc::invalid_frame));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(archive) == dacoexec::errc::invalid_frame);
   }
   bytes source(1024, std::byte{ 'A' });
   source.insert(source.end(), 1024, std::byte{ 'B' });
   auto archive = compress(source);
   REQUIRE(archive.at(22) == std::byte{ 2 });
   archive.at(27) = std::byte{ 'A' };// Duplicate the first symbol in the second model entry.
-  REQUIRE_THROWS_MATCHES(decompress(archive), exception, error_is(errc::invalid_frame));
+  REQUIRE(dacoexec::test::archive_error<dac_reader>(archive) == dacoexec::errc::invalid_frame);
 
   auto const two_frames = compress(bytes(2048, std::byte{ 'A' }), { .block_size_ = 1024 });
   recording_sink sink;
-  REQUIRE_THROWS_MATCHES(
-    codec::decompress_stream<arithmetic::stream_format>(two_frames, sink, { .max_output_bytes_ = 2047 }),
-    exception,
-    error_is(errc::output_limit_exceeded));
+  REQUIRE(dacoexec::test::read_archive<dac_reader>(two_frames, sink, { .max_output_bytes_ = 2047 }).error_if()->code_
+          == dacoexec::errc::output_limit_exceeded);
   REQUIRE(sink.bytes_ == bytes(1024, std::byte{ 'A' }));
 }
 
@@ -440,20 +416,20 @@ TEST_CASE("DAC1 model precision boundaries and malformed totals have wire errors
     arithmetic::write_archive_header(sink);
     arithmetic::write_frame(sink, frame);
     arithmetic::write_frame_header(sink, {});
-    REQUIRE(decompress(sink.bytes_) == source);
+    REQUIRE(dacoexec::test::valid_archive<dac_reader>(sink.bytes_) == source);
     REQUIRE(sink.bytes_.at(21) == static_cast<std::byte>(precision));
   }
   auto const valid = compress(source);
   for (auto precision : { 0, 17 }) {
     auto corrupt = valid;
     corrupt.at(21) = static_cast<std::byte>(precision);
-    REQUIRE_THROWS_MATCHES(decompress(corrupt), exception, error_is(errc::invalid_frame));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(corrupt) == dacoexec::errc::invalid_frame);
   }
   for (auto frequency_minus_one : { 4094U, 4096U }) {
     auto corrupt = valid;
     auto const frequency = dacoexec::detail::support::write_u16_le(static_cast<std::uint16_t>(frequency_minus_one));
     std::ranges::copy(frequency, corrupt.begin() + 25);
-    REQUIRE_THROWS_MATCHES(decompress(corrupt), exception, error_is(errc::invalid_frame));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(corrupt) == dacoexec::errc::invalid_frame);
   }
 }
 
@@ -462,7 +438,7 @@ TEST_CASE("DAC1 range payload termination respects the declared boundary", "[ari
   bytes source;
   for (unsigned i = 0; i < 1024; ++i) { source.push_back(static_cast<std::byte>(i % 2)); }
   auto const valid = compress(source);
-  auto const frame_header = arithmetic::read_frame_header(
+  auto const frame_header = codec::decode_frame_header<arithmetic::frame_header>(
     std::span<std::byte const, arithmetic::frame_header_size>{ valid.data() + 8, arithmetic::frame_header_size });
   REQUIRE(frame_header.payload_size_ > arithmetic::range_flush_bytes);
   auto const payload_end = valid.size() - arithmetic::frame_header_size;
@@ -478,7 +454,7 @@ TEST_CASE("DAC1 range payload termination respects the declared boundary", "[ari
     }
     auto const wire_header = codec::encode_frame_header(header);
     std::ranges::copy(wire_header, corrupt.begin() + 8);
-    REQUIRE_THROWS_MATCHES(decompress(corrupt), exception, error_is(errc::invalid_payload));
+    REQUIRE(dacoexec::test::archive_error<dac_reader>(corrupt) == dacoexec::errc::invalid_payload);
   }
 }
 
@@ -487,7 +463,8 @@ TEST_CASE("DAC1 accepts the maximum frame size and rejects one byte above", "[ar
   auto const bound = arithmetic::max_frame_size;
   bytes source(bound, std::byte{ 'A' });
   auto const archive = compress(source, { .block_size_ = bound });
-  REQUIRE(decompress(archive, { .max_frame_size_ = bound, .max_output_bytes_ = bound }) == source);
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(archive, { .max_frame_size_ = bound, .max_output_bytes_ = bound })
+          == source);
   source.push_back(std::byte{ 'A' });
   REQUIRE_THROWS_MATCHES(arithmetic::encode_frame({ 0, std::move(source) }), exception, error_is(errc::invalid_frame));
   for (auto kind : { arithmetic::frame_kind::raw, arithmetic::frame_kind::static_range }) {
@@ -514,7 +491,7 @@ TEST_CASE("DAC1 compression consumes single pass input", "[arithmetic][archive]"
   REQUIRE(stats.input_bytes_ == source.size());
   REQUIRE(stats.frames_ == 5);
   REQUIRE(sink.bytes_ == compress(expected, { .block_size_ = 512 }));
-  REQUIRE(decompress(sink.bytes_) == expected);
+  REQUIRE(dacoexec::test::valid_archive<dac_reader>(sink.bytes_) == expected);
 }
 
 TEST_CASE("DAC1 bounded randomized mutations preserve error categories", "[arithmetic][archive]")
@@ -528,13 +505,12 @@ TEST_CASE("DAC1 bounded randomized mutations preserve error categories", "[arith
     auto const position = generator() % corrupt.size();
     corrupt.at(position) ^= static_cast<std::byte>(1U << (generator() % 8));
     recording_sink sink;
-    try {
-      auto const stats = codec::decompress_stream<arithmetic::stream_format>(
-        corrupt, sink, { .max_frame_size_ = 4096, .max_output_bytes_ = 4096 });
-      REQUIRE(stats.output_bytes_ == source.size());
+    auto const status = dacoexec::test::read_archive<dac_reader>(corrupt, sink, { 4096, 4096 });
+    if (status.has_value()) {
+      REQUIRE(status.value_if()->output_bytes_ == source.size());
       REQUIRE(sink.bytes_ == source);
-    } catch (exception const &error) {
-      auto const code = error.code();
+    } else {
+      auto const code = status.error_if()->code_;
       REQUIRE((code == errc::invalid_archive || code == errc::invalid_frame || code == errc::invalid_payload
                || code == errc::truncated_archive || code == errc::checksum_mismatch
                || code == errc::output_limit_exceeded || code == errc::unsupported_coder));
@@ -546,7 +522,7 @@ TEST_CASE("DAC1 bounded randomized mutations preserve error categories", "[arith
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-TEST_CASE("Shared owning frame views preserve cursors and terminal failure", "[arithmetic][ans][archive][ranges]")
+TEST_CASE("Shared owning frame views preserve cursors and terminal failure", "[ans][archive][ranges]")
 {
   auto check = []<class Format>() {
     recording_sink sink;
@@ -574,6 +550,5 @@ TEST_CASE("Shared owning frame views preserve cursors and terminal failure", "[a
     REQUIRE_NOTHROW(++cursor);
     REQUIRE(cursor == moved.end());
   };
-  check.template operator()<arithmetic::stream_format>();
   check.template operator()<dacoexec::detail::ans::stream_format>();
 }

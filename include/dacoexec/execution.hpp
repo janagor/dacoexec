@@ -280,7 +280,7 @@ struct parallel_decode_options
   std::size_t max_in_flight_ = ::dacoexec::detail::execution::default_max_in_flight;
 };
 
-//! Codec and host failures use set_error(std::exception_ptr).
+//! Codec failures use set_error(failure). Host exceptions use std::exception_ptr.
 //! Lazy single-use verified decompression returning public stream_statistics.
 //! Frames are decoded concurrently in bounded batches and written in order only
 //! after the whole batch verifies. Parsing/worker failures discard that batch;

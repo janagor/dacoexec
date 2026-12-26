@@ -3,6 +3,7 @@
 #include "native_cases.hpp"
 #include <array>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/fse_decoder.hpp>
@@ -40,6 +41,55 @@ auto check_range_errors(std::array<unsigned char, size> wire) noexcept -> bool
 
 inline auto native_checks() noexcept -> int
 {
+  static_assert(arithmetic::decoder_revision == 1);
+  // Four independent tags from test/fixtures/dac1, with zero END fields.
+  constexpr std::array<unsigned char, 1> zeros{};
+  constexpr std::array<unsigned char, 2> mixed{ 0x69, 0x96 };
+  // clang-format off
+  constexpr std::array<unsigned char, 45> dac_static_range{
+    0x44, 0x41, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x0c, 0x00, 0x00,
+    0x00, 0x05, 0x00, 0x00, 0x00, 0x66, 0x43, 0xd1, 0x63, 0x0c, 0x01, 0x00,
+    0x41, 0xff, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff
+  };
+  // clang-format on
+  if (!check_native<arithmetic::decoder, 12>(dac_static_range)) { return 141; }
+  // clang-format off
+  constexpr std::array<unsigned char, 67> dac_adaptive_range{
+    0x44, 0x41, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x02, 0x40, 0x00, 0x00,
+    0x00, 0x21, 0x00, 0x00, 0x00, 0x3c, 0x62, 0x4c, 0x41, 0x00, 0x41, 0x41,
+    0x40, 0xff, 0xc5, 0xce, 0x2c, 0x96, 0xf2, 0x60, 0x99, 0xff, 0x4b, 0x7f,
+    0x73, 0xd6, 0xa9, 0xf3, 0x78, 0xf4, 0x87, 0x72, 0x88, 0x4d, 0x27, 0xe2,
+    0x1b, 0xc3, 0x1a, 0xc3, 0x3c, 0xfb, 0xff
+  };
+  // clang-format on
+  if (!check_native<arithmetic::decoder, 64>(dac_adaptive_range)) { return 120; }
+  // clang-format off
+  constexpr std::array<unsigned char, 43> dac_binary{
+    0x44, 0x41, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x03, 0x40, 0x00, 0x00,
+    0x00, 0x05, 0x00, 0x00, 0x00, 0x36, 0x63, 0x8d, 0x75, 0xf6, 0x0f, 0x08,
+    0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0xff
+  };
+  // clang-format on
+  if (!check_native<arithmetic::decoder, 64>(dac_binary, zeros)) { return 143; }
+  // clang-format off
+  constexpr std::array<unsigned char, 49> dac_context{
+    0x44, 0x41, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x04, 0x40, 0x00, 0x00,
+    0x00, 0x0f, 0x00, 0x00, 0x00, 0xdb, 0xc4, 0x55, 0x2b, 0x69, 0x96, 0x5b,
+    0x69, 0x62, 0x71, 0xc6, 0x7f, 0x50, 0x13, 0xe0, 0x00, 0x00, 0x00, 0x00,
+    0xff
+  };
+  // clang-format on
+  if (!check_native<arithmetic::decoder, 64>(dac_context, mixed)) { return 144; }
+  if (!check_bad_native<arithmetic::decoder, 12>(
+        dac_static_range, 21, 0, { errc::invalid_frame, field::normalized_counts, 168 }, 0)
+      || !check_bad_native<arithmetic::decoder, 12>(
+        dac_static_range, 31, 1, { errc::invalid_payload, field::body, 216 }, 12)
+      || !check_bad_native<arithmetic::decoder, 64>(
+        dac_adaptive_range, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)
+      || !check_bad_native<arithmetic::decoder, 64>(
+        dac_binary, 29, 1, { errc::invalid_payload, field::padding, 233 }, 64)) {
+    return 145;
+  }
   // Independent repeat.dah from test/fixtures/adaptive_huffman. The END fields are zero.
   static_assert(adaptive_huffman::decoder_revision == 1);
   // clang-format off

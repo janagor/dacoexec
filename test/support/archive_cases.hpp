@@ -52,6 +52,14 @@ auto read_archive(Archive &wire, Sink &sink, typename Decoder::limits_type limit
 }
 
 template<class Decoder>
+auto read_plain(auto &wire, std::vector<std::byte> &output, typename Decoder::limits_type limits = {})
+  -> result<archive_counts>
+{
+  auto sink = std::back_inserter(output);
+  return read_archive<Decoder>(wire, sink, limits);
+}
+
+template<class Decoder>
 auto valid_archive(auto &&wire, typename Decoder::limits_type limits = {}) -> std::vector<std::byte>
 {
   std::vector<std::byte> output;

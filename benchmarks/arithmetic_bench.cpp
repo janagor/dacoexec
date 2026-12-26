@@ -4,6 +4,7 @@
 #include <benchmark/benchmark.h>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/detail/arithmetic/range/static/codec.hpp>
 #include <dacoexec/huffman.hpp>
@@ -60,7 +61,7 @@ auto decompress(bytes const &archive, codec coder) -> bytes
   case codec::adaptive_range:
   case codec::binary:
   case codec::context_binary:
-    return dacoexec::arithmetic::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::arithmetic::decoder>(archive);
   case codec::huffman:
     return dacoexec::test::valid_archive<dacoexec::huffman::decoder>(archive);
   case codec::rans:

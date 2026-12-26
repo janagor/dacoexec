@@ -1,5 +1,6 @@
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 //! Allocation probe for ordinary allocations used by single-threaded codecs.
 #include "fixtures.hpp"
@@ -108,7 +109,7 @@ try {
         probe(
           name,
           [&] { return dacoexec::arithmetic::compress(input, { .block_size_ = size, .coder_ = coder }); },
-          [](auto const &archive) { return dacoexec::arithmetic::decompress(archive); });
+          [](auto const &archive) { return dacoexec::test::valid_archive<dacoexec::arithmetic::decoder>(archive); });
       }
       for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
         probe(

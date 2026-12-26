@@ -82,8 +82,7 @@ auto compressed = dacoexec::ans::compress(input);
 auto restored = dacoexec::ans::decompress(compressed); // vector<byte>
 ```
 
-`ans::compress` / `ans::decompress` and `arithmetic::compress` /
-`arithmetic::decompress` have the same interface. They read and
+`ans::compress` and `ans::decompress` read and
 write complete archives, including empty archives, and estimate models
 automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
@@ -302,7 +301,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer
-`ans(options)` and `arithmetic(options)`. They accept the
+`ans(options)`. The encoding namespace also offers `arithmetic(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 
@@ -711,9 +710,9 @@ bitstream details, and compatibility with older DAN1 readers.
 
 Arithmetic coding uses the DAC1 archive format and static or adaptive order-0
 integer range coding, or fixed and context-adaptive binary arithmetic coding.
-Include `<dacoexec/arithmetic.hpp>` for `arithmetic::compress`,
-`decompress`, `compress_stream`, and `decompress_stream`. Options, byte range
-support, sink types, statistics, and verification follow the ANS conventions. `stream_options::coder_` defaults to `entropy_coder::static_range`;
+Use `<dacoexec/arithmetic_decoder.hpp>` for the
+[verified step decoder](docs/dac1.md). Supply one frame of scratch.
+Include `<dacoexec/arithmetic.hpp>` for `arithmetic::compress` and `compress_stream`. `stream_options::coder_` defaults to `entropy_coder::static_range`;
 select `entropy_coder::adaptive_range` for a model updated after each byte,
 with no transmitted frequency table. Select `entropy_coder::binary` for MSB-first
 bit coding with one fixed binary model per frame. Select `entropy_coder::context_binary`
@@ -722,15 +721,13 @@ with no transmitted model metadata. All models reset at frame boundaries.
 
 ```cpp
 auto archive = dacoexec::arithmetic::compress(input, { .block_size_ = 65536 });
-auto restored = dacoexec::arithmetic::decompress(archive);
 auto adaptive = dacoexec::arithmetic::compress(
     input, { .coder_ = dacoexec::arithmetic::entropy_coder::adaptive_range });
 auto binary = dacoexec::arithmetic::compress(
     input, { .coder_ = dacoexec::arithmetic::entropy_coder::binary });
 auto contextual = dacoexec::arithmetic::compress(
     input, { .coder_ = dacoexec::arithmetic::entropy_coder::context_binary });
-auto lazy = input | dacoexec::views::encode::arithmetic()
-                  | dacoexec::views::decode::arithmetic();
+auto lazy = input | dacoexec::views::encode::arithmetic();
 ```
 
 With `<dacoexec/execution.hpp>` and `dacoexec::execution`, arithmetic also exposes

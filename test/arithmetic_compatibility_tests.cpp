@@ -3,7 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/detail/arithmetic/input_frame.hpp>
+#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/parallel_decoder.hpp>
 #include <filesystem>
 #include <fstream>
@@ -50,7 +50,7 @@ TEST_CASE("Committed DAC1 archives preserve decoding and exact encoding", "[arit
     auto const plain = read(directory / (std::string(name) + ".bin"));
     auto const expected = std::as_bytes(std::span(plain));
     auto const archive = std::as_bytes(std::span(wire));
-    using reader = dacoexec::detail::arithmetic::input_decoder;
+    using reader = dacoexec::arithmetic::decoder;
     static_assert(sizeof(reader) < 16384);
     CHECK(dacoexec::test::check_archive_input<reader>(archive));
     reader decoder;
@@ -61,7 +61,6 @@ TEST_CASE("Committed DAC1 archives preserve decoding and exact encoding", "[arit
     REQUIRE(status.value_if());
     REQUIRE(*status.value_if() == dacoexec::step_status::done);
     CHECK(std::ranges::equal(actual, expected));
-    CHECK(std::ranges::equal(dacoexec::arithmetic::decompress(wire), expected));
     REQUIRE(archive.size() > 8);
     REQUIRE(std::to_integer<unsigned>(archive[8]) == tag);
     // The independent uniform binary seed deliberately bypasses RAW fallback.
@@ -88,7 +87,7 @@ TEST_CASE("DAC1 mixed profiles dispatch and verify independently at every split"
   }
   auto const empty = read(directory / "empty.dac");
   wire.insert(wire.end(), empty.end() - 13, empty.end());
-  using reader = dacoexec::detail::arithmetic::input_decoder;
+  using reader = dacoexec::arithmetic::decoder;
   auto const bytes = std::as_bytes(std::span(wire));
   for (std::size_t split = 0; split <= bytes.size(); ++split) {
     REQUIRE(dacoexec::test::compare_archive_schedules<reader>(bytes, 17, split, plain.size()));

@@ -82,6 +82,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ans.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/rle.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/rle_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77.hpp"
@@ -137,6 +138,8 @@ file(
 set(DACOEXEC_EXECUTION_DETAIL_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/codec/checked_parallel.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/huffman/parallel_decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/arithmetic/parallel_decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/model/parallel_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/codec/parallel_execution.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/execution/ordered_parallel.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/execution/ordered_sender.hpp"
