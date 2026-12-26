@@ -32,7 +32,7 @@ class xxh32
 
   // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) XXH32 rotation and avalanche
   // constants.
-  void stripe(std::span<std::byte const> bytes)
+  void stripe(std::span<std::byte const> bytes) noexcept
   {
     striped_ = true;
     for (auto &lane : lanes_) {
@@ -42,7 +42,7 @@ class xxh32
   }
 
 public:
-  void update(std::span<std::byte const> bytes)
+  void update(std::span<std::byte const> bytes) noexcept
   {
     // The finalizer adds only the low 32 bits. Track the long-input path separately.
     length_ += static_cast<word>(bytes.size());
@@ -62,7 +62,7 @@ public:
     std::ranges::copy(bytes, pending_.begin());
   }
 
-  [[nodiscard]] auto digest() const -> word
+  [[nodiscard]] auto digest() const noexcept -> word
   {
     auto result = striped_ ? std::rotl(lanes_.at(0), 1) + std::rotl(lanes_.at(1), 7) + std::rotl(lanes_.at(2), 12)
                                + std::rotl(lanes_.at(3), 18)
@@ -82,7 +82,7 @@ public:
   // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 };
 
-[[nodiscard]] inline auto checksum(std::span<std::byte const> bytes) -> std::uint32_t
+[[nodiscard]] inline auto checksum(std::span<std::byte const> bytes) noexcept -> std::uint32_t
 {
   xxh32 hash;
   hash.update(bytes);

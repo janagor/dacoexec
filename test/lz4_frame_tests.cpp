@@ -8,6 +8,7 @@
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/lz4/descriptor.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
+#include <dacoexec/detail/lz4/input_descriptor.hpp>
 #include <dacoexec/detail/lz4/stream.hpp>
 #include <dacoexec/detail/lz4/xxh32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -34,8 +35,20 @@ using dacoexec::test::error_is;
 
 auto descriptor_of(std::vector<unsigned char> data) -> impl::descriptor
 {
+  auto const checked = impl::parse_descriptor(std::as_bytes(std::span(data)), 0);
   impl::frame_reader reader(data);
-  return impl::read_descriptor(reader);
+  try {
+    auto const original = impl::read_descriptor(reader);
+    REQUIRE(checked.value_if());
+    CHECK(checked.value_if()->flags_ == original.flags_);
+    CHECK(checked.value_if()->maximum_ == original.maximum_);
+    CHECK(checked.value_if()->size_ == original.size_);
+    return original;
+  } catch (exception const &error) {
+    REQUIRE(checked.error_if());
+    CHECK(error.code() == checked.error_if()->code_);
+    throw;
+  }
 }
 }// namespace
 

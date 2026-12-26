@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/io/frame_reader.hpp>
+#include <dacoexec/detail/lz4/input_descriptor.hpp>
 #include <dacoexec/detail/lz4/xxh32.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -15,27 +16,7 @@
 #include <span>
 
 namespace dacoexec::detail::lz4 {
-inline constexpr std::uint32_t frame_magic = 0x184d2204U;
-inline constexpr std::uint32_t skip_magic = 0x184d2a50U;
-inline constexpr std::uint32_t skip_mask = 0xfffffff0U;
-inline constexpr std::byte version{ 0x40 };
-inline constexpr std::byte independent{ 0x20 };
-inline constexpr std::byte block_check{ 0x10 };
-inline constexpr std::byte content_size{ 0x08 };
-inline constexpr std::byte content_check{ 0x04 };
-inline constexpr std::array<std::size_t, 4> maxima{ 65536, 262144, 1048576, 4194304 };
-inline constexpr std::array identifiers{ std::byte{ 0x40 }, std::byte{ 0x50 }, std::byte{ 0x60 }, std::byte{ 0x70 } };
-
 using io::frame_reader;
-
-struct descriptor
-{
-  std::byte flags_{};
-  std::size_t maximum_ = 0;
-  std::optional<std::uint64_t> size_;
-
-  [[nodiscard]] auto has(std::byte flag) const -> bool { return (flags_ & flag) != std::byte{}; }
-};
 
 [[nodiscard]] inline auto block_id(std::size_t maximum) -> std::byte
 {
@@ -44,9 +25,6 @@ struct descriptor
   }
   throw exception(errc::invalid_argument, "Invalid LZ4 frame block maximum");
 }
-
-[[nodiscard]] inline auto header_check(std::span<std::byte const> bytes) -> std::byte
-{ return static_cast<std::byte>(checksum(bytes) >> support::bits_per_byte); }
 
 template<byte_input_range R> [[nodiscard]] auto read_descriptor(frame_reader<R> &input) -> descriptor
 {

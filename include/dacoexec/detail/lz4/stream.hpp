@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace dacoexec::detail::lz4 {
-inline constexpr std::uint32_t stored_flag = 0x80000000U;
+
 
 template<byte_input_range R, io::byte_output_sink S>
 [[nodiscard]] auto encode_frame(R &source, S &sink, std::size_t maximum) -> codec::stream_statistics
