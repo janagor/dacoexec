@@ -2,11 +2,14 @@
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
 #include "support/native_encode.hpp"
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/lz78/dictionary.hpp>
 #include <dacoexec/detail/lz78/input_dictionary.hpp>
@@ -15,10 +18,12 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lz78_decoder.hpp>
+#include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
@@ -108,19 +113,95 @@ TEST_CASE("LZ78 rejects incomplete, duplicate, unknown and oversized phrases", "
   rejects({ zero, zero, byte_a, zero, zero, byte_b }, 1);
 }
 
-TEST_CASE("LZ78 expands long chains iteratively and checks the final prefix length", "[lz78]")
+namespace {
+constexpr std::size_t chain_depth = 4097;
+constexpr auto chain_size = ((chain_depth * (chain_depth + 1)) / 2) + chain_depth;
+
+auto long_chain() -> bytes
 {
-  constexpr std::size_t depth = 4097;
   constexpr std::size_t byte_bits = 8;
   bytes body;
-  for (std::size_t parent = 0; parent < depth; ++parent) {
+  for (std::size_t parent = 0; parent < chain_depth; ++parent) {
     body.insert(body.end(), { static_cast<std::byte>(parent), static_cast<std::byte>(parent >> byte_bits), byte_a });
   }
   body.insert(body.end(),
-    { static_cast<std::byte>(static_cast<std::uint8_t>(depth)), static_cast<std::byte>(depth >> byte_bits) });
-  auto const size = ((depth * (depth + 1)) / 2) + depth;
-  check_pairs(bytes(size, byte_a), body);
-  rejects(body, size - 1);
+    { static_cast<std::byte>(static_cast<std::uint8_t>(chain_depth)),
+      static_cast<std::byte>(chain_depth >> byte_bits) });
+  return body;
+}
+}// namespace
+
+TEST_CASE("LZ78 expands long chains iteratively and checks the final prefix length", "[lz78]")
+{
+  auto const body = long_chain();
+  check_pairs(bytes(chain_size, byte_a), body);
+  rejects(body, chain_size - 1);
+}
+
+TEST_CASE("D781 resumes a terminal phrase without another input byte before verifying and publishing",
+  "[lz78][archive]")
+{
+  using dacoexec::step_status;
+  namespace archive = dacoexec::test::archive;
+  // Hand-packed D781 envelope. Python zlib.crc32(b"A" * 8398850) = 0x6848788a.
+  // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+  constexpr std::array<unsigned char, archive::archive_header + archive::frame_header> header{
+    'D', '7', '8', '1', 0, 0, 0, 0, 1, 0x02, 0x28, 0x80, 0, 0x05, 0x30, 0, 0, 0x8a, 0x78, 0x48, 0x68
+  };
+  constexpr std::array<unsigned char, archive::frame_header> end{ 0xff };
+  // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+  auto const prefix = std::as_bytes(std::span(header));
+  auto frame = long_chain();
+  frame.insert(frame.begin(), prefix.begin(), prefix.end());
+  constexpr auto all = std::numeric_limits<dacoexec::work_quota>::max();
+  dacoexec::lz78::decoder decoder;
+  bytes scratch(chain_size);
+  for (bool const missing_end : { false, true }) {
+    CAPTURE(missing_end);
+    bytes output(chain_size);
+    REQUIRE(decoder.reset({ .max_frame_size_ = chain_size, .max_output_bytes_ = chain_size }, scratch).has_value());
+    auto const before = decoder.step(std::span(frame).first(frame.size() - 1), false, {}, all);
+    REQUIRE(before.value_if());
+    REQUIRE(*before.value_if() == step_status::need_input);
+    REQUIRE(decoder.progress().decoded_bytes_ == chain_size - chain_depth);
+
+    // Completing the two-byte terminal index copies just the first 4096 bytes.
+    auto const part = decoder.step(std::span(frame).last(1), false, output, 1);
+    REQUIRE(part.value_if());
+    REQUIRE(*part.value_if() == step_status::yielded);
+    CHECK(decoder.progress().input_bytes_ == frame.size());
+    CHECK(decoder.progress().decoded_bytes_ == chain_size - 1);
+    CHECK(decoder.progress().verified_bytes_ == 0);
+    CHECK(decoder.progress().delivered_bytes_ == 0);
+
+    auto const rest = decoder.step({}, missing_end, output, 1);
+    REQUIRE(rest.value_if());
+    REQUIRE(*rest.value_if() == step_status::yielded);
+    CHECK(decoder.progress().consumed_ == 0);
+    CHECK(decoder.progress().decoded_bytes_ == chain_size);
+    CHECK(decoder.progress().verified_bytes_ == 0);
+    CHECK(decoder.progress().delivered_bytes_ == 0);
+
+    auto const drained = decoder.step({}, missing_end, output, all);
+    CHECK(decoder.progress().written_ == chain_size);
+    CHECK(std::ranges::all_of(output, [](auto value) -> bool { return value == byte_a; }));
+    if (missing_end) {
+      REQUIRE(drained.error_if());
+      CHECK(drained.error_if()->code_ == dacoexec::errc::truncated_archive);
+      CHECK_FALSE(decoder.progress().complete_);
+    } else {
+      REQUIRE(drained.value_if());
+      REQUIRE(*drained.value_if() == step_status::need_input);
+      auto const finished = decoder.step(std::as_bytes(std::span(end)), true, output, all);
+      REQUIRE(finished.value_if());
+      CHECK(*finished.value_if() == step_status::done);
+      CHECK(decoder.progress().written_ == 0);
+      CHECK(decoder.progress().complete_);
+    }
+    CHECK(decoder.progress().frames_ == 1);
+    CHECK(decoder.progress().verified_bytes_ == chain_size);
+    CHECK(decoder.progress().delivered_bytes_ == chain_size);
+  }
 }
 
 namespace {
