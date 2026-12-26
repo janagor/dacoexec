@@ -12,6 +12,7 @@
 #include <dacoexec/detail/ans/tans/codec.hpp>
 #include <dacoexec/detail/ans/tans/inverse.hpp>
 #include <dacoexec/detail/ans/tans/table.hpp>
+#include <dacoexec/detail/ans/tans/writer.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -237,6 +238,16 @@ TEST_CASE("tANS randomized models and packing match the specification", "[ans][t
           std::vector<std::byte> input(size);
           for (auto &value : input) { value = static_cast<std::byte>((((random() % alphabet) * 73U) + 19U) % 256U); }
           auto payload = ans::tans::encode_block(input, model);
+          ans::tans::inverse inverse;
+          REQUIRE(inverse.build({ model.frequencies(), model.cumulative(), precision }).has_value());
+          std::vector<std::byte> packed_candidate;
+          auto const fits = ans::tans::write(input, inverse, packed_candidate, payload.size() + 1);
+          REQUIRE(fits.value_if());
+          CHECK(*fits.value_if());
+          CHECK(packed_candidate == payload);
+          auto const tie = ans::tans::write(input, inverse, packed_candidate, payload.size());
+          REQUIRE(tie.value_if());
+          CHECK_FALSE(*tie.value_if());
           REQUIRE(payload == reference_payload(input, model));
           REQUIRE(ans::tans::decode_block(payload, model, input.size()) == input);
           ans::tans::transitions decode;
