@@ -9,6 +9,7 @@
 #include <dacoexec/detail/bzip2/block.hpp>
 #include <dacoexec/detail/bzip2/decode.hpp>
 #include <dacoexec/detail/bzip2/encode.hpp>
+#include <dacoexec/detail/bzip2/input_bits.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
@@ -438,4 +439,36 @@ TEST_CASE("bzip2 preserves rvalue-only proxy conversions in single-pass sources"
   constexpr std::string_view plain = "aaaabbbbba";
   auto source = std::ranges::subrange(proxy_iterator{ plain }, std::default_sentinel);
   CHECK(bz::compress(source) == bz::compress(plain));
+}
+
+TEST_CASE("bzip2 MSB fields preserve partial values and exact missing positions", "[bzip2]")
+{
+  using namespace dacoexec;
+  auto const wire = fixture("single");
+  for (std::size_t cut = 4; cut <= 10; ++cut) {
+    detail::codec::session state;
+    impl::input_bits bits;
+    detail::codec::step_io pages{ .state_ = state, .input_ = std::span(wire).first(cut), .output_ = {} };
+    state.reset();
+    REQUIRE(state.begin(cut, false, 1).has_value());
+    REQUIRE(bits.take(pages, { 32, field::signature }).has_value());
+    CHECK(bits.value() == 0x425a6831U);
+    auto const first = bits.take(pages, { 48, field::block_type });
+    REQUIRE(first.value_if());
+    CHECK(bits.start() == 32);
+    CHECK(state.progress_.bit_offset_ == 8 * cut);
+    if (cut < 10) {
+      REQUIRE(*first.value_if() == step_status::need_input);
+      pages.input_ = std::span(wire).subspan(cut, 10 - cut);
+      REQUIRE(state.begin(pages.input_.size(), true, 1).has_value());
+      REQUIRE(bits.take(pages, { 48, field::block_type }).has_value());
+    } else {
+      REQUIRE(state.begin(0, true, 1).has_value());
+    }
+    CHECK(bits.value() == 0x314159265359ULL);
+    CHECK(bits.start() == 32);
+    auto const missing = bits.take(pages, { 32, field::checksum });
+    REQUIRE(missing.error_if());
+    CHECK(*missing.error_if() == failure{ errc::truncated_input, field::checksum, 80 });
+  }
 }

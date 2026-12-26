@@ -53,7 +53,15 @@ enum class field : std::uint8_t {
   trace_sequence,
   primary_row,
   normalized_counts,
-  entropy_state
+  entropy_state,
+  level,
+  randomized,
+  alphabet,
+  table_count,
+  selector_count,
+  selector,
+  code_length,
+  combined_checksum
 };
 
 struct failure
