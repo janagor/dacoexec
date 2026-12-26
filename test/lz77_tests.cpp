@@ -11,6 +11,7 @@
 #include <dacoexec/detail/lz77/history.hpp>
 #include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
+#include <dacoexec/detail/lz77/pack.hpp>
 #include <dacoexec/detail/lz77/tokens.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
@@ -358,4 +359,19 @@ TEST_CASE("D771 reconstructs overlapping matches from plaintext and checks both 
         == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::match_length, length_bit });
   CHECK(count == window);
   CHECK(scratch == before);
+}
+
+TEST_CASE("lz77 packs exact and undersized candidate buffers against independent byte layouts", "[lz77]")
+{
+  constexpr std::size_t trials = 65;
+  for (std::size_t i = 1; i < trials; ++i) {
+    bytes plain(i);
+    for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
+    auto const expected = dacoexec::detail::lz77::encode_tokens(plain);
+    bytes actual(expected.size(), std::byte{ 0xff });
+    REQUIRE(dacoexec::detail::lz77::pack(plain, actual) == expected.size());
+    REQUIRE(actual == expected);
+    CHECK(dacoexec::test::valid_body<dacoexec::detail::lz77::packed_body>(actual, plain.size()) == plain);
+    REQUIRE(dacoexec::detail::lz77::pack(plain, std::span(actual).first(actual.size() - 1)) == 0);
+  }
 }
