@@ -209,6 +209,8 @@ struct marker_receiver
 
   auto set_error(std::exception_ptr error) const noexcept -> void { completion_.set_error(std::move(error)); }
 
+  auto set_error(dacoexec::failure error) const noexcept -> void { completion_.set_error(error); }
+
   auto set_stopped() const noexcept -> void { completion_.set_stopped(); }
 };
 
@@ -234,7 +236,14 @@ struct environment_scheduler
 struct integer_source
 {
   using input_type = std::size_t;
-  using result_type = std::size_t;
+
+  struct result_type
+  {
+    std::size_t value_ = 0;
+    std::optional<dacoexec::failure> diagnostic_{};
+  };
+
+  std::optional<dacoexec::failure> diagnostic_{};
   std::size_t count_;
   std::vector<std::size_t> *committed_;
   std::atomic<std::size_t> *acquired_;
@@ -249,7 +258,7 @@ struct integer_source
     return cursor_++;
   }
 
-  auto commit(std::size_t value) const -> void { committed_->push_back(value); }
+  auto commit(result_type const &item) const -> void { committed_->push_back(item.value_); }
 
   [[nodiscard]] auto finish() const -> std::size_t { return committed_->size(); }
 };
@@ -683,19 +692,20 @@ TEST_CASE("Cancellation between batches prevents further acquisition", "[executi
     using input_type = integer_source::input_type;
     using result_type = integer_source::result_type;
     integer_source source_;
+    std::optional<dacoexec::failure> diagnostic_{};
     stdexec::inplace_stop_source *stop_;
 
     auto initialize() -> void { source_.initialize(); }
 
     [[nodiscard]] auto next() -> std::optional<input_type> { return source_.next(); }
 
-    auto commit(std::size_t value) const -> void
+    auto commit(result_type const &value) const -> void
     {
       source_.commit(value);
       if (source_.committed_->size() == batch_size) { stop_->request_stop(); }
     }
 
-    [[nodiscard]] auto finish() const -> result_type { return source_.finish(); }
+    [[nodiscard]] auto finish() const -> std::size_t { return source_.finish(); }
   };
 
   std::atomic<std::size_t> acquired{ 0 };
@@ -747,7 +757,14 @@ TEST_CASE("Encoded results are released before acquiring the next batch", "[exec
   struct source
   {
     using input_type = std::size_t;
-    using result_type = result;
+
+    struct result_type
+    {
+      result value_;
+      std::optional<dacoexec::failure> diagnostic_{};
+    };
+
+    std::optional<dacoexec::failure> diagnostic_{};
     std::vector<std::weak_ptr<std::size_t>> *previous_;
     bool *released_;
     std::size_t cursor_ = 0;
@@ -763,7 +780,7 @@ TEST_CASE("Encoded results are released before acquiring the next batch", "[exec
       return cursor_++;
     }
 
-    auto commit([[maybe_unused]] result const &value) const -> void {}
+    auto commit([[maybe_unused]] result_type const &value) const -> void {}
 
     [[nodiscard]] auto finish() const -> bool { return *released_; }
   };
@@ -993,12 +1010,13 @@ TEST_CASE("Finish failure delivers one error to a destructive receiver", "[execu
     using input_type = integer_source::input_type;
     using result_type = integer_source::result_type;
     integer_source source_;
+    std::optional<dacoexec::failure> diagnostic_{};
 
     auto initialize() -> void { source_.initialize(); }
 
     [[nodiscard]] auto next() -> std::optional<input_type> { return source_.next(); }
 
-    auto commit(std::size_t value) const -> void { source_.commit(value); }
+    auto commit(result_type const &value) const -> void { source_.commit(value); }
 
     [[nodiscard]] static auto finish() -> std::size_t { throw std::runtime_error("finish failed"); }
   };
@@ -1438,25 +1456,28 @@ TEST_CASE("Parallel ANS rejects unknown coders before writing", "[ans][tans][exe
   reject({ .block_size_ = 0 }, dacoexec::errc::invalid_argument);
 }
 
-TEST_CASE("Structured worker errors survive exception pointer completion", "[execution][error]")
+TEST_CASE("Structured worker errors keep their field and position on the typed channel", "[execution][error]")
 {
   exec::static_thread_pool pool{ batch_size };
   std::vector<std::size_t> committed;
-  auto process = [](std::size_t) -> std::size_t {
-    throw dacoexec::exception(dacoexec::errc::invalid_payload, "worker payload");
-  };
+  constexpr dacoexec::failure expected{ dacoexec::errc::invalid_payload, dacoexec::field::body, 168 };
+  auto process = [expected](std::size_t) -> integer_source::result_type { return { .diagnostic_ = expected }; };
   std::atomic<std::size_t> acquired{ 0 };
   auto sender = dacoexec::detail::execution::ordered_parallel_on(pool.get_scheduler(),
     integer_source{ .count_ = 1, .committed_ = &committed, .acquired_ = &acquired },
     process,
     batch_size);
-  try {
-    static_cast<void>(stdexec::sync_wait(std::move(sender)));
-    FAIL("Expected worker error");
-  } catch (dacoexec::exception const &error) {
-    CHECK(error.code() == dacoexec::errc::invalid_payload);
-    CHECK(std::string(error.what()).find("worker payload") != std::string::npos);
-  }
+  std::optional<dacoexec::failure> seen;
+  auto handle = [&seen](auto const &reason) -> std::size_t {
+    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+      seen = reason;
+    } else {
+      std::rethrow_exception(reason);
+    }
+    return 0;
+  };
+  REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
+  CHECK(seen == expected);
   CHECK(committed.empty());
 }
 
@@ -1466,8 +1487,7 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
     constexpr std::size_t capacity = 2;
     vector_sink archive;
     bytes const input(block_size * (capacity + 1), std::byte{ 'A' });
-    constexpr bool checked = std::is_same_v<Format, dacoexec::detail::huffman::batch_format>;
-    if constexpr (checked) {
+    if constexpr (std::is_same_v<Format, dacoexec::detail::huffman::batch_format>) {
       static_cast<void>(
         dacoexec::test::encode_checked(input, archive, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
     } else {

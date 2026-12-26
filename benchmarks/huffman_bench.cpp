@@ -307,11 +307,18 @@ auto bm_ans_compress_parallel(benchmark::State &state) -> void
   metrics(state, input.size(), reference_size);
 }
 
-// Same frequency-counting workload directly and through the public ordered sender.
+// Same frequency-counting workload directly and through the ordered sender.
 struct frequency_source
 {
   using input_type = std::span<std::byte const>;
-  using result_type = dacoexec::detail::model::frequency_table;
+
+  struct result_type
+  {
+    dacoexec::detail::model::frequency_table counts_;
+    std::optional<dacoexec::failure> diagnostic_{};
+  };
+
+  std::optional<dacoexec::failure> diagnostic_{};
   std::span<std::byte const> input_;
   std::size_t block_size_;
   std::uint64_t committed_ = 0;
@@ -328,7 +335,7 @@ struct frequency_source
 
   auto commit(result_type const &frequencies) -> void
   {
-    for (auto count : frequencies) { committed_ += count; }
+    for (auto count : frequencies.counts_) { committed_ += count; }
   }
 
   [[nodiscard]] auto finish() const -> std::uint64_t { return committed_; }
@@ -339,8 +346,8 @@ auto bm_huffman_scheduling_overhead(benchmark::State &state) -> void
   auto const input = fixture(state, fixtures::stream_size);
   auto const block_size = static_cast<std::size_t>(state.range(block_parameter));
   exec::static_thread_pool pool{ static_cast<std::uint32_t>(state.range(workers_parameter)) };
-  auto process = [](std::span<std::byte const> block) -> dacoexec::detail::model::frequency_table {
-    return dacoexec::test::entropy::count(block);
+  auto process = [](std::span<std::byte const> block) -> frequency_source::result_type {
+    return { .counts_ = dacoexec::test::entropy::count(block) };
   };
   for (auto iteration : state) {
     static_cast<void>(iteration);

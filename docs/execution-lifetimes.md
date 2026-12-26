@@ -64,6 +64,12 @@ Custom schedulers must likewise permit their operation state to be destroyed
 inside a terminal receiver invocation. The executor forwards the original
 receiver environment to the batch operation, including its cancellation token.
 
+DHF1, DAC1 and DAN1 use one completion contract for both directions.
+Each source and worker result carries an optional codec diagnostic.
+A diagnostic reaches `set_error(failure)` with its original field and
+position. Host exceptions use `set_error(std::exception_ptr)`.
+Cancellation uses `set_stopped()`.
+
 Internal failure skips indices that have not begun processing and drains
 running siblings without requesting sibling cancellation. Scheduling or
 connecting a batch can fail before any of its indices run; earlier batches

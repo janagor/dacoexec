@@ -18,7 +18,8 @@ inline constexpr std::size_t default_max_in_flight = 4;
  *
  * Returns a lazy, single-use sender owning scheduler, source, and process.
  * Source defines input_type/result_type and initialize(), next(), commit(T),
- * finish(); next() yields optional<input_type>, finish() supplies the result.
+ * finish(). next() yields optional<input_type> and finish() supplies the result.
+ * Source and result_type expose diagnostic_ as an optional failure.
  * Inputs are acquired in batches and submitted with parallel bulk execution,
  * then committed in acquisition order. Process is shared and must be safe for
  * concurrent calls.
@@ -30,7 +31,7 @@ inline constexpr std::size_t default_max_in_flight = 4;
  *
  * @param max_in_flight Positive batch capacity; zero reports invalid_argument
  *     through the error channel when started, unless already stopped.
- * @return Sender completing with source.finish()'s value, std::exception_ptr,
+ * @return Sender completing with source.finish()'s value, failure, std::exception_ptr,
  *     or stopped. Execution-context lifetimes must extend through completion.
  */
 template<stdexec::scheduler Scheduler, class Source, class Process>
