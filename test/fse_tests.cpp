@@ -8,6 +8,7 @@
 #include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
+#include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/error.hpp>
@@ -348,4 +349,34 @@ TEST_CASE("DFE1 checks exact EOF on demand and a failed view stays empty", "[fse
   std::ranges::advance(position, dacoexec::test::archive::archive_header);
   CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
   CHECK(encoded.begin() == encoded.end());
+}
+
+TEST_CASE("FSE charges reverse reads in decoding order while retaining absolute wire positions", "[fse]")
+{
+  constexpr std::uint64_t start = 1ULL << 54U;
+  constexpr std::uint64_t octet = 8;
+  constexpr unsigned width = 5;
+  constexpr unsigned first = 19;
+  constexpr unsigned second = 11;
+  constexpr auto bits = second | (first << width) | (1U << (2 * width));
+  bytes const stream{ static_cast<std::byte>(static_cast<unsigned char>(bits)), static_cast<std::byte>(bits >> octet) };
+  payload::reverse_stream reverse;
+  auto logical = start;
+  REQUIRE(reverse.open(stream, logical).has_value());
+  CHECK(logical == start + (2 * octet) - (2 * width));
+  auto const a = reverse.pop(stream, width, logical);
+  REQUIRE(a.value_if());
+  CHECK(*a.value_if() == first);
+  CHECK(reverse.offset() == start + width);
+  CHECK_FALSE(reverse.finish().has_value());
+  auto const b = reverse.pop(stream, width, logical);
+  REQUIRE(b.value_if());
+  CHECK(*b.value_if() == second);
+  CHECK(reverse.offset() == start);
+  CHECK(logical == start + (2 * octet));
+  CHECK(reverse.finish().has_value());
+  auto const missing = reverse.pop(stream, 1, logical);
+  REQUIRE(missing.error_if());
+  CHECK(
+    *missing.error_if() == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::entropy_state, start });
 }
