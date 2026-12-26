@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/lz78/dictionary.hpp>
+#include <dacoexec/detail/lz78/input_dictionary.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz78.hpp>
@@ -16,6 +17,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -338,4 +340,39 @@ TEST_CASE("D781 checks exact EOF on demand and a failed view stays empty", "[lz7
   std::ranges::advance(position, dacoexec::test::archive::archive_header);
   CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
   CHECK(encoded.begin() == encoded.end());
+}
+
+TEST_CASE("D781 indexes complete plaintext slices and rejects duplicates and illegal tails", "[lz78]")
+{
+  payload::input_dictionary table;
+  bytes plain;
+  constexpr std::size_t capacity = 1024;
+  constexpr std::uint64_t position = 168;
+  constexpr auto suffix_bit = position + 16;
+  // All 256 edges from the root, followed by a two-byte phrase.
+  for (unsigned i = 0; i < 256; ++i) {
+    auto const value = static_cast<std::byte>(i);
+    auto const first = table.prepare(0, value, plain, capacity - plain.size(), position);
+    REQUIRE(first.has_value());
+    CHECK(first.value_if()->count_ == 0);
+    plain.push_back(value);
+  }
+  for (auto value : plain) {
+    auto const duplicate = table.prepare(0, value, plain, capacity - plain.size(), position);
+    REQUIRE(duplicate.error_if());
+    CHECK(duplicate.error_if()->bit_offset_ == suffix_bit);
+  }
+  auto const pair = table.prepare(1, byte_a, plain, 2, position);
+  REQUIRE(pair.has_value());
+  REQUIRE(pair.value_if()->start_ == 0);
+  CHECK(pair.value_if()->count_ == 1);
+  plain.insert(plain.end(), { zero, byte_a });
+  constexpr auto index = 257;
+  auto const terminal = table.prepare(index, std::nullopt, plain, 2, position);
+  REQUIRE(terminal.has_value());
+  CHECK(terminal.value_if()->start_ == 256);
+  CHECK(terminal.value_if()->count_ == 2);
+  CHECK_FALSE(table.prepare(index, std::nullopt, plain, 1, position).has_value());
+  CHECK_FALSE(table.prepare(index + 1, std::nullopt, plain, 2, position).has_value());
+  CHECK_FALSE(table.prepare(0, std::nullopt, plain, 1, position).has_value());
 }
