@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/numeric/block.hpp>
+#include <dacoexec/result.hpp>
 #include <limits>
 #include <numeric>
 #include <span>
@@ -41,6 +42,32 @@ template<predictor mode, word Word, std::size_t extent>
     }
   }
   return output;
+}
+
+template<predictor mode, word Word, std::size_t extent>
+[[nodiscard]] constexpr auto restore(std::span<Word, extent> input,
+  std::span<std::remove_const_t<Word>> output) noexcept -> result<void>
+{
+  if (output.size() < input.size()) { return result<void>::fail({ errc::capacity_exceeded, field::output }); }
+  using value = std::remove_const_t<Word>;
+  value previous{};
+  value difference{};
+  std::size_t index = 0;
+  for (auto residual : input) {
+    if constexpr (mode == predictor::exclusive_or) {
+      previous = static_cast<value>(previous ^ residual);
+    } else {
+      if constexpr (mode == predictor::second) {
+        if (index != 0) {
+          difference = static_cast<value>(static_cast<std::uint64_t>(difference) + residual);
+          residual = difference;
+        }
+      }
+      previous = static_cast<value>(static_cast<std::uint64_t>(previous) + residual);
+    }
+    output.subspan(index++).front() = previous;
+  }
+  return result<void>::success();
 }
 
 template<predictor mode, word Word, std::size_t extent>

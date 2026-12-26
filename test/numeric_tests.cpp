@@ -7,8 +7,10 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/numeric/predict.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/numeric.hpp>
+#include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -41,6 +43,20 @@ template<class Word> auto check_predictors() -> void
     CHECK(numeric::inverse_second_differences(std::span(second)) == input);
     CHECK(numeric::xor_previous(std::span(input)) == exclusive_or);
     CHECK(numeric::inverse_xor_previous(std::span(exclusive_or)) == input);
+    namespace impl = dacoexec::detail::numeric;
+    auto restored = second;
+    REQUIRE(impl::restore<impl::predictor::second>(std::span(restored), restored).has_value());
+    CHECK(restored == input);
+    REQUIRE(impl::restore<impl::predictor::first>(std::span(first), restored).has_value());
+    CHECK(restored == input);
+    REQUIRE(impl::restore<impl::predictor::exclusive_or>(std::span(exclusive_or), restored).has_value());
+    CHECK(restored == input);
+    if (count != 0) {
+      auto const small = impl::restore<impl::predictor::first>(std::span(first), std::span(restored).subspan(1));
+      REQUIRE(small.error_if());
+      CHECK(*small.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
+      CHECK(restored == input);
+    }
     if (count == 0) { break; }
   }
 }
