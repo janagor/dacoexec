@@ -10,6 +10,7 @@ foreach(
   header IN
   ITEMS errc
         bwt
+        mtf
         result
         decoder
         trace

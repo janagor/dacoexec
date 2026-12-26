@@ -4,7 +4,9 @@
 #define DACOEXEC_MTF_HPP
 
 #include <cstddef>
+#include <dacoexec/detail/mtf/block.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
+#include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
@@ -20,13 +22,7 @@ namespace dacoexec::mtf {
 }
 
 //! Restore one independently encoded block. Every byte is a valid rank.
-[[nodiscard]] inline auto decode(std::span<std::byte const> ranks) -> std::vector<std::byte>
-{
-  detail::mtf::list symbols;
-  std::vector<std::byte> output;
-  output.reserve(ranks.size());
-  for (auto rank : ranks) { output.push_back(symbols.decode(rank)); }
-  return output;
-}
+[[nodiscard]] inline auto decode(std::span<std::byte const> ranks, std::span<std::byte> output) noexcept -> result<void>
+{ return detail::mtf::map_block<&detail::mtf::list::decode>(ranks, output); }
 }// namespace dacoexec::mtf
 #endif// DACOEXEC_MTF_HPP

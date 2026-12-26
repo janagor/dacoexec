@@ -247,7 +247,9 @@ void transform(benchmark::State &state, view plain, bool bwt, bool inverse)
         }
         restored.write(output);
       } else {
-        restored.write(dacoexec::mtf::decode(block));
+        std::vector<std::byte> output(block.size());
+        if (!dacoexec::mtf::decode(block, output).has_value()) { throw std::logic_error("Invalid rank count"); }
+        restored.write(output);
       }
     }
   };

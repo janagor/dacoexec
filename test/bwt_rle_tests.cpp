@@ -54,7 +54,9 @@ auto check_stages(std::span<std::byte const> plain) -> void
   CHECK(std::ranges::equal(packets, encoded));
   auto const decoded = dacoexec::test::valid_body<dacoexec::detail::rle::packets>(packets, plain.size());
   CHECK(decoded == ranks);
-  CHECK(dacoexec::mtf::decode(decoded) == column);
+  bytes symbols(decoded.size());
+  REQUIRE(dacoexec::mtf::decode(decoded, symbols).has_value());
+  CHECK(symbols == column);
   CHECK(std::ranges::equal(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()), plain));
 }
 }// namespace

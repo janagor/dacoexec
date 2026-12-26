@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
+#include <dacoexec/mtf.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
@@ -22,9 +23,19 @@ inline auto bwt_checks() noexcept -> bool
          && bwt::inverse(column, 1, plain, scratch).has_value() && plain == column;
 }
 
+inline auto mtf_checks() noexcept -> bool
+{
+  std::array ranks{ std::byte{ 2 }, std::byte{}, std::byte{ 2 }, std::byte{ 1 } };
+  auto const small = mtf::decode(ranks, std::span(ranks).first(3));
+  return small.error_if() != nullptr && *small.error_if() == failure{ errc::capacity_exceeded, field::output }
+         && mtf::decode(ranks, ranks).has_value()
+         && ranks == std::array{ std::byte{ 2 }, std::byte{ 2 }, std::byte{ 1 }, std::byte{ 2 } };
+}
+
 inline auto utility_checks() noexcept -> int
 {
   if (!bwt_checks()) { return 101; }
+  if (!mtf_checks()) { return 103; }
   return 0;
 }
 

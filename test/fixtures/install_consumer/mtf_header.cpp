@@ -7,5 +7,7 @@
   using std::byte;
   std::vector<byte> const input{ byte{ 2 }, byte{ 2 }, byte{ 1 }, byte{ 2 } };
   std::vector<byte> const ranks{ byte{ 2 }, byte{ 0 }, byte{ 2 }, byte{ 1 } };
-  return dacoexec::mtf::encode(input) == ranks && dacoexec::mtf::decode(ranks) == input;
+  std::vector<byte> restored(input.size());
+  return dacoexec::mtf::encode(input) == ranks && dacoexec::mtf::decode(ranks, restored).has_value()
+         && restored == input;
 }

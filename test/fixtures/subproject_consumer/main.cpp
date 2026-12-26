@@ -194,7 +194,7 @@ int main()
     auto const outcome = stream.step(gzip_wire, true, plain, 512);
     if (!outcome.has_value() || *outcome.value_if() != dacoexec::step_status::done || plain != input) { return 1; }
   }
-  if (dacoexec::mtf::decode(dacoexec::mtf::encode(input)) != input) { return 1; }
+  if (!dacoexec::mtf::decode(dacoexec::mtf::encode(input), restored).has_value() || restored != input) { return 1; }
   if (dacoexec::numeric::byte_unshuffle(dacoexec::numeric::byte_shuffle(input, 2), 2) != input) { return 1; }
 
   constexpr unsigned byte_bits = 8;

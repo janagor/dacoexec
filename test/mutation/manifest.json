@@ -444,5 +444,12 @@
     "replacement": "primary = row + 1;",
     "assertion": 102,
     "probe": "encoder"
+  },
+  {
+    "name": "MTF exact capacity",
+    "header": "detail/mtf/block.hpp",
+    "pattern": "output.size\\(\\) < input.size\\(\\)",
+    "replacement": "output.size() <= input.size()",
+    "assertion": 103
   }
 ]

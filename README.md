@@ -185,8 +185,8 @@ contract without a shared category provider.
 
 ## Move-to-front transform
 
-`dacoexec::mtf::encode` and `dacoexec::mtf::decode` take a `std::span<std::byte const>`
-and return a `std::vector<std::byte>` of the same size, including for empty input.
+`dacoexec::mtf::decode` restores N ranks in N caller bytes.
+Check for `errc::capacity_exceeded` before using its output.
 Each call starts with bytes 0 through 255 in ascending order. Encoding writes
 the current zero-based rank of each symbol. Decoding selects the symbol at
 that rank. Both operations then move the selected symbol to the front, so an
@@ -198,7 +198,8 @@ immediate repetition has rank zero.
 using std::byte;
 std::vector<byte> input{byte{2}, byte{2}, byte{1}, byte{2}};
 auto ranks = dacoexec::mtf::encode(input);   // 2, 0, 2, 1
-auto restored = dacoexec::mtf::decode(ranks);
+std::vector<byte> restored(input.size());
+auto status = dacoexec::mtf::decode(ranks,restored);
 ```
 
 MTF adds no framing or checksum. Every byte is a valid rank, so callers

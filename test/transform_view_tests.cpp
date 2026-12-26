@@ -86,7 +86,9 @@ TEST_CASE("Byte normalization and MTF accept explicitly convertible proxy refere
   bytes const expected{ std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 } };
   CHECK(collect(source | dv::bytes()) == expected);
   CHECK(collect(source | dv::encode::mtf()) == dacoexec::mtf::encode(expected));
-  CHECK(collect(source | dv::decode::mtf()) == dacoexec::mtf::decode(expected));
+  bytes symbols(expected.size());
+  REQUIRE(dacoexec::mtf::decode(expected, symbols).has_value());
+  CHECK(collect(source | dv::decode::mtf()) == symbols);
 }
 
 TEST_CASE("Byte blocks stage only the requested vectors and preserve the short tail", "[transform-views]")
