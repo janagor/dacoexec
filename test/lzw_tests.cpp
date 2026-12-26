@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -8,6 +9,7 @@
 #include <dacoexec/detail/lzw/codes.hpp>
 #include <dacoexec/detail/lzw/dictionary.hpp>
 #include <dacoexec/detail/lzw/input_dictionary.hpp>
+#include <dacoexec/detail/lzw/input_frame.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/views.hpp>
@@ -115,10 +117,12 @@ auto check_codes(bytes const &plain, bytes const &body) -> void
 {
   CHECK(payload::encode_codes(plain) == body);
   CHECK(payload::decode_codes(body, plain.size()) == plain);
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
 }
 
 auto rejects(bytes const &body, std::size_t size) -> void
 {
+  CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size));
   CHECK_THROWS_MATCHES(
     payload::decode_codes(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
 }
@@ -169,6 +173,7 @@ TEST_CASE("LZW expands a maximal chain and continues using code 4095 after satur
   auto const body = pack(values);
   auto const size = ((depth * (depth + 1)) / 2) + (2 * depth);
   CHECK(payload::decode_codes(body, size) == bytes(size, byte_a));
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(body, size) == bytes(size, byte_a));
   rejects(body, size - 1);
 }
 
