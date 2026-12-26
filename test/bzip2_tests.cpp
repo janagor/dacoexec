@@ -11,6 +11,7 @@
 #include <dacoexec/detail/bzip2/encode.hpp>
 #include <dacoexec/detail/bzip2/forward.hpp>
 #include <dacoexec/detail/bzip2/input_bits.hpp>
+#include <dacoexec/detail/bzip2/input_map.hpp>
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
@@ -567,4 +568,38 @@ TEST_CASE("bzip2 builds the forward permutation in unaligned slices and replays 
   check("AAAA", "");
   check(std::string(5, '\xff'), std::string(259, '\xff'));
   check(std::string(5000, 'A'), std::string(69000, 'A'));
+}
+
+TEST_CASE("bzip2 selector ranks refer to the current table order", "[bzip2]")
+{
+  using namespace dacoexec;
+  auto const decode = [](unsigned char unary) -> result<void> {
+    // Groups 0 and 15, bytes 0 and 255, three tables and three selectors.
+    std::array<unsigned char, 9> const bytes_in{
+      0x80, 1, 0x80, 0, 0, 1, 0x60, 0, static_cast<unsigned char>(0xc0U | unary)
+    };
+    std::array<std::byte, 3> selectors{};
+    detail::codec::session state;
+    state.reset();
+    REQUIRE(state.begin(bytes_in.size(), true, 1).has_value());
+    detail::codec::step_io pages{ .state_ = state, .input_ = std::as_bytes(std::span(bytes_in)), .output_ = {} };
+    impl::input_bits bits;
+    impl::input_map map;
+    for (;;) {
+      REQUIRE(bits.take(pages, map.wanted()).has_value());
+      auto const parsed = map.accept(bits, selectors);
+      if (auto const *error = parsed.error_if()) { return result<void>::fail(*error); }
+      if (*parsed.value_if()) { break; }
+    }
+    CHECK(map.tables() == 3);
+    CHECK(map.selectors() == 3);
+    CHECK(map.symbols().size_ == 2);
+    CHECK(map.symbols().bytes_.at(1) == std::byte{ 255 });
+    CHECK(selectors == std::array<std::byte, 3>{ std::byte{ 2 }, std::byte{ 0 }, std::byte{ 0 } });
+    return result<void>::success();
+  };
+  CHECK(decode(0x34).has_value());// 110 10 0
+  auto const bad = decode(0x38);// 111
+  REQUIRE(bad.error_if());
+  CHECK(*bad.error_if() == failure{ errc::invalid_payload, field::selector, 66 });
 }
