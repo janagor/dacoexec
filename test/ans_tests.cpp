@@ -7,6 +7,7 @@
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/input_frame.hpp>
 #include <dacoexec/detail/ans/metadata.hpp>
+#include <dacoexec/detail/ans/parallel_decoder.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
@@ -624,4 +625,48 @@ TEST_CASE("DAN1 mixed profiles dispatch and verify independently at every split"
   CHECK(*status.value_if() == dacoexec::step_status::done);
   CHECK(output == expected);
   CHECK(decoder.progress().frames_ == 5);
+}
+
+TEST_CASE("DAN1 ordered workers preflight entropy headers before allocating plaintext", "[ans][wire]")
+{
+  namespace impl = dacoexec::detail::ans;
+  using coder = dacoexec::ans::entropy_coder;
+
+  struct destination
+  {
+    std::vector<std::byte> bytes_;
+
+    void write(std::span<std::byte const> &page) { bytes_.insert(bytes_.end(), page.begin(), page.end()); }
+  };
+
+  for (auto selected : { coder::rans, coder::rans4, coder::tans }) {
+    std::vector<std::byte> const plain(1024, std::byte{ 1 });
+    auto archive = dacoexec::ans::compress(plain, { .coder_ = selected });
+    for (auto offset : { 0U, 21U, 30U }) {
+      auto damaged = archive;
+      if (offset != 0) { damaged.at(offset) = std::byte{ 255 }; }
+      auto wire = std::span<std::byte const>(damaged);
+      destination output;
+      impl::batch_source<decltype(wire), destination> source{ wire, &output, {} };
+      source.initialize();
+      while (auto frame = source.next()) {
+        auto block = impl::batch_worker{}(std::move(*frame));
+        if (offset == 0) {
+          REQUIRE_FALSE(block.diagnostic_);
+          source.commit(std::move(block));
+        } else {
+          CHECK(block.bytes_.empty());
+          CHECK(block.diagnostic_
+                == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::entropy_state, 216 });
+        }
+      }
+      if (offset == 21) {
+        CHECK(source.diagnostic_
+              == dacoexec::failure{ dacoexec::errc::invalid_frame, dacoexec::field::normalized_counts, 168 });
+      } else {
+        CHECK_FALSE(source.diagnostic_);
+      }
+      CHECK(output.bytes_ == (offset == 0 ? plain : std::vector<std::byte>{}));
+    }
+  }
 }
