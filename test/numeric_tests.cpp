@@ -228,6 +228,9 @@ auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -
     }
   }
   CHECK(numeric::byte_shuffle(input, width) == columns);
+  bytes byte_restored(input.size());
+  REQUIRE(dacoexec::detail::numeric::byte_planes<true>(input, width, byte_restored).has_value());
+  CHECK(byte_restored == rows);
   CHECK(numeric::byte_unshuffle(input, width) == rows);
   CHECK(numeric::bit_shuffle(input, width) == planes);
   CHECK(numeric::bit_unshuffle(input, width) == elements);

@@ -29,23 +29,33 @@ inline auto check_layout(std::size_t size, std::size_t width) -> void
 }
 
 template<bool inverse>
-[[nodiscard]] auto byte_planes(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+[[nodiscard]] auto
+  byte_planes(std::span<std::byte const> input, std::size_t width, std::span<std::byte> output) noexcept -> result<void>
 {
-  check_layout(input.size(), width);
-  std::vector<std::byte> output(input.size());
+  auto const checked = layout(input.size(), width, output.size());
+  if (!checked.has_value()) { return checked; }
   auto const count = input.size() / width;
   std::size_t plane = 0;
   for (std::size_t position = 0; position < width; ++position) {
     for (std::size_t element = 0; element < count; ++element) {
       auto const offset = (element * width) + position;
       if constexpr (inverse) {
-        output.at(offset) = input.subspan(plane).front();
+        output.subspan(offset).front() = input.subspan(plane).front();
       } else {
-        output.at(plane) = input.subspan(offset).front();
+        output.subspan(plane).front() = input.subspan(offset).front();
       }
       ++plane;
     }
   }
+  return checked;
+}
+
+template<bool inverse>
+[[nodiscard]] auto byte_planes(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
+{
+  check_layout(input.size(), width);
+  std::vector<std::byte> output(input.size());
+  static_cast<void>(byte_planes<inverse>(input, width, output));
   return output;
 }
 
