@@ -7,6 +7,7 @@
 #include <dacoexec/detail/arithmetic/range/code.hpp>
 #include <dacoexec/detail/arithmetic/range/decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/encoder.hpp>
+#include <dacoexec/detail/arithmetic/range/writer.hpp>
 #include <dacoexec/result.hpp>
 #include <initializer_list>
 #include <limits>
@@ -112,7 +113,17 @@ TEST_CASE("Range engine golden payloads", "[arithmetic][range]")
   // Serialize low big endian in (normalization count + 5) bytes at the end.
   auto check = [](std::span<interval const> intervals, std::vector<std::byte> const &expected) {
     REQUIRE(encode(intervals) == expected);
-    REQUIRE(encode(intervals) == expected);
+    for (auto count : { expected.size(), expected.size() - 1 }) {
+      arithmetic::range_writer bounded({}, count);
+      for (auto const &part : intervals) {
+        REQUIRE(bounded.encode(part.cumulative_, part.frequency_, part.total_).has_value());
+      }
+      std::vector<std::byte> actual;
+      REQUIRE(bounded.finish(actual).has_value());
+      CHECK(std::ranges::equal(actual, std::span(expected).first(count)));
+      CHECK_FALSE(bounded.finish(actual).has_value());
+      CHECK_FALSE(bounded.encode(0, 1, 1).has_value());
+    }
     check_intervals(intervals, expected);
   };
   check({}, bytes({ 0, 0, 0, 0, 0 }));
