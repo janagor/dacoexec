@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/binary/decoder.hpp>
 #include <dacoexec/detail/arithmetic/binary/encoder.hpp>
+#include <dacoexec/detail/arithmetic/binary/writer.hpp>
 #include <initializer_list>
 #include <iterator>
 #include <limits>
@@ -257,6 +258,34 @@ TEST_CASE("Binary arithmetic checks exact termination and rejects truncation", "
   arithmetic::binary_arithmetic_decoder late(payload);
   for (unsigned index = 0; index < 4; ++index) { static_cast<void>(late.decode({ 1, 1 })); }
   REQUIRE_THROWS_MATCHES(late.finish(), dacoexec::exception, invalid);
+}
+
+TEST_CASE("DAC1 binary writer preserves E1 E2 E3 bytes up to the RAW threshold", "[arithmetic][binary]")
+{
+  std::mt19937 random{ 55 };
+  std::vector<unsigned> bits;
+  for (auto count : { 0U, 1U, 7U, 8U, 255U, 4096U }) {
+    while (bits.size() < count) { bits.push_back(static_cast<unsigned>(random() & 1U)); }
+    for (auto model :
+      { binary_model{ 1, 1 }, binary_model{ 3, 5 }, binary_model{ 1, 65535 }, binary_model{ 65535, 1 } }) {
+      auto const expected = encode(bits, model);
+      for (auto limit :
+        { std::size_t{ 0 }, std::size_t{ 1 }, expected.size() - 1, expected.size(), expected.size() + 1 }) {
+        arithmetic::binary_writer writer({}, limit);
+        for (auto bit : bits) {
+          if (writer.full()) { break; }
+          REQUIRE(writer.encode(bit != 0, model).has_value());
+        }
+        std::vector<std::byte> output;
+        REQUIRE(writer.finish(output).has_value());
+        REQUIRE(std::ranges::equal(output, std::span(expected).first(std::min(expected.size(), limit))));
+        CHECK(writer.finish(output).error_if()->code_ == dacoexec::errc::invalid_state);
+        CHECK(writer.encode(false, model).error_if()->code_ == dacoexec::errc::invalid_state);
+      }
+    }
+  }
+  arithmetic::binary_writer writer;
+  CHECK(writer.encode(false, { 0, 1 }).error_if()->code_ == dacoexec::errc::invalid_argument);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
