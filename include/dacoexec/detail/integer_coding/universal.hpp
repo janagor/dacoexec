@@ -14,15 +14,6 @@
 
 namespace dacoexec::detail::integer_coding {
 
-// F2 through F93 fit. Stop before computing F94.
-inline constexpr std::size_t weight_count = 92;
-inline constexpr auto weights = []() -> std::array<std::uint64_t, weight_count> {
-  std::array<std::uint64_t, weight_count> result{ 1, 2 };
-  for (std::size_t i = 2; i < weight_count; ++i) { result.at(i) = result.at(i - 1) + result.at(i - 2); }
-  return result;
-}();
-static_assert(UINT64_MAX - weights.back() < weights.at(weights.size() - 2));
-
 template<bit_output Writer> constexpr auto write_fibonacci(Writer &out, std::uint64_t value) -> void
 {
   if (value == 0) { throw exception(errc::invalid_argument, "Fibonacci requires a positive integer"); }

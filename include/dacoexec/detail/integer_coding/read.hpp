@@ -124,5 +124,27 @@ struct golomb_parts
   return number::success((quotient << order) | *low.value_if());
 }
 
+[[nodiscard]] constexpr auto read_fibonacci(bit::input &reader) noexcept -> number
+{
+  std::uint64_t value = 0;
+  bool previous = false;
+  for (auto weight : weights) {
+    auto const digit = reader.read_bit();
+    if (!digit.has_value()) { return number::fail(*digit.error_if()); }
+    if (*digit.value_if()) {
+      if (previous) { return number::success(value); }
+      if (weight > UINT64_MAX - value) { return overflow(reader.bit_offset() - 1); }
+      value += weight;
+    }
+    previous = *digit.value_if();
+  }
+  if (previous) {
+    auto const end = reader.read_bit();
+    if (!end.has_value()) { return number::fail(*end.error_if()); }
+    if (*end.value_if()) { return number::success(value); }
+  }
+  return overflow(reader.bit_offset() - 1);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
