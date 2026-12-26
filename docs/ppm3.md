@@ -60,3 +60,15 @@ suffixes of 256 symbols each.
 
 See the [independent reference fixtures](../test/fixtures/models/README.md)
 for both profiles and mixed frames.
+
+## Encoder workspace
+
+The current vector and stream writers select a profile before staging
+input, build an ordered map of triples, then buffer the entire range
+candidate. The checked encoder can share the radix tree and use the same
+two suffix policies as the decoder. Reserve the decoder workspace with
+B staged input bytes in place of plaintext, plus at most B bytes for a
+candidate. A full reference candidate can use at most 10N + 5 bytes
+for five intervals of at most two normalization shifts each and the
+five-byte flush. Check both profiles against independent interval traces
+across rescaling and freezing.
