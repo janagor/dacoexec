@@ -9,6 +9,7 @@
 #include <dacoexec/detail/lzw/dictionary.hpp>
 #include <dacoexec/detail/lzw/input_dictionary.hpp>
 #include <dacoexec/detail/lzw/input_frame.hpp>
+#include <dacoexec/detail/lzw/pack.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/lzw_decoder.hpp>
@@ -310,4 +311,19 @@ TEST_CASE("DLW1 dictionary expands the independent string parse across saturatio
   CHECK(produced == 3);
   CHECK(scratch.at(1) == byte_a);
   CHECK(scratch.at(2) == byte_a);
+}
+
+TEST_CASE("lzw packs exact and undersized candidate buffers against independent byte layouts", "[lzw]")
+{
+  constexpr std::size_t trials = 65;
+  for (std::size_t i = 1; i < trials; ++i) {
+    bytes plain(i);
+    for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
+    auto const expected = dacoexec::detail::lzw::encode_codes(plain);
+    bytes actual(expected.size(), std::byte{ 0xff });
+    REQUIRE(dacoexec::detail::lzw::pack(plain, actual) == expected.size());
+    REQUIRE(actual == expected);
+    CHECK(dacoexec::test::valid_body<dacoexec::detail::lzw::packed_body>(actual, plain.size()) == plain);
+    REQUIRE(dacoexec::detail::lzw::pack(plain, std::span(actual).first(actual.size() - 1)) == 0);
+  }
 }
