@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/host_io.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_contract.hpp"
 #include "support/lz_schedules.hpp"
@@ -13,6 +14,7 @@
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/input_descriptor.hpp>
 #include <dacoexec/detail/lz4/input_stream.hpp>
+#include <dacoexec/detail/lz4/output_stream.hpp>
 #include <dacoexec/detail/lz4/stream.hpp>
 #include <dacoexec/detail/lz4/xxh32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -418,4 +420,28 @@ TEST_CASE("LZ4 damaged raw and framed sequences are independent of page splits",
   check_lz_splits<wrapped::block_decoder>(
     wrapped::compress_block(input), { .max_output_bytes_ = input.size() }, raw_error);
   check_lz_splits<wrapped::decoder>(wrapped::compress(input), { .max_output_bytes_ = input.size() }, framed_error);
+}
+
+TEST_CASE("LZ4 checked frame writer agrees on storage and checksums", "[lz4]")
+{
+  struct controls
+  {
+    std::size_t block_size_;
+    std::size_t max_input_bytes_;
+    std::size_t max_output_bytes_;
+  };
+
+  auto const maximum = impl::maxima.front();
+  for (auto size : { std::size_t{ 0 }, std::size_t{ 1 }, maximum, maximum + 1 }) {
+    bytes const input(size, std::byte{ 1 });
+    auto const expected = pack(input);
+    bytes actual(expected.size());
+    dacoexec::test::page_source read{ .remaining_ = input };
+    dacoexec::test::bounded_sink write{ .storage_ = actual };
+    auto const status = impl::write_frame(read, write, controls{ maximum, size, expected.size() }, {});
+    REQUIRE(status.value_if());
+    CHECK(status.value_if()->blocks_ == (size + maximum - 1) / maximum);
+    CHECK(status.value_if()->frames_ == 1);
+    CHECK(actual == expected);
+  }
 }
