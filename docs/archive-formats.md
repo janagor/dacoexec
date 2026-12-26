@@ -99,7 +99,7 @@ configured limits.
   side, and data frames only. Counters use checked 64-bit arithmetic.
 
 [DRL1](rle.md), [DHF1](dhf1.md), [DAH1](adaptive_huffman.md),
-[D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md) and [DLW1](lzw.md)
+[D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md), [DLW1](lzw.md) and [DBR1](bwt_rle.md)
 use the [strict decoder](strict-decoding.md) and
 [native encoder](encoding.md). The decoder reports failures and progress
 through the step API. It checks both sizes and the remaining output budget
@@ -107,7 +107,7 @@ before reading any body bytes. The encoder reports declared I/O failures
 and byte limits through its result. Require `encode_status::complete`
 before publishing an archive.
 
-DAN1, DAC1, DBR1, DPP1, DCR1, DPC1 and DFE1 report
+DAN1, DAC1, DPP1, DCR1, DPC1 and DFE1 report
 [structured errors](../include/dacoexec/error.hpp) through
 `dacoexec::exception`. Host callbacks and allocating operations can
 propagate exceptions.
@@ -115,7 +115,7 @@ propagate exceptions.
 | Condition | `dacoexec::errc` |
 | --- | --- |
 | Invalid options, including zero block or frame size | `invalid_argument` |
-| Strict decoder scratch shorter than the configured frame limit | `capacity_exceeded` |
+| Strict decoder scratch shorter than the required workspace | `capacity_exceeded` |
 | Unsupported coder selector | `unsupported_coder` |
 | Bad magic, nonzero flags or reserved bytes, or data after END | `invalid_archive` |
 | Short archive read, including missing or partial END | `truncated_archive` |
@@ -129,9 +129,10 @@ propagate exceptions.
 
 ## Sequential working memory
 
-For the seven strict decoders listed above, budget one fixed
-[decoder object](strict-decoding.md#storage) and caller-owned plaintext
-scratch of at least `max_frame_size_` bytes. Choose this limit to cover
+For the strict decoders listed above, budget one fixed
+[decoder object](strict-decoding.md#storage) and caller-owned
+scratch of `decoder::workspace_size(max_frame_size_)` bytes. DBR1 requires
+six times this frame limit. The earlier seven require the limit itself. Choose this limit to cover
 both N and P in every frame, including expanded compressed bodies where
 P exceeds N. The decoder consumes the body incrementally and verifies
 plaintext in that same scratch. It allocates no separate payload buffer.

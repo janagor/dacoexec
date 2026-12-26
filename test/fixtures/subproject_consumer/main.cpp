@@ -92,7 +92,13 @@ int main()
       return 1;
     }
   }
-  if (!decode_fixture<dacoexec::bwt_rle::decoder>(dacoexec::bwt_rle::compress(input), input)) { return 1; }
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::bwt_rle::encode_options{}).has_value()
+        || !decode_fixture<dacoexec::bwt_rle::decoder>(wire, input)) {
+      return 1;
+    }
+  }
   if (dacoexec::ppm::decompress(dacoexec::ppm::compress(input)) != input) { return 1; }
   if (dacoexec::fse::decompress(dacoexec::fse::compress(input)) != input) { return 1; }
   {

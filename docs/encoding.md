@@ -12,6 +12,7 @@ only during its callback.
 | `lzss` | `<dacoexec/lzss.hpp>` | 1048576 | 16777216 | `frames_` |
 | `lz78` | `<dacoexec/lz78.hpp>` | 1048576 | 16777216 | `frames_` |
 | `lzw` | `<dacoexec/lzw.hpp>` | 1048576 | 16777216 | `frames_` |
+| `bwt_rle` | `<dacoexec/bwt_rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |

@@ -10,6 +10,8 @@ dacoexec compress --algorithm bwt-rle --block-size 65536 input.bin output.dbr
 dacoexec decompress --max-output-size 1048576 output.dbr restored.bin
 ```
 
+Use [native encoding](encoding.md) with `bwt_rle::encode` and
+`bwt_rle::encode_options` from `<dacoexec/bwt_rle.hpp>`.
 Use [strict decoding](strict-decoding.md) with `bwt_rle::decoder` in
 `<dacoexec/bwt_rle_decoder.hpp>`. Each frame passes its CRC check
 before publication. Earlier frames survive later errors. Supply END
@@ -61,7 +63,7 @@ ff 00 00 00 00 00 00 00 00 00 00 00 00
 
 ## Bounds and memory
 
-`stream_options::block_size_` defaults to 1 MiB and
+`encode_options::block_size_` defaults to 1 MiB and
 `limits::max_frame_size_` to 16 MiB. Both accept 1 byte through
 16 MiB. N and P must each be positive and within the frame limit before
 the decoder reads the body. The remaining `max_output_bytes_` must
@@ -70,10 +72,8 @@ an empty archive.
 
 ### Encoder workspace
 
-The range, stream and view writers currently rely on throwing BWT size
-and packet capacity checks. Validate block size before sorting. Pass the
-checked packet writer the four-byte primary row as its prefix, then use
-the native frame writer to compare the entire candidate to RAW.
+The writer checks block size before sorting. The packet writer includes
+the four-byte primary row when comparing the entire candidate to RAW.
 
 For block limit B and input size N ≤ B, allow
 **B + C(B) + max(12N + 4 × max(N, 256), 5N) + O(1)** bytes of requested

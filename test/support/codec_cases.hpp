@@ -119,9 +119,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     lzw::encode_options{});
   visit("bwt-rle",
     "DBR1",
-    bwt_rle::compress_stream<Source &, WireSink &>,
+    encode_checked<bwt_rle::encode_options, Source, WireSink>,
     archive_reader<bwt_rle::decoder>{},
-    bwt_rle::stream_options{});
+    bwt_rle::encode_options{});
   visit("ppm",
     "DPP1",
     ppm::compress_stream<Source &, WireSink &>,

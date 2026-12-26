@@ -1,4 +1,5 @@
 #include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
@@ -162,6 +163,24 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::lzw::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_lzw;
+    }
+  }
+  {
+    // Independent DBR1 repeat frame, including a zero-filled END.
+    constexpr int incorrect_bwt_rle = 115;
+    // clang-format off
+    constexpr std::array<unsigned char, 42> expected{
+      0x44, 0x42, 0x52, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x09, 0x00, 0x00,
+      0x00, 0x08, 0x00, 0x00, 0x00, 0x89, 0xc0, 0x75, 0x33, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x41, 0x85, 0x00, 0xff
+    };
+    // clang-format on
+    std::array<std::byte, 9> plain{};
+    plain.fill(repeat);
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::bwt_rle::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_bwt_rle;
     }
   }
   return 0;

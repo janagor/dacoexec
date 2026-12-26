@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <dacoexec/detail/rle/packet_reader.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
@@ -47,36 +46,6 @@ namespace dacoexec::detail::rle {
   return result<void>::success();
 }
 
-// The unconverted BWT-RLE archive still exposes its throwing interface.
-[[nodiscard]] inline auto encode_prefixed_packets(std::span<std::byte const> input, std::span<std::byte const> prefix)
-  -> std::vector<std::byte>
-{
-  std::vector<std::byte> output;
-  auto const encoded = build_packets(input, prefix, output);
-  if (auto const *error = encoded.error_if()) { throw exception(error->code_, "RLE packet buffer too large"); }
-  return output;
-}
-
-[[nodiscard]] inline auto encode_packets(std::span<std::byte const> input) -> std::vector<std::byte>
-{ return encode_prefixed_packets(input, {}); }
-
-// The caller limits the declared size before decoding. No packet may expand past it.
-[[nodiscard]] inline auto decode_packets(std::span<std::byte const> input, std::size_t size) -> std::vector<std::byte>
-{
-  std::vector<std::byte> output(size);
-  auto remaining = std::span(output);
-  packet_reader packet;
-  while (!input.empty()) {
-    auto const status = packet.start(input.front(), input.size() - 1, remaining.size());
-    if (auto const *error = status.error_if()) { throw exception(error->code_, "Invalid RLE packet length"); }
-    input = input.subspan(1);
-    auto const consumed = packet.required(input.size());
-    remaining = remaining.subspan(packet.expand(input.first(consumed), remaining));
-    input = input.subspan(consumed);
-  }
-  if (!remaining.empty()) { throw exception(errc::invalid_payload, "Short RLE output"); }
-  return output;
-}
 }// namespace dacoexec::detail::rle
 
 #endif// DACOEXEC_RLE_PACKETS_HPP

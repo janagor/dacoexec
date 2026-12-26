@@ -122,7 +122,7 @@ first. The candidate for `AAA` is `04 11 00`, a tie that selects RAW.
 Each frame starts with 256 literals and freezes at 4096 entries.
 DLW1 uses the same block limits as DRL1 and requires a DLW1 reader.
 
-For block sorting use `dacoexec::bwt_rle::compress` and
+For block sorting use `dacoexec::bwt_rle::encode` and
 `dacoexec::bwt_rle::decoder`. [DBR1](docs/bwt_rle.md) stores a four-byte
 primary row followed by RLE packets of move-to-front ranks from the BWT
 last column. Nine ASCII A bytes give `00 00 00 00 00 41 85 00` in hex.
@@ -147,14 +147,14 @@ single-pass ranges. As with standard C++20 adaptors, move a move-only
 view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, raw DEFLATE, zlib and gzip,
+For DHF1, DAH1, DRL1, D771, DSS1, D781, DLW1, DBR1, raw DEFLATE, zlib and gzip,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
 [strict decoder](docs/strict-decoding.md#strict-headers-and-capability-checks)
 with input and output spans. The [step loop](docs/rle.md) shows how to
-supply new pages, handle failures and check completion. For the seven
-native archives, supply scratch of at least `max_frame_size_` bytes.
+supply new pages, handle failures and check completion. For native
+archives, supply `decoder::workspace_size(max_frame_size_)` bytes.
 Choose a limit that accommodates both plaintext and payload sizes in
 each frame.
 
@@ -302,7 +302,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 
 The `views::encode` and `views::decode` namespaces both offer
 `ans(options)`, `arithmetic(options)`,
-`bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
+`ppm(options)` and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 

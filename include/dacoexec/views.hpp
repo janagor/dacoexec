@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
@@ -84,14 +83,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_ }
-    };
-  }
-
-  //! Produces a DBR1 archive with independent block transforms.
-  [[nodiscard]] inline auto bwt_rle(::dacoexec::bwt_rle::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::bwt_rle::stream_format>{
-      { .block_size_ = options.block_size_ }
     };
   }
 

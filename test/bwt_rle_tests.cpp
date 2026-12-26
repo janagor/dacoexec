@@ -1,6 +1,7 @@
 #include "archive_contract.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -10,8 +11,8 @@
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
-#include <dacoexec/detail/bwt_rle/payload.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -35,18 +36,19 @@ auto check_stages(std::span<std::byte const> plain) -> void
 {
   auto const block = dacoexec::bwt::transform(plain);
   auto const ranks = dacoexec::mtf::encode(block.last_column_);
-  auto const body = payload::encode_payload(plain);
   payload::candidate candidate;
   auto const selected = candidate.build(plain);
   REQUIRE(selected.value_if());
-  REQUIRE(candidate.payload_ == body);
+  auto const &body = candidate.payload_;
   CHECK((*selected.value_if() == dacoexec::detail::codec::native_kind::compressed) == (body.size() < plain.size()));
   REQUIRE(body.size() > row_size);
   auto const wire = std::span(body);
   CHECK(dacoexec::detail::support::read_u32_le(wire.first<row_size>()) == block.primary_index_);
   auto const packets = wire.subspan(row_size);
-  CHECK(std::ranges::equal(packets, dacoexec::detail::rle::encode_packets(ranks)));
-  auto const decoded = dacoexec::detail::rle::decode_packets(packets, plain.size());
+  bytes encoded;
+  REQUIRE(dacoexec::detail::rle::build_packets(ranks, {}, encoded).has_value());
+  CHECK(std::ranges::equal(packets, encoded));
+  auto const decoded = dacoexec::test::valid_body<dacoexec::detail::rle::packets>(packets, plain.size());
   CHECK(decoded == ranks);
   CHECK(dacoexec::mtf::decode(decoded) == block.last_column_);
   CHECK(std::ranges::equal(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()), plain));
@@ -114,8 +116,10 @@ TEST_CASE("DBR1 counts the primary row in RAW ties and accepts expanded compress
 {
   constexpr std::size_t tie_size = 8;
   bytes const tie(tie_size, byte_a);
-  CHECK(payload::encode_payload(tie).size() == tie.size());
-  CHECK(bwt_rle::compress(tie) == fixture("tie.dbr"));
+  payload::candidate candidate;
+  REQUIRE(candidate.build(tie).has_value());
+  CHECK(candidate.payload_.size() == tie.size());
+  CHECK(dacoexec::test::encode_bytes<bwt_rle::encode_options>(tie) == fixture("tie.dbr"));
   auto const expanded = fixture("expanded.dbr");
   constexpr std::size_t payload_size = 6;
   CHECK(
@@ -129,7 +133,7 @@ TEST_CASE("DBR1 verifies the restored bytes and rejects damaged rows and runs", 
 {
   constexpr std::string_view plain = "babababababababa";
   auto const frame = fixture("periodic.dbr");
-  CHECK(bwt_rle::compress(plain) == frame);
+  CHECK(dacoexec::test::encode_bytes<bwt_rle::encode_options>(plain) == frame);
   CHECK(std::ranges::equal(dacoexec::test::valid_archive<bwt_rle::decoder>(frame), std::as_bytes(std::span(plain))));
   constexpr auto body = contract::archive_header + contract::frame_header;
   auto damaged = frame;
@@ -158,7 +162,7 @@ TEST_CASE("DBR1 follows the archive contract", "[bwt_rle][archive]")
     .compressed_ = fixture("repeat.dbr"),
     .plain_ = bytes(sample_size, byte_a) };
   dacoexec::test::check_native_contract<bwt_rle::decoder>(known);
-  CHECK(bwt_rle::compress(known.plain_) == known.compressed_);
+  dacoexec::test::check_native_writer<bwt_rle::decoder, bwt_rle::encode_options>(known);
 }
 
 TEST_CASE("DBR1 resets the transforms at full block boundaries", "[bwt_rle][archive]")
@@ -166,7 +170,7 @@ TEST_CASE("DBR1 resets the transforms at full block boundaries", "[bwt_rle][arch
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, byte_a);
     contract::span_sink encoded;
-    auto const stats = dacoexec::bwt_rle::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, bwt_rle::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());

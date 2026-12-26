@@ -1,20 +1,19 @@
 #include "../src/decoder_driver.hpp"
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/archive_schedules.hpp"
 #include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
+#include "support/native_body.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
@@ -29,7 +28,6 @@
 
 namespace {
 using dacoexec::errc;
-using dacoexec::exception;
 using dacoexec::failure;
 using dacoexec::field;
 using dacoexec::step_status;
@@ -37,8 +35,6 @@ namespace rle = dacoexec::rle;
 namespace test = dacoexec::test;
 namespace client = dacoexec::client;
 using bytes = std::vector<std::byte>;
-using dacoexec::detail::rle::decode_packets;
-using dacoexec::detail::rle::encode_packets;
 constexpr std::byte byte_a{ 0x41 };
 constexpr std::byte byte_b{ 0x42 };
 
@@ -51,8 +47,10 @@ constexpr unsigned run_bias = 125;
 
 auto check_packets(bytes const &plain, bytes const &packets) -> void
 {
-  CHECK(encode_packets(plain) == packets);
-  CHECK(decode_packets(packets, plain.size()) == plain);
+  bytes encoded;
+  REQUIRE(dacoexec::detail::rle::build_packets(plain, {}, encoded).has_value());
+  CHECK(encoded == packets);
+  CHECK(dacoexec::test::valid_body<dacoexec::detail::rle::packets>(packets, plain.size()) == plain);
 }
 }// namespace
 
@@ -93,8 +91,7 @@ TEST_CASE("RLE literals stop before a run or at 128 bytes", "[rle]")
 TEST_CASE("RLE rejects incomplete, extra and overlong packets", "[rle]")
 {
   auto const rejects = [](bytes const &packets, std::size_t size) -> void {
-    CHECK_THROWS_MATCHES(
-      decode_packets(packets, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    CHECK(test::invalid_body<dacoexec::detail::rle::packets>(packets, size));
   };
   rejects({ run_three }, 3);
   rejects({ std::byte{ 1 }, byte_a }, 2);

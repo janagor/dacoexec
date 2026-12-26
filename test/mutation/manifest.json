@@ -219,5 +219,13 @@
     "pattern": "rank\\ =\\ symbols_\\.decode\\(rank\\);",
     "replacement": "rank = symbols_.decode(rank ^ std::byte{1});",
     "assertion": 105
+  },
+  {
+    "name": "DBR1 primary row",
+    "header": "detail/bwt_rle/pack.hpp",
+    "pattern": "write_u32_le\\(block\\.primary_index_\\)",
+    "replacement": "write_u32_le(block.primary_index_+1)",
+    "assertion": 115,
+    "probe": "encoder"
   }
 ]
