@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/host_io.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_contract.hpp"
 #include "support/lz_schedules.hpp"
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <dacoexec/detail/snappy/frame_format.hpp>
 #include <dacoexec/detail/snappy/input_stream.hpp>
+#include <dacoexec/detail/snappy/output_stream.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/snappy.hpp>
@@ -270,4 +272,28 @@ TEST_CASE("Snappy corrupted packets and checksums are independent of page splits
   bytes const input(24, std::byte{ 1 });
   check_lz_splits<codec::block_decoder>(codec::compress_block(input), { .max_output_bytes_ = input.size() }, raw_error);
   check_lz_splits<codec::decoder>(codec::compress(input), { .max_output_bytes_ = input.size() }, framed_error, true);
+}
+
+TEST_CASE("Snappy checked frame writer agrees on storage and checksums", "[snappy]")
+{
+  struct controls
+  {
+    std::size_t block_size_;
+    std::size_t max_input_bytes_;
+    std::size_t max_output_bytes_;
+  };
+
+  constexpr std::size_t maximum = impl::chunk_limit;
+  for (auto size : { std::size_t{ 0 }, std::size_t{ 1 }, maximum, maximum + 1 }) {
+    bytes const input(size, std::byte{ 1 });
+    auto const expected = codec::compress(input);
+    bytes actual(expected.size());
+    dacoexec::test::page_source read{ .remaining_ = input };
+    dacoexec::test::bounded_sink write{ .storage_ = actual };
+    auto const status = impl::write_frame(read, write, controls{ maximum, size, expected.size() }, {});
+    REQUIRE(status.value_if());
+    CHECK(status.value_if()->blocks_ == (size + maximum - 1) / maximum);
+    CHECK(status.value_if()->frames_ == 1);
+    CHECK(actual == expected);
+  }
 }
