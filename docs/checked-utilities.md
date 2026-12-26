@@ -104,3 +104,12 @@ Reject nonminimal fields, invalid windows, overflow and bad padding. Use
 the independent 88-block fixture, every short truncation, bit splits and
 invalid time changes. Start with a shared MSB-first cursor for later integer
 and public bit operations. Invalid widths and overreads preserve position.
+
+## Time-series output
+
+`timeseries::encode` needs at most 19 bytes per point in a disjoint caller
+span. Keep one partial MSB-first byte, the interval predictor and the XOR
+window. Emit shortest changes, reject backwards ticks and unrepresentable
+changes, and check remaining capacity without overflowing a bit count. The
+encoded byte count is valid on success. Exercise the independent vectors,
+exact and short output, and a zero-capacity empty block.
