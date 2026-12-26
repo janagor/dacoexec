@@ -35,6 +35,63 @@ metadata, RAW fallback and END. Its ordered senders supply typed codec
 errors, host exception pointers and distinct stop completion. No browser
 or exception-disabled encoder qualification is claimed.
 
+## DBR1, DCR1, DPP1, DPC1 and DFE1 qualification
+
+On Linux x86-64 the locked Nix shells with GCC 16.2.0 and Clang 22.1.5
+passed the native suite, public headers, embedded and relocated consumers,
+CLI checks and exception-disabled corpus replay. The Clang build also
+covered optional execution. The [FSE replay](fse.md#offline-reference-replay)
+used all eight pinned standalone logs and the independent Python reader.
+The standalone FSE executable, Apple Clang and MSVC were unavailable.
+No throughput measurements were taken for these five codecs.
+
+With 8192-byte blocks the streaming allocation probe recorded identical
+peak encoder bytes for eight and 128 frames on both entropy profiles.
+The strict decoders allocated zero bytes above their caller storage,
+including in the recovery and cancellation probes.
+
+| Selector | Peak encoder bytes | Caller scratch bytes |
+| --- | ---: | ---: |
+| `bwt-rle` | 147524 | 49152 |
+| `range1` | 148483 | 4498435 |
+| `range2` | 4506627 | 4498435 |
+| `ppm` | 4675591 | 4667399 |
+| `ppm-c`, `ppm-d` | 9263121 | 9254929 |
+| `fse` | 16384 | 16384 |
+
+The full fuzz label passed 110 checks. Each campaign below ran with
+`dacoexec_FUZZ_SECONDS=900`, Clang libFuzzer, ASan and UBSan. Both
+strict consumers replayed the 1146 generated inputs from the five new
+decoder campaigns. Two runs of the [source mutations](../test/mutation/manifest.json)
+each detected 39 of 39 changes by their designated assertions. A
+repeated-byte example could not distinguish the two DPC1 escape
+policies. The strict test now uses a repeated 01011 byte pattern with
+distinct range endpoints.
+
+| Harness | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `adaptive_huffman_decoder` | 1367508808 | 1188497 | 260 |
+| `ans_decoder` | 3682299536 | 1624133 | 264 |
+| `arithmetic_decoder` | 1598756941 | 96018 | 258 |
+| `arithmetic_payload_round_trip` | 1586099808 | 780016 | 259 |
+| `bwt_inverse` | 1623035824 | 43347200 | 305 |
+| `bwt_rle_decoder` | 1111841645 | 1127003 | 258 |
+| `bwt_round_trip` | 1621415995 | 2465895 | 264 |
+| `bzip2_decoder` | 3679990456 | 1753733 | 194 |
+| `bzip2_round_trip` | 3681108660 | 414055 | 124 |
+| `context_range_decoder` | 1155541255 | 726253 | 258 |
+| `cross_codec_round_trip` | 1925065347 | 7948 | 345 |
+| `fse_decoder` | 1123816678 | 171679 | 257 |
+| `huffman_decoder` | 1363497103 | 1686649 | 262 |
+| `lz77_decoder` | 1365125825 | 5182627 | 260 |
+| `lz78_decoder` | 4251446888 | 13635181 | 271 |
+| `lzss_decoder` | 1366966362 | 5116913 | 262 |
+| `lzw_decoder` | 3352228195 | 4060391 | 258 |
+| `models_round_trip` | 1929155659 | 79091 | 358 |
+| `ppm3_decoder` | 1165700038 | 146190 | 242 |
+| `ppm_decoder` | 1155429168 | 140343 | 222 |
+| `rle_decoder` | 1363166933 | 4317352 | 263 |
+
 ## Remaining work
 
 Each direction needs a measured workspace bound, differential primitive
