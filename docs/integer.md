@@ -53,8 +53,7 @@ The same final order argument applies to both Exp-Golomb sequence operations.
 A zero count consumes nothing. For LEB128 and its variants, loop over scalar
 calls for the desired count.
 
-Gamma, Delta, Rice and Golomb reads also support counted sequences. Supply
-the Rice shift (0 through 63) or positive 32-bit Golomb divisor after the
+Supply the Rice shift (0 through 63) or positive 32-bit Golomb divisor after the
 destination for reads or after the value or range for writes. Optional `decode_limits` bound the unary run of ones, excluding
 the terminating zero. A run above `max_unary_bits_` gives
 `codeword_limit_exceeded`. The default limit is UINT64_MAX.
@@ -115,7 +114,7 @@ No heap storage is needed for successful coding beyond caller storage.
 Peak live storage is the caller's input, output and cursors plus constant
 scalar state and one scratch array at most. Fibonacci encoding uses
 92 bools and a shared read-only table of 92 uint64 weights. Omega encoding
-uses four width/value pairs. Decoders stage a single value, and the bit
+uses four uint64 words. Decoders stage a single value, and the bit
 writer buffers one partial byte. There is no retained history. See the
 [offline fixtures](../test/fixtures/integer/README.md) for the independent
 Python comparison.

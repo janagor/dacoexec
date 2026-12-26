@@ -42,10 +42,12 @@ public:
   output(output const &) = delete;
   auto operator=(output const &) -> output & = delete;
 
+  // NOLINTNEXTLINE(bugprone-exception-escape) A throwing host iterator must propagate move failures.
   output(output &&other) noexcept(std::is_nothrow_move_constructible_v<Out>)
     : bits_(std::exchange(other.bits_, retired())), out_(std::move(other.out_))
   {}
 
+  // NOLINTNEXTLINE(bugprone-exception-escape) A throwing host iterator must propagate move failures.
   auto operator=(output &&other) noexcept(std::is_nothrow_move_assignable_v<Out>) -> output &
   {
     if (this != &other) {
@@ -108,7 +110,7 @@ private:
       out_.front() = bits_.pending_;
       out_ = out_.subspan(1);
     } else {
-      *out_ = bits_.pending_;
+      *out_ = std::byte{ bits_.pending_ };
       ++out_;
     }
     bits_.failed_ = false;
@@ -133,7 +135,7 @@ constexpr auto write_low(Writer &writer, std::uint64_t value, unsigned width) no
     auto const chunk = std::min(width, max_codeword_bits);
     width -= chunk;
     auto const part = static_cast<std::uint32_t>(value >> width) & low_bit_mask(chunk);
-    auto const status = writer.write_bits({ part, chunk });
+    auto const status = writer.write_bits(bit_sequence{ .value_ = part, .bit_count_ = chunk });
     if (!status.has_value()) { return status; }
   }
   return result<void>::success();

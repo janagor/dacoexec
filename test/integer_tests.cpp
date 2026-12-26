@@ -3,13 +3,13 @@
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bit.hpp>
-#include <dacoexec/detail/integer_coding/write.hpp>
+#include <dacoexec/detail/bit/codeword.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/integer.hpp>
+#include <dacoexec/result.hpp>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -36,6 +36,35 @@ constexpr unsigned max_bytes = 10;
 constexpr int example = 624485;
 constexpr std::byte payload{ 0x7f };
 }// namespace
+
+TEST_CASE("Integer writers accept sinks for temporary codewords and bits", "[integer]")
+{
+  struct counted
+  {
+    unsigned count_ = 0;
+
+    // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved) Check temporary-only signatures.
+    auto write_bit([[maybe_unused]] bool &&bit) -> dacoexec::result<void>
+    {
+      ++count_;
+      return dacoexec::result<void>::success();
+    }
+
+    // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved) Check temporary-only signatures.
+    auto write_bits(dacoexec::bit_sequence &&bits) -> dacoexec::result<void>
+    {
+      count_ += bits.bit_count_;
+      return dacoexec::result<void>::success();
+    }
+  };
+
+  counted sink;
+  REQUIRE(codes::write_fibonacci(sink, 1).has_value());
+  REQUIRE(codes::write_gamma(sink, 1).has_value());
+  REQUIRE(codes::write_rice(sink, 1, 0).has_value());
+  REQUIRE(codes::write_uleb128(sink, 0).has_value());
+  CHECK(sink.count_ == (2 + 1 + 2 + byte_bits));
+}
 
 TEST_CASE("Canonical LEB128 examples and distinct ZigZag", "[integer]")
 {

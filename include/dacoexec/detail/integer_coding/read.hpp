@@ -76,7 +76,7 @@ struct golomb_parts
   std::uint64_t remainder_;
 };
 
-[[nodiscard]] constexpr auto golomb_value(golomb_parts parts, std::uint32_t divisor, std::size_t start) noexcept
+[[nodiscard]] constexpr auto golomb_value(std::uint32_t divisor, golomb_parts parts, std::size_t start) noexcept
   -> number
 {
   if (divisor == 0) { return invalid_parameter(); }
@@ -103,7 +103,7 @@ struct golomb_parts
     if (!last.has_value()) { return last; }
     remainder = ((remainder << 1U) | *last.value_if()) - cutoff;
   }
-  return golomb_value({ *quotient.value_if(), remainder }, divisor, start);
+  return golomb_value(divisor, { .quotient_ = *quotient.value_if(), .remainder_ = remainder }, start);
 }
 
 [[nodiscard]] constexpr auto read_exp_golomb(bit::input &reader, unsigned order) noexcept -> number
@@ -222,7 +222,7 @@ constexpr auto
 {
   if (order >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
   return read_sequence(
-    reader, count, output, [=](bit::input &cursor) noexcept { return read_exp_golomb(cursor, order); });
+    reader, count, output, [=](bit::input &cursor) noexcept -> number { return read_exp_golomb(cursor, order); });
 }
 
 [[nodiscard]] constexpr auto read_rice_sequence(bit::input &reader,
@@ -233,7 +233,7 @@ constexpr auto
 {
   if (shift >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
   return read_sequence(
-    reader, count, output, [=](bit::input &cursor) noexcept { return read_rice(cursor, shift, limits); });
+    reader, count, output, [=](bit::input &cursor) noexcept -> number { return read_rice(cursor, shift, limits); });
 }
 
 [[nodiscard]] constexpr auto read_golomb_sequence(bit::input &reader,
@@ -244,7 +244,7 @@ constexpr auto
 {
   if (divisor == 0) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
   return read_sequence(
-    reader, count, output, [=](bit::input &cursor) noexcept { return read_golomb(cursor, divisor, limits); });
+    reader, count, output, [=](bit::input &cursor) noexcept -> number { return read_golomb(cursor, divisor, limits); });
 }
 
 [[nodiscard]] constexpr auto from_positive(std::uint64_t value) noexcept -> number

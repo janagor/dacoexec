@@ -4,6 +4,7 @@
 #include <dacoexec/detail/integer_coding/read.hpp>
 #include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/detail/views/bits.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
@@ -88,12 +89,16 @@ TEST_CASE("ZigZag accepts a move-only single pass source and maps lazily", "[int
 namespace {
 namespace ic = dacoexec::detail::integer_coding::checked;
 
+constexpr auto sample_integer = 13U;
+constexpr auto leb_example = 624485U;
+constexpr auto divisor = 5U;
+
 auto check_integer_prefix(std::string_view wire, std::uint64_t expected, auto decode) -> void
 {
   constexpr std::size_t bits = 8;
   std::vector<std::byte> bytes((wire.size() + bits - 1) / bits);
   for (std::size_t i = 0; i < wire.size(); ++i) {
-    if (wire.at(i) == '1') { bytes.at(i / bits) |= std::byte{ 1 } << (bits - 1 - i % bits); }
+    if (wire.at(i) == '1') { bytes.at(i / bits) |= std::byte{ 1 } << (bits - 1 - (i % bits)); }
   }
   dacoexec::detail::bit::input reader;
   for (std::size_t cut = 0; cut < wire.size(); ++cut) {
@@ -112,19 +117,19 @@ auto check_integer_prefix(std::string_view wire, std::uint64_t expected, auto de
 
 TEST_CASE("Checked Gamma fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("0001101", 13, [](auto &reader) { return ic::read_gamma(reader); });
+  check_integer_prefix("0001101", sample_integer, [](auto &reader) -> auto { return ic::read_gamma(reader); });
 }
 
 TEST_CASE("Checked Delta fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("00100101", 13, [](auto &reader) { return ic::read_delta(reader); });
+  check_integer_prefix("00100101", sample_integer, [](auto &reader) -> auto { return ic::read_delta(reader); });
 }
 
 TEST_CASE("Checked Rice fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("111001", 13, [](auto &reader) { return ic::read_rice(reader, 2, { 3 }); });
+  check_integer_prefix("111001", sample_integer, [](auto &reader) -> auto { return ic::read_rice(reader, 2, { 3 }); });
   dacoexec::detail::bit::input reader;
-  std::array<std::byte, 1> wire{ std::byte{ 0xe4 } };
+  constexpr std::array wire{ std::byte{ 0xe4 } };
   REQUIRE(reader.reset(wire, 6).has_value());
   auto const capped = ic::read_rice(reader, 2, { 2 });
   REQUIRE(capped.error_if());
@@ -134,32 +139,34 @@ TEST_CASE("Checked Rice fields honor each bit boundary", "[integer]")
 
 TEST_CASE("Checked Golomb fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("110110", 13, [](auto &reader) { return ic::read_golomb(reader, 5, { 2 }); });
+  check_integer_prefix(
+    "110110", sample_integer, [](auto &reader) -> auto { return ic::read_golomb(reader, divisor, { 2 }); });
 }
 
 TEST_CASE("Checked Exp-Golomb fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("0010001", 13, [](auto &reader) { return ic::read_exp_golomb(reader, 2); });
+  check_integer_prefix("0010001", sample_integer, [](auto &reader) -> auto { return ic::read_exp_golomb(reader, 2); });
 }
 
 TEST_CASE("Checked Fibonacci fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("0000011", 13, [](auto &reader) { return ic::read_fibonacci(reader); });
+  check_integer_prefix("0000011", sample_integer, [](auto &reader) -> auto { return ic::read_fibonacci(reader); });
 }
 
 TEST_CASE("Checked Omega fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("1111010", 13, [](auto &reader) { return ic::read_omega(reader); });
+  check_integer_prefix("1111010", sample_integer, [](auto &reader) -> auto { return ic::read_omega(reader); });
 }
 
 TEST_CASE("Checked ULEB128 fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("111001011000111000100110", 624485, [](auto &reader) { return ic::read_leb128<false>(reader); });
+  check_integer_prefix(
+    "111001011000111000100110", leb_example, [](auto &reader) -> auto { return ic::read_leb128<false>(reader); });
 }
 
 TEST_CASE("Checked SLEB128 fields honor each bit boundary", "[integer]")
 {
-  check_integer_prefix("01111111", UINT64_MAX, [](auto &reader) { return ic::read_leb128<true>(reader); });
+  check_integer_prefix("01111111", UINT64_MAX, [](auto &reader) -> auto { return ic::read_leb128<true>(reader); });
 }
 
 TEST_CASE("Checked sequences preflight storage and preserve complete values", "[integer]")
@@ -195,9 +202,9 @@ auto check_integer_encoding(std::string_view expected, auto encode) -> void
   REQUIRE(encode(writer).has_value());
   auto const done = writer.finish();
   REQUIRE(done.value_if());
-  CHECK(*done.value_if() == bytes.size() * bits - expected.size());
+  CHECK(*done.value_if() == (bytes.size() * bits) - expected.size());
   for (std::size_t i = 0; i < expected.size(); ++i) {
-    CHECK(((bytes.at(i / bits) >> (bits - 1 - i % bits)) & std::byte{ 1 })
+    CHECK(((bytes.at(i / bits) >> (bits - 1 - (i % bits))) & std::byte{ 1 })
           == (expected.at(i) == '1' ? std::byte{ 1 } : std::byte{}));
   }
   dacoexec::detail::bit::bounded_output small(std::span{ bytes }.subspan(1));
@@ -214,17 +221,17 @@ auto check_integer_encoding(std::string_view expected, auto encode) -> void
 
 TEST_CASE("Checked Gamma emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("0001101", [](auto &writer) { return ic::write_gamma(writer, 13); });
+  check_integer_encoding("0001101", [](auto &writer) -> auto { return ic::write_gamma(writer, sample_integer); });
 }
 
 TEST_CASE("Checked Delta emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("00100101", [](auto &writer) { return ic::write_delta(writer, 13); });
+  check_integer_encoding("00100101", [](auto &writer) -> auto { return ic::write_delta(writer, sample_integer); });
 }
 
 TEST_CASE("Checked Rice emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("111001", [](auto &writer) { return ic::write_rice(writer, 13, 2); });
+  check_integer_encoding("111001", [](auto &writer) -> auto { return ic::write_rice(writer, sample_integer, 2); });
   dacoexec::detail::bit::bounded_output writer({});
   auto const full = ic::write_rice(writer, UINT64_MAX, 0);
   REQUIRE(full.error_if());
@@ -233,33 +240,35 @@ TEST_CASE("Checked Rice emission matches exact bits and stops at capacity", "[in
 
 TEST_CASE("Checked Golomb emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("110110", [](auto &writer) { return ic::write_golomb(writer, 13, 5); });
+  check_integer_encoding(
+    "110110", [](auto &writer) -> auto { return ic::write_golomb(writer, sample_integer, divisor); });
 }
 
 TEST_CASE("Checked Exp-Golomb emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("0010001", [](auto &writer) { return ic::write_exp_golomb(writer, 13, 2); });
+  check_integer_encoding(
+    "0010001", [](auto &writer) -> auto { return ic::write_exp_golomb(writer, sample_integer, 2); });
 }
 
 TEST_CASE("Checked Fibonacci emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("0000011", [](auto &writer) { return ic::write_fibonacci(writer, 13); });
+  check_integer_encoding("0000011", [](auto &writer) -> auto { return ic::write_fibonacci(writer, sample_integer); });
 }
 
 TEST_CASE("Checked Omega emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("1111010", [](auto &writer) { return ic::write_omega(writer, 13); });
+  check_integer_encoding("1111010", [](auto &writer) -> auto { return ic::write_omega(writer, sample_integer); });
 }
 
 TEST_CASE("Checked ULEB128 emission matches exact bits and stops at capacity", "[integer]")
 {
   check_integer_encoding(
-    "111001011000111000100110", [](auto &writer) { return ic::write_leb128<false>(writer, 624485); });
+    "111001011000111000100110", [](auto &writer) -> auto { return ic::write_leb128<false>(writer, leb_example); });
 }
 
 TEST_CASE("Checked SLEB128 emission matches exact bits and stops at capacity", "[integer]")
 {
-  check_integer_encoding("01111111", [](auto &writer) { return ic::write_leb128<true>(writer, UINT64_MAX); });
+  check_integer_encoding("01111111", [](auto &writer) -> auto { return ic::write_leb128<true>(writer, UINT64_MAX); });
 }
 
 TEST_CASE("Checked positive offset cannot wrap", "[integer]")

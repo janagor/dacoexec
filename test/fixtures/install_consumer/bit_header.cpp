@@ -11,8 +11,9 @@
   auto const end = writer.finish();
   if (!end.has_value()) { return false; }
   auto const padding = *end.value_if();
+  constexpr unsigned bits = 8;
   dacoexec::bit_reader reader;
-  if (!reader.reset(bytes, bytes.size() * 8 - padding).has_value()) { return false; }
+  if (!reader.reset(bytes, (bytes.size() * bits) - padding).has_value()) { return false; }
   auto const first = reader.read_bit();
   return first.has_value() && *first.value_if() && reader.remaining_bits() == 0;
 }

@@ -1,5 +1,6 @@
 #include "support/integer_assertions.hpp"
 #include <dacoexec/bit.hpp>
+#include <dacoexec/detail/integer_coding/domain.hpp>
 #include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/detail/integer_coding/zigzag.hpp>
 #include <dacoexec/detail/support/byte.hpp>

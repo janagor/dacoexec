@@ -180,7 +180,9 @@ TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[
 {
   bytes output;
   dacoexec::bit_writer writer(std::back_inserter(output));
-  dacoexec::test::reject_integer(writer.write_bits({ 0, 33 }), errc::invalid_argument);
+  constexpr unsigned invalid_width = 33;
+  dacoexec::test::reject_integer(
+    writer.write_bits({ .value_ = 0, .bit_count_ = invalid_width }), errc::invalid_argument);
   REQUIRE(writer.write_bit(true).has_value());
   REQUIRE(writer.finish().has_value());
   dacoexec::test::reject_integer(writer.write_bit(false), errc::invalid_state);

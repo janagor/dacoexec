@@ -1,10 +1,13 @@
 #include "support/integer_assertions.hpp"
 #include <dacoexec/bit.hpp>
+#include <dacoexec/detail/bit/codeword.hpp>
+#include <dacoexec/detail/integer_coding/domain.hpp>
+#include <dacoexec/detail/integer_coding/read.hpp>
 #include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/integer.hpp>
-#include <span>
+#include <dacoexec/result.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -376,13 +379,13 @@ TEST_CASE("Golomb decoder arithmetic rejects values beyond uint64_t", "[integer_
   constexpr auto remainder = maximum % divisor;
   static_assert(remainder + 1U < divisor);
   REQUIRE(valid_integer(dacoexec::detail::integer_coding::checked::golomb_value(
-            { .quotient_ = quotient, .remainder_ = remainder }, divisor, 0))
+            divisor, { .quotient_ = quotient, .remainder_ = remainder }, 0))
           == maximum);
   reject_integer(dacoexec::detail::integer_coding::checked::golomb_value(
-                   { .quotient_ = quotient, .remainder_ = remainder + 1U }, divisor, 0),
+                   divisor, { .quotient_ = quotient, .remainder_ = remainder + 1U }, 0),
     dacoexec::errc::numeric_overflow);
   reject_integer(dacoexec::detail::integer_coding::checked::golomb_value(
-                   { .quotient_ = quotient + 1U, .remainder_ = 0U }, divisor, 0),
+                   divisor, { .quotient_ = quotient + 1U, .remainder_ = 0U }, 0),
     dacoexec::errc::numeric_overflow);
 
   // Exercise the unary quotient overflow branch with a small bound.
@@ -391,9 +394,6 @@ TEST_CASE("Golomb decoder arithmetic rejects values beyond uint64_t", "[integer_
   REQUIRE(reader.reset(prefix, byte_bits).has_value());
   reject_integer(dacoexec::detail::integer_coding::checked::prefix(reader, true, 1U), dacoexec::errc::numeric_overflow);
 }
-
-using dacoexec::test::valid_integer;
-using dacoexec::test::reject_integer;
 
 namespace {
 

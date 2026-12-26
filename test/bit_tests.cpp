@@ -434,9 +434,9 @@ public:
 
   auto operator*() const noexcept -> fail_sink_iterator const & { return *this; }
 
-  // Const assignment is required by std::indirectly_writable.
-  // NOLINTNEXTLINE(cppcoreguidelines-c-copy-assignment-signature,misc-unconventional-assign-operator)
-  auto operator=(std::byte value) const -> fail_sink_iterator const &
+  // Model an output iterator that requires temporary byte values.
+  // NOLINTNEXTLINE(cppcoreguidelines-c-copy-assignment-signature,misc-unconventional-assign-operator,cppcoreguidelines-rvalue-reference-param-not-moved)
+  auto operator=(std::byte &&value) const -> fail_sink_iterator const &
   {
     ++state_->assignments_;
     if (state_->fail_at_ != 0U && state_->assignments_ >= state_->fail_at_) {
@@ -1158,11 +1158,14 @@ TEST_CASE("invalid codewords are rejected without writing", "[bit_writer]")
   dacoexec::bit_writer writer{ std::back_inserter(out) };
   REQUIRE(writer.write_bit(true).has_value());
   reject_integer(writer.write_bits({ .value_ = 1U, .bit_count_ = 0U }), dacoexec::errc::invalid_argument);
-  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 33U }), dacoexec::errc::invalid_argument);
-  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 100U }), dacoexec::errc::invalid_argument);
-  reject_integer(writer.write_bits({ .value_ = 0x1FFU, .bit_count_ = 8U }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = word_width + 1U }), dacoexec::errc::invalid_argument);
+  constexpr unsigned oversized_width = 100U;
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = oversized_width }), dacoexec::errc::invalid_argument);
+  reject_integer(writer.write_bits({ .value_ = (1U << (byte_width + 1)) - 1U, .bit_count_ = byte_width }),
+    dacoexec::errc::invalid_argument);
   reject_integer(writer.write_bits({ .value_ = 2U, .bit_count_ = 1U }), dacoexec::errc::invalid_argument);
-  reject_integer(writer.write_bits({ .value_ = 0xFFFFFFFFU, .bit_count_ = 31U }), dacoexec::errc::invalid_argument);
+  reject_integer(
+    writer.write_bits({ .value_ = word_mask, .bit_count_ = word_width - 1U }), dacoexec::errc::invalid_argument);
   REQUIRE(valid_integer(writer.finish()) == 7);
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0x80 } });
   reject_integer(writer.write_bits({ .value_ = 1U, .bit_count_ = 0U }), dacoexec::errc::invalid_state);
@@ -1188,7 +1191,7 @@ TEST_CASE("finish pads with zeros and is idempotent", "[bit_writer]")
   REQUIRE(out == std::vector<std::byte>{ std::byte{ 0xB0 } });
   reject_integer(writer.write_bit(true), dacoexec::errc::invalid_state);
   reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 0U }), dacoexec::errc::invalid_state);
-  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = 8U }), dacoexec::errc::invalid_state);
+  reject_integer(writer.write_bits({ .value_ = 0U, .bit_count_ = byte_width }), dacoexec::errc::invalid_state);
   REQUIRE(out.size() == 1);
 }
 

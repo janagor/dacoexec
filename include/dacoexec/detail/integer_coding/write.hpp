@@ -16,9 +16,9 @@
 
 namespace dacoexec::detail::integer_coding::checked {
 template<class Writer>
-concept bit_output = requires(Writer &writer, bit_sequence bits) {
+concept bit_output = requires(Writer &writer) {
   { writer.write_bit(true) } -> std::same_as<result<void>>;
-  { writer.write_bits(bits) } -> std::same_as<result<void>>;
+  { writer.write_bits(bit_sequence{}) } -> std::same_as<result<void>>;
 };
 
 [[nodiscard]] constexpr auto gamma_bit_length(std::uint64_t value) noexcept -> result<unsigned>
@@ -52,6 +52,7 @@ template<bit_output Writer> constexpr auto write_delta(Writer &out, std::uint64_
   return bit::write_low(out, value, width - 1U);
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Quotient and tail bit count.
 [[nodiscard]] constexpr auto unary_length(std::uint64_t quotient, unsigned tail) noexcept -> result<std::uint64_t>
 {
   auto const suffix = static_cast<std::uint64_t>(tail) + 1;
@@ -69,7 +70,7 @@ template<bit_output Writer> constexpr auto write_unary(Writer &out, std::uint64_
 {
   while (count != 0) {
     auto const width = count > bit::max_codeword_bits ? bit::max_codeword_bits : static_cast<unsigned>(count);
-    auto const status = out.write_bits({ bit::low_bit_mask(width), width });
+    auto const status = out.write_bits(bit_sequence{ .value_ = bit::low_bit_mask(width), .bit_count_ = width });
     if (!status.has_value()) { return status; }
     count -= width;
   }
@@ -95,8 +96,8 @@ struct remainder_code
   auto const width = static_cast<unsigned>(std::bit_width(divisor - 1U));
   auto const cutoff = (std::uint64_t{ 1 } << width) - divisor;
   auto const remainder = value % divisor;
-  if (remainder < cutoff) { return { remainder, width - 1U }; }
-  return { remainder + cutoff, width };
+  if (remainder < cutoff) { return { .value_ = remainder, .width_ = width - 1U }; }
+  return { .value_ = remainder + cutoff, .width_ = width };
 }
 
 [[nodiscard]] constexpr auto golomb_bit_length(std::uint64_t value, std::uint32_t divisor) noexcept
@@ -147,7 +148,7 @@ template<bit_output Writer> constexpr auto write_fibonacci(Writer &out, std::uin
     }
   }
   for (auto digit : std::span(digits).first(width)) {
-    auto const status = out.write_bit(digit);
+    auto const status = out.write_bit(bool{ digit });
     if (!status.has_value()) { return status; }
   }
   return out.write_bit(true);
@@ -179,7 +180,8 @@ constexpr auto write_leb128(Writer &out, std::uint64_t value) -> result<void>
     auto const group = static_cast<std::uint32_t>(value & group_mask);
     value = (value >> group_bits) | extension;
     auto const done = value == (signed_code && (group & group_sign) != 0 ? ones : 0U);
-    auto const status = out.write_bits({ done ? group : group | continuation, octet_bits });
+    auto const status =
+      out.write_bits(bit_sequence{ .value_ = done ? group : group | continuation, .bit_count_ = octet_bits });
     if (done || !status.has_value()) { return status; }
   }
 }
@@ -198,7 +200,7 @@ concept unsigned_integer_range = std::ranges::input_range<R> && std::unsigned_in
 template<bit_output Writer, unsigned_integer_range R, class Encode>
 constexpr auto write_sequence(Writer &writer, R &&input, Encode encode) -> result<void>
 {
-  for (auto &&item : input) {
+  for (auto &&item : std::forward<R>(input)) {
     using value = std::ranges::range_value_t<R>;
     auto const status = encode(writer, static_cast<std::uint64_t>(static_cast<value>(item)));
     if (!status.has_value()) { return status; }
@@ -226,7 +228,7 @@ template<bit_output Writer, unsigned_integer_range R>
 [[nodiscard]] constexpr auto write_exp_golomb_sequence(Writer &writer, R &&input, unsigned order) -> result<void>
 {
   if (order >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
-  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) {
+  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) -> result<void> {
     return write_exp_golomb(out, value, order);
   });
 }
@@ -235,15 +237,16 @@ template<bit_output Writer, unsigned_integer_range R>
 [[nodiscard]] constexpr auto write_rice_sequence(Writer &writer, R &&input, unsigned shift) -> result<void>
 {
   if (shift >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
-  return write_sequence(
-    writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) { return write_rice(out, value, shift); });
+  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) -> result<void> {
+    return write_rice(out, value, shift);
+  });
 }
 
 template<bit_output Writer, unsigned_integer_range R>
 [[nodiscard]] constexpr auto write_golomb_sequence(Writer &writer, R &&input, std::uint32_t divisor) -> result<void>
 {
   if (divisor == 0) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
-  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) {
+  return write_sequence(writer, std::forward<R>(input), [=](Writer &out, std::uint64_t value) -> result<void> {
     return write_golomb(out, value, divisor);
   });
 }

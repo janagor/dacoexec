@@ -23,6 +23,7 @@ using bit_reader = detail::bit::input;
 //! the same zero padding count. Destruction discards any pending bits.
 template<class Out>
   requires requires { typename detail::bit::output<Out>; }
+// NOLINTNEXTLINE(bugprone-exception-escape) A throwing host iterator must propagate move failures.
 class bit_writer final : public detail::bit::output<Out>
 {
 public:
