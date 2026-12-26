@@ -198,8 +198,8 @@ int main()
       || restored != input) {
     return 1;
   }
-  if (!dacoexec::numeric::byte_unshuffle(dacoexec::numeric::byte_shuffle(input, 2), 2, restored).has_value()
-      || restored != input) {
+  if (!dacoexec::numeric::byte_shuffle(input, 2, scratch).has_value()
+      || !dacoexec::numeric::byte_unshuffle(scratch, 2, restored).has_value() || restored != input) {
     return 1;
   }
 

@@ -238,7 +238,11 @@ void add_words(std::string const &name)
   };
   predict(
     "difference",
-    [](auto data) -> words { return numeric::differences(data); },
+    [](auto data) -> words {
+      words out(data.size());
+      if (!numeric::differences(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
+      return out;
+    },
     [](auto data) -> words {
       words out(data.size());
       if (!numeric::inverse_differences(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
@@ -246,7 +250,11 @@ void add_words(std::string const &name)
     });
   predict(
     "second",
-    [](auto data) -> words { return numeric::second_differences(data); },
+    [](auto data) -> words {
+      words out(data.size());
+      if (!numeric::second_differences(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
+      return out;
+    },
     [](auto data) -> words {
       words out(data.size());
       if (!numeric::inverse_second_differences(data, out).has_value()) {
@@ -256,7 +264,11 @@ void add_words(std::string const &name)
     });
   predict(
     "xor",
-    [](auto data) -> words { return numeric::xor_previous(data); },
+    [](auto data) -> words {
+      words out(data.size());
+      if (!numeric::xor_previous(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
+      return out;
+    },
     [](auto data) -> words {
       words out(data.size());
       if (!numeric::inverse_xor_previous(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
@@ -268,7 +280,11 @@ void add_words(std::string const &name)
         state,
         inverse,
         serialize(integers(name)),
-        [=](view data) -> bytes { return encode(data, sizeof(std::uint64_t)); },
+        [=](view data) -> bytes {
+          bytes out(data.size());
+          if (!encode(data, sizeof(std::uint64_t), out).has_value()) { throw std::logic_error("Invalid plane size"); }
+          return out;
+        },
         [=](view data) -> bytes {
           bytes out(data.size());
           if (!decode(data, sizeof(std::uint64_t), out).has_value()) { throw std::logic_error("Invalid plane size"); }

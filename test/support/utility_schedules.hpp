@@ -6,7 +6,9 @@
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/numeric.hpp>
 #include <dacoexec/result.hpp>
+#include <initializer_list>
 #include <span>
 
 namespace dacoexec::test {
@@ -22,6 +24,25 @@ inline auto check_bwt_inverse(std::span<std::byte const> bytes) -> bool
     return status.error_if() != nullptr && *status.error_if() == failure{ errc::invalid_argument, field::primary_row };
   }
   return status.has_value();
+}
+
+inline auto check_numeric_layout(std::span<std::byte const> input) -> bool
+{
+  if (input.empty() || input.size() > schedule_limit) { return true; }
+  auto const width = std::to_integer<unsigned>(input.front());
+  auto const block = input.subspan(1);
+  bool const valid =
+    (width == 1 || width == 2 || width == 4 || width == sizeof(std::uint64_t)) && block.size() % width == 0;
+  auto output = replay_storage(block.size());
+  for (auto transform :
+    { numeric::byte_shuffle, numeric::byte_unshuffle, numeric::bit_shuffle, numeric::bit_unshuffle }) {
+    auto const status = transform(block, width, output);
+    if (status.has_value() != valid
+        || (!valid && *status.error_if() != failure{ errc::invalid_argument, field::limits })) {
+      return false;
+    }
+  }
+  return true;
 }
 }// namespace dacoexec::test
 #endif

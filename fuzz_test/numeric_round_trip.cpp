@@ -18,13 +18,16 @@ template<class Word> auto check_words(std::span<std::byte const> input) -> void
   std::ranges::copy(input.first(bytes.size()), bytes.begin());
   auto const values = std::span(words);
   std::vector<Word> restored(words.size());
-  auto const first = numeric::differences(values);
+  std::vector<Word> first(words.size());
+  if (!numeric::differences(values, first).has_value()) { std::abort(); }
   if (!numeric::inverse_differences(std::span(first), restored).has_value() || restored != words) { std::abort(); }
-  auto const second = numeric::second_differences(values);
+  std::vector<Word> second(words.size());
+  if (!numeric::second_differences(values, second).has_value()) { std::abort(); }
   if (!numeric::inverse_second_differences(std::span(second), restored).has_value() || restored != words) {
     std::abort();
   }
-  auto const residuals = numeric::xor_previous(values);
+  std::vector<Word> residuals(words.size());
+  if (!numeric::xor_previous(values, residuals).has_value()) { std::abort(); }
   if (!numeric::inverse_xor_previous(std::span(residuals), restored).has_value() || restored != words) { std::abort(); }
 }
 }// namespace
@@ -40,11 +43,13 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   for (std::size_t width = 1; width <= sizeof(std::uint64_t); width *= 2) {
     auto const block = input.first(input.size() - (input.size() % width));
     std::vector<std::byte> output(block.size());
-    auto const bytes = numeric::byte_shuffle(block, width);
+    std::vector<std::byte> bytes(block.size());
+    if (!numeric::byte_shuffle(block, width, bytes).has_value()) { std::abort(); }
     if (!numeric::byte_unshuffle(bytes, width, output).has_value() || !std::ranges::equal(block, output)) {
       std::abort();
     }
-    auto const bits = numeric::bit_shuffle(block, width);
+    std::vector<std::byte> bits(block.size());
+    if (!numeric::bit_shuffle(block, width, bits).has_value()) { std::abort(); }
     if (!numeric::bit_unshuffle(bits, width, output).has_value() || !std::ranges::equal(block, output)) {
       std::abort();
     }

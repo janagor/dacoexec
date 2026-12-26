@@ -65,6 +65,7 @@ static_assert([]() -> bool {
 auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> bool
 {
   namespace test = dacoexec::test;
+  if (codec == "numeric_layout") { return test::check_numeric_layout(bytes); }
   if (codec == "bwt_inverse") { return test::check_bwt_inverse(bytes); }
   if (codec == "bzip2") { return test::check_bzip2(bytes); }
   if (codec == "lz4") { return test::check_lz4(bytes); }

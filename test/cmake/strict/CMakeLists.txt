@@ -11,6 +11,7 @@ foreach(
   ITEMS errc
         bwt
         mtf
+        numeric
         result
         decoder
         trace
@@ -59,6 +60,7 @@ function(add_decoder_consumer name)
     ITEMS rle
           huffman
           bwt_inverse
+          numeric_layout
           bzip2
           lz4
           lz4_frame
@@ -82,7 +84,7 @@ function(add_decoder_consumer name)
           zlib
           gzip)
     set(directory "${codec}_decoder")
-    if(codec STREQUAL "frame_parser" OR codec STREQUAL "bwt_inverse")
+    if(codec STREQUAL "frame_parser" OR codec STREQUAL "bwt_inverse" OR codec STREQUAL "numeric_layout")
       set(directory "${codec}")
     endif()
     file(

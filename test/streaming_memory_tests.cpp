@@ -633,36 +633,18 @@ auto check_numeric_memory() -> void
   auto buffer = std::as_writable_bytes(std::span(output));
   {
     peak_allocations const reader;
-    if (!numeric::inverse_differences(words, output).has_value()
+    if (!numeric::differences(words, output).has_value() || !numeric::second_differences(words, output).has_value()
+        || !numeric::xor_previous(words, output).has_value()
+        || !numeric::byte_shuffle(bytes, sizeof(std::uint64_t), buffer).has_value()
+        || !numeric::bit_shuffle(bytes, sizeof(std::uint64_t), buffer).has_value()
+        || !numeric::inverse_differences(words, output).has_value()
         || !numeric::inverse_second_differences(words, output).has_value()
         || !numeric::inverse_xor_previous(words, output).has_value()
         || !numeric::byte_unshuffle(bytes, sizeof(std::uint64_t), buffer).has_value()
         || !numeric::bit_unshuffle(bytes, sizeof(std::uint64_t), buffer).has_value() || output != input
         || reader.attempts() != 0) {
-      throw std::logic_error("Numeric reconstruction allocated or failed");
+      throw std::logic_error("Numeric transform allocated or failed");
     }
-  }
-  auto const check = [&bytes](auto transform) -> void {
-    // Account for implementation-specific vector metadata (e.g. checked iterators).
-    constexpr std::size_t overhead = 256;
-    peak_allocations const storage;
-    {
-      auto const result = transform();
-      // Keep counter reads on this side of the allocation even when the transform is inlined.
-      std::atomic_signal_fence(std::memory_order_seq_cst);
-      if (!std::ranges::equal(std::as_bytes(std::span(result)), bytes) || storage.bytes() > bytes.size() + overhead) {
-        throw std::logic_error("Numeric transform exceeded one result allocation");
-      }
-    }
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    std::cout << "numeric bytes=" << bytes.size() << " peak=" << storage.bytes() << '\n';
-    if (!storage.released()) { throw std::logic_error("Numeric transform retained storage"); }
-  };
-  check([&]() -> std::vector<std::uint64_t> { return numeric::differences(words); });
-  check([&]() -> std::vector<std::uint64_t> { return numeric::second_differences(words); });
-  check([&]() -> std::vector<std::uint64_t> { return numeric::xor_previous(words); });
-  for (auto transform : { numeric::byte_shuffle, numeric::bit_shuffle }) {
-    check([&]() -> std::vector<std::byte> { return transform(bytes, sizeof(std::uint64_t)); });
   }
 }
 

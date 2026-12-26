@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/mtf.hpp>
+#include <dacoexec/numeric.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
@@ -39,11 +40,28 @@ inline auto mtf_forward_checks() noexcept -> bool
          && input == std::array{ std::byte{ 2 }, std::byte{}, std::byte{ 2 }, std::byte{ 1 } };
 }
 
+inline auto numeric_checks() noexcept -> bool
+{
+  constexpr std::array<std::uint8_t, 3> words{ 255, 0, 2 };
+  constexpr std::array<std::uint8_t, 3> residuals{ 255, 1, 1 };
+  std::array<std::uint8_t, 3> output{};
+  constexpr std::array<std::byte, 8> original{ std::byte{ 1 }, std::byte{ 1 } };
+  constexpr std::array<std::byte, 8> planes{ std::byte{ 3 } };
+  std::array<std::byte, 8> bytes{};
+  auto const short_span = numeric::inverse_differences(std::span(words), std::span(output).subspan(1));
+  return short_span.error_if() && *short_span.error_if() == failure{ errc::capacity_exceeded, field::output }
+         && numeric::second_differences(std::span(words), output).has_value() && output == residuals
+         && numeric::inverse_second_differences(std::span(residuals), output).has_value() && output == words
+         && numeric::bit_shuffle(original, 1, bytes).has_value() && bytes == planes
+         && numeric::bit_unshuffle(planes, 1, bytes).has_value() && bytes == original;
+}
+
 inline auto utility_checks() noexcept -> int
 {
   if (!bwt_checks()) { return 101; }
   if (!mtf_checks()) { return 103; }
   if (!mtf_forward_checks()) { return 104; }
+  if (!numeric_checks()) { return 105; }
   return 0;
 }
 

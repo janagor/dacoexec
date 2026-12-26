@@ -458,5 +458,19 @@
     "pattern": "&detail::mtf::list::encode",
     "replacement": "&detail::mtf::list::decode",
     "assertion": 104
+  },
+  {
+    "name": "numeric restore previous difference",
+    "header": "detail/numeric/predict.hpp",
+    "pattern": "static_cast<std::uint64_t>\\(difference\\) \\+ residual",
+    "replacement": "static_cast<std::uint64_t>(difference) - residual",
+    "assertion": 105
+  },
+  {
+    "name": "numeric emit second difference",
+    "header": "detail/numeric/predict.hpp",
+    "pattern": "static_cast<std::uint64_t>\\(residual\\) - difference",
+    "replacement": "static_cast<std::uint64_t>(residual) + difference",
+    "assertion": 105
   }
 ]

@@ -9,10 +9,8 @@
 #include <dacoexec/detail/numeric/block.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
-#include <numeric>
 #include <span>
 #include <type_traits>
-#include <vector>
 
 namespace dacoexec::detail::numeric {
 template<class Word>
@@ -44,29 +42,6 @@ template<predictor mode, word Word, std::size_t extent>
     previous = current;
   }
   return result<void>::success();
-}
-
-template<predictor mode, word Word, std::size_t extent>
-[[nodiscard]] auto encode(std::span<Word, extent> input) -> std::vector<std::remove_const_t<Word>>
-{
-  if (input.empty()) { return {}; }
-  using value = std::remove_const_t<Word>;
-  check_count<value>(input.size());
-  std::vector<value> output(input.size());
-  // Widen before arithmetic to avoid signed promotion, then reduce each result to the original width.
-  auto const difference = [](std::uint64_t current, std::uint64_t previous) -> value {
-    if constexpr (mode == predictor::exclusive_or) { return static_cast<value>(current ^ previous); }
-    return static_cast<value>(current - previous);
-  };
-  std::adjacent_difference(input.begin(), input.end(), output.begin(), difference);
-  if constexpr (mode == predictor::second) {
-    // Leave the original word outside the second pass. Its successor is copied unchanged.
-    if (output.size() > 2) {
-      auto const first = output.begin() + 1;
-      std::adjacent_difference(first, output.end(), first, difference);
-    }
-  }
-  return output;
 }
 
 template<predictor mode, word Word, std::size_t extent>

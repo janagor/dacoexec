@@ -5,10 +5,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <dacoexec/detail/numeric/block.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
-#include <vector>
 
 namespace dacoexec::detail::numeric {
 [[nodiscard]] constexpr auto layout(std::size_t count, std::size_t width, std::size_t capacity) noexcept -> result<void>
@@ -18,14 +16,6 @@ namespace dacoexec::detail::numeric {
   }
   if (capacity < count) { return result<void>::fail({ errc::capacity_exceeded, field::output }); }
   return result<void>::success();
-}
-
-inline auto check_layout(std::size_t size, std::size_t width) -> void
-{
-  if (!valid_width(width) || size % width != 0) {
-    throw exception(errc::invalid_argument, "Expected whole elements of 1, 2, 4 or 8 bytes");
-  }
-  check_count<std::byte>(size);
 }
 
 template<bool inverse>
@@ -48,15 +38,6 @@ template<bool inverse>
     }
   }
   return checked;
-}
-
-template<bool inverse>
-[[nodiscard]] auto byte_planes(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
-{
-  check_layout(input.size(), width);
-  std::vector<std::byte> output(input.size());
-  static_cast<void>(byte_planes<inverse>(input, width, output));
-  return output;
 }
 
 inline constexpr std::size_t lanes = 8;
@@ -94,15 +75,6 @@ template<bool inverse>
   }
   std::ranges::copy(input.subspan(base), std::span(output).subspan(base).begin());
   return checked;
-}
-
-template<bool inverse>
-[[nodiscard]] auto bit_planes(std::span<std::byte const> input, std::size_t width) -> std::vector<std::byte>
-{
-  check_layout(input.size(), width);
-  std::vector<std::byte> output(input.size());
-  static_cast<void>(bit_planes<inverse>(input, width, output));
-  return output;
 }
 
 }// namespace dacoexec::detail::numeric

@@ -1,8 +1,10 @@
 # Reversible numeric transforms
 
 Include `<dacoexec/numeric.hpp>`. Each function in `dacoexec::numeric`
-borrows a span. Inverse operations accept the destination as a final
-argument and return `result<void>`. Supply space for the whole block. The caller preserves the block boundary and element width. Every
+borrows input and output spans and returns `result<void>`. Supply space
+for the whole block. Keep input and output disjoint, or reuse exactly the
+same span for a word predictor. The caller preserves the block boundary
+and element width. Every
 call resets its state. Empty blocks are valid. There is no header, end
 marker, checksum or automatic conversion between numbers and bytes.
 
@@ -33,7 +35,8 @@ int main()
 {
   namespace num = dacoexec::numeric;
   std::array<std::uint8_t, 3> const input{255, 0, 2};
-  auto const residuals = num::second_differences(std::span(input));
+  std::array<std::uint8_t, 3> residuals{};
+  if (!num::second_differences(std::span(input), residuals).has_value()) { return 1; }
   std::array<std::uint8_t,3> restored{};
   if(!num::inverse_second_differences(std::span(residuals),restored).has_value()){return 1;}
   return restored.back() == 2 ? 0 : 1;
@@ -71,16 +74,10 @@ The final `aa bb` stays together.
 
 ## Bounds and errors
 
-A bad shuffle width (even for an empty span) or incomplete element throws
-`dacoexec::exception` with `errc::invalid_argument`. Every whole-element
-prefix is legal, so a shorter complete block or an incorrect but compatible
-width cannot be detected. All word values and full byte patterns are valid.
-A count above the result vector's `max_size()` throws `errc::capacity_exceeded`
-before allocation. Allocation exceptions propagate. No partial result escapes.
-
-For B input bytes the work is O(B). Caller storage is B bytes. Peak
-additional heap is one result vector with B bytes of elements, excluding
-allocator overhead and any extra capacity. There is no staged block,
-model, candidate or scratch allocation. The stack holds a constant number
-of words, indices, iterators and vector metadata. Second differences reuse
-the result for the extra pass.
+A bad shuffle width (even for an empty span) or incomplete element gives
+`errc::invalid_argument` in `field::limits`. Every whole-element prefix is legal,
+so a shorter complete block or an incorrect but compatible width cannot be
+detected. All word values and full byte patterns are valid. A short destination
+gives `errc::capacity_exceeded` in `field::output`. Failure leaves the destination
+unchanged. For B input bytes the work is O(B), with B bytes of caller-provided
+output and constant additional space. No operation allocates.
