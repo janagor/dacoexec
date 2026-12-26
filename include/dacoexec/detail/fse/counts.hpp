@@ -2,32 +2,31 @@
 #ifndef DACOEXEC_FSE_COUNTS_HPP
 #define DACOEXEC_FSE_COUNTS_HPP
 
-#include <bit>
 #include <cstddef>
-#include <cstdint>
 #include <dacoexec/detail/fse/count_reader.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
-#include <dacoexec/detail/model/frequency_model.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <functional>
-#include <span>
+#include <limits>
 #include <vector>
 
 namespace dacoexec::detail::fse {
-[[noreturn]] inline void invalid() { throw exception(errc::invalid_payload, "Invalid FSE payload"); }
-
 // Fields never exceed 13 bits and at most seven bits carry to the next field.
 class bit_writer
 {
 public:
-  explicit bit_writer(std::vector<std::byte> &bytes) : bytes_(bytes) {}
+  explicit bit_writer(std::vector<std::byte> &bytes,
+    std::size_t limit = std::numeric_limits<std::size_t>::max()) noexcept
+    : bytes_(bytes), limit_(limit)
+  {}
+
+  [[nodiscard]] auto full() const noexcept -> bool { return bytes_.get().size() >= limit_; }
 
   void put(unsigned value, unsigned width)
   {
     buffer_ |= (value & ((1U << width) - 1)) << pending_;
     pending_ += width;
     while (pending_ >= octet) {
-      bytes_.get().push_back(static_cast<std::byte>(buffer_));
+      if (!full()) { bytes_.get().push_back(static_cast<std::byte>(buffer_)); }
       buffer_ >>= octet;
       pending_ -= octet;
     }
@@ -40,24 +39,14 @@ public:
 
 private:
   std::reference_wrapper<std::vector<std::byte>> bytes_;
+  std::size_t limit_;
   unsigned buffer_ = 0;
   unsigned pending_ = 0;
 };
 
-[[nodiscard]] inline auto normalize(model::frequency_table const &histogram) -> distribution
+[[nodiscard]] inline auto write_counts(bit_writer &writer, distribution const &freq) -> result<void>
 {
-  distribution result;
-  auto const normalized = model::make_model(histogram, encoder_log);
-  for (std::size_t symbol = 0; symbol < histogram.size(); ++symbol) {
-    result.counts_.at(symbol) = static_cast<int>(normalized.frequencies().at(symbol));
-  }
-  return result;
-}
-
-inline void write_counts(std::vector<std::byte> &out, distribution const &freq)
-{
-  if (!freq.valid()) { invalid(); }
-  bit_writer writer(out);
+  if (!freq.valid()) { return result<void>::fail({ errc::invalid_argument, field::normalized_counts }); }
   writer.put(freq.log_ - min_log, log_bits);
   auto remaining = freq.size();
   std::size_t symbol = 0;
@@ -79,6 +68,7 @@ inline void write_counts(std::vector<std::byte> &out, distribution const &freq)
     }
   }
   writer.finish();
+  return result<void>::success();
 }
 
 }// namespace dacoexec::detail::fse

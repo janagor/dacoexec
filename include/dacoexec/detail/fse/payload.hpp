@@ -7,6 +7,7 @@
 #include <bit>
 #include <cstddef>
 #include <dacoexec/detail/fse/counts.hpp>
+#include <dacoexec/detail/fse/normalize.hpp>
 #include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <ranges>
@@ -14,6 +15,8 @@
 #include <vector>
 
 namespace dacoexec::detail::fse {
+[[noreturn]] inline void invalid() { throw exception(errc::invalid_payload, "Invalid FSE payload"); }
+
 inline constexpr unsigned encoder_size = 1U << encoder_log;
 
 [[nodiscard]] inline auto spread(distribution const &freq) -> std::vector<std::byte>
@@ -74,15 +77,15 @@ private:
 // adapter retains the original input as RAW for these frames.
 [[nodiscard]] inline auto encode_payload(std::span<std::byte const> input) -> std::vector<std::byte>
 {
-  if (input.size() <= lanes) { return {}; }
-  auto const histogram = model::count_frequencies(input);
-  if (std::ranges::max(histogram) == input.size()) { return {}; }
-  auto const freq = normalize(histogram);
+  distribution freq;
+  auto const ready = normalize_block(input, freq);
+  if (!ready.has_value()) { invalid(); }
+  if (!*ready.value_if()) { return {}; }
   encoder_table const table(freq);
   std::vector<std::byte> result;
   result.reserve(input.size());
-  write_counts(result, freq);
   bit_writer writer(result);
+  if (!write_counts(writer, freq).has_value()) { invalid(); }
   std::array<unsigned, lanes> states{};
   auto index = input.size();
   for (auto value : std::views::reverse(input)) {

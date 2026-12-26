@@ -58,7 +58,13 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
     REQUIRE(freq.log_ == log);
     CHECK(cursor == origin + payload::octet * (*count.value_if()));
     bytes header;
-    payload::write_counts(header, freq);
+    payload::bit_writer writer(header);
+    REQUIRE(payload::write_counts(writer, freq).has_value());
+    bytes limited;
+    payload::bit_writer short_writer(limited, header.size() - 1);
+    REQUIRE(payload::write_counts(short_writer, freq).has_value());
+    REQUIRE(short_writer.full());
+    CHECK(std::ranges::equal(limited, std::span(block).first(header.size() - 1)));
     CHECK(header.size() == *count.value_if());
     CHECK(std::ranges::equal(header, std::span(block).first(header.size())));
     bytes symbols(freq.size());
@@ -119,6 +125,13 @@ TEST_CASE("FSE rejects unsupported logs, zero-run overflow, bad sums and singlet
   }
   payload::distribution const single{ .log_ = payload::min_log, .counts_ = { size } };
   CHECK_FALSE(payload::spread_into(single, {}, 0).has_value());
+  bytes header;
+  payload::bit_writer writer(header);
+  auto const invalid = payload::write_counts(writer, single);
+  REQUIRE(invalid.error_if());
+  CHECK(
+    *invalid.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::normalized_counts });
+  CHECK(header.empty());
 }
 
 namespace {
