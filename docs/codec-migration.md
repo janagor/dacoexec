@@ -50,12 +50,27 @@ six ordered senders supply typed codec errors, host exception pointers and
 distinct stop completion. Use the optional `dacoexec::execution` target
 and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 
+### Additional stream profiles
+
+The following profiles expose different capabilities by direction.
+Each linked guide describes its limits and unsupported variants.
+
+| Name | Read | Write |
+| --- | --- | --- |
+| [Zstandard](zstd.md) | Concatenated standard and skippable frames, raw, RLE and compressed blocks without external dictionaries | One frame, 128 KiB window, optional checksum, compressed blocks with raw and RLE fallback |
+| [LZMA](lzma.md) | Raw LZMA1 and `.lzma`, configurable literal contexts through `lc + lp = 12`, marker and size checks | Both formats, up to 64 KiB match search, optional marker for known sizes |
+| [LZMA2](xz.md) | Raw stored and compressed chunks with dictionary, state and property resets | Raw chunks, one property set, stored fallback when compression would not save space |
+| [XZ](xz.md) | Concatenated streams, indexes and stream padding, LZMA2 with optional Delta and ARM or PowerPC filters | One stream with explicit block sizes, same filters, none, CRC32 or CRC64 checks |
+| [Brotli](brotli.md) | One standard-window stream with all 121 static dictionary transforms | Compressed or stored meta-blocks, fixed tree per category, no dictionary references |
+| [FLAC](flac.md) | Native streams, 1–8 channels and 4–32 bits, fixed or variable blocking, LPC through order 32 and stereo decorrelation | Same PCM range, fixed blocking, independent channels and constant, verbatim or fixed predictors |
+
 ### File archives
 
 | Name | Read | Write | Integrity |
 | --- | --- | --- | --- |
 | [ZIP](zip.md) | Seekable ZIP32 and ZIP64, single disk, Store and Deflate | Nonseekable ZIP32 or explicit ZIP64 with signed descriptors | Entry CRC32 and sizes at completion |
 | [TAR](tar.md) | Sequential ustar and pax regular files and directories | Known sizes, nonseekable ustar and optional pax | Header checksum, padding, termination and optional gzip or bzip2 integrity |
+| [7z](seven_zip.md) | Seekable single volume, plain or encoded header, solid and non-solid Copy, LZMA or LZMA2, optional Delta and ARM or PowerPC filters | Same methods and filters, non-solid with plain header | Header CRC32 and supplied packed, folder and file CRC32 values for each replayed folder |
 
 ### Images
 
@@ -69,7 +84,7 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 47 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 48 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -85,6 +100,7 @@ the caller. Header inclusion alone gives no resource guarantee.
 | `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
 | [`tar_decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |
 | `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
+| [`seven_zip_decoder.hpp`](seven_zip.md) | 7z index, header expansion, solid and non-solid file selection with bounded caller storage |
 | [27 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 27 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
 | `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |
 | `bwt.hpp`, `mtf.hpp` | BWT inverse with caller scratch and MTF in both directions |
@@ -110,7 +126,7 @@ scalar and sequence writers, signed mappings and iterator-backed output.
 `views.hpp` offers host byte, block, bit, MTF and ZigZag adaptors.
 Include `error.hpp` for [message formatting](#host-error-handling) or
 `dacoexec.hpp` for the umbrella. Use the [CLI](../README.md#cli) for
-native archives and supported external stream formats. Raw LZF, LZ4
+native archives, file archives, images and supported external stream formats. Raw LZF, LZ4
 and Snappy blocks require the library API.
 
 No browser or WebAssembly operation is qualified. Native tests make
@@ -118,7 +134,36 @@ no claims about browser stacks, heap limits, runtime or integration.
 
 ## Native qualification
 
-The final implementation at `adaee38` was tested on Linux x86-64 using
+### File archives, images and additional stream formats
+
+The Linux x86-64 qualification used the locked GCC 16.2.0 and Clang
+22.1.5 flake environments in C++20 Debug mode. The suites include
+the [independent readers and writers](../test/interop/README.md)
+for all twelve families, CLI short writes, allocation counters,
+embedded projects, core-only installation, relocated consumers and
+exception-disabled header probes. Clang also exercises the existing
+46 optional execution tests and both execution consumers. The added
+formats expose sequential APIs. The optional senders remain limited
+to Huffman, ANS and arithmetic coding.
+
+| Build | Native checks | Configuration, consumers and memory | Total passed |
+| --- | ---: | ---: | ---: |
+| GCC 16.2.0 | 836 | 6 | 842 |
+| Clang 22.1.5 with execution | 883 | 8 | 891 |
+
+The format guides above specify the supported subsets. In particular,
+archive extraction selects one entry and does not recreate a directory
+tree. PNG handles static images. TIFF handles top-left unsigned raster
+data, and FLAC handles native integer PCM. External compression
+dictionaries, encrypted archives, split volumes, parallel senders for
+the added formats and additional filter graphs remain outside these
+profiles. The [fixture notes](../test/interop/README.md) record the
+reference versions, sanitizer runs and seed provenance. No performance
+measurements contributed to acceptance.
+
+### Earlier result-based migration
+
+The implementation at `adaee38` was tested on Linux x86-64 using
 the locked Nix flake, CMake 4.1.2 and Ninja 1.13.2. Both Debug builds
 used C++20 with extensions disabled, `-O0 -g0` and warnings as errors.
 GCC used the default linker. Clang enabled optional execution and built

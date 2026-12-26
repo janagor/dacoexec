@@ -12,6 +12,7 @@
 #include "cmake/strict/png_cases.hpp"
 #include "cmake/strict/qoi_cases.hpp"
 #include "cmake/strict/rle_cases.hpp"
+#include "cmake/strict/seven_zip_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/tar_cases.hpp"
 #include "cmake/strict/tiff_cases.hpp"
@@ -63,6 +64,7 @@
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/seven_zip.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/tiff.hpp>
 #include <dacoexec/timeseries.hpp>
@@ -723,6 +725,53 @@ template<class Decoder, class Options> void check_stream_pages(typename Decoder:
   }
 }
 
+void check_seven_zip_memory()
+{
+  namespace archive = dacoexec::seven_zip;
+  constexpr std::size_t dictionary = 4096;
+  constexpr unsigned quota = 64;
+  constexpr std::byte sample{ 0x73 };
+  constexpr std::byte dirty{ 0xcd };
+  constexpr archive::limits limits{
+    .max_header_bytes_ = dictionary, .max_expanded_header_bytes_ = 0, .max_dictionary_bytes_ = dictionary
+  };
+  archive::index index;
+  archive::decoder stream;
+  std::array<std::byte, archive::index::workspace_size(limits)> directory{};
+  std::array<std::byte, archive::decoder::workspace_size(limits)> scratch{};
+  std::array<std::byte, dictionary> page{};
+  for (auto size : { dictionary, dictionary * 32 }) {
+    std::vector<std::byte> input(size, sample);
+    std::vector<std::byte> file;
+    auto write = [&](std::span<std::byte const> bytes) -> dacoexec::write_result {
+      file.insert(file.end(), bytes.begin(), bytes.end());
+      return { .accepted_ = bytes.size() };
+    };
+    std::array const entries{ archive::file{ .name_ = "entry", .data_ = input, .method_ = archive::method::lzma2 } };
+    if (!archive::encode(entries, write, { .limits_ = limits, .properties_ = { .dictionary_size_ = dictionary } })
+          .has_value()) {
+      throw std::logic_error("7z memory fixture encoding failed");
+    }
+    directory.fill(dirty);
+    scratch.fill(dirty);
+    peak_allocations const counter;
+    dacoexec::archive::memory_source const source{ file };
+    if (!index.reset(file.size(), limits, directory).has_value()) { throw std::logic_error("7z index reset failed"); }
+    auto const next = index.step(source, quota);
+    if (!next.has_value() || *next.value_if() != archive::index_status::entry
+        || index.current().workspace_size() != scratch.size()
+        || !stream.reset(index.current(), limits, scratch).has_value()) {
+      throw std::logic_error("7z fixed dictionary workspace failed");
+    }
+    while (!stream.progress().complete_) {
+      if (!stream.step(source, page, quota).has_value()) { throw std::logic_error("7z memory probe decode failed"); }
+    }
+    if (counter.attempts() != 0 || stream.progress().verified_bytes_ != size || page.front() != sample) {
+      throw std::logic_error("7z unexpected allocation or content mismatch");
+    }
+  }
+}
+
 void check_tiff_memory()
 {
   constexpr unsigned width = 16;
@@ -771,6 +820,7 @@ void check_tiff_memory()
 
 void check_stream_memory()
 {
+  check_seven_zip_memory();
   check_tiff_memory();
   constexpr unsigned size = 4096;
   check_stream_pages<dacoexec::lzma::decoder>({ .max_dictionary_bytes_ = size },
@@ -999,6 +1049,9 @@ auto main(int argc, char **argv) -> int
       }
       {
         peak_allocations const counter;
+        if (dacoexec::test::seven_zip_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict 7z allocation or reuse failure");
+        }
         if (dacoexec::test::tiff_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict TIFF allocation or reuse failure");
         }

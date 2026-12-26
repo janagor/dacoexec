@@ -795,5 +795,26 @@
     "pattern": "state_\\.progress_\\.frames_ = 1;",
     "replacement": "state_.progress_.frames_ = 0;",
     "assertion": 125
+  },
+  {
+    "name": "7z index workspace boundary",
+    "header": "detail/seven_zip/index.hpp",
+    "pattern": "memory\\.size\\(\\) < size",
+    "replacement": "memory.size() <= size",
+    "assertion": 123
+  },
+  {
+    "name": "7z next header CRC",
+    "header": "detail/seven_zip/index.hpp",
+    "pattern": "checksum_ != support::read_u32_le\\(bytes\\(prefix_\\)\\.subspan<28, 4>\\(\\)\\)",
+    "replacement": "false",
+    "assertion": 124
+  },
+  {
+    "name": "7z file publication",
+    "header": "seven_zip_decoder.hpp",
+    "pattern": "state_\\.progress_\\.frames_ = 1;",
+    "replacement": "state_.progress_.frames_ = 0;",
+    "assertion": 125
   }
 ]

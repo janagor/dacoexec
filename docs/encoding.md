@@ -35,6 +35,12 @@ only during its callback.
 | `bzip2` | `<dacoexec/bzip2.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
 | `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
 
+[7z](seven_zip.md#writing) accepts files with immutable byte spans and
+measures non-solid folders before writing the header and streams.
+[ZIP](zip.md#writing) accepts successive sources with Store or Deflate.
+[TAR](tar.md#writing) requires known file lengths. All three support
+nonseekable output callbacks.
+
 [TIFF](tiff.md#writing) accepts one image view or a span of pages and
 an output callback. The writer emits 64-row strips by default and
 reports accepted strips or tiles in `blocks_` and pages in `frames_`.

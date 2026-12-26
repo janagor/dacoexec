@@ -148,6 +148,13 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
 | [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::block_decoder_revision == 1` | Raw block, no checksum |
 
+[7z](seven_zip.md#reading) provides `seven_zip::decoder_revision == 1`
+in `<dacoexec/seven_zip_decoder.hpp>`. Like [ZIP](zip.md#reading), it
+reads a stable `archive::range_source`. Supply index scratch for the
+header and reset the decoder on the chosen entry before advancing the
+index. Solid folders require replaying even the substreams after that
+file. Wait for `done` before publishing any selected bytes.
+
 [TIFF](tiff.md#reading) provides a separate seekable interface in
 `<dacoexec/tiff_decoder.hpp>` with `tiff::decoder_revision == 1`.
 Index the directory chain and copy the selected page before advancing.

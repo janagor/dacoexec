@@ -4,6 +4,7 @@
 #include "gif.hpp"
 #include "png.hpp"
 #include "qoi.hpp"
+#include "seven_zip.hpp"
 #include "tar.hpp"
 #include "temporary_output.hpp"
 #include "tiff.hpp"
@@ -537,6 +538,7 @@ try {
   };
   app.require_subcommand(1);
   dacoexec::cli::zip_command const zip(app);
+  dacoexec::cli::seven_zip_command const seven_zip(app);
   dacoexec::cli::png_command const png(app);
   dacoexec::cli::qoi_command const qoi(app);
   dacoexec::cli::gif_command const gif(app);
@@ -656,6 +658,11 @@ try {
   }
   if (png.parsed()) {
     return report_command(png.run(), "PNG", "PNG requires a static image with supported critical chunks");
+  }
+  if (seven_zip.parsed()) {
+    return report_command(seven_zip.run(),
+      "7z (complete single-volume archives only)",
+      "7z requires unencrypted single-volume archives with Copy, LZMA or LZMA2 and supported linear filters");
   }
   if (zip.parsed()) {
     return report_command(

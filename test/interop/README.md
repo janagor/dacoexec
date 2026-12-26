@@ -559,3 +559,55 @@ derived from up to 4096 input bytes.
 The helper refactor and diagnostic fixes included three additional
 1,000-input checks per target. GCC and Clang replayed 350 generated
 decoder inputs and 658 writer inputs with exceptions disabled.
+
+## 7z
+
+CTest `interop.seven_zip` uses CPython 3.13.13 and 7-Zip 26.01 from
+`nix develop .#lzma-reference`. It returns skip status 77 when the
+independent CLI is unavailable. Run it directly with
+
+```sh
+nix develop .#lzma-reference --command python3 test/interop/seven_zip_archive.py path/to/dacoexec
+```
+
+The test creates independent Copy, LZMA, LZMA2, ARM, PowerPC and
+Delta archives, including solid streams, encoded headers, empty
+files and directories. It verifies non-solid output with `7zz l -slt`,
+`7zz t` and `7zz x -so`, including duplicate names. It also checks
+130 entries across 65 independent solid folders and the 1024-entry
+capacity boundary. A manually constructed
+solid folder checks that a subsequent sibling's failed CRC prevents
+publishing the chosen file. A separate vector exercises a packed
+CRC without plaintext CRCs. The strict consumer includes an annotated
+71-byte Copy archive with a single three-byte file.
+
+The synthetic seeds use arithmetic byte sequences, two regular files,
+one empty file and a directory. Their redistribution terms are
+unconfirmed. Rebuild them in the reference shell with
+
+```sh
+python3 - <<'END'
+from pathlib import Path
+import runpy
+runpy.run_path("test/interop/seven_zip_archive.py")["seeds"](Path("fuzz_test/corpus"))
+END
+```
+
+Clang 22.1.5 ran both ASan/UBSan targets for 900 seconds with a
+512 MiB RSS limit and leak detection disabled. The decoder compares
+single-byte reads and one-unit quotas against larger ranges and quotas.
+It caps packed input, expanded data and dictionary size at 64 KiB each,
+on-disk and expanded header data at 16 KiB each, and folder and entry
+counts at eight each. The writer splits at most 4096 bytes over two
+entries and varies methods and filters.
+
+| Target | Seed | Executions | Peak MiB |
+| --- | ---: | ---: | ---: |
+| `seven_zip_decoder` | 3162195140 | 2,731,993 | 259 |
+| `seven_zip_round_trip` | 3161155200 | 152,092 | 364 |
+
+Three further 1,000-run checks per target covered helper refactoring,
+index progress and cancellation accounting. GCC and Clang replayed
+233 generated decoder inputs and 549 writer inputs with exceptions
+disabled. Both mutation passes caught changes to the workspace bound,
+next-header checksum and selected-file publication.

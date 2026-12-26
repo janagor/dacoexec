@@ -41,6 +41,7 @@
 #include <dacoexec/qoi.hpp>// IWYU pragma: export
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>// IWYU pragma: export
+#include <dacoexec/seven_zip.hpp>// IWYU pragma: export
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/tar.hpp>// IWYU pragma: export
 #include <dacoexec/tiff.hpp>// IWYU pragma: export

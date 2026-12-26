@@ -33,12 +33,21 @@ and require `--algorithm lz4` or `--format lz4`. [Snappy streams](snappy.md)
 use masked CRC32C per chunk and require `--algorithm snappy` or
 `--format snappy`. Raw Snappy blocks are C++ only.
 [bzip2](bzip2.md) uses BZh1–9 with both block and combined CRCs.
-Select `--algorithm bzip2` or `--format bzip2`. These external streams omit the
-native envelope below. [Raw LZF](lzf.md) uses externally sized blocks in C++ only. The standalone `mtf` and
-`bwt` transforms expose C++ block operations without an archive envelope.
-The [phase-two matrix](codec-matrix-v2.md) covers all selectors,
-raw blocks and typed data. The [phase-one matrix](codec-matrix.md)
-preserves the original measurements.
+Select `--algorithm bzip2` or `--format bzip2`.
+
+Use the same explicit selectors for [Zstandard](zstd.md) (`zstd`),
+[LZMA](lzma.md) (`lzma` or `lzma-raw`), [LZMA2 and XZ](xz.md)
+(`lzma2` or `xz`), [Brotli](brotli.md) (`brotli`) and [FLAC](flac.md)
+(`flac`). All external streams omit the native envelope below.
+[Raw LZF](lzf.md) uses externally sized blocks in C++ only.
+The standalone `mtf` and `bwt` transforms expose C++ block operations
+without an archive envelope.
+
+Use separate commands for [ZIP](zip.md#cli), [TAR](tar.md#cli),
+[7z](seven_zip.md#cli) and [images](codec-migration.md#images).
+See the [support matrix](codec-migration.md) for read and write profiles.
+The [phase-two matrix](codec-matrix-v2.md)
+and [phase-one matrix](codec-matrix.md) preserve earlier measurements.
 
 ## Envelope
 

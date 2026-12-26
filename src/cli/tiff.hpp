@@ -5,7 +5,6 @@
 #include "image_io.hpp"
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/tiff.hpp>
@@ -13,7 +12,6 @@
 #include <iostream>
 #include <limits>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -61,24 +59,12 @@ class tiff_command
 
   auto read(file_source &source, tiff::page const &item) const -> result<void>
   {
-    if (std::filesystem::exists(output_) && (!force_ || std::filesystem::equivalent(input_, output_))) {
-      return result<void>::fail({ errc::invalid_argument, field::output });
-    }
     if (item.pixel_bytes() > limit_) { return result<void>::fail({ errc::output_limit_exceeded, field::output }); }
     std::vector<std::byte> memory(item.workspace_size());
     tiff::decoder reader;
     auto const reset = reader.reset(item, { .max_output_bytes_ = limit_ }, memory);
     if (!reset.has_value()) { return reset; }
-    temporary_output output(output_);
-    constexpr std::size_t page_size = 16384;
-    std::array<std::byte, page_size> page{};
-    for (;;) {
-      auto const status = reader.step(source, page, 4096);
-      if (auto const *error = status.error_if()) { return result<void>::fail(*error); }
-      auto const sent = output.write(std::span(page).first(reader.progress().written_));
-      if (!sent.has_value()) { return sent; }
-      if (*status.value_if() == step_status::done) { return output.publish(output_, force_); }
-    }
+    return publish_range(source, reader, input_, output_, force_);
   }
 
 public:

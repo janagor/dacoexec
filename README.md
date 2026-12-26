@@ -1,7 +1,9 @@
 # dacoexec
 
 Header-only C++20 Huffman, adaptive Huffman, ANS, arithmetic, run-length, LZ77, LZSS, raw LZF, LZ4, Snappy, LZ78, LZW, PPM, FSE, Zstandard, LZMA, LZMA2, XZ, Brotli, FLAC, bzip2, gzip, zlib, raw DEFLATE and block-sorting compression
-with move-to-front and Burrows–Wheeler byte transforms. The core
+with move-to-front and Burrows–Wheeler byte transforms. The library
+also reads and writes ZIP, TAR and 7z archives and PNG, GIF, QOI and
+TIFF images. The core
 `dacoexec::dacoexec` CMake target has no third-party dependencies.
 
 ```cmake
@@ -74,6 +76,7 @@ directly and supply caller-owned storage.
 | `<dacoexec/tar.hpp>`, `<dacoexec/tar_decoder.hpp>` | [Streaming ustar and pax, with optional gzip or bzip2](docs/tar.md) |
 | `<dacoexec/zip_decoder.hpp>` | [ZIP32 and ZIP64 listing and selected-entry verification](docs/zip.md) |
 | `<dacoexec/zip.hpp>` | [ZIP creation with Store and Deflate](docs/zip.md#writing) |
+| `<dacoexec/seven_zip_decoder.hpp>`, `<dacoexec/seven_zip.hpp>` | [7z listing, solid-folder replay and non-solid creation](docs/seven_zip.md) |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
 | `<dacoexec/bzip2_decoder.hpp>` | [Strict BZh decoding](docs/bzip2.md) |
@@ -456,7 +459,7 @@ including EOF.
 ## CLI
 
 Use [PNG](docs/png.md#cli), [QOI](docs/qoi.md#cli), [TIFF](docs/tiff.md#cli) or [GIF](docs/gif.md#cli) commands for packed raster rows, TIFF pages and GIF animations.
-Use [ZIP](docs/zip.md#cli) or [TAR](docs/tar.md#cli) commands to create archives, list entries or read a single member by index.
+Use [ZIP](docs/zip.md#cli), [TAR](docs/tar.md#cli) or [7z](docs/seven_zip.md#cli) commands to create archives, list entries or read a single member by index.
 
 The [format registry](docs/archive-formats.md#registry) maps each selector to
 its archive magic and C++ namespace. The [phase-two measurements](docs/codec-matrix-v2.md)

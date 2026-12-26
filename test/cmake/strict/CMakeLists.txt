@@ -14,6 +14,7 @@ foreach(
         image
         png_decoder
         tiff_decoder
+        seven_zip_decoder
         tar_decoder
         zstd_decoder
         lzma_decoder
@@ -80,6 +81,7 @@ function(add_decoder_consumer name)
           zip
           png
           tiff
+          seven_zip
           tar
           zstd
           lzma

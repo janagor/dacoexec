@@ -5,15 +5,11 @@
 #include "archive_io.hpp"
 #include "temporary_output.hpp"
 #include <CLI/CLI.hpp>
-#include <array>
-#include <cstddef>
 #include <cstdint>
 #include <dacoexec/zip.hpp>
 #include <filesystem>
 #include <iostream>
 #include <limits>
-#include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -53,23 +49,6 @@ class zip_command
     auto const done = client::require_complete(writer.finish());
     if (!done.has_value()) { return done; }
     return output.publish(archive_, force_);
-  }
-
-  auto extract(file_source &source, zip::decoder &reader) const -> result<void>
-  {
-    if (std::filesystem::exists(destination_) && (!force_ || std::filesystem::equivalent(archive_, destination_))) {
-      return result<void>::fail({ errc::invalid_argument, field::output });
-    }
-    temporary_output output(destination_);
-    constexpr std::size_t page_size = 16384;
-    std::array<std::byte, page_size> page{};
-    for (;;) {
-      auto const status = reader.step(source, page, 4096);
-      if (auto const *error = status.error_if()) { return result<void>::fail(*error); }
-      auto const sent = output.write(std::span(page).first(reader.progress().written_));
-      if (!sent.has_value()) { return sent; }
-      if (*status.value_if() == step_status::done) { return output.publish(destination_, force_); }
-    }
   }
 
 public:
@@ -124,7 +103,7 @@ public:
       return result<void>::success();
     }
     if (!found) { return result<void>::fail({ errc::invalid_argument, field::member_count }); }
-    return extract(source, reader);
+    return publish_range(source, reader, archive_, destination_, force_);
   }
 };
 }// namespace dacoexec::cli

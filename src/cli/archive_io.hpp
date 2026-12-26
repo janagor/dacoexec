@@ -1,11 +1,14 @@
 #ifndef DACOEXEC_CLI_ARCHIVE_IO_HPP
 #define DACOEXEC_CLI_ARCHIVE_IO_HPP
 
+#include "temporary_output.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/archive.hpp>
+#include <dacoexec/decoder.hpp>
+#include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -45,6 +48,28 @@ public:
     return (*this)(output);
   }
 };
+
+// Publish only after a seekable decoder certifies the selected output.
+inline auto publish_range(file_source &source,
+  auto &reader,
+  std::filesystem::path const &input,
+  std::filesystem::path const &destination,
+  bool force) -> result<void>
+{
+  if (std::filesystem::exists(destination) && (!force || std::filesystem::equivalent(input, destination))) {
+    return result<void>::fail({ errc::invalid_argument, field::output });
+  }
+  temporary_output output(destination);
+  constexpr std::size_t page_size = 16384;
+  std::array<std::byte, page_size> page{};
+  for (;;) {
+    auto const status = reader.step(source, page, 4096);
+    if (auto const *error = status.error_if()) { return result<void>::fail(*error); }
+    auto const sent = output.write(std::span(page).first(reader.progress().written_));
+    if (!sent.has_value()) { return sent; }
+    if (*status.value_if() == step_status::done) { return output.publish(destination, force); }
+  }
+}
 
 inline void print_entry(archive::entry const &item)
 {

@@ -56,7 +56,7 @@ def main():
                         or failure.stderr.strip() != b"dacoexec [dacoexec:10]: I/O error"
                     ):
                         raise AssertionError(failure)
-            for codec, flag in (("zip", "--store"), ("tar", "--file")):
+            for codec, flag in (("zip", "--store"), ("tar", "--file"), ("7z", "--copy")):
                 create = [f"{codec}-create", f"wire.{codec}", flag, "plain.bin", "--force"]
                 subprocess.run([cli, *create], cwd=work, check=True)
                 before = set(work.iterdir())

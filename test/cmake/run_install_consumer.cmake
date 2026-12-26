@@ -56,8 +56,10 @@ foreach(
   image.hpp
   png.hpp
   tiff.hpp
+  seven_zip.hpp
   png_decoder.hpp
   tiff_decoder.hpp
+  seven_zip_decoder.hpp
   tar.hpp
   zstd.hpp
   lzma.hpp

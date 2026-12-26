@@ -39,6 +39,7 @@ foreach(
         zip_decoder
         png_decoder
         tiff_decoder
+        seven_zip_decoder
         qoi_decoder
         gif_decoder
         zstd_decoder
@@ -59,6 +60,7 @@ foreach(
         tar_round_trip
         png_round_trip
         tiff_round_trip
+        seven_zip_round_trip
         zip_round_trip
         frame_parser
         round_trip
@@ -123,6 +125,7 @@ foreach(
      OR harness STREQUAL "zip_round_trip"
      OR harness STREQUAL "png_round_trip"
      OR harness STREQUAL "tiff_round_trip"
+     OR harness STREQUAL "seven_zip_round_trip"
      OR harness STREQUAL "qoi_round_trip"
      OR harness STREQUAL "gif_round_trip"
      OR harness STREQUAL "zstd_round_trip"
