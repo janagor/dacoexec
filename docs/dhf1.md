@@ -146,17 +146,18 @@ sinks. It retains neither the source nor the archive and is excluded by default.
 
 ## Native migration inventory
 
-The baseline is `389eafd`. The decode facade includes whole vectors,
-incremental range-to-sink calls and the archive decode view. They reach the
+At `389eafd`, the decode facade included whole vectors,
+incremental range-to-sink calls and the archive decode view. They reached the
 throwing frame parser in `detail/views/huffman_frame_parser.hpp`, canonical
 length validation, trie construction and the lazy bit decoder under
 `detail/huffman/`, then the verified frame and stream helpers. Parallel
-decompression owns the frame bodies and verifies one batch before writing
+decompression owned the frame bodies and verified one batch before writing
 it in order. CLI, benchmark, fuzz, streaming, installed and optional
-execution callers exercise these paths.
+execution callers exercised these paths.
 
-A checked decoder can use the native 8-byte signature and 13-byte header
-validators, DRL1's work and publication protocol and the shared CRC check.
+The [checked decoder](strict-decoding.md) uses the native 8-byte signature
+and 13-byte header validators, DRL1's work and publication protocol and the
+shared CRC check.
 DHF1 adds 256 one-byte widths and a prefix tree with at most 511 nodes
 (256 leaves and 255 internal nodes). Singleton zero needs only two nodes.
 Reading a byte at a time through the tree needs at most one unfinished
@@ -216,22 +217,22 @@ damaged tables, truncation, nonzero padding and bad checksums.
 
 ## Encoder inventory at f8a56ad
 
-The range encoder, archive encode view and compression sender share a block
-encoder that counts frequencies, builds an ordered tree, assigns canonical
-words, packs bits and chooses RAW when the candidate cannot save space.
+The range encoder, archive encode view and compression sender shared a block
+encoder that counted frequencies, built an ordered tree, assigned canonical
+words, packed bits and chose RAW when the candidate could not save space.
 Node exhaustion, weight overflow, invalid widths and missing codewords
-reach the old codec exception path. The range and sender drivers also
-validate block size, update counters and serialize frame metadata.
+reached the old codec exception path. The range and sender drivers also
+validated block size, updated counters and serialized frame metadata.
 
 The release comparison above measured 16.17, 17.38 and 73.82 MiB/s under
 load for the three source patterns, with 12, 12 and 10 allocations per
 archive. Encoded sizes were 1,046,246, 131,362 and 1,048,610 bytes.
-Compression requires no preceding frame. Bound the new path to a source
+Compression requires no preceding frame. The checked writer uses a source
 block of B bytes, one reusable candidate of fewer than B bytes, 256
 frequency counters, 511 tree nodes, a 256-entry heap, a bounded traversal
 stack, one width table and 256 canonical words. B ranges from 1 to 16 MiB.
-Use the same native source, sink, stop and completion contract as DRL1.
-The ordered sender can reuse the candidate builder and serializer with
+The writer follows the DRL1 source, sink, stop and completion contract.
+The ordered sender reuses the candidate builder and serializer with
 one owned input or result per slot and transient tree storage per worker.
 
 ## Native encoding qualification

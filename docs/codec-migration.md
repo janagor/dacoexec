@@ -381,8 +381,8 @@ There is no Snappy execution sender.
 ### Snappy encoder inventory
 
 Collect one raw block bounded by the configured limit and uint32.
-Emit a minimal one- to five-byte prefix directly, avoiding the general
-throwing bit writer. Check candidate capacity N + floor(N/6) + 32
+Emit a minimal one- to five-byte prefix directly.
+Check candidate capacity N + floor(N/6) + 32
 before reserving. Keep the existing hash search and copy tag choices.
 For streams, reuse a source page and candidate for chunks of 1 through
 65536 bytes. Emit the identifier even on empty input, store ties and
@@ -489,8 +489,7 @@ Preserve deterministic cyclic rotation order, both canonical tables,
 zero selectors, unaligned adjacent blocks, block CRCs and combined
 member CRC. Compare against pre-migration bytes and two independent
 readers. Test short writes, fragmented input, exact limits, cancellation
-and empty streams. Migrate the same clients as the decoder, remove the
-throwing bit writer and retire the last throwing statistics helper.
+and empty streams. Encoder and decoder clients now use checked operations.
 
 ### BZh qualification
 

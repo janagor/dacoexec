@@ -94,9 +94,11 @@ configured limits.
   the specified termination and padding. Verify the CRC before publishing
   any bytes of that frame. Earlier verified writes may survive a later
   failure. A failing sink can leave a partial write.
-- Exhaust decode views to validate END and EOF. Successful stream statistics
-  count input and output bytes, including all archive overhead on the wire
-  side, and data frames only. Counters use checked 64-bit arithmetic.
+- Continue stepping until `step_status::done` to validate END and EOF.
+  Account for `consumed_` and `written_` from `progress()` after each
+  step, including a failed step. Cumulative byte counters include archive
+  overhead on the wire side. Only data frames contribute to the frame
+  count. Counters use checked 64-bit arithmetic.
 
 [DRL1](rle.md), [DHF1](dhf1.md), [DAH1](adaptive_huffman.md),
 [D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md), [DLW1](lzw.md), [DBR1](bwt_rle.md),
@@ -172,10 +174,9 @@ allocations during vector growth.
 
 The alphabets, table logs and coding precision are bounded. Candidate
 storage grows at most linearly with B, even when a candidate loses to RAW.
-Streaming memory is independent of total stream length. Exclude caller-owned
-source and sink buffers. Vector APIs additionally retain the complete result.
-Archive views can also retain the previous output buffer's capacity when
-loading the next frame.
+Streaming memory is independent of total stream length. The bounds exclude
+caller-owned input and output buffers. A caller that collects all output in
+a vector must also budget for that vector's capacity.
 
 ### Streaming regression ceilings
 
