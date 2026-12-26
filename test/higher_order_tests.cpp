@@ -9,10 +9,12 @@
 #include <dacoexec/detail/arithmetic/range/candidate.hpp>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
 #include <dacoexec/detail/arithmetic/range/writer.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/context_range/pack.hpp>
 #include <dacoexec/detail/model/contexts.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
+#include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/detail/ppm3/triples.hpp>
 #include <dacoexec/error.hpp>
@@ -22,6 +24,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -83,11 +86,23 @@ template<class Model> void check_trace(history const &input, trace const &expect
 
   auto const plain = std::as_bytes(std::span(input));
   auto payload = engine::encode_model<Model>(plain);
+  using tag = dacoexec::detail::codec::native_kind;
+  constexpr auto profile =
+    std::is_same_v<Model, dacoexec::detail::ppm3::probabilities<dacoexec::detail::ppm::method::c>> ? tag::compressed
+                                                                                                   : tag::alternate;
+  std::vector<std::byte> restored(plain.size());
+  auto const unpack = [&] {
+    return dacoexec::test::unpack_body<dacoexec::detail::ppm3::packed_body>(payload, restored, profile);
+  };
+  REQUIRE(unpack().has_value());
+  CHECK(std::ranges::equal(restored, plain));
   auto const decode = [&]() -> auto { return engine::decode_model<Model>(payload, input.size()); };
   REQUIRE(decode() == std::vector<std::byte>(plain.begin(), plain.end()));
   payload.push_back(std::byte{});
+  CHECK_FALSE(unpack().has_value());
   CHECK_THROWS_MATCHES(decode(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   payload.resize(payload.size() - 2);
+  CHECK_FALSE(unpack().has_value());
   CHECK_THROWS_MATCHES(decode(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
 }
 
