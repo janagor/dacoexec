@@ -315,3 +315,15 @@ subsequent identifiers and distinguish skippable and unsupported types.
 Retain Go wire fixtures and the live filter, malformed vectors, both
 consumers, CLI, memory and matrix calls and all four fuzz harnesses.
 There is no Snappy execution sender.
+
+## Snappy encoder inventory
+
+Collect one raw block bounded by the configured limit and uint32.
+Emit a minimal one- to five-byte prefix directly, avoiding the general
+throwing bit writer. Check candidate capacity N + floor(N/6) + 32
+before reserving. Keep the existing hash search and copy tag choices.
+For streams, reuse a source page and candidate for chunks of 1 through
+65536 bytes. Emit the identifier even on empty input, store ties and
+cover every data chunk with the same masked CRC32C as the reader.
+Test raw tag vectors, the framed filter, exact sizes, short writes,
+single-pass callbacks, CLI validation and the shared caller inventory.
