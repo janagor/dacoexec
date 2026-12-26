@@ -89,6 +89,9 @@ TEST_CASE("LZ4 emits exact literal and match extensions, including terminal zero
   for (auto &value : noise) { value = static_cast<std::byte>(engine() % 256); }
   auto const exact = [](bytes const &plain, bytes const &wire) -> void {
     CHECK(raw::encode(plain) == wire);
+    bytes candidate(1, full);
+    REQUIRE(raw::pack(plain, candidate).has_value());
+    CHECK(candidate == wire);
     CHECK(decoded(wire, plain.size()) == plain);
   };
   for (auto size :

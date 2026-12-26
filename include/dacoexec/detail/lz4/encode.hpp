@@ -8,6 +8,7 @@
 #include <dacoexec/detail/lz4/format.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <vector>
 
 namespace dacoexec::detail::lz4 {
@@ -43,12 +44,14 @@ inline auto sequence(std::vector<std::byte> &output, block literals, std::size_t
   return ((key * multiplier) >> shift) & mask;
 }
 
-[[nodiscard]] inline auto encode(block input) -> std::vector<std::byte>
+[[nodiscard]] inline auto pack(block input, std::vector<std::byte> &output) -> result<void>
 {
-  std::vector<std::byte> output;
+  output.clear();
   // Each match saves at least one byte, enough for a split literal extension.
   auto const overhead = (input.size() / continuation) + 2;
-  if (input.size() > output.max_size() - overhead) { throw exception(errc::numeric_overflow, "LZ4 block too large"); }
+  if (input.size() > output.max_size() - overhead) {
+    return result<void>::fail({ errc::numeric_overflow, field::payload_size });
+  }
   output.reserve(input.size() + overhead);
   std::size_t start = 0;
   if (input.size() > match_margin) {
@@ -78,7 +81,15 @@ inline auto sequence(std::vector<std::byte> &output, block literals, std::size_t
     }
   }
   sequence(output, input.subspan(start));
-  return output;
+  return result<void>::success();
+}
+
+[[nodiscard]] inline auto encode(block input) -> std::vector<std::byte>
+{
+  std::vector<std::byte> bytes;
+  auto const status = pack(input, bytes);
+  if (auto const *error = status.error_if()) { throw exception(error->code_); }
+  return bytes;
 }
 }// namespace dacoexec::detail::lz4
 #endif
