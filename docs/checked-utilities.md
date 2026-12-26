@@ -51,3 +51,18 @@ opposite direction. Preserve repeated-symbol rank zero and test
 every possible byte. Compare the in-place mapping against the linked
 list and independent expected ranks. The forward operation has the
 same block, range, benchmark, fuzz and installed clients as decoding.
+
+## Numeric reconstruction
+
+Restore residual words with cumulative differences, second differences
+or XOR. Preserve modular wrap at 8, 16, 32 and 64 bits, including the
+first two words and raw floating-point bit patterns. Use the same
+destination in place or disjoint storage. Byte and bit planes need
+disjoint spans and element widths of 1, 2, 4 or 8 bytes. Reject an
+incomplete element before reconstructing any output. Both families
+need only the input length in output bytes and constant local state.
+
+Compare the inverse modes with independent word accumulators, exact
+plane fixtures and a bit-by-bit oracle. Test the one-short destination
+on each family. Update numeric tests, matrix benchmarks, both fuzz
+targets, memory checks, consumer fixtures and the numeric guide.
