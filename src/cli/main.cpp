@@ -187,7 +187,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(
       dacoexec::lz77::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzss") {
-    static_cast<void>(dacoexec::lzss::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::lzss::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "adaptive-huffman") {
     dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(

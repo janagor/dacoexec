@@ -1,11 +1,11 @@
 #include "archive_contract.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/detail/lzss/input_frame.hpp>
 #include <dacoexec/detail/lzss/pack.hpp>
-#include <dacoexec/detail/lzss/tokens.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzss_decoder.hpp>
@@ -18,7 +18,10 @@
 
 namespace {
 using bytes = std::vector<std::byte>;
-using dacoexec::detail::lzss::encode_tokens;
+
+auto encode_tokens(std::span<std::byte const> input) -> bytes
+{ return dacoexec::test::pack_body<dacoexec::detail::lzss::pack>(input); }
+
 constexpr std::byte letter{ 'A' };
 constexpr std::byte one{ 1 };
 constexpr std::byte zero{};
@@ -98,7 +101,7 @@ TEST_CASE("DSS1 follows the archive contract", "[lzss][archive]")
     .compressed_ = fixture("repeat.dss"),
     .plain_ = bytes(sample_size, letter) };
   dacoexec::test::check_native_contract<lzss::decoder>(known);
-  CHECK(lzss::compress(known.plain_) == known.compressed_);
+  dacoexec::test::check_native_writer<lzss::decoder, lzss::encode_options>(known);
 }
 
 TEST_CASE("DSS1 resets history at full block boundaries", "[lzss][archive]")
@@ -106,7 +109,7 @@ TEST_CASE("DSS1 resets history at full block boundaries", "[lzss][archive]")
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, letter);
     contract::span_sink encoded;
-    auto const stats = dacoexec::lzss::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, lzss::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());
@@ -132,7 +135,7 @@ TEST_CASE("DSS1 uses RAW on ties and verifies independent frames before publicat
   templated_sink sink;
   bytes const plain(4, letter);
   CHECK(encode_tokens(plain).size() == plain.size());
-  CHECK(lzss::compress_stream(plain, sink).frames_ == 1);
+  CHECK(dacoexec::test::encode_checked(plain, sink, lzss::encode_options{}).frames_ == 1);
   CHECK(sink.data_ == fixture("tie.dss"));
   sink.data_.clear();
   auto wire = fixture("reset.dss");
@@ -143,13 +146,13 @@ TEST_CASE("DSS1 uses RAW on ties and verifies independent frames before publicat
   CHECK(dacoexec::test::archive_error<lzss::decoder>(fixture("flags.dss")) == dacoexec::errc::invalid_payload);
 }
 
-TEST_CASE("lzss packs exact and undersized candidate buffers against independent byte layouts", "[lzss]")
+TEST_CASE("lzss packs exact and undersized candidate buffers", "[lzss]")
 {
   constexpr std::size_t trials = 65;
   for (std::size_t i = 1; i < trials; ++i) {
     bytes plain(i);
     for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
-    auto const expected = dacoexec::detail::lzss::encode_tokens(plain);
+    auto const expected = encode_tokens(plain);
     bytes actual(expected.size(), std::byte{ 0xff });
     REQUIRE(dacoexec::detail::lzss::pack(plain, actual) == expected.size());
     REQUIRE(actual == expected);

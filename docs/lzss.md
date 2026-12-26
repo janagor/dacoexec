@@ -8,7 +8,8 @@ dacoexec compress --algorithm lzss --block-size 65536 input.bin output.dss
 dacoexec decompress --max-output-size 1048576 output.dss restored.bin
 ```
 
-For streaming encoding use `lzss::compress_stream`. The reader is
+Use [native encoding](encoding.md) with `lzss::encode` and
+`lzss::encode_options` from `<dacoexec/lzss.hpp>`. The reader is
 `lzss::decoder` in `<dacoexec/lzss_decoder.hpp>`. See the
 [strict incremental protocol](strict-decoding.md). A frame is verified
 before publication. Earlier frames survive a later failure.
@@ -52,7 +53,7 @@ Let B be the block size, H = min(N, 4096), and M the implementation's
 bytes per ordered map node. The greedy matcher checks up to 64 newest
 three-byte prefix hits, prefers the nearest longest match and indexes
 skipped positions. Encoding costs O(N log(H+1) + N × 64 × 18) time.
-Peak live storage is B + N + ceil(N/8) + H × (sizeof(size_t) + M) + O(1)
+Peak live storage is B + (N − 1) + H × (sizeof(size_t) + M) + O(1)
 bytes for staged input, one candidate, predecessor slots and prefix nodes.
 No token list is retained. Decoding takes O(P + N) time. These figures
 exclude caller buffers, vector spare capacity and allocator overhead.
@@ -69,7 +70,7 @@ The decoder consumes one body byte and reconstruct at most 18 bytes
 per work unit. Invalid distance, excessive length and unused flags are
 reported separately. Independent vectors cover a cross-frame reference, padding and a RAW tie.
 
-## DSS1 writer migration
+## DSS1 writer
 
 The native callback writer replaces both stream and vector encoders.
 The D771 bounded group builder can serialize DSS1 tokens with the

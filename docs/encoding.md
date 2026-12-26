@@ -9,6 +9,7 @@ only during its callback.
 | --- | --- | ---: | ---: | --- |
 | `adaptive_huffman` | `<dacoexec/adaptive_huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `lz77` | `<dacoexec/lz77.hpp>` | 1048576 | 16777216 | `frames_` |
+| `lzss` | `<dacoexec/lzss.hpp>` | 1048576 | 16777216 | `frames_` |
 | `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |

@@ -174,5 +174,13 @@
     "pattern": "literal_flag\\ =\\ true",
     "replacement": "literal_flag = false",
     "assertion": 92
+  },
+  {
+    "name": "DSS1 distance bias",
+    "header": "detail/lzss/pack.hpp",
+    "pattern": "next\\.distance_\\ \\-\\ 1",
+    "replacement": "next.distance_",
+    "probe": "encoder",
+    "assertion": 102
   }
 ]

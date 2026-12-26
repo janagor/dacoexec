@@ -96,9 +96,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     lz77::encode_options{});
   visit("lzss",
     "DSS1",
-    lzss::compress_stream<Source &, WireSink &>,
+    encode_checked<lzss::encode_options, Source, WireSink>,
     archive_reader<lzss::decoder>{},
-    lzss::stream_options{});
+    lzss::encode_options{});
   visit("adaptive-huffman",
     "DAH1",
     encode_checked<adaptive_huffman::encode_options, Source, WireSink>,
