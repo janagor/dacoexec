@@ -257,3 +257,12 @@ TEST_CASE("Checked Delta emission matches exact bits and stops at capacity", "[i
 {
   check_integer_encoding("00100101", [](auto &writer) { return ic::write_delta(writer, 13); });
 }
+
+TEST_CASE("Checked Rice emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("111001", [](auto &writer) { return ic::write_rice(writer, 13, 2); });
+  dacoexec::detail::bit::bounded_output writer({});
+  auto const full = ic::write_rice(writer, UINT64_MAX, 0);
+  REQUIRE(full.error_if());
+  CHECK(full.error_if()->code_ == dacoexec::errc::capacity_exceeded);
+}

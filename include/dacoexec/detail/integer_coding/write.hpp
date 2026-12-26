@@ -50,5 +50,37 @@ template<bit_output Writer> constexpr auto write_delta(Writer &out, std::uint64_
   return bit::write_low(out, value, width - 1U);
 }
 
+[[nodiscard]] constexpr auto unary_length(std::uint64_t quotient, unsigned tail) noexcept -> result<std::uint64_t>
+{
+  auto const suffix = static_cast<std::uint64_t>(tail) + 1;
+  if (quotient > UINT64_MAX - suffix) { return result<std::uint64_t>::fail({ errc::numeric_overflow, field::output }); }
+  return result<std::uint64_t>::success(quotient + suffix);
+}
+
+[[nodiscard]] constexpr auto rice_bit_length(std::uint64_t value, unsigned shift) noexcept -> result<std::uint64_t>
+{
+  if (shift >= integer_bits) { return result<std::uint64_t>::fail({ errc::invalid_argument, field::limits }); }
+  return unary_length(value >> shift, shift);
+}
+
+template<bit_output Writer> constexpr auto write_unary(Writer &out, std::uint64_t count) -> result<void>
+{
+  while (count != 0) {
+    auto const width = count > bit::max_codeword_bits ? bit::max_codeword_bits : static_cast<unsigned>(count);
+    auto const status = out.write_bits({ bit::low_bit_mask(width), width });
+    if (!status.has_value()) { return status; }
+    count -= width;
+  }
+  return out.write_bit(false);
+}
+
+template<bit_output Writer> constexpr auto write_rice(Writer &out, std::uint64_t value, unsigned shift) -> result<void>
+{
+  if (shift >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  auto const head = write_unary(out, value >> shift);
+  if (!head.has_value()) { return head; }
+  return bit::write_low(out, value, shift);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
