@@ -201,3 +201,26 @@ registers array and Fenwick block encoding and decoding on the same datasets;
 these timings include model initialization, updates, range coding and output
 allocation, while archive framing is measured separately with the public default.
 Model choice remains internal and adds no public coder selector.
+
+## DAC1 decoder migration inventory
+
+The one-shot and streaming readers, CLI and ordered sender consume four
+compressed tags, RAW and END. Each frame selects its own profile. The
+committed `test/fixtures/dac1` vectors include both binary models, adaptive
+rescaling, independent uniform binary data, RAW and empty archives. Mixed
+archives must accept these tags in any order, with fresh models per frame.
+
+The shared native frame driver can reserve plaintext before reading any
+metadata and publish only after checking CRC32. For frame limit B in
+1 through 16 MiB, both declared sizes are bounded by B. The decoder needs
+B bytes of caller scratch, no inter-frame history and less than 16 KiB of
+inline state. A static model requires at most 771 bytes of metadata and
+256 frequency intervals. The adaptive tree has 257 prefix nodes. Fixed
+binary stores two frequencies, and context binary uses 32 pairs. Incremental
+normalization needs only the current range or binary code and a partial
+input byte. Validate tags, size minima, metadata, terminal codes, padding
+and exact payload consumption before publication. Keep the four-byte
+binary model and variable static model outside the payload length.
+The ordered sender additionally owns acquired bodies and verified bytes
+within its in-flight window. Host allocation and callback failures remain
+separate from codec diagnostics and stop completion.
