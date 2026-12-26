@@ -4,23 +4,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/lz4/format.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
-#include <limits>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::lz4 {
-inline constexpr std::size_t window = std::numeric_limits<std::uint16_t>::max();
-inline constexpr std::size_t minimum_match = 4;
-inline constexpr std::size_t last_literals = 5;
-inline constexpr std::size_t match_margin = 12;
-inline constexpr unsigned nibble_bits = 4;
-inline constexpr std::size_t saturated = 15;
-inline constexpr std::size_t continuation = 255;
-
-using block = std::span<std::byte const>;
-
 [[nodiscard]] inline auto take(block &input) -> std::size_t
 {
   if (input.empty()) { throw exception(errc::truncated_input, "Missing LZ4 token or length"); }

@@ -13,6 +13,16 @@
 namespace dacoexec::detail::lz {
 inline constexpr std::size_t default_block_size = 16U << 20U;
 
+struct block_limits
+{
+  std::size_t max_input_bytes_ = 2 * default_block_size;
+  std::size_t max_output_bytes_ = default_block_size;
+  std::size_t max_block_size_ = default_block_size;
+
+  [[nodiscard]] constexpr auto capacity() const noexcept -> std::size_t
+  { return std::min(max_output_bytes_, max_block_size_); }
+};
+
 template<class Parser, class Limits> struct raw_block
 {
   using limits_type = Limits;

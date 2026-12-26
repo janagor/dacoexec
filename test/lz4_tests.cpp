@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <dacoexec/detail/lz4/decode.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
+#include <dacoexec/detail/lz4/input_block.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lz4.hpp>
 #include <filesystem>
@@ -201,4 +202,24 @@ TEST_CASE("LZ4 public API round trips structured and noisy inputs", "[lz4]")
   auto const chars = std::as_bytes(std::span(text));
   plain.assign(chars.begin(), chars.end());
   check();
+}
+
+TEST_CASE("LZ4 continuation bytes and overlap split independently", "[lz4]")
+{
+  constexpr std::size_t count = 8193;
+  bytes const input(count, letter);
+  auto const wire = raw::encode(input);
+  bytes scratch(count), plain(count);
+  raw::raw_decoder decoder;
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    REQUIRE(decoder.reset({ .max_output_bytes_ = count }, scratch).has_value());
+    auto const first = decoder.step(std::span(wire).first(split), false, {}, 256);
+    REQUIRE(first.value_if());
+    REQUIRE(*first.value_if() == dacoexec::step_status::need_input);
+    CHECK(decoder.progress().delivered_bytes_ == 0);
+    auto const final = decoder.step(std::span(wire).subspan(split), true, plain, 256);
+    REQUIRE(final.value_if());
+    REQUIRE(*final.value_if() == dacoexec::step_status::done);
+    CHECK(plain == raw::decode(wire, count));
+  }
 }

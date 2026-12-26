@@ -10,6 +10,19 @@
 #include <span>
 
 namespace dacoexec::detail::lz {
+// Logical history starts at oldest_, wrapping at the end of the borrowed ring.
+struct dictionary
+{
+  std::span<std::byte const> bytes_;
+  std::size_t oldest_ = 0;
+
+  [[nodiscard]] auto behind(std::size_t distance) const noexcept -> std::byte
+  {
+    auto const index = distance <= oldest_ ? oldest_ - distance : bytes_.size() - (distance - oldest_);
+    return bytes_.subspan(index).front();
+  }
+};
+
 struct expansion
 {
   std::span<std::byte> bytes_;
@@ -17,6 +30,7 @@ struct expansion
   std::size_t remaining_ = 0;
   std::size_t distance_ = 0;
   std::size_t drained_ = 0;
+  dictionary history_{};
 
   [[nodiscard]] auto available() const noexcept -> std::size_t { return bytes_.size() - produced_; }
 
@@ -39,7 +53,8 @@ struct expansion
     } else {
       // Read forward. The tail of a match may refer to its own prefix.
       for (auto index = produced_; index < produced_ + count; ++index) {
-        bytes_.subspan(index).front() = bytes_.subspan(index - distance_).front();
+        bytes_.subspan(index).front() =
+          distance_ > index ? history_.behind(distance_ - index) : bytes_.subspan(index - distance_).front();
       }
     }
     remaining_ -= count;
