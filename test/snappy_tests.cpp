@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <dacoexec/detail/lz/encode_block.hpp>
 #include <dacoexec/detail/snappy/block.hpp>
 #include <dacoexec/detail/snappy/input_block.hpp>
 #include <dacoexec/detail/snappy/prefix.hpp>
@@ -31,6 +32,41 @@ auto wire(std::initializer_list<unsigned> values) -> bytes
 
 // Exact wire examples and boundary values.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+TEST_CASE("Snappy collection stops after one excess byte at the smaller input limit", "[snappy]")
+{
+  static_assert(raw::max_plain_size == 0xffffffffU);
+  // Model the uint32 boundary with a smaller format limit after one full page.
+  constexpr std::size_t limit = 4098;
+  auto const check = [](std::size_t configured, std::size_t amount, std::size_t expected) {
+    std::size_t consumed = 0;
+    std::size_t written = 0;
+    auto read = [&](std::span<std::byte> page) -> dacoexec::read_result {
+      auto const count = std::min(amount - consumed, page.size());
+      consumed += count;
+      std::ranges::fill(page.first(count), std::byte{ 'A' });
+      return { .count_ = count, .final_ = count == 0 };
+    };
+    auto write = [&](std::span<std::byte const> data) -> dacoexec::write_result {
+      written += data.size();
+      return { .accepted_ = data.size() };
+    };
+    dacoexec::snappy::block_encode_options const options{ .max_input_bytes_ = configured };
+    auto const status = dacoexec::detail::lz::encode_block(read, write, options, {}, raw::pack, limit);
+    CHECK(consumed == expected);
+    CHECK((written != 0) == status.has_value());
+    return status;
+  };
+  auto const exact = check(2 * limit, limit, limit);
+  REQUIRE(exact.value_if());
+  CHECK(exact.value_if()->status_ == dacoexec::encode_status::complete);
+  auto const excess = check(2 * limit, 2 * limit, limit + 1);
+  REQUIRE(excess.error_if());
+  CHECK(*excess.error_if() == dacoexec::failure{ errc::capacity_exceeded, dacoexec::field::plain_size });
+  auto const smaller = check(limit - 1, 2 * limit, limit);
+  REQUIRE(smaller.error_if());
+  CHECK(*smaller.error_if() == dacoexec::failure{ errc::input_limit_exceeded, dacoexec::field::input });
+}
+
 TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
 {
   for (auto count : { 0U, 127U, 128U, 16383U, 16384U, 0xffffffffU }) {

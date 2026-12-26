@@ -17,6 +17,7 @@
 
 namespace dacoexec::detail::snappy {
 using buffer = std::vector<std::byte>;
+inline constexpr auto max_plain_size = std::numeric_limits<std::uint32_t>::max();
 
 inline void write_size(buffer &output, std::uint32_t count)
 {
@@ -71,8 +72,7 @@ inline auto emit_copy(buffer &output, copy match) -> void
 [[nodiscard]] inline auto pack(block input, std::vector<std::byte> &output) -> result<void>
 {
   output.clear();
-  constexpr auto max_size = std::numeric_limits<std::uint32_t>::max();
-  if (input.size() > max_size) { return result<void>::fail({ errc::capacity_exceeded, field::plain_size }); }
+  if (input.size() > max_plain_size) { return result<void>::fail({ errc::capacity_exceeded, field::plain_size }); }
   // Allow for literal headers between matches and the prefix.
   constexpr auto margin = 32U;
   constexpr auto divisor = 6U;
@@ -89,7 +89,7 @@ inline auto emit_copy(buffer &output, copy match) -> void
   constexpr std::uint32_t multiplier = 2654435761U;
   constexpr unsigned shift = 16;
   auto const slots = std::bit_ceil(std::min<std::size_t>(input.size(), 1U << shift));
-  std::vector<std::uint32_t> latest(slots, max_size);
+  std::vector<std::uint32_t> latest(slots, max_plain_size);
   std::size_t start = 0;
   std::size_t pos = 0;
   while (input.size() - pos >= min_match) {
@@ -97,7 +97,7 @@ inline auto emit_copy(buffer &output, copy match) -> void
     auto &entry = latest.at(((word * multiplier) >> shift) & (slots - 1));
     auto const previous = entry;
     entry = static_cast<std::uint32_t>(pos);
-    if (previous == max_size) {
+    if (previous == max_plain_size) {
       ++pos;
       continue;
     }

@@ -29,8 +29,13 @@ int main()
 
 Include `<dacoexec/snappy.hpp>` for [native encoding](encoding.md).
 `encode_block` consumes one block through EOF. Its
-`block_encode_options` cap plaintext at 16 MiB by default. The input must fit in a uint32. `block_decoder`
-accepts one block through EOF. Its `block_limits` cap compressed input
+`block_encode_options` cap plaintext at 16 MiB by default. The writer
+reads at most one byte past the smaller of that limit and `UINT32_MAX`
+to check for EOF. Excess input gives `input_limit_exceeded` when the
+configured limit binds, or `capacity_exceeded` when the format limit
+is smaller. No block is written on either failure.
+
+`block_decoder` accepts one block through EOF. Its `block_limits` cap compressed input
 via `max_input_bytes_` (default 32 MiB) and plaintext via
 `max_output_bytes_` and `max_block_size_` (default 16 MiB each).
 Raise both plaintext limits for larger blocks. There is no checksum

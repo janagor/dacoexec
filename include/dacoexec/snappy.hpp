@@ -32,7 +32,7 @@ template<encode_source Source, encode_sink Sink>
   // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
   encode_block(Source &&source, Sink &&sink, block_encode_options options = {}, std::stop_token const &stop = {})
     -> result<encode_statistics>
-{ return detail::lz::encode_block(source, sink, options, stop, detail::snappy::pack); }
+{ return detail::lz::encode_block(source, sink, options, stop, detail::snappy::pack, detail::snappy::max_plain_size); }
 
 //! Emit one framed stream. Only encode_status::complete certifies the result.
 template<encode_source Source, encode_sink Sink>
