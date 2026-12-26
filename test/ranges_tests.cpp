@@ -1,7 +1,9 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/support/buffer.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
+#include <dacoexec/detail/views/partition.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -710,4 +712,25 @@ TEST_CASE("streaming keeps one block of storage and does not read ahead", "[bloc
   REQUIRE(index == blocks);
   REQUIRE(seen == count);
   REQUIRE(stats->begin_calls_ == 1);
+}
+
+TEST_CASE("Checked partition validates the size before starting input", "[blocks]")
+{
+  constexpr auto bad = dacoexec::detail::views::partition::make(0);
+  static_assert(!bad.has_value());
+  CHECK(*bad.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::limits });
+  auto const bytes = make_bytes(multi_block_input_size);
+  for (auto size : { std::size_t{ 1 }, std::size_t{ 4 }, std::numeric_limits<std::size_t>::max() }) {
+    auto const adaptor = dacoexec::detail::views::partition::make(size);
+    REQUIRE(adaptor.value_if());
+    auto expected = bytes | dacoexec::detail::views::blocks(size);
+    auto actual = bytes | *adaptor.value_if();
+    auto cursor = actual.begin();
+    for (auto &&block : expected) {
+      REQUIRE(cursor != actual.end());
+      CHECK(*cursor == block.bytes_);
+      ++cursor;
+    }
+    CHECK(cursor == actual.end());
+  }
 }
