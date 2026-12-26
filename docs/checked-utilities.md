@@ -43,3 +43,11 @@ the identity permutation. Keep the infallible rank mapping view and
 the DBR1 and BZh permutation implementation. Exercise every rank,
 a linked-list oracle, shared views, both orders of the round trip, the
 matrix benchmark, installed clients and one-short storage.
+
+## Move-to-front encoding
+
+Use the same 256-byte local permutation and capacity check in the
+opposite direction. Preserve repeated-symbol rank zero and test
+every possible byte. Compare the in-place mapping against the linked
+list and independent expected ranks. The forward operation has the
+same block, range, benchmark, fuzz and installed clients as decoding.
