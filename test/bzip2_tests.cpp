@@ -13,6 +13,7 @@
 #include <dacoexec/detail/bzip2/input_bits.hpp>
 #include <dacoexec/detail/bzip2/input_block.hpp>
 #include <dacoexec/detail/bzip2/input_map.hpp>
+#include <dacoexec/detail/bzip2/input_stream.hpp>
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
@@ -633,5 +634,37 @@ TEST_CASE("bzip2 checked block ends exactly at EOB before an unaligned marker", 
     CHECK(state.progress_.bit_offset_ == 211 - 112);
     REQUIRE(block.column().size() == 1);
     CHECK(block.column().front() == std::byte{ 'A' });
+  }
+}
+
+TEST_CASE("bzip2 checked streams agree with reference plaintext and verified prefixes", "[bzip2]")
+{
+  using namespace dacoexec;
+  impl::stream_decoder decoder;
+  bytes scratch(decoder.workspace_size(), std::byte{ 1 });
+  for (auto const &name : { "empty", "single", "concat", "runs", "multi", "level1", "level9" }) {
+    auto const wire = fixture(name);
+    auto const plain = bzip2::decompress(wire);
+    bytes output(plain.size());
+    REQUIRE(decoder.reset({ .max_output_bytes_ = plain.size() }, scratch).has_value());
+    auto const status = decoder.step(wire, true, output, 2000000);
+    REQUIRE(status.value_if());
+    REQUIRE(*status.value_if() == step_status::done);
+    CHECK(decoder.progress().input_bytes_ == wire.size());
+    CHECK(decoder.progress().bit_offset_ == wire.size() * 8);
+    CHECK(decoder.progress().verified_bytes_ == plain.size());
+    CHECK(decoder.progress().delivered_bytes_ == plain.size());
+    CHECK(output == plain);
+    if (!plain.empty()) {
+      REQUIRE(decoder.reset({ .max_output_bytes_ = plain.size() - 1 }, scratch).has_value());
+      auto const failed = decoder.step(wire, true, output, 2000000);
+      REQUIRE(failed.error_if());
+      CHECK(failed.error_if()->code_ == errc::output_limit_exceeded);
+      auto const stats = decoder.progress();
+      REQUIRE(stats.delivered_bytes_ < plain.size());
+      CHECK(stats.delivered_bytes_ == stats.verified_bytes_);
+      CHECK(std::ranges::equal(
+        std::span(output).first(stats.delivered_bytes_), std::span(plain).first(stats.delivered_bytes_)));
+    }
   }
 }
