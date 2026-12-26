@@ -202,7 +202,11 @@ int main()
   if (dacoexec::integer::read_varint(reader) != 'A') { return 1; }
 
   auto const block = dacoexec::bwt::transform(input);
-  if (dacoexec::bwt::inverse(block.last_column_, block.primary_index_) != input) { return 1; }
+  scratch.resize(dacoexec::bwt::workspace_size(input.size()));
+  if (!dacoexec::bwt::inverse(block.last_column_, block.primary_index_, restored, scratch).has_value()
+      || restored != input) {
+    return 1;
+  }
 
   std::cout << "dacoexec subproject consumer ok\n";
   return 0;

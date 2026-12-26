@@ -237,7 +237,16 @@ void transform(benchmark::State &state, view plain, bool bwt, bool inverse)
     restored.data_.clear();
     for (std::size_t i = 0; i < rows.size(); ++i) {
       auto const block = view(encoded.data_).subspan(i * block_size, block_size);
-      restored.write(bwt ? dacoexec::bwt::inverse(block, rows.at(i)) : dacoexec::mtf::decode(block));
+      if (bwt) {
+        std::vector<std::byte> output(block.size());
+        std::vector<std::byte> scratch(dacoexec::bwt::workspace_size(block.size()));
+        if (!dacoexec::bwt::inverse(block, rows.at(i), output, scratch).has_value()) {
+          throw std::logic_error("Invalid BWT block");
+        }
+        restored.write(output);
+      } else {
+        restored.write(dacoexec::mtf::decode(block));
+      }
     }
   };
   matrix::run(state, inverse, plain.size(), forward, backward);

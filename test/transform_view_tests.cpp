@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <concepts>
 #include <cstddef>
+#include <dacoexec/bwt.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/views.hpp>
@@ -142,27 +143,22 @@ TEST_CASE("MTF advances its permutation exactly once per demanded symbol", "[tra
   CHECK(collect(bytes{} | dv::decode::mtf()).empty());
 }
 
-TEST_CASE("BWT preserves block boundaries, primary indices and invalid-row failures", "[transform-views]")
+TEST_CASE("BWT preserves block boundaries and primary indices", "[transform-views]")
 {
-  static_assert(!std::invocable<decltype(dv::encode::bwt()), bytes>);
-  static_assert(!std::invocable<decltype(dv::decode::bwt()), std::vector<bytes>>);
   constexpr std::size_t size = 6;
   auto const text = std::string("banana banana");
-  auto indexed = collect(text | dv::blocks(size) | dv::encode::bwt());
+  auto const indexed = collect(text | dv::blocks(size) | dv::encode::bwt());
   REQUIRE(indexed.size() == 3);
   CHECK(indexed.front().last_column_ == collect(std::string("nnbaaa") | dv::bytes()));
   CHECK(indexed.front().primary_index_ == 3);
-  CHECK(collect(dv::decode::bwt()(indexed)) == collect(text | dv::blocks(size)));
-  CHECK(collect(text | dv::blocks(size) | dv::encode::bwt() | dv::decode::bwt() | std::views::join | dv::encode::mtf()
-                | dv::decode::mtf())
-        == collect(text | dv::bytes()));
-  std::vector<bytes> const empty_block(1);
-  CHECK(collect(empty_block | dv::encode::bwt() | dv::decode::bwt()) == empty_block);
-  indexed.back().primary_index_ = 1;
-  CHECK(collect(indexed | dv::decode::bwt() | std::views::take(2)).size() == 2);
-  auto malformed = indexed | dv::decode::bwt();
-  CHECK_THROWS_MATCHES(collect(malformed), exception, error_is(errc::invalid_argument));
-  CHECK(malformed.begin() == malformed.end());
+  bytes scratch(dacoexec::bwt::workspace_size(size));
+  bytes restored;
+  for (auto const &block : indexed) {
+    bytes output(block.last_column_.size());
+    REQUIRE(dacoexec::bwt::inverse(block.last_column_, block.primary_index_, output, scratch).has_value());
+    restored.insert(restored.end(), output.begin(), output.end());
+  }
+  CHECK(restored == collect(text | dv::bytes()));
 }
 
 TEST_CASE("Transform views propagate source failures and stop permanently", "[transform-views]")

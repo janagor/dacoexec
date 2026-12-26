@@ -105,26 +105,5 @@ struct block
   return transform_block(input);
 }
 
-[[nodiscard]] inline auto inverse(std::span<std::byte const> last_column, std::uint32_t primary_index)
-  -> std::vector<std::byte>
-{
-  check_size(last_column.size());
-  if (!reverse_walk::valid(last_column.size(), primary_index)) {
-    throw exception(errc::invalid_argument, "BWT primary row out of range");
-  }
-
-  reverse_walk walk;
-  constexpr auto width = sizeof(std::uint32_t);
-  std::vector<std::byte> entries(width * last_column.size());
-  auto remaining = std::span(entries);
-  for (auto symbol : last_column) {
-    walk.record(symbol, remaining.first<width>());
-    remaining = remaining.subspan(width);
-  }
-  walk.begin(primary_index);
-  std::vector<std::byte> output(last_column.size());
-  walk.restore(last_column, entries, output);
-  return output;
-}
 }// namespace dacoexec::detail::bwt
 #endif// DACOEXEC_BWT_TRANSFORM_HPP

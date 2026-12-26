@@ -20,6 +20,14 @@ namespace impl = dacoexec::detail::bwt;
 using std::byte;
 using bytes = std::vector<byte>;
 
+auto restored(bytes const &column, std::uint32_t row) -> bytes
+{
+  bytes output(column.size());
+  bytes storage(dacoexec::bwt::workspace_size(column.size()));
+  REQUIRE(dacoexec::bwt::inverse(column, row, output, storage).has_value());
+  return output;
+}
+
 // Materialize each rotation and break ties by offset independently of the prefix sorter.
 auto check_rotations(bytes input) -> void
 {
@@ -42,10 +50,9 @@ auto check_rotations(bytes input) -> void
   REQUIRE(result.last_column_ == last);
   REQUIRE(result.primary_index_ == primary);
   bytes output(input.size());
-  bytes storage(impl::workspace_size(input.size()) + 1, byte{ 1 });
-  REQUIRE(impl::restore_column(last, primary, output, std::span(storage).subspan(1)).has_value());
+  bytes storage(dacoexec::bwt::workspace_size(input.size()) + 1, byte{ 1 });
+  REQUIRE(dacoexec::bwt::inverse(last, primary, output, std::span(storage).subspan(1)).has_value());
   REQUIRE(output == input);
-  REQUIRE(dacoexec::bwt::inverse(last, primary) == input);
 }
 }// namespace
 
@@ -80,20 +87,23 @@ TEST_CASE("BWT inversion walks the entire output even on short cycles", "[bwt]")
   constexpr byte byte_a{ 'a' };
   constexpr byte byte_b{ 'b' };
   bytes const column{ byte_b, byte_b, byte_b, byte_a, byte_a, byte_a };
-  CHECK(dacoexec::bwt::inverse(column, 0) == bytes{ byte_a, byte_b, byte_a, byte_b, byte_a, byte_b });
-  CHECK(dacoexec::bwt::inverse(column, 3) == bytes{ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
-  CHECK(dacoexec::bwt::inverse(column, 5) == dacoexec::bwt::inverse(column, 3));
-  CHECK(dacoexec::bwt::inverse({}, 0).empty());
+  CHECK(restored(column, 0) == bytes{ byte_a, byte_b, byte_a, byte_b, byte_a, byte_b });
+  CHECK(restored(column, 3) == bytes{ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
+  CHECK(restored(column, 5) == restored(column, 3));
+  CHECK(restored({}, 0).empty());
 }
 
 TEST_CASE("BWT rejects an out-of-range primary row", "[bwt]")
 {
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
-  CHECK_THROWS_MATCHES(dacoexec::bwt::inverse({}, 1), dacoexec::exception, invalid);
+  auto const invalid = [](bytes const &column, std::uint32_t row) -> void {
+    auto const status = dacoexec::bwt::inverse(column, row, {}, {});
+    REQUIRE(status.error_if());
+    CHECK(*status.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::primary_row });
+  };
+  invalid({}, 1);
   bytes const input{ byte{}, byte{ 1 } };
-  CHECK_THROWS_MATCHES(dacoexec::bwt::inverse(input, 2), dacoexec::exception, invalid);
-  CHECK_THROWS_MATCHES(
-    dacoexec::bwt::inverse(input, std::numeric_limits<std::uint32_t>::max()), dacoexec::exception, invalid);
+  invalid(input, 2);
+  invalid(input, std::numeric_limits<std::uint32_t>::max());
 }
 
 TEST_CASE("BWT accepts 16 MiB and rejects one byte more in either direction", "[bwt]")
@@ -104,12 +114,14 @@ TEST_CASE("BWT accepts 16 MiB and rejects one byte more in either direction", "[
   auto const result = dacoexec::bwt::transform(input);
   CHECK(result.primary_index_ == limit / 2);
   CHECK(result.last_column_.size() == limit);
-  CHECK(dacoexec::bwt::inverse(result.last_column_, result.primary_index_) == input);
+  CHECK(restored(result.last_column_, result.primary_index_) == input);
 
   input.push_back(byte{});
   auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
   CHECK_THROWS_MATCHES(dacoexec::bwt::transform(input), dacoexec::exception, invalid);
-  CHECK_THROWS_MATCHES(dacoexec::bwt::inverse(input, 0), dacoexec::exception, invalid);
+  auto const status = dacoexec::bwt::inverse(input, 0, {}, {});
+  REQUIRE(status.error_if());
+  CHECK(status.error_if()->code_ == dacoexec::errc::invalid_argument);
 }
 
 TEST_CASE("BWT inversion validates both capacities before publishing", "[bwt]")
@@ -119,15 +131,15 @@ TEST_CASE("BWT inversion validates both capacities before publishing", "[bwt]")
   using dacoexec::field;
   bytes const column{ byte{ 1 }, byte{} };
   bytes output(3, byte{ 2 });
-  bytes storage(impl::workspace_size(column.size()));
-  auto const short_output = impl::restore_column(column, 0, std::span(output).first(1), storage);
+  bytes storage(dacoexec::bwt::workspace_size(column.size()));
+  auto const short_output = dacoexec::bwt::inverse(column, 0, std::span(output).first(1), storage);
   REQUIRE(short_output.error_if());
   CHECK(*short_output.error_if() == failure{ errc::capacity_exceeded, field::output });
-  auto const short_storage = impl::restore_column(column, 0, output, std::span(storage).subspan(1));
+  auto const short_storage = dacoexec::bwt::inverse(column, 0, output, std::span(storage).subspan(1));
   REQUIRE(short_storage.error_if());
   CHECK(*short_storage.error_if() == failure{ errc::capacity_exceeded, field::workspace });
   CHECK(output == bytes(3, byte{ 2 }));
-  REQUIRE(impl::restore_column(column, 0, output, storage).has_value());
+  REQUIRE(dacoexec::bwt::inverse(column, 0, output, storage).has_value());
   CHECK(output == bytes{ byte{}, byte{ 1 }, byte{ 2 } });
-  CHECK(impl::workspace_size(impl::block_limit + 1) == 0);
+  CHECK(dacoexec::bwt::workspace_size(impl::block_limit + 1) == 0);
 }

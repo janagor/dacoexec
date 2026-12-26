@@ -67,10 +67,6 @@ namespace decode {
   [[nodiscard]] constexpr auto mtf()
   { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::decode>{}; }
 
-  //! Restore indexed bwt::block values to individual byte vectors.
-  [[nodiscard]] constexpr auto bwt()
-  { return ::dacoexec::detail::views::transform_closure<::dacoexec::detail::views::bwt_decode>{}; }
-
   //! Reverses ZigZag mapping of unsigned integers, yielding int64_t.
   [[nodiscard]] constexpr auto zigzag() { return ::dacoexec::detail::views::decode::zigzag(); }
 

@@ -13,11 +13,5 @@ struct bwt_encode
   [[nodiscard]] auto operator()(std::span<std::byte const> input) const -> ::dacoexec::bwt::block
   { return ::dacoexec::bwt::transform(input); }
 };
-
-struct bwt_decode
-{
-  [[nodiscard]] auto operator()(::dacoexec::bwt::block const &input) const -> std::vector<std::byte>
-  { return ::dacoexec::bwt::inverse(input.last_column_, input.primary_index_); }
-};
 }// namespace dacoexec::detail::views
 #endif// DACOEXEC_VIEWS_BWT_HPP

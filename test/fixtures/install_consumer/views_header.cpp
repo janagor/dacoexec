@@ -20,8 +20,7 @@
   std::array<char, 5> text{ 'h', 'e', 'l', 'l', 'o' };
   auto const first = std::as_bytes(std::span(text));
   namespace dv = dacoexec::views;
-  auto encoded =
-    text | dv::bytes() | dv::blocks(3) | dv::encode::bwt() | dv::decode::bwt() | std::views::join | dv::encode::mtf();
+  auto encoded = text | dv::bytes() | dv::encode::mtf();
   std::vector<std::byte> wire;
   std::vector<std::byte> ranks;
   std::ranges::copy(encoded, std::back_inserter(ranks));

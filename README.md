@@ -216,21 +216,22 @@ is the zero-based row of the original block. Keep both fields together.
 
 ```cpp
 #include <dacoexec/bwt.hpp>
+#include <vector>
 #include <span>
 #include <string_view>
 
 std::string_view input = "banana";
 auto block = dacoexec::bwt::transform(std::as_bytes(std::span(input)));
 // The last column is "nnbaaa" and the primary index is 3.
-auto restored = dacoexec::bwt::inverse(block.last_column_, block.primary_index_);
+std::vector<std::byte> restored(input.size());
+std::vector<std::byte> scratch(dacoexec::bwt::workspace_size(input.size()));
+auto status = dacoexec::bwt::inverse(block.last_column_, block.primary_index_, restored, scratch);
 ```
 
-`inverse` accepts the last column as a `std::span<std::byte const>` and
-the primary index as a `std::uint32_t`. It returns a `std::vector<std::byte>`
-of the same length. Empty input maps to an empty column with index zero.
-For nonempty columns the index must be smaller than the column length.
-Both functions reject blocks over 16 MiB and `inverse` rejects invalid
-indices with `dacoexec::exception` carrying `errc::invalid_argument`.
+Check `status.has_value()` before using the restored bytes. Empty input
+requires index zero. For nonempty columns the index must be smaller
+than the column length. Invalid indices and oversized blocks return
+`errc::invalid_argument`. See [storage and limits](docs/checked-utilities.md).
 There is no sentinel, framing or integrity check. An in-range row can
 produce different output if the column or row was corrupted.
 
@@ -265,27 +266,8 @@ Blocks follow the single-pass rules above. Each reference is valid until
 advancing the cursor. Copy or move the vector to retain it.
 
 `views::encode::mtf()` and `views::decode::mtf()` operate one byte at a
-time with one permutation for the entire pass. `views::encode::bwt()`
-accepts blocks convertible to `std::span<std::byte const>` and yields
-`bwt::block` values containing the last column and primary index.
-`views::decode::bwt()` restores one byte vector per indexed block.
-The same 16 MiB limit and primary index checks apply as in the block API.
-These adaptors cache the current element and follow the single-pass rules
-above. To flatten restored blocks, use `std::views::join`.
-
-```cpp
-#include <dacoexec/views.hpp>
-#include <algorithm>
-#include <ranges>
-#include <string>
-
-namespace dv = dacoexec::views;
-std::string input = "banana banana";
-auto restored = input | dv::blocks(6)
-    | dv::encode::bwt() | dv::decode::bwt() | std::views::join
-    | dv::encode::mtf() | dv::decode::mtf();
-bool same = std::ranges::equal(restored, input | dv::bytes());
-```
+time with one permutation for the entire pass. Use the checked
+block API to restore BWT columns before applying a byte adaptor.
 
 ### Integer and bit views
 

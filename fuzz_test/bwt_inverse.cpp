@@ -2,8 +2,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/bwt.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <span>
+#include <vector>
 
 // NOLINTNEXTLINE(readability-identifier-naming) Entry point required by libFuzzer.
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int
@@ -23,11 +24,11 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   }
   auto const column = std::as_bytes(input.subspan(header));
   bool const valid = row == 0 || row < column.size();
-  try {
-    auto const output = dacoexec::bwt::inverse(column, row);
-    if (!valid || output.size() != column.size()) { std::abort(); }
-  } catch (dacoexec::exception const &error) {
-    if (valid || error.code() != dacoexec::errc::invalid_argument) { throw; }
+  std::vector<std::byte> output(column.size());
+  std::vector<std::byte> scratch(dacoexec::bwt::workspace_size(column.size()));
+  auto const status = dacoexec::bwt::inverse(column, row, output, scratch);
+  if (status.has_value() != valid || (!valid && status.error_if()->code_ != dacoexec::errc::invalid_argument)) {
+    std::abort();
   }
   return 0;
 }
