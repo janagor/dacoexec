@@ -105,5 +105,24 @@ struct golomb_parts
   return golomb_value({ *quotient.value_if(), remainder }, divisor, start);
 }
 
+[[nodiscard]] constexpr auto read_exp_golomb(bit::input &reader, unsigned order) noexcept -> number
+{
+  if (order >= integer_bits) { return invalid_parameter(); }
+  auto const maximum = integer_bits - order;
+  auto const prefix_bits = prefix(reader, false, maximum);
+  if (!prefix_bits.has_value()) { return prefix_bits; }
+  auto const zeros = static_cast<unsigned>(*prefix_bits.value_if());
+  auto const start = reader.bit_offset();
+  auto const suffix = reader.read_bits(zeros);
+  if (!suffix.has_value()) { return suffix; }
+  // At maximum width only a power of two fits. Avoid forming 2^64.
+  if (zeros == maximum && *suffix.value_if() != 0) { return overflow(start); }
+  auto const quotient =
+    zeros == maximum ? UINT64_MAX >> order : ((std::uint64_t{ 1 } << zeros) | *suffix.value_if()) - 1;
+  auto const low = reader.read_bits(order);
+  if (!low.has_value()) { return low; }
+  return number::success((quotient << order) | *low.value_if());
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

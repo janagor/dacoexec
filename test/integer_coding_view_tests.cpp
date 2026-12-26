@@ -419,3 +419,8 @@ TEST_CASE("Checked Golomb fields honor each bit boundary", "[integer]")
 {
   check_integer_prefix("110110", 13, [](auto &reader) { return ic::read_golomb(reader, 5, { 2 }); });
 }
+
+TEST_CASE("Checked Exp-Golomb fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("0010001", 13, [](auto &reader) { return ic::read_exp_golomb(reader, 2); });
+}
