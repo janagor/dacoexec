@@ -82,9 +82,16 @@ clear in the same RAW construction probe was 16 bytes. The decoder
 objects grew by eight bytes on this build. Caller scratch sizes stayed
 the same.
 
+The [compressed dictionary check](../test/cmake/check_dictionary_initialization.cmake)
+detected the original 524320-byte D781 and 30720-byte DLW1 clears
+independently. The largest fixed clear across both optimized step functions
+was 32 bytes after the fix. Checking all twelve native frame constructors
+also identified redundant clears in compressed DAH1 and DBR1 state. Their
+constructors now initialize the model fields directly.
+
 The full fuzz label passed 110 checks. Each campaign below ran with
 `dacoexec_FUZZ_SECONDS=900`, Clang libFuzzer, ASan and UBSan. Both
-strict consumers replayed all 2924 generated inputs from the twelve
+strict consumers replayed all 2994 generated inputs from the twelve
 native archive decoders and the frame parser. Two runs of the
 [source mutations](../test/mutation/manifest.json)
 each detected 39 of 39 changes by their designated assertions. A
@@ -94,24 +101,24 @@ distinct range endpoints.
 
 | Harness | Seed | Executions | Peak RSS (MiB) |
 | --- | ---: | ---: | ---: |
-| `adaptive_huffman_decoder` | 3498234714 | 740241 | 258 |
+| `adaptive_huffman_decoder` | 877920068 | 1239364 | 258 |
 | `ans_decoder` | 3682299536 | 1624133 | 264 |
 | `arithmetic_decoder` | 1598756941 | 96018 | 258 |
 | `arithmetic_payload_round_trip` | 1586099808 | 780016 | 259 |
 | `bwt_inverse` | 1623035824 | 43347200 | 305 |
-| `bwt_rle_decoder` | 3500994409 | 839919 | 259 |
+| `bwt_rle_decoder` | 879554161 | 875309 | 258 |
 | `bwt_round_trip` | 1621415995 | 2465895 | 264 |
 | `bzip2_decoder` | 3679990456 | 1753733 | 194 |
 | `bzip2_round_trip` | 3681108660 | 414055 | 124 |
 | `context_range_decoder` | 3510415908 | 613972 | 258 |
-| `cross_codec_round_trip` | 3493746097 | 2854 | 273 |
+| `cross_codec_round_trip` | 876539874 | 9834 | 264 |
 | `frame_parser` | 3493289893 | 1321825 | 257 |
 | `fse_decoder` | 3518855548 | 129225 | 213 |
 | `huffman_decoder` | 3491897646 | 1691496 | 258 |
 | `lz77_decoder` | 3496896515 | 3488830 | 261 |
-| `lz78_decoder` | 3499161955 | 2549447 | 259 |
+| `lz78_decoder` | 687249259 | 3316923 | 266 |
 | `lzss_decoder` | 3497070668 | 3646806 | 261 |
-| `lzw_decoder` | 3500060464 | 1422433 | 259 |
+| `lzw_decoder` | 686573442 | 4858469 | 261 |
 | `models_round_trip` | 3517277013 | 45146 | 174 |
 | `ppm3_decoder` | 3515279177 | 72050 | 122 |
 | `ppm_decoder` | 3510806552 | 92993 | 164 |
