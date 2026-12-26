@@ -213,6 +213,12 @@ TEST_CASE("All Simple-8b selectors match InfluxDB numeric words before serializa
     CHECK(dacoexec::detail::packing::next_word(remaining) == expected);
     CHECK(remaining.empty());
     auto const wire = reference_pack({ expected }, 64);
+    bytes buffer(wire.size());
+    auto const written = dacoexec::detail::packing::write_groups(values, buffer);
+    REQUIRE(written.value_if());
+    CHECK(*written.value_if() == wire.size());
+    CHECK(buffer == wire);
+    reject(dacoexec::detail::packing::write_groups(values, std::span(buffer).subspan(1)), errc::capacity_exceeded);
     CHECK(packing::encode_simple8b(values) == wire);
     words restored(count);
     REQUIRE(packing::decode_simple8b(wire, count, restored).has_value());

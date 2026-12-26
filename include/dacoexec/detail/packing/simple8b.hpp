@@ -103,5 +103,41 @@ inline constexpr std::array<group, 16> selectors{ { { .count_ = 240, .width_ = 0
   if (!output.empty()) { return truncated; }
   return result<void>::success();
 }
+
+[[nodiscard]] inline auto next_group(words &input) noexcept -> result<std::uint64_t>
+{
+  std::uint64_t selector = 0;
+  for (auto layout : selectors) {
+    if (fits(input, layout)) {
+      auto word = selector << payload_bits;
+      if (layout.width_ != 0) {
+        std::size_t shift = 0;
+        for (auto value : input.first(layout.count_)) {
+          word |= value << shift;
+          shift += layout.width_;
+        }
+      }
+      input = input.subspan(layout.count_);
+      return result<std::uint64_t>::success(word);
+    }
+    ++selector;
+  }
+  return result<std::uint64_t>::fail({ errc::invalid_argument, field::input });
+}
+
+[[nodiscard]] inline auto write_groups(words input, std::span<std::byte> output) noexcept -> result<std::size_t>
+{
+  auto const capacity = output.size();
+  while (!input.empty()) {
+    auto const word = next_group(input);
+    if (!word.has_value()) { return result<std::size_t>::fail(*word.error_if()); }
+    if (output.size() < sizeof(std::uint64_t)) {
+      return result<std::size_t>::fail({ errc::capacity_exceeded, field::output });
+    }
+    write_word(output, *word.value_if());
+    output = output.subspan(sizeof(std::uint64_t));
+  }
+  return result<std::size_t>::success(capacity - output.size());
+}
 }// namespace dacoexec::detail::packing
 #endif
