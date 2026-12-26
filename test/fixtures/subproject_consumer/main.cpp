@@ -112,7 +112,11 @@ int main()
   }
   std::vector<std::uint64_t> const words{ 1, 2, 3 };
   std::vector<std::uint64_t> unpacked(words.size());
-  if (!dacoexec::packing::decode_for(dacoexec::packing::encode_for(words), words.size(), unpacked).has_value()
+  std::vector<std::byte> packed(words.size() * sizeof(std::uint64_t) + 9);
+  auto const encoded = dacoexec::packing::encode_for(words, packed);
+  if (!encoded.has_value()
+      || !dacoexec::packing::decode_for(std::span(packed).first(*encoded.value_if()), words.size(), unpacked)
+        .has_value()
       || unpacked != words) {
     return 1;
   }

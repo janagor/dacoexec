@@ -209,7 +209,13 @@ void add_words(std::string const &name)
       state,
       inverse,
       plain,
-      [=](auto data) -> bytes { return pack::pack(data, width); },
+      [=](auto data) -> bytes {
+        bytes out(data.size() * sizeof(std::uint64_t));
+        auto const size = pack::pack(data, width, out);
+        if (!size.has_value()) { throw std::logic_error("Packing mismatch"); }
+        out.resize(*size.value_if());
+        return out;
+      },
       [=](view data) -> words {
         words out(count);
         if (!pack::unpack(data, width, count, out).has_value()) { throw std::logic_error("Packing mismatch"); }
@@ -222,7 +228,13 @@ void add_words(std::string const &name)
       state,
       inverse,
       integers(name),
-      pack::encode_for,
+      [=](auto data) -> bytes {
+        bytes out(data.size() * sizeof(std::uint64_t) + 9 * ((data.size() + 127) / 128));
+        auto const size = pack::encode_for(data, out);
+        if (!size.has_value()) { throw std::logic_error("Packing mismatch"); }
+        out.resize(*size.value_if());
+        return out;
+      },
       [](view data) -> words {
         words out(count);
         if (!pack::decode_for(data, count, out).has_value()) { throw std::logic_error("Packing mismatch"); }
@@ -235,7 +247,13 @@ void add_words(std::string const &name)
       state,
       inverse,
       integers(name),
-      pack::encode_simple8b,
+      [=](auto data) -> bytes {
+        bytes out(data.size() * sizeof(std::uint64_t));
+        auto const size = pack::encode_simple8b(data, out);
+        if (!size.has_value()) { throw std::logic_error("Packing mismatch"); }
+        out.resize(*size.value_if());
+        return out;
+      },
       [](view data) -> words {
         words out(count);
         if (!pack::decode_simple8b(data, count, out).has_value()) { throw std::logic_error("Packing mismatch"); }

@@ -21,7 +21,8 @@ try {
     std::span<std::uint64_t const> remaining(values);
     for (std::size_t index = 0; index < groups; ++index) {
       std::uint64_t word{};
-      if (!(std::cin >> word) || dacoexec::detail::packing::next_word(remaining) != word) { return 1; }
+      auto const actual = dacoexec::detail::packing::next_group(remaining);
+      if (!(std::cin >> word) || !actual.has_value() || *actual.value_if() != word) { return 1; }
     }
     if (!remaining.empty()) { return 1; }
     ++records;

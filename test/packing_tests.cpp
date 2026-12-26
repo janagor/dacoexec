@@ -1,10 +1,8 @@
-#include "error_test_utils.hpp"
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/packing/simple8b.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/packing.hpp>
 #include <filesystem>
 #include <fstream>
@@ -17,8 +15,6 @@
 namespace {
 namespace packing = dacoexec::packing;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 using words = std::vector<std::uint64_t>;
 using bytes = std::vector<std::byte>;
 constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
@@ -54,6 +50,33 @@ auto read_decode_simple8b(std::span<std::byte const> input, std::size_t count, p
   return output;
 }
 
+auto make_pack(std::span<std::uint64_t const> input, std::size_t width) -> bytes
+{
+  bytes buffer(input.size_bytes() + 0);
+  auto const written = packing::pack(input, width, buffer);
+  REQUIRE(written.value_if());
+  buffer.resize(*written.value_if());
+  return buffer;
+}
+
+auto make_encode_for(std::span<std::uint64_t const> input) -> bytes
+{
+  bytes buffer(input.size_bytes() + 9 * ((input.size() + 127) / 128));
+  auto const written = packing::encode_for(input, buffer);
+  REQUIRE(written.value_if());
+  buffer.resize(*written.value_if());
+  return buffer;
+}
+
+auto make_encode_simple8b(std::span<std::uint64_t const> input) -> bytes
+{
+  bytes buffer(input.size_bytes() + 0);
+  auto const written = packing::encode_simple8b(input, buffer);
+  REQUIRE(written.value_if());
+  buffer.resize(*written.value_if());
+  return buffer;
+}
+
 auto reference_pack(words const &values, std::size_t width) -> bytes
 {
   bytes result;
@@ -84,25 +107,24 @@ TEST_CASE("Packed fields cross bytes and words at every width", "[packing]")
     REQUIRE(packing::unpack(expected, width, restored.size(), restored).has_value());
     CHECK(restored == values);
     bytes buffer(expected.size(), std::byte{ 255 });
-    auto const written = dacoexec::detail::packing::write_block(values, width, buffer);
+    auto const written = packing::pack(values, width, buffer);
     REQUIRE(written.value_if());
     CHECK(*written.value_if() == expected.size());
     CHECK(buffer == expected);
     if (!buffer.empty()) {
-      reject(
-        dacoexec::detail::packing::write_block(values, width, std::span(buffer).subspan(1)), errc::capacity_exceeded);
+      reject(packing::pack(values, width, std::span(buffer).subspan(1)), errc::capacity_exceeded);
     }
-    CHECK(packing::pack(values, width) == expected);
+    CHECK(make_pack(values, width) == expected);
     CHECK(read_unpack(expected, width, values.size()) == values);
     if (width < 64) {
       values.back() = mask + 1;
-      CHECK_THROWS_MATCHES(packing::pack(values, width), exception, error_is(errc::invalid_argument));
+      reject(packing::pack(values, width, buffer), errc::invalid_argument);
     }
   }
   for (std::size_t cut = 0; cut < sizeof(maximum); ++cut) {
     reject(packing::unpack(bytes(cut), 64, 1, storage), errc::truncated_input);
   }
-  CHECK(packing::pack({}, 64).empty());
+  CHECK(make_pack({}, 64).empty());
   CHECK(read_unpack({}, 0, 0, { 0, 0 }).empty());
 }
 
@@ -117,7 +139,7 @@ TEST_CASE("Packed fields require exact extents and bounded counts even without b
   auto const missing = packing::unpack(block, 9, 1, restored);
   REQUIRE(missing.error_if());
   CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::body, 8 });
-  CHECK_THROWS_MATCHES(packing::pack({}, 65), exception, error_is(errc::invalid_argument));
+  reject(packing::pack({}, 65, {}), errc::invalid_argument);
   reject(packing::unpack({}, 65, 0, storage), errc::invalid_argument);
   reject(packing::unpack(block, 2, 1, storage), errc::invalid_payload);
   reject(packing::unpack(block, 0, 1, storage), errc::invalid_payload);
@@ -139,7 +161,7 @@ TEST_CASE("Packed fields require exact extents and bounded counts even without b
 TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 words", "[packing]")
 {
   words storage(241);
-  CHECK(packing::encode_for({}).empty());
+  CHECK(make_encode_for({}).empty());
   CHECK(read_decode_for({}, 0, { 0, 0 }).empty());
   for (auto count : { 1U, 127U, 128U, 129U, 256U, 257U }) {
     words values(count, maximum);
@@ -149,22 +171,22 @@ TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 w
       expected.emplace_back();
     }
     bytes buffer(expected.size());
-    auto const written = dacoexec::detail::packing::write_frames(values, buffer);
+    auto const written = packing::encode_for(values, buffer);
     REQUIRE(written.value_if());
     CHECK(*written.value_if() == expected.size());
     CHECK(buffer == expected);
-    reject(dacoexec::detail::packing::write_frames(values, std::span(buffer).subspan(1)), errc::capacity_exceeded);
-    CHECK(packing::encode_for(values) == expected);
+    reject(packing::encode_for(values, std::span(buffer).subspan(1)), errc::capacity_exceeded);
+    CHECK(make_encode_for(values) == expected);
     words restored(count);
     REQUIRE(packing::decode_for(expected, count, restored).has_value());
     CHECK(restored == values);
     CHECK(read_decode_for(expected, count) == values);
     values.front() = 0;
-    CHECK(read_decode_for(packing::encode_for(values), count) == values);
+    CHECK(read_decode_for(make_encode_for(values), count) == values);
   }
   words const values{ 259, 257, 260 };
   bytes const expected{ std::byte{ 1 }, std::byte{ 1 }, {}, {}, {}, {}, {}, {}, std::byte{ 2 }, std::byte{ 0x32 } };
-  CHECK(packing::encode_for(values) == expected);
+  CHECK(make_encode_for(values) == expected);
   CHECK(read_decode_for(expected, 3) == values);
   for (std::size_t cut = 0; cut < expected.size(); ++cut) {
     reject(packing::decode_for(std::span(expected).first(cut), 3, storage), errc::truncated_input);
@@ -174,7 +196,7 @@ TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 w
 TEST_CASE("Frames reject invalid metadata, padding and reconstruction overflow", "[packing]")
 {
   words storage(241);
-  auto wire = packing::encode_for(words{ maximum - 1, maximum });
+  auto wire = make_encode_for(words{ maximum - 1, maximum });
   reject(packing::decode_for(wire, 2, storage, { wire.size(), 1 }), errc::output_limit_exceeded);
   reject(packing::decode_for(wire, 2, storage, { wire.size() - 1, 2 }), errc::capacity_exceeded);
   wire.front() = std::byte{ 255 };
@@ -210,16 +232,18 @@ TEST_CASE("All Simple-8b selectors match InfluxDB numeric words before serializa
     REQUIRE(groups == 1);
     REQUIRE((expected >> 60U) == selector);
     std::span<std::uint64_t const> remaining(values);
-    CHECK(dacoexec::detail::packing::next_word(remaining) == expected);
+    auto const next = dacoexec::detail::packing::next_group(remaining);
+    REQUIRE(next.value_if());
+    CHECK(*next.value_if() == expected);
     CHECK(remaining.empty());
     auto const wire = reference_pack({ expected }, 64);
     bytes buffer(wire.size());
-    auto const written = dacoexec::detail::packing::write_groups(values, buffer);
+    auto const written = packing::encode_simple8b(values, buffer);
     REQUIRE(written.value_if());
     CHECK(*written.value_if() == wire.size());
     CHECK(buffer == wire);
-    reject(dacoexec::detail::packing::write_groups(values, std::span(buffer).subspan(1)), errc::capacity_exceeded);
-    CHECK(packing::encode_simple8b(values) == wire);
+    reject(packing::encode_simple8b(values, std::span(buffer).subspan(1)), errc::capacity_exceeded);
+    CHECK(make_encode_simple8b(values) == wire);
     words restored(count);
     REQUIRE(packing::decode_simple8b(wire, count, restored).has_value());
     CHECK(restored == values);
@@ -228,17 +252,17 @@ TEST_CASE("All Simple-8b selectors match InfluxDB numeric words before serializa
   words mixed(360, 1);
   mixed.push_back(2);
   auto const wire = reference_pack({ 0, std::uint64_t{ 1 } << 60U, (std::uint64_t{ 15 } << 60U) + 2 }, 64);
-  CHECK(packing::encode_simple8b(mixed) == wire);
+  CHECK(make_encode_simple8b(mixed) == wire);
   CHECK(read_decode_simple8b(wire, mixed.size()) == mixed);
 }
 
 TEST_CASE("Simple-8b checks counts, implicit runs, field range and unused bits", "[packing]")
 {
   words storage(241);
-  CHECK(packing::encode_simple8b({}).empty());
+  CHECK(make_encode_simple8b({}).empty());
   CHECK(read_decode_simple8b({}, 0, { 0, 0 }).empty());
-  CHECK_THROWS_MATCHES(
-    packing::encode_simple8b(words{ 0, std::uint64_t{ 1 } << 60U }), exception, error_is(errc::invalid_argument));
+  bytes invalid_buffer(16);
+  reject(packing::encode_simple8b(words{ 0, std::uint64_t{ 1 } << 60U }, invalid_buffer), errc::invalid_argument);
   bytes wire(8);
   for (std::size_t cut = 0; cut < wire.size(); ++cut) {
     reject(packing::decode_simple8b(std::span(wire).first(cut), 240, storage), errc::truncated_input);
@@ -271,9 +295,9 @@ TEST_CASE("Packed integer profiles accept varied data at exact and relaxed limit
   for (auto letter : std::string_view("abababab packed integer text")) {
     values.push_back(static_cast<unsigned char>(letter));
   }
-  auto const fixed = packing::pack(values, 8);
-  auto const frames = packing::encode_for(values);
-  auto const simple = packing::encode_simple8b(values);
+  auto const fixed = make_pack(values, 8);
+  auto const frames = make_encode_for(values);
+  auto const simple = make_encode_simple8b(values);
   CHECK(fixed == reference_pack(values, 8));
   for (auto slack : { 0U, 1U }) {
     auto const cap = values.size() + slack;

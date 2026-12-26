@@ -6,6 +6,7 @@
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/numeric.hpp>
+#include <dacoexec/packing.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
@@ -56,12 +57,36 @@ inline auto numeric_checks() noexcept -> bool
          && numeric::bit_unshuffle(planes, 1, bytes).has_value() && bytes == original;
 }
 
+inline auto packing_checks() noexcept -> bool
+{
+  constexpr std::array<std::uint64_t, 3> values{ 1, 2, 7 };
+  constexpr std::array<std::byte, 2> wire{ std::byte{ 0xd1 }, std::byte{ 1 } };
+  std::array<std::byte, 16> bytes{};
+  std::array<std::uint64_t, 3> restored{};
+  auto const fixed = packing::pack(values, 3, bytes);
+  if (!fixed.has_value() || *fixed.value_if() != 2 || bytes.front() != wire.front() || bytes.at(1) != wire.back()
+      || !packing::unpack(wire, 3, 3, restored).has_value() || restored != values) {
+    return false;
+  }
+  auto const frames = packing::encode_for(values, bytes);
+  if (!frames.has_value() || *frames.value_if() != 11
+      || !packing::decode_for(std::span(bytes).first(11), 3, restored).has_value() || restored != values) {
+    return false;
+  }
+  auto const simple = packing::encode_simple8b(values, bytes);
+  auto const small = packing::decode_simple8b({}, 1, {});
+  return small.error_if() && *small.error_if() == failure{ errc::capacity_exceeded, field::output }
+         && simple.has_value() && *simple.value_if() == 8 && bytes.at(7) == std::byte{ 0xd0 }
+         && packing::decode_simple8b(std::span(bytes).first(8), 3, restored).has_value() && restored == values;
+}
+
 inline auto utility_checks() noexcept -> int
 {
   if (!bwt_checks()) { return 101; }
   if (!mtf_checks()) { return 103; }
   if (!mtf_forward_checks()) { return 104; }
   if (!numeric_checks()) { return 105; }
+  if (!packing_checks()) { return 106; }
   return 0;
 }
 

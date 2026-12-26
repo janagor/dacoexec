@@ -591,26 +591,17 @@ auto check_packing_memory() -> void
   std::array<std::uint64_t, count> input{};
   for (std::size_t i = 0; i < count; ++i) { input.at(i) = std::to_integer<unsigned>(source_byte(i, true)); }
   auto const check = [&input](auto encode, auto decode, std::size_t limit) -> void {
-    constexpr std::size_t overhead = 256;
-    peak_allocations const writer;
-    auto const encoded = encode(input);
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    auto const encoding = writer.bytes();
-    peak_allocations const reader;
-    {
-      std::array<std::uint64_t, count> decoded{};
-      auto const status = decode(encoded, decoded);
-      std::atomic_signal_fence(std::memory_order_seq_cst);
-      if (!status.has_value() || !std::ranges::equal(decoded, input) || reader.attempts() != 0
-          || encoding > limit + overhead) {
-        throw std::logic_error("Packing memory check failed");
-      }
+    std::array<std::byte, sizeof(input) + headers> buffer{};
+    std::array<std::uint64_t, count> decoded{};
+    peak_allocations const counter;
+    auto const written = encode(input, std::span(buffer).first(limit));
+    if (!written.has_value() || *written.value_if() > limit
+        || !decode(std::span(buffer).first(*written.value_if()), decoded).has_value() || decoded != input
+        || counter.attempts() != 0) {
+      throw std::logic_error("Packing memory check failed");
     }
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    if (!reader.released()) { throw std::logic_error("Packing decoder retained storage"); }
-    std::cout << "packing encode=" << encoding << " decode=" << reader.bytes() << '\n';
   };
-  check([](auto const &data) -> auto { return packing::pack(data, width); },
+  check([](auto const &data, auto out) -> auto { return packing::pack(data, width, out); },
     [](auto const &data, auto &out) -> auto { return packing::unpack(data, width, count, out); },
     count);
   check(

@@ -5,11 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/packing/fixed.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
-#include <vector>
 
 namespace dacoexec::detail::packing {
 inline constexpr std::size_t block_words = 128;
@@ -17,24 +15,6 @@ inline constexpr std::size_t header_size = sizeof(std::uint64_t) + 1;
 
 [[nodiscard]] constexpr auto header_bytes(std::size_t count) noexcept -> std::size_t
 { return ((count / block_words) + (count % block_words != 0 ? 1U : 0U)) * header_size; }
-
-[[nodiscard]] inline auto encode_frames(words input) -> std::vector<std::byte>
-{
-  std::vector<std::byte> output;
-  auto const headers = header_bytes(input.size());
-  if (input.size_bytes() > output.max_size() - headers) { throw exception(errc::numeric_overflow); }
-  output.reserve(input.size_bytes() + headers);
-  while (!input.empty()) {
-    auto const block = input.first(std::min(block_words, input.size()));
-    auto const [low, high] = std::ranges::minmax_element(block);
-    auto const width = static_cast<std::uint8_t>(std::bit_width(*high - *low));
-    append_word(output, *low);
-    output.push_back(static_cast<std::byte>(width));
-    append_fields(output, width, block, *low);
-    input = input.subspan(block.size());
-  }
-  return output;
-}
 
 [[nodiscard]] inline auto read_frames(bytes input, std::span<std::uint64_t> output) noexcept -> result<void>
 {

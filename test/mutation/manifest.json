@@ -472,5 +472,26 @@
     "pattern": "static_cast<std::uint64_t>\\(residual\\) - difference",
     "replacement": "static_cast<std::uint64_t>(residual) + difference",
     "assertion": 105
+  },
+  {
+    "name": "packing exact extent",
+    "header": "detail/packing/fixed.hpp",
+    "pattern": "input.size\\(\\) < extent",
+    "replacement": "input.size() <= extent",
+    "assertion": 106
+  },
+  {
+    "name": "packing minimum",
+    "header": "detail/packing/frame.hpp",
+    "pattern": "write_word\\(output, \\*low\\);",
+    "replacement": "write_word(output, *high);",
+    "assertion": 106
+  },
+  {
+    "name": "packing selector count",
+    "header": "detail/packing/simple8b.hpp",
+    "pattern": "layout.count_ > output.size\\(\\)",
+    "replacement": "layout.count_ >= output.size()",
+    "assertion": 106
   }
 ]

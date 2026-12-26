@@ -12,6 +12,7 @@ foreach(
         bwt
         mtf
         numeric
+        packing
         result
         decoder
         trace
@@ -59,6 +60,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          packing
           bwt_inverse
           numeric_layout
           bzip2

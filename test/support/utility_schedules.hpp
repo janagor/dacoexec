@@ -1,12 +1,14 @@
 #ifndef DACOEXEC_TEST_UTILITY_SCHEDULES_HPP
 #define DACOEXEC_TEST_UTILITY_SCHEDULES_HPP
 #include "archive_schedules.hpp"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/numeric.hpp>
+#include <dacoexec/packing.hpp>
 #include <dacoexec/result.hpp>
 #include <initializer_list>
 #include <span>
@@ -43,6 +45,29 @@ inline auto check_numeric_layout(std::span<std::byte const> input) -> bool
     }
   }
   return true;
+}
+
+inline auto check_packing(std::span<std::byte const> input) -> bool
+{
+  constexpr std::size_t prefix = 3;
+  constexpr unsigned bits = 8;
+  constexpr packing::decode_options options{ schedule_limit, schedule_limit / sizeof(std::uint64_t) };
+  if (input.size() < prefix || input.size() > schedule_limit) { return true; }
+  auto const width = std::to_integer<unsigned>(input.front());
+  auto const count = std::to_integer<std::size_t>(input.subspan(1).front())
+                     + (std::to_integer<std::size_t>(input.first(prefix).back()) << bits);
+  auto const block = input.subspan(prefix);
+  std::array<std::uint64_t, options.max_words_> output{};
+  auto const valid = [count, block](result<void> status, errc extra) -> bool {
+    if (status.has_value()) { return count <= options.max_words_; }
+    auto const error = *status.error_if();
+    if (error.has_offset_ && error.bit_offset_ > block.size() * bits) { return false; }
+    return error.code_ == errc::invalid_payload || error.code_ == errc::truncated_input
+           || error.code_ == errc::output_limit_exceeded || error.code_ == extra;
+  };
+  return valid(packing::unpack(block, width, count, output, options), errc::invalid_argument)
+         && valid(packing::decode_for(block, count, output, options), errc::numeric_overflow)
+         && valid(packing::decode_simple8b(block, count, output, options), errc::invalid_payload);
 }
 }// namespace dacoexec::test
 #endif

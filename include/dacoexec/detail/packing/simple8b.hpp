@@ -5,10 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/packing/fixed.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
-#include <vector>
 
 namespace dacoexec::detail::packing {
 struct group
@@ -41,36 +39,6 @@ inline constexpr std::array<group, 16> selectors{ { { .count_ = 240, .width_ = 0
   return std::ranges::all_of(input.first(layout.count_), [layout](std::uint64_t value) noexcept -> bool {
     return layout.width_ == 0 ? value == 1 : (value >> layout.width_) == 0;
   });
-}
-
-// Keep word selection separate from the little-endian wire representation.
-[[nodiscard]] inline auto next_word(words &input) -> std::uint64_t
-{
-  std::uint64_t selector = 0;
-  for (auto layout : selectors) {
-    if (fits(input, layout)) {
-      auto word = selector << payload_bits;
-      if (layout.width_ != 0) {
-        std::size_t shift = 0;
-        for (auto value : input.first(layout.count_)) {
-          word |= value << shift;
-          shift += layout.width_;
-        }
-      }
-      input = input.subspan(layout.count_);
-      return word;
-    }
-    ++selector;
-  }
-  throw exception(errc::invalid_argument, "Simple-8b requires values below 2^60");
-}
-
-[[nodiscard]] inline auto encode_simple8b(words input) -> std::vector<std::byte>
-{
-  std::vector<std::byte> output;
-  output.reserve(input.size_bytes());
-  while (!input.empty()) { append_word(output, next_word(input)); }
-  return output;
 }
 
 [[nodiscard]] inline auto read_groups(bytes input, std::span<std::uint64_t> output) noexcept -> result<void>

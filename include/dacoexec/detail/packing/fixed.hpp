@@ -4,11 +4,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
-#include <vector>
 
 namespace dacoexec::detail::packing {
 inline constexpr std::size_t byte_bits = 8;
@@ -20,34 +18,6 @@ using bytes = std::span<std::byte const>;
 // avoid forming a possibly unrepresentable count of bits.
 [[nodiscard]] constexpr auto packed_size(std::size_t count, std::size_t width) noexcept -> std::size_t
 { return (count / byte_bits * width) + (((count % byte_bits * width) + byte_bits - 1) / byte_bits); }
-
-inline auto append_fields(std::vector<std::byte> &output, std::size_t width, words input, std::uint64_t base = 0)
-  -> void
-{
-  std::size_t used = 0;
-  for (auto value : input) {
-    value -= base;
-    if (width < word_bits && (value >> width) != 0) {
-      throw exception(errc::invalid_argument, "Value exceeds packed field");
-    }
-    for (auto remaining = width; remaining != 0;) {
-      if (used == 0) { output.emplace_back(); }
-      auto const take = std::min(remaining, byte_bits - used);
-      output.back() |= static_cast<std::byte>(value << used);
-      value >>= take;
-      used = (used + take) % byte_bits;
-      remaining -= take;
-    }
-  }
-}
-
-inline auto append_word(std::vector<std::byte> &output, std::uint64_t value) -> void
-{
-  for (std::size_t i = 0; i < sizeof(value); ++i) {
-    output.push_back(static_cast<std::byte>(value));
-    value >>= byte_bits;
-  }
-}
 
 // Checked once before slicing any packed field.
 [[nodiscard]] constexpr auto check_input(bytes input,
