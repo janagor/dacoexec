@@ -113,3 +113,19 @@ window. Emit shortest changes, reject backwards ticks and unrepresentable
 changes, and check remaining capacity without overflowing a bit count. The
 encoded byte count is valid on success. Exercise the independent vectors,
 exact and short output, and a zero-capacity empty block.
+
+## Bit and integer input
+
+Expose the bounded MSB-first cursor already used by the time-series reader.
+A reset validates the declared bit extent. A failed field read consumes none
+of that field. Scalar integer operations may consume earlier fields in the
+same codeword. Preserve the bit offset of the first missing bit, invalid
+group or overflowing field. Validate unary limits and parameters, including
+for empty sequences. Supply caller-owned word spans for sequences. Only
+successfully reconstructed words are stored. No dynamic workspace is needed.
+
+Cover Gamma, Delta, Rice, Golomb, Fibonacci, Omega, Exp-Golomb, unsigned and
+signed LEB128, VarInt and ZigZag-ULEB128. Replace fallible decoding views
+with explicit scalar and sequence operations. Test every hand-coded short
+prefix, unary boundaries, overlong fields and pinned Python streams. Retain
+infallible ZigZag mapping and use a checked inverse positive mapping.
