@@ -33,6 +33,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -350,10 +351,19 @@ TEST_CASE("DHF1 ostream sink reports stream errors", "[streaming]")
   auto const read = dacoexec::test::read_archive<dhf_decoder>(wire, stream, { .max_frame_size_ = test_block_size });
   REQUIRE(read.error_if());
   CHECK(*read.error_if() == *status.error_if());
-  std::ostream broken(nullptr);
-  REQUIRE_THROWS_AS(broken.exceptions(std::ios::badbit), std::ios_base::failure);
-  dacoexec::detail::io::ostream_sink throwing(broken);
+
+  struct rejecting_buffer final : std::streambuf
+  {
+  protected:
+    auto xsputn(char const * /*data*/, std::streamsize /*size*/) -> std::streamsize override { return 0; }
+  } buffer;
+
+  std::ostream stream_with_exceptions(&buffer);
+  stream_with_exceptions.exceptions(std::ios::badbit);
+  REQUIRE(stream_with_exceptions.good());
+  dacoexec::detail::io::ostream_sink throwing(stream_with_exceptions);
   REQUIRE_THROWS_AS(throwing.write(data), std::ios_base::failure);
+  CHECK(stream_with_exceptions.bad());
 }
 
 TEST_CASE("DHF1 enforces configured limits before publishing frames", "[streaming]")
