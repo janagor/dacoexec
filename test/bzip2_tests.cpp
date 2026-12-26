@@ -20,8 +20,10 @@
 #include <dacoexec/detail/bzip2/input_stream.hpp>
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
+#include <dacoexec/detail/bzip2/output_bits.hpp>
 #include <dacoexec/detail/bzip2/records.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
+#include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/error.hpp>
@@ -764,4 +766,50 @@ TEST_CASE("bzip2 run records stay intact across every source split", "[bzip2]")
   REQUIRE(failed.error_if());
   CHECK(failed.error_if()->code_ == errc::io_error);
   CHECK(calls == 1);
+}
+
+TEST_CASE("bzip2 MSB output spans pages and never retries a failed write", "[bzip2]")
+{
+  using namespace dacoexec;
+  auto const run = [](std::size_t capacity, bool fail) -> result<void> {
+    std::uint64_t written = 0;
+    bytes wire;
+    unsigned calls = 0;
+    auto sink = [&](std::span<std::byte const> data) -> write_result {
+      ++calls;
+      if (fail) { return {}; }
+      wire.insert(wire.end(), data.begin(), data.end());
+      return { .accepted_ = data.size() };
+    };
+    impl::output_bits out(detail::codec::encode_output{ sink, capacity, written });
+    bit_fixture expected;
+    for (unsigned i = 0; i < 1000; ++i) {
+      out.write(i, 10);
+      out.write(impl::block_marker, 48);
+      expected.write(i, 10);
+      expected.write(0x314159, 24);
+      expected.write(0x265359, 24);
+    }
+    out.write(5, 3);
+    expected.write(5, 3);
+    auto const status = out.finish();
+    if (status.has_value()) {
+      CHECK(wire == expected.wire_);
+      CHECK(written == expected.wire_.size());
+    } else {
+      auto const count = calls;
+      out.write(0, 8);
+      CHECK(!out.finish().has_value());
+      CHECK(count == calls);
+      if (fail) { CHECK(calls == 1); }
+    }
+    return status;
+  };
+  CHECK(run(7251, false).has_value());
+  auto const short_cap = run(7250, false);
+  REQUIRE(short_cap.error_if());
+  CHECK(short_cap.error_if()->code_ == errc::output_limit_exceeded);
+  auto const short_write = run(7251, true);
+  REQUIRE(short_write.error_if());
+  CHECK(short_write.error_if()->code_ == errc::io_error);
 }
