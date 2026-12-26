@@ -250,6 +250,16 @@ if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
   add_executable(dacoexec_encoder_reference encoder_reference.cpp)
   dacoexec_configure_linker(dacoexec_encoder_reference)
   target_link_libraries(dacoexec_encoder_reference PRIVATE dacoexec::dacoexec dacoexec_warnings)
+  function(dacoexec_add_fse_reference name harness driver)
+    add_test(
+      NAME fuzz.fse_${name}_reference
+      COMMAND
+        Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/fse_reference.py" $<TARGET_FILE:${driver}> ${harness}
+        "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${harness}" "${CMAKE_CURRENT_BINARY_DIR}/corpus/${harness}")
+    set_tests_properties(fuzz.fse_${name}_reference PROPERTIES LABELS fuzz DEPENDS fuzz.${harness} TIMEOUT 120)
+  endfunction()
+  dacoexec_add_fse_reference(decoder fse_decoder dacoexec_stream_reference)
+  dacoexec_add_fse_reference(encoder cross_codec_round_trip dacoexec_encoder_reference)
   foreach(harness IN ITEMS round_trip cross_codec_round_trip)
     add_test(
       NAME fuzz.huffman_${harness}_reference

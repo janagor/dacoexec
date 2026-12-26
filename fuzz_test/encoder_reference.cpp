@@ -1,11 +1,12 @@
-#include <dacoexec/huffman.hpp>
 // Host-only transport for checking the exact wire produced by the fuzz schedules.
 #include "encode_schedules.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdio>
 #include <dacoexec/deflate.hpp>
+#include <dacoexec/fse.hpp>
 #include <dacoexec/gzip.hpp>
+#include <dacoexec/huffman.hpp>
 #include <dacoexec/zlib.hpp>
 #include <span>
 #include <string_view>
@@ -18,7 +19,7 @@ try {
   auto const args = std::span(argv, 3).subspan(1);
   auto const codec = std::string_view(args.front());
   auto const mode = std::string_view(args.back());
-  if (codec == "huffman") {
+  if (codec == "huffman" || (codec == "fse" && mode == "cross_codec_round_trip")) {
     constexpr std::size_t maximum = 65536;
     constexpr std::size_t block = 1024;
     constexpr std::size_t framing = 8 + 13 * (1 + maximum / block);
@@ -30,7 +31,9 @@ try {
     auto const input = std::span(buffer).first(count);
     auto const size = cross && !input.empty() ? block << (std::to_integer<unsigned>(input.front()) % 4U) : block;
     auto const wire =
-      fixture::encode_schedules(input, dacoexec::huffman::encode_options{ .block_size_ = size }, maximum + framing);
+      codec == "fse"
+        ? fixture::encode_schedules(input, dacoexec::fse::encode_options{ .block_size_ = size }, maximum + framing)
+        : fixture::encode_schedules(input, dacoexec::huffman::encode_options{ .block_size_ = size }, maximum + framing);
     return std::fwrite(wire.data(), 1, wire.size(), stdout) == wire.size() ? 0 : 1;
   }
   if (mode != "split" && mode != "full") { return 1; }

@@ -1,4 +1,3 @@
-#include <dacoexec/huffman_decoder.hpp>
 // Host-only transport for the Python corpus comparison, one bounded input per run.
 #include "../test/support/stream_schedules.hpp"
 #include <array>
@@ -7,7 +6,9 @@
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/gzip_decoder.hpp>
+#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/zlib_decoder.hpp>
 #include <iostream>
@@ -41,10 +42,10 @@ template<class Decoder> auto replay(std::span<std::byte const> wire) -> int
   return std::fwrite(plain.data(), 1, size, stdout) == size ? 0 : 1;
 }
 
-template<std::size_t output_limit> auto replay_huffman(std::span<std::byte const> wire) -> int
+template<class Decoder, std::size_t output_limit> auto replay_archive(std::span<std::byte const> wire) -> int
 {
-  dacoexec::huffman::decoder decoder;
-  std::array<std::byte, limit> scratch{};
+  Decoder decoder;
+  std::array<std::byte, Decoder::workspace_size(limit)> scratch{};
   std::array<std::byte, output_limit> plain{};
   if (!decoder.reset({ .max_frame_size_ = limit, .max_output_bytes_ = output_limit }, scratch).has_value()) {
     return 1;
@@ -65,8 +66,9 @@ auto main(int argc, char **argv) -> int
   auto const size = std::fread(bytes.data(), 1, bytes.size(), stdin);
   if (size > limit || std::ferror(stdin) != 0) { return 1; }
   auto const wire = std::span(bytes).first(size);
-  if (format == "huffman_decoder") { return replay_huffman<limit>(wire); }
-  if (format == "frame_parser") { return replay_huffman<4 * limit>(wire); }
+  if (format == "huffman_decoder") { return replay_archive<dacoexec::huffman::decoder, limit>(wire); }
+  if (format == "fse_decoder") { return replay_archive<dacoexec::fse::decoder, limit>(wire); }
+  if (format == "frame_parser") { return replay_archive<dacoexec::huffman::decoder, 4 * limit>(wire); }
   if (format == "inflate") { return replay<dacoexec::deflate::decoder>(wire); }
   if (format == "zlib") { return replay<dacoexec::zlib::decoder>(wire); }
   if (format == "gzip") { return replay<dacoexec::gzip::decoder>(wire); }

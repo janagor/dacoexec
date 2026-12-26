@@ -115,3 +115,16 @@ the last byte. The encoder then has enough information to choose RAW.
 This bounds requested frame buffers by 2B without changing any emitted
 bytes. Verify against the pinned count headers, the exact binary archive,
 both lane parities and the RAW size tie at N = 7.
+
+## Offline reference replay
+
+When Python is available, the native Clang fuzz build registers
+`fuzz.fse_decoder_reference` and `fuzz.fse_encoder_reference`. The
+[host-only Python reader](../fuzz_test/fse_reference.py) represents
+each body as one integer and checks the pinned standalone blocks at
+all eight table logs. It compares acceptance and verified prefixes on
+the committed and generated decoder corpora. It also checks framing,
+integrity and plaintext for archives produced by the cross-codec
+encoding schedules. These tests run without the upstream binary.
+Use the separate `interop.fse` test for a live upstream comparison
+when the pinned standalone tool is available.
