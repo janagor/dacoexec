@@ -161,18 +161,21 @@ inline auto native_checks() noexcept -> int
   };
   // clang-format on
   if (!check_native<ppm3::decoder, 32>(ppm3_repeat)) { return 108; }
+  // Repeated 01011 forces a choice between symbols with unequal weights.
+  // The range endpoints differ for method C and method D.
+  constexpr std::array<unsigned char, 5> weighted{ 0, 1, 0, 1, 1 };
   // clang-format off
-  constexpr std::array<unsigned char, 40> ppm3_second{
-    0x44, 0x50, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x02, 0x20, 0x00, 0x00,
-    0x00, 0x06, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x40, 0xff,
-    0xff, 0xbf, 0x00, 0xff
+  constexpr std::array<unsigned char, 45> ppm3_second{
+    0x44, 0x50, 0x43, 0x31, 0x00, 0x00, 0x00, 0x00, 0x02, 0x28, 0x00, 0x00,
+    0x00, 0x0b, 0x00, 0x00, 0x00, 0xe7, 0xad, 0xe3, 0x1f, 0x00, 0x00, 0x80,
+    0x08, 0x6e, 0x01, 0xa4, 0x77, 0x44, 0xec, 0x0c, 0xff
   };
   // clang-format on
-  if (!check_native<ppm3::decoder, 32>(ppm3_second)) { return 108; }
+  if (!check_native<ppm3::decoder, 40>(ppm3_second, weighted)) { return 108; }
   if (!check_bad_native<ppm3::decoder, 32>(ppm3_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
     return 113;
   }
-  if (!check_bad_native<ppm3::decoder, 32>(ppm3_second, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
+  if (!check_bad_native<ppm3::decoder, 40>(ppm3_second, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
     return 113;
   }
   // Independent binary.dfe from test/fixtures/fse. The END fields are zero.
@@ -184,7 +187,8 @@ inline auto native_checks() noexcept -> int
     0x10, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xd5, 0x05, 0x00, 0x04, 0xff
   };
   // clang-format on
-  if (!check_native<fse::decoder, 64, true>(fse_binary)) { return 109; }
+  constexpr std::array<unsigned char, 2> alternating{ 0, 1 };
+  if (!check_native<fse::decoder, 64>(fse_binary, alternating)) { return 109; }
   if (!check_bad_native<fse::decoder, 64>(
         fse_binary, 21, 8, { errc::invalid_payload, field::normalized_counts, 168 }, 0)) {
     return 114;
