@@ -88,7 +88,10 @@ Padding is checked as one field through the end of the byte. Neither
 verified nor delivered progress includes the rejected frame.
 
 The parallel sender validates the same headers, limits and payloads, then
-publishes a batch only after all of its frames verify. Codec failures use
+publishes a batch only after all of its frames verify. A compressed worker
+checks the width table and rejects counts above eight symbols per payload
+byte before allocating plaintext. A RAW worker verifies the acquired buffer
+in place and transfers ownership on success. Codec failures use
 `set_error(dacoexec::failure)` with absolute bit offsets when known. Host
 failures use `std::exception_ptr` and cancellation uses stopped completion.
 

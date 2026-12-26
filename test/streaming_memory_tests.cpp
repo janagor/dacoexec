@@ -12,6 +12,15 @@
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/detail/codec/checked_parallel.hpp>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/huffman/parallel_decoder.hpp>
+#include <dacoexec/detail/model/alphabet.hpp>
+#include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/detail/support/crc32.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
@@ -21,6 +30,7 @@
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/snappy.hpp>
@@ -685,6 +695,62 @@ void check_trace_memory()
   }
 }
 
+void check_huffman_worker_memory()
+{
+  namespace codec = dacoexec::detail::codec;
+  namespace support = dacoexec::detail::support;
+  using dacoexec::detail::huffman::batch_worker;
+  using dacoexec::errc;
+  using dacoexec::failure;
+  using dacoexec::field;
+  constexpr auto body_start = (codec::native_archive_size + codec::frame_header_size) * support::bits_per_byte;
+  constexpr auto size_start = (codec::native_archive_size + codec::size_field_offset) * support::bits_per_byte;
+  constexpr auto crc_start = (codec::native_archive_size + codec::crc_field_offset) * support::bits_per_byte;
+
+  for (bool const singleton : { false, true }) {
+    // Invalid all-zero table with a feasible size, or a valid singleton
+    // table with a one-byte payload claiming the full 16 MiB frame.
+    constexpr auto table_size = dacoexec::detail::model::alphabet_size;
+    auto const size = singleton ? codec::native_max_frame : support::bits_per_byte;
+    codec::owned_body body{ .header_ = { .kind_ = codec::native_kind::compressed,
+                              .uncompressed_size_ = static_cast<std::uint32_t>(size),
+                              .payload_size_ = 1 },
+      .start_ = body_start,
+      .bytes_ = std::vector<std::byte>(table_size + 1) };
+    if (singleton) { body.bytes_.at('A') = std::byte{ 1 }; }
+    auto const expected = singleton ? failure{ errc::invalid_payload, field::plain_size, size_start }
+                                    : failure{ errc::invalid_frame, field::literal_tree, body_start };
+    peak_allocations const counter;
+    auto const result = batch_worker{}(std::move(body));
+    if (result.diagnostic_ != expected || !result.bytes_.empty() || counter.attempts() != 0) {
+      throw std::logic_error("DHF1 worker allocated before rejecting impossible metadata");
+    }
+  }
+
+  for (bool const damaged : { false, true }) {
+    constexpr std::uint32_t size = codec::step_slice + 1;
+    codec::owned_body body{
+      .header_ = { .kind_ = codec::native_kind::raw, .uncompressed_size_ = size, .payload_size_ = size },
+      .start_ = body_start,
+      .bytes_ = std::vector<std::byte>(size, std::byte{ 'A' })
+    };
+    body.header_.crc32_ = support::crc32(body.bytes_);
+    if (damaged) { body.bytes_.back() ^= std::byte{ 1 }; }
+    auto const *original = body.bytes_.data();
+    peak_allocations const counter;
+    auto const result = batch_worker{}(std::move(body));
+    if (counter.attempts() != 0) { throw std::logic_error("DHF1 RAW worker allocated another frame"); }
+    if (damaged) {
+      if (result.diagnostic_ != failure{ errc::checksum_mismatch, field::checksum, crc_start }
+          || !result.bytes_.empty()) {
+        throw std::logic_error("DHF1 RAW worker failed to reject corruption in the last CRC slice");
+      }
+    } else if (result.diagnostic_ || result.bytes_.size() != size || result.bytes_.data() != original) {
+      throw std::logic_error("DHF1 RAW worker did not reuse the acquired bytes");
+    }
+  }
+}
+
 void check_rle_memory()
 {
   {
@@ -757,6 +823,7 @@ auto main(int argc, char **argv) -> int
     } else {
       check_trace_memory();
       check_rle_memory();
+      check_huffman_worker_memory();
       check_integer_memory();
       check_numeric_memory();
       check_packing_memory();

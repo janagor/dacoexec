@@ -247,10 +247,17 @@ TEST_CASE("Singleton compression matches fixed canonical output", "[huffman][cod
   CHECK(encoded.payload_ == expected_payload);
 }
 
-TEST_CASE("Impossible Huffman output size fails before the length table", "[huffman][codec]")
+TEST_CASE("Huffman frame sizes beyond the format ceiling fail before the length table", "[huffman][codec]")
 {
   auto block = golden();
   block.uncompressed_size_ = std::numeric_limits<std::uint32_t>::max();
   auto const wire = archive(block);
   CHECK(dacoexec::test::archive_error<dhf_decoder>(wire, { large_block }) == dacoexec::errc::invalid_frame);
+}
+
+TEST_CASE("One DHF1 payload byte cannot produce more than eight singleton symbols", "[huffman][codec]")
+{
+  sample_frame block{ .uncompressed_size_ = large_block, .payload_ = { std::byte{} } };
+  block.lengths_.at('A') = 1;
+  CHECK(dacoexec::test::archive_error<dhf_decoder>(archive(block), { large_block }) == dacoexec::errc::invalid_payload);
 }

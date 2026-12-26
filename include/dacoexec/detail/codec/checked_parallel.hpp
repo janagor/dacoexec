@@ -34,33 +34,36 @@ struct verified_body
 
 // The source reserves every byte of output before dispatch. Workers use
 // exactly the same expansion and verification transitions as strict steps.
-template<class Frame> struct verify_body
+template<class Format> struct verify_body
 {
   auto operator()(owned_body body) const -> verified_body
   {
-    Frame frame{ .header_ = body.header_, .body_start_ = body.start_ };
-    verified_body output{};
-    output.bytes_.resize(body.header_.uncompressed_size_);
-    session state{};
-    state.progress_.bit_offset_ = body.start_;
-    state.final_bytes_ = body.bytes_.size();
-    step_io pages{ .state_ = state, .input_ = body.bytes_, .output_ = {} };
-    while (!pages.input_.empty()) {
-      auto const status = frame.expand(pages, output.bytes_);
-      if (auto const *error = status.error_if()) {
-        output.diagnostic_ = *error;
-        return output;
+    typename Format::frame_type frame{ .header_ = body.header_, .body_start_ = body.start_ };
+    std::vector<std::byte> plain;
+    if (body.header_.kind_ == native_kind::raw) {
+      // The header check established equal sizes. Verify the acquired
+      // plaintext in place without materializing another frame.
+      plain = std::move(body.bytes_);
+      frame.produced_ = plain.size();
+      frame.left_ = 0;
+    } else {
+      session state{};
+      state.progress_.bit_offset_ = body.start_;
+      state.final_bytes_ = body.bytes_.size();
+      step_io pages{ .state_ = state, .input_ = body.bytes_, .output_ = {} };
+      auto const ready = Format::preflight(frame, pages);
+      if (auto const *error = ready.error_if()) { return { .bytes_ = {}, .diagnostic_ = *error }; }
+      plain.resize(body.header_.uncompressed_size_);
+      while (!pages.input_.empty()) {
+        auto const status = frame.expand(pages, plain);
+        if (auto const *error = status.error_if()) { return { .bytes_ = {}, .diagnostic_ = *error }; }
       }
     }
     for (;;) {
-      auto const checked = frame.verify(output.bytes_);
-      if (auto const *error = checked.error_if()) {
-        output.diagnostic_ = *error;
-        break;
-      }
-      if (*checked.value_if()) { break; }
+      auto const checked = frame.verify(plain);
+      if (auto const *error = checked.error_if()) { return { .bytes_ = {}, .diagnostic_ = *error }; }
+      if (*checked.value_if()) { return { .bytes_ = std::move(plain), .diagnostic_ = std::nullopt }; }
     }
-    return output;
   }
 };
 
