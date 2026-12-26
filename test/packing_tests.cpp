@@ -23,7 +23,7 @@ using words = std::vector<std::uint64_t>;
 using bytes = std::vector<std::byte>;
 constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
 
-void reject(dacoexec::result<void> result, errc code)
+template<class T> void reject(dacoexec::result<T> result, errc code)
 {
   REQUIRE(result.error_if());
   CHECK(result.error_if()->code_ == code);
@@ -83,6 +83,15 @@ TEST_CASE("Packed fields cross bytes and words at every width", "[packing]")
     words restored(values.size());
     REQUIRE(packing::unpack(expected, width, restored.size(), restored).has_value());
     CHECK(restored == values);
+    bytes buffer(expected.size(), std::byte{ 255 });
+    auto const written = dacoexec::detail::packing::write_block(values, width, buffer);
+    REQUIRE(written.value_if());
+    CHECK(*written.value_if() == expected.size());
+    CHECK(buffer == expected);
+    if (!buffer.empty()) {
+      reject(
+        dacoexec::detail::packing::write_block(values, width, std::span(buffer).subspan(1)), errc::capacity_exceeded);
+    }
     CHECK(packing::pack(values, width) == expected);
     CHECK(read_unpack(expected, width, values.size()) == values);
     if (width < 64) {

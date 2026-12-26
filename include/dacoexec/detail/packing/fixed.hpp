@@ -110,5 +110,31 @@ inline auto read_block(bytes input, std::span<std::uint64_t> output, std::size_t
   return value;
 }
 
+[[nodiscard]] inline auto
+  write_block(words input, std::size_t width, std::span<std::byte> output, std::uint64_t base = 0) noexcept
+  -> result<std::size_t>
+{
+  if (width > word_bits) { return result<std::size_t>::fail({ errc::invalid_argument, field::limits }); }
+  auto const size = packed_size(input.size(), width);
+  if (size > output.size()) { return result<std::size_t>::fail({ errc::capacity_exceeded, field::output }); }
+  std::size_t used = 0;
+  for (auto value : input) {
+    value -= base;
+    if (width < word_bits && (value >> width) != 0) {
+      return result<std::size_t>::fail({ errc::invalid_argument, field::input });
+    }
+    for (auto remaining = width; remaining != 0;) {
+      if (used == 0) { output.front() = std::byte{}; }
+      auto const take = std::min(remaining, byte_bits - used);
+      output.front() |= static_cast<std::byte>(value << used);
+      value >>= take;
+      used = (used + take) % byte_bits;
+      if (used == 0) { output = output.subspan(1); }
+      remaining -= take;
+    }
+  }
+
+  return result<std::size_t>::success(size);
+}
 }// namespace dacoexec::detail::packing
 #endif
