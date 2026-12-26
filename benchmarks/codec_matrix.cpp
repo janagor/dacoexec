@@ -122,7 +122,7 @@ auto stored_rate(view wire, bool lz4) -> double
   constexpr std::size_t identifier = 10;
   constexpr std::size_t trailer = 8;
   constexpr std::uint32_t stored_flag = 1U << 31U;
-  auto const chunks = lz4 ? input_size / dacoexec::lz4::stream_options{}.block_size_ : block_count;
+  auto const chunks = lz4 ? input_size / dacoexec::lz4::encode_options{}.block_size_ : block_count;
   wire = wire.subspan(lz4 ? frame_header : identifier);
   std::size_t stored = 0;
   for (std::size_t index = 0; index < chunks; ++index) {
@@ -149,7 +149,7 @@ void codec(benchmark::State &state,
   sink compressed;
   sink restored;
   if constexpr (requires { options.block_size_; }) {
-    if constexpr (!std::is_same_v<decltype(options), dacoexec::lz4::stream_options>) {
+    if constexpr (!std::is_same_v<decltype(options), dacoexec::lz4::encode_options>) {
       options.block_size_ = block_size;
     }
     state.counters["block_bytes"] = static_cast<double>(options.block_size_);
@@ -177,7 +177,7 @@ void codec(benchmark::State &state,
   matrix::run(state, inverse, plain.size(), forward, backward);
   if (!std::ranges::equal(restored.data_, plain)) { throw std::logic_error("Stream round trip failed"); }
   matrix::sizes(state, compressed.data_.size(), input_size);
-  if constexpr (std::is_same_v<decltype(options), dacoexec::lz4::stream_options>) {
+  if constexpr (std::is_same_v<decltype(options), dacoexec::lz4::encode_options>) {
     state.counters["raw_rate"] = stored_rate(compressed.data_, true);
   }
   if constexpr (std::is_same_v<decltype(options), dacoexec::snappy::stream_options>) {
@@ -276,7 +276,7 @@ void register_matrix()
         });
       add(
         "lz4",
-        [](view data) -> bytes { return dacoexec::lz4::compress_block(data); },
+        [](view data) -> bytes { return dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(data); },
         [](view data) -> bytes {
           return dacoexec::test::valid_lz<dacoexec::lz4::block_decoder>(data, { .max_output_bytes_ = block_size });
         });

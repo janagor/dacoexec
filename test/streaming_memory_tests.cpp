@@ -532,9 +532,9 @@ auto check_raw_memory() -> void
   constexpr std::size_t divisor = 6;
   check_block_memory(
     "lz4",
-    [](auto const &data) -> auto { return dacoexec::lz4::compress_block(data); },
+    [](auto const &data) -> auto { return dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(data); },
     [](auto const &data) -> auto { return check_raw_decoder<dacoexec::lz4::block_decoder>(data); },
-    (count * (1 + sizeof(std::size_t))) + overhead);
+    (count * (2 + sizeof(std::size_t))) + overhead);
   check_block_memory(
     "snappy-raw",
     [](auto const &data) -> auto { return dacoexec::snappy::compress_block(data); },

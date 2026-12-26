@@ -182,7 +182,8 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<gzip::encode_options, Source, WireSink>,
     read_stream<gzip::decoder, Archive &, PlainSink &>,
     gzip::encode_options{});
-  visit("lz4", "", lz4::compress_stream<Source &, WireSink &>, lz_reader<lz4::decoder>{}, lz4::stream_options{});
+  visit(
+    "lz4", "", encode_checked<lz4::encode_options, Source, WireSink>, lz_reader<lz4::decoder>{}, lz4::encode_options{});
   visit("snappy",
     "",
     snappy::compress_stream<Source &, WireSink &>,

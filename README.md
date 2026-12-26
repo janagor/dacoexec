@@ -382,10 +382,10 @@ blocks, including their unsigned length prefix.
 
 ## LZ4 frames
 
-Use [`<dacoexec/lz4.hpp>`](docs/lz4.md) for framed `compress` and
-`compress_stream` and `<dacoexec/lz4_decoder.hpp>` for `lz4::decoder`. The writer produces independent
+Use [`<dacoexec/lz4.hpp>`](docs/lz4.md) for framed `lz4::encode` and
+`<dacoexec/lz4_decoder.hpp>` for `lz4::decoder`. The writer produces independent
 blocks and a content checksum. The reader accepts linked blocks,
-concatenated frames and skippable frames. Use `compress_block` and
+concatenated frames and skippable frames. Use `lz4::encode_block` and
 `lz4::block_decoder` for raw blocks with externally supplied boundaries.
 
 ## bzip2 members

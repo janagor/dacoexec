@@ -25,7 +25,11 @@ auto write_stream(Source &&source, Destination &&destination, Options options) -
       sink.write(bytes);
       return write_result{ .accepted_ = offered };
     };
-    return encode(reader, output, options);
+    if constexpr (requires { encode_block(reader, output, options); }) {
+      return encode_block(reader, output, options);
+    } else {
+      return encode(reader, output, options);
+    }
   });
 }
 

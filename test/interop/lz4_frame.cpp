@@ -1,7 +1,8 @@
+#include "../support/encode_cases.hpp"
 #include "../support/lz_cases.hpp"
 #include <algorithm>
 #include <cstddef>
-#include <dacoexec/detail/lz4/descriptor.hpp>
+#include <dacoexec/detail/lz4/input_descriptor.hpp>
 #include <dacoexec/lz4.hpp>
 #include <exception>
 #include <iostream>
@@ -15,7 +16,7 @@ using bytes = std::vector<std::byte>;
 
 auto upstream_reads(bytes const &plain, std::size_t maximum) -> bool
 {
-  auto const frame = dacoexec::lz4::compress(plain, { .block_size_ = maximum });
+  auto const frame = dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(plain, { .block_size_ = maximum });
   bytes decoded(plain.size() + 1);
   auto capacity = decoded.size();
   auto size = frame.size();
@@ -67,7 +68,7 @@ try {
     std::ranges::fill(plain, std::byte{ 'A' });
     if (!upstream_reads(plain, maximum)) { return 1; }
   }
-  return upstream_reads({}, dacoexec::lz4::stream_options{}.block_size_) ? 0 : 1;
+  return upstream_reads({}, dacoexec::lz4::encode_options{}.block_size_) ? 0 : 1;
 } catch (std::exception const &error) {
   std::cerr << error.what() << '\n';
   return 1;

@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <dacoexec/detail/lz4/format.hpp>
 #include <dacoexec/detail/support/endian.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <vector>
 
@@ -84,12 +83,5 @@ inline auto sequence(std::vector<std::byte> &output, block literals, std::size_t
   return result<void>::success();
 }
 
-[[nodiscard]] inline auto encode(block input) -> std::vector<std::byte>
-{
-  std::vector<std::byte> bytes;
-  auto const status = pack(input, bytes);
-  if (auto const *error = status.error_if()) { throw exception(error->code_); }
-  return bytes;
-}
 }// namespace dacoexec::detail::lz4
 #endif

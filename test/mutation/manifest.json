@@ -346,5 +346,21 @@
     "pattern": "!=\\ header_check\\(bytes\\.first\\(size\\)\\)",
     "replacement": "== header_check(bytes.first(size))",
     "assertion": 117
+  },
+  {
+    "name": "LZ4 literal nibble",
+    "header": "detail/lz4/encode.hpp",
+    "pattern": "<<\\ nibble_bits",
+    "replacement": "<< (nibble_bits-1)",
+    "assertion": 80,
+    "probe": "encoder"
+  },
+  {
+    "name": "LZ4 content checksum",
+    "header": "detail/lz4/output_stream.hpp",
+    "pattern": "hash_\\.digest\\(\\)",
+    "replacement": "0",
+    "assertion": 81,
+    "probe": "encoder"
   }
 ]

@@ -1,4 +1,5 @@
 #include "../test/support/lz_cases.hpp"
+#include "encode_schedules.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +13,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   constexpr std::size_t limit = 4096;
   if (size > limit) { return 0; }
   auto const input = std::as_bytes(std::span(data, size));
-  auto const wire = dacoexec::lz4::compress_block(input, limit);
+  auto const wire = dacoexec::test::encode_schedules(input, dacoexec::lz4::block_encode_options{});
   if (!std::ranges::equal(input,
         dacoexec::test::valid_lz<dacoexec::lz4::block_decoder>(
           wire, { .max_input_bytes_ = 2 * limit, .max_output_bytes_ = limit }))) {

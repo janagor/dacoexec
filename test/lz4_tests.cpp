@@ -1,10 +1,10 @@
-#include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/lz4_linked.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_schedules.hpp"
+#include "support/lz_writer.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/input_block.hpp>
@@ -24,7 +24,6 @@ namespace {
 namespace raw = dacoexec::detail::lz4;
 using bytes = std::vector<std::byte>;
 using dacoexec::errc;
-using dacoexec::test::error_is;
 constexpr std::byte letter{ 'A' };
 constexpr std::byte zero{};
 constexpr std::byte one{ 1 };
@@ -88,7 +87,7 @@ TEST_CASE("LZ4 emits exact literal and match extensions, including terminal zero
   bytes noise(526);
   for (auto &value : noise) { value = static_cast<std::byte>(engine() % 256); }
   auto const exact = [](bytes const &plain, bytes const &wire) -> void {
-    CHECK(raw::encode(plain) == wire);
+    CHECK(dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(plain) == wire);
     bytes candidate(1, full);
     REQUIRE(raw::pack(plain, candidate).has_value());
     CHECK(candidate == wire);
@@ -144,7 +143,7 @@ TEST_CASE("LZ4 can emit the largest offset and never wraps the next one", "[lz4]
     bytes plain(size + 12, zero);
     plain.front() = letter;
     plain.at(size) = letter;
-    auto const wire = raw::encode(plain);
+    auto const wire = dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(plain);
     CHECK(decoded(wire, plain.size()) == plain);
     REQUIRE(wire.size() >= 9);
     if (size == 65535) {
@@ -159,7 +158,6 @@ TEST_CASE("LZ4 can emit the largest offset and never wraps the next one", "[lz4]
 
 TEST_CASE("LZ4 block boundaries and independent limits come from the caller", "[lz4]")
 {
-  using dacoexec::lz4::compress_block;
 
   constexpr std::size_t count = 300;
   std::ifstream file(std::filesystem::path(DACOEXEC_FIXTURE_DIR) / "lz4" / "repeat.bin", std::ios::binary);
@@ -168,11 +166,13 @@ TEST_CASE("LZ4 block boundaries and independent limits come from the caller", "[
   auto const body = std::as_bytes(std::span(data));
   REQUIRE(!body.empty());
   bytes const plain(count, letter);
-  CHECK(compress_block({}, 0) == bytes{ zero });
+  CHECK(dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(bytes{}, { .max_input_bytes_ = 0 })
+        == bytes{ zero });
   CHECK(dacoexec::test::valid_lz<dacoexec::lz4::block_decoder>(
     bytes{ zero }, { .max_input_bytes_ = 1, .max_output_bytes_ = 0 })
       .empty());
-  CHECK_THROWS_MATCHES(compress_block(plain, count - 1), dacoexec::exception, error_is(errc::capacity_exceeded));
+  dacoexec::test::check_lz_writer<dacoexec::lz4::block_encode_options>(
+    plain, dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(plain));
   CHECK(dacoexec::test::lz_error<dacoexec::lz4::block_decoder>(body, { .max_input_bytes_ = body.size() - 1 })
         == errc::capacity_exceeded);
   CHECK(dacoexec::test::lz_error<dacoexec::lz4::block_decoder>(body, { .max_output_bytes_ = count - 1 })
@@ -202,7 +202,8 @@ TEST_CASE("LZ4 public API round trips structured and noisy inputs", "[lz4]")
   constexpr std::size_t count = 65537;
   bytes plain(count);
   auto const check = [&]() -> void {
-    auto const encoded = dacoexec::lz4::compress_block(plain, plain.size());
+    auto const encoded =
+      dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(plain, { .max_input_bytes_ = plain.size() });
     CHECK(dacoexec::test::valid_lz<dacoexec::lz4::block_decoder>(
             encoded, { .max_input_bytes_ = encoded.size(), .max_output_bytes_ = plain.size() })
           == plain);
@@ -226,7 +227,7 @@ TEST_CASE("LZ4 continuation bytes and overlap split independently", "[lz4]")
 {
   constexpr std::size_t count = 8193;
   bytes const input(count, letter);
-  auto const wire = raw::encode(input);
+  auto const wire = dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(input);
   bytes scratch(count), plain(count);
   dacoexec::lz4::block_decoder decoder;
   for (std::size_t split = 0; split <= wire.size(); ++split) {

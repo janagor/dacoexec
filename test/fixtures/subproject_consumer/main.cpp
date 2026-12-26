@@ -68,14 +68,20 @@ int main()
       return 1;
     }
   }
-  if (!decode_lz_fixture<dacoexec::lz4::decoder>(
-        dacoexec::lz4::compress(input), input, { .max_output_bytes_ = input.size() })) {
-    return 1;
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::lz4::encode_options{}).has_value()
+        || !decode_lz_fixture<dacoexec::lz4::decoder>(wire, input, { .max_output_bytes_ = input.size() })) {
+      return 1;
+    }
   }
   if (dacoexec::snappy::decompress(dacoexec::snappy::compress(input)) != input) { return 1; }
-  if (!decode_lz_fixture<dacoexec::lz4::block_decoder>(
-        dacoexec::lz4::compress_block(input), input, { .max_output_bytes_ = input.size() })) {
-    return 1;
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::lz4::block_encode_options{}).has_value()
+        || !decode_lz_fixture<dacoexec::lz4::block_decoder>(wire, input, { .max_output_bytes_ = input.size() })) {
+      return 1;
+    }
   }
   if (dacoexec::snappy::decompress_block(dacoexec::snappy::compress_block(input)) != input) { return 1; }
   {

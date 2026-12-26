@@ -22,7 +22,7 @@
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/input_frame.hpp>
-#include <dacoexec/detail/lz4/descriptor.hpp>
+#include <dacoexec/detail/lz4/output_stream.hpp>
 #include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz78/input_frame.hpp>
 #include <dacoexec/detail/lzss/input_frame.hpp>
@@ -243,7 +243,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(
       dacoexec::fse::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz4") {
-    static_cast<void>(dacoexec::lz4::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::lz4::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "snappy") {
     static_cast<void>(dacoexec::snappy::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "bzip2") {
@@ -504,8 +506,10 @@ try {
     dacoexec::detail::snappy::validate_block_size(block_size);
   }
   if (algorithm == "lz4") {
-    if (block_size_option->count() == 0) { block_size = dacoexec::lz4::stream_options{}.block_size_; }
-    static_cast<void>(dacoexec::detail::lz4::block_id(block_size));
+    if (block_size_option->count() == 0) { block_size = dacoexec::lz4::encode_options{}.block_size_; }
+    if (!dacoexec::detail::lz4::checked_id(block_size).has_value()) {
+      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid LZ4 frame block maximum");
+    }
   }
   if (algorithm == "deflate" || algorithm == "zlib" || algorithm == "gzip") {
     if (block_size_option->count() == 0) { block_size = dacoexec::deflate::encode_options{}.block_size_; }

@@ -2,7 +2,10 @@
 
 ## Framed streams
 
-`dacoexec::lz4::compress` writes one standard [LZ4 frame](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/doc/lz4_Frame_format.md).
+`dacoexec::lz4::encode` writes one standard [LZ4 frame](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/doc/lz4_Frame_format.md).
+Use the [native encoding callbacks](encoding.md). A complete frame
+counts once in `frames_`. Each accepted data block increments
+`blocks_`. Input and output limits apply to the entire stream.
 For decoding include `<dacoexec/lz4_decoder.hpp>` and use
 `dacoexec::lz4::decoder` with the [incremental protocol](strict-decoding.md).
 The decoder accepts a sequence of frames. Read `input_bytes_`,
@@ -12,7 +15,7 @@ once, even an empty one. Frame headers, skips and end marks do not count
 as blocks.
 
 The CLI uses `compress --algorithm lz4` and `decompress --format lz4`.
-`--block-size` and `stream_options::block_size_` specify the maximum
+`--block-size` and `encode_options::block_size_` specify the maximum
 plaintext bytes per block, one of 65536 (default), 262144, 1048576 or
 4194304. `--max-output-size` and `limits::max_output_bytes_`
 limit cumulative plaintext, defaulting to UINT64_MAX. Zero permits only
@@ -90,12 +93,26 @@ protocol must supply the boundary and any integrity checks.
 
 ```cpp
 #include <dacoexec/lz4.hpp>
+#include <algorithm>
+#include <span>
 #include <vector>
 
 int main()
 {
   std::vector<std::byte> input(300, std::byte{'A'});
-  auto wire = dacoexec::lz4::compress_block(input);
+  auto read = [&](std::span<std::byte> page) -> dacoexec::read_result {
+    std::ranges::copy(input, page.begin());
+    return { .count_ = input.size(), .final_ = true };
+  };
+  std::vector<std::byte> wire;
+  auto write = [&](std::span<std::byte const> bytes) -> dacoexec::write_result {
+    wire.insert(wire.end(), bytes.begin(), bytes.end());
+    return { .accepted_ = bytes.size() };
+  };
+  auto const encoded = dacoexec::lz4::encode_block(read, write);
+  if (!encoded.has_value() || encoded.value_if()->status_ != dacoexec::encode_status::complete) {
+    return 1;
+  }
   dacoexec::lz4::block_decoder decoder;
   dacoexec::lz4::block_limits limits{ .max_input_bytes_ = 512, .max_output_bytes_ = 300 };
   std::vector<std::byte> scratch(decoder.workspace_size(limits)), plain(300);
@@ -129,8 +146,8 @@ from one literal, a seven-byte match at offset one and five more literals.
 
 ### Limits and failures
 
-The optional second argument of `compress_block` caps plaintext at
-16 MiB by default. Decoder `block_limits` defaults are 32 MiB for
+`encode_block` accepts `block_encode_options`. The input limit defaults to
+16 MiB. Both input and output limits use the native callback contract. Decoder `block_limits` defaults are 32 MiB for
 `max_input_bytes_` and 16 MiB for `max_output_bytes_`. Workspace is the smaller of the output
 cap and `max_block_size_` (16 MiB by default). Increase both limits to
 accept larger blocks. An excess wire byte gives `capacity_exceeded`. The decoder checks lengths
@@ -150,7 +167,8 @@ candidate costs at most four comparisons. A successful one advances
 by the match length. The encoder reserves N + floor(N/255) + 2 bytes
 for the result. Each match saves at least one byte after the token,
 offset and extensions, covering a possible extra literal extension.
-The sole scratch allocation is H × sizeof(size_t) for candidate positions.
+The callback driver stages N input bytes. Candidate positions use
+H × sizeof(size_t) bytes, excluding vector spare capacity.
 H is zero for N up to twelve, otherwise the smallest power of two at
 least min(N, 65536).
 

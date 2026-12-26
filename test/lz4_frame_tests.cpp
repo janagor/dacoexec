@@ -1,21 +1,19 @@
-#include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_contract.hpp"
 #include "support/lz_schedules.hpp"
+#include "support/lz_writer.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/lz4/descriptor.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/input_descriptor.hpp>
 #include <dacoexec/detail/lz4/input_stream.hpp>
 #include <dacoexec/detail/lz4/output_stream.hpp>
-#include <dacoexec/detail/lz4/stream.hpp>
 #include <dacoexec/detail/lz4/xxh32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -36,8 +34,6 @@ namespace {
 namespace impl = dacoexec::detail::lz4;
 using bytes = std::vector<std::byte>;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 
 auto descriptor_of(std::vector<unsigned char> data) -> impl::descriptor
 {
@@ -116,10 +112,11 @@ auto pack(bytes const &plain, std::size_t maximum = 65536) -> bytes
 {
   bytes wire;
   iterator_sink sink(std::back_inserter(wire));
-  auto const stats = impl::encode_frame(plain, sink, maximum);
+  auto const stats =
+    dacoexec::test::encode_checked(plain, sink, dacoexec::lz4::encode_options{ .block_size_ = maximum });
   CHECK(stats.input_bytes_ == plain.size());
   CHECK(stats.output_bytes_ == wire.size());
-  CHECK(stats.frames_ == (plain.size() + maximum - 1) / maximum);
+  CHECK(stats.blocks_ == (plain.size() + maximum - 1) / maximum);
   return wire;
 }
 
@@ -177,12 +174,14 @@ TEST_CASE("LZ4 frame writer checks all block maxima and emits independent blocks
     bytes const plain(maximum + 1, std::byte{ 'B' });
     auto const wire = pack(plain, maximum);
     CHECK(wire.at(4) == std::byte{ 0x64 });
-    CHECK(wire.at(5) == impl::block_id(maximum));
+    auto const id = impl::checked_id(maximum);
+    REQUIRE(id.value_if());
+    CHECK(wire.at(5) == *id.value_if());
     CHECK(wire.size() < maximum);
     CHECK(unpack(wire, 2, { .max_output_bytes_ = plain.size() }) == plain);
     CHECK(unpack_error(wire, 2, { .max_output_bytes_ = maximum }) == errc::output_limit_exceeded);
   }
-  CHECK_THROWS_MATCHES(pack({}, 0), exception, error_is(errc::invalid_argument));
+  CHECK_FALSE(impl::checked_id(0).has_value());
   CHECK(unpack(pack({}), 0, { .max_output_bytes_ = 0 }).empty());
   auto corrupt = pack(bytes(1));
   corrupt.back() ^= std::byte{ 1 };
@@ -193,7 +192,7 @@ TEST_CASE("LZ4 frame writer checks all block maxima and emits independent blocks
     CHECK(unpack_error(invalid, 1) == errc::invalid_payload);
   }
   auto oversized = header(impl::version, 65537);
-  auto const encoded = impl::encode(bytes(65537));
+  auto const encoded = dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(bytes(65537));
   append(oversized, static_cast<std::uint32_t>(encoded.size()));
   oversized.insert(oversized.end(), encoded.begin(), encoded.end());
   CHECK(unpack_error(oversized, 1) == errc::invalid_payload);
@@ -271,8 +270,8 @@ TEST_CASE("lz4 sends the entire stream to sinks that deduce the span extent", "[
 {
   constexpr std::string_view plain = "Wikipedia";
   span_sink wire;
-  auto const encoded = wrapped::compress_stream(plain, wire);
-  CHECK(wire.output_ == wrapped::compress(plain));
+  auto const encoded = dacoexec::test::encode_checked(plain, wire, wrapped::encode_options{});
+  CHECK(wire.output_ == dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(plain));
   CHECK(encoded.output_bytes_ == wire.output_.size());
   span_sink decoded;
   auto const stats = dacoexec::test::checked_stats(dacoexec::test::read_lz<wrapped::decoder>(wire.output_, decoded));
@@ -284,9 +283,9 @@ TEST_CASE("LZ4 frame sinks can consume their span by mutable reference", "[lz4][
 {
   bytes const plain(impl::maxima.front() + 1, std::byte{ 'A' });
   consuming_sink wire;
-  auto const encoded = wrapped::compress_stream(plain, wire);
+  auto const encoded = dacoexec::test::encode_checked(plain, wire, wrapped::encode_options{});
   CHECK(encoded.output_bytes_ == wire.output_.size());
-  CHECK(wire.output_ == wrapped::compress(plain));
+  CHECK(wire.output_ == dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(plain));
   consuming_sink decoded;
   auto const stats = dacoexec::test::checked_stats(dacoexec::test::read_lz<wrapped::decoder>(wire.output_, decoded));
   CHECK(stats.blocks_ == 2);
@@ -300,14 +299,15 @@ TEST_CASE("lz4 validates options before I/O, propagates client failures and publ
   constexpr std::string_view plain = "late checksum";
   auto broken = plain | std::views::transform([](char) -> char { throw std::logic_error("source"); });
   for (auto size : { std::size_t{ 0 }, impl::maxima.front() + 1 }) {
-    CHECK_THROWS_MATCHES(wrapped::compress_stream(broken, throwing_sink{}, { .block_size_ = size }),
-      exception,
-      error_is(errc::invalid_argument));
+    auto const invalid =
+      dacoexec::test::write_stream(broken, throwing_sink{}, wrapped::encode_options{ .block_size_ = size });
+    REQUIRE(invalid.error_if());
+    CHECK(invalid.error_if()->code_ == errc::invalid_argument);
   }
-  CHECK_THROWS_AS(wrapped::compress(broken), std::logic_error);
+  CHECK_THROWS_AS(dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(broken), std::logic_error);
   CHECK_THROWS_AS(dacoexec::test::valid_lz<wrapped::decoder>(broken), std::logic_error);
-  CHECK_THROWS_AS(wrapped::compress_stream(plain, throwing_sink{}), std::logic_error);
-  auto wire = wrapped::compress(plain);
+  CHECK_THROWS_AS(dacoexec::test::write_stream(plain, throwing_sink{}, wrapped::encode_options{}), std::logic_error);
+  auto wire = dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(plain);
   CHECK_THROWS_AS(dacoexec::test::read_lz<wrapped::decoder>(wire, throwing_sink{}), std::logic_error);
   wire.back() ^= std::byte{ 1 };
   std::ostringstream output;
@@ -316,8 +316,10 @@ TEST_CASE("lz4 validates options before I/O, propagates client failures and publ
   constexpr std::array<signed char, 3> signed_bytes{ -1, 0, 1 };
   constexpr std::array<unsigned char, 3> unsigned_bytes{ 255, 0, 1 };
   constexpr std::array<char8_t, 3> utf8_bytes{ 255, 0, 1 };
-  CHECK(wrapped::compress(signed_bytes) == wrapped::compress(unsigned_bytes));
-  CHECK(wrapped::compress(utf8_bytes) == wrapped::compress(unsigned_bytes));
+  CHECK(dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(signed_bytes)
+        == dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(unsigned_bytes));
+  CHECK(dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(utf8_bytes)
+        == dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(unsigned_bytes));
 }
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Fixture and block sizes.
@@ -337,18 +339,19 @@ TEST_CASE("LZ4F fixture is decoded from a single-pass source", "[lz4][frame]")
 TEST_CASE("LZ4 public streams store ties and count exact and partial blocks", "[lz4][frame]")
 {
   constexpr std::string_view tie = "AAAAAbcdefghi";
-  REQUIRE(wrapped::compress_block(std::as_bytes(std::span(tie))).size() == tie.size());
-  auto const stored = wrapped::compress(tie);
+  REQUIRE(dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(std::as_bytes(std::span(tie))).size()
+          == tie.size());
+  auto const stored = dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(tie);
   CHECK(stored.at(10) == std::byte{ 0x80 });
-  CHECK(wrapped::compress(tie) == stored);
-  auto const maximum = wrapped::stream_options{}.block_size_;
+  CHECK(dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(tie) == stored);
+  auto const maximum = wrapped::encode_options{}.block_size_;
   for (auto count : { maximum - 1, maximum, maximum + 1, maximum * 2 }) {
     std::string plain(count, 'A');
     for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<char>(i % 256); }
     std::istringstream input(plain);
     auto source = std::ranges::subrange(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>{});
     std::ostringstream stream;
-    auto const stats = wrapped::compress_stream(source, stream);
+    auto const stats = dacoexec::test::encode_checked(source, stream, wrapped::encode_options{});
     CHECK(stats.input_bytes_ == count);
     CHECK(stats.output_bytes_ == stream.str().size());
     CHECK(stats.blocks_ == (count + maximum - 1) / maximum);
@@ -417,9 +420,13 @@ TEST_CASE("LZ4 damaged raw and framed sequences are independent of page splits",
 {
   using namespace dacoexec::test;
   bytes const input(24, std::byte{ 'A' });
-  check_lz_splits<wrapped::block_decoder>(
-    wrapped::compress_block(input), { .max_output_bytes_ = input.size() }, raw_error);
-  check_lz_splits<wrapped::decoder>(wrapped::compress(input), { .max_output_bytes_ = input.size() }, framed_error);
+  check_lz_writer<wrapped::encode_options>(input, dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(input));
+  check_lz_splits<wrapped::block_decoder>(dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(input),
+    { .max_output_bytes_ = input.size() },
+    raw_error);
+  check_lz_splits<wrapped::decoder>(dacoexec::test::encode_bytes<dacoexec::lz4::encode_options>(input),
+    { .max_output_bytes_ = input.size() },
+    framed_error);
 }
 
 TEST_CASE("LZ4 checked frame writer agrees on storage and checksums", "[lz4]")

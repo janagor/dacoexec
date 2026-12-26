@@ -21,7 +21,13 @@ void check_lz_writer(std::span<std::byte const> plain, std::span<std::byte const
     page_source source{ .remaining_ = plain, .fail_ = fail };
     std::vector<std::byte> output(capacity);
     bounded_sink sink{ .storage_ = output };
-    auto const status = encode(source, sink, configured, stop);
+    auto const status = [&] {
+      if constexpr (requires { encode_block(source, sink, configured, stop); }) {
+        return encode_block(source, sink, configured, stop);
+      } else {
+        return encode(source, sink, configured, stop);
+      }
+    }();
     if (auto const *stats = status.value_if(); stats && stats->status_ == encode_status::complete) {
       CHECK(std::ranges::equal(output, expected));
       CHECK(stats->input_bytes_ == plain.size());

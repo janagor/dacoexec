@@ -5,6 +5,7 @@
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/huffman.hpp>
+#include <dacoexec/lz4.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzf.hpp>
@@ -41,6 +42,18 @@ auto main() -> int
 try {
   constexpr std::array<unsigned char, 2> lzf{ 0, 0x41 };
   if (!matches(dacoexec::lzf::encode_options{}, lzf)) { return 124; }
+  constexpr std::array<unsigned char, 2> lz4_raw{ 0x10, 0x41 };
+  if (!matches(dacoexec::lz4::block_encode_options{}, lz4_raw)) { return 80; }
+  {
+    constexpr std::array<unsigned char, 15> empty{
+      0x04, 0x22, 0x4d, 0x18, 0x64, 0x40, 0xa7, 0, 0, 0, 0, 5, 0x5d, 0xcc, 2
+    };
+    std::vector<std::byte> bytes;
+    if (!encode_fixture({}, bytes, dacoexec::lz4::encode_options{}).has_value()
+        || !std::ranges::equal(bytes, std::as_bytes(std::span(empty)))) {
+      return 81;
+    }
+  }
   constexpr int exact_limit_failure = 61;
   constexpr int raw_failure = 62;
   constexpr int adler_failure = 63;

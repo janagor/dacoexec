@@ -1,3 +1,4 @@
+#include "../support/encode_cases.hpp"
 #include "../support/lz4_linked.hpp"
 #include "../support/lz_cases.hpp"
 #include <algorithm>
@@ -18,7 +19,7 @@ constexpr int window = 65535;
 auto cross_decode(bytes const &plain) -> bool
 {
   auto const input = std::as_bytes(std::span(plain));
-  auto const encoded = dacoexec::lz4::compress_block(input);
+  auto const encoded = dacoexec::test::encode_bytes<dacoexec::lz4::block_encode_options>(input);
   bytes wire(encoded.size());
   std::ranges::copy(encoded, std::as_writable_bytes(std::span(wire)).begin());
   auto const length = static_cast<int>(plain.size());

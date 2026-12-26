@@ -107,7 +107,11 @@ struct choice_audit
         return observed;
       }
     }
-    return encode(read, write, options);
+    if constexpr (requires { encode_block(read, write, options); }) {
+      return encode_block(read, write, options);
+    } else {
+      return encode(read, write, options);
+    }
   }
 };
 

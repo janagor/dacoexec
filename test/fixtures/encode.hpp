@@ -24,7 +24,13 @@ auto encode_fixture(std::span<std::byte const> input, std::vector<std::byte> &wi
     wire.insert(wire.end(), part.begin(), part.end());
     return { .accepted_ = part.size() };
   };
-  auto const result = encode(read, write, options);
+  auto const result = [&] {
+    if constexpr (requires { encode_block(read, write, options); }) {
+      return encode_block(read, write, options);
+    } else {
+      return encode(read, write, options);
+    }
+  }();
   if (auto const *stats = result.value_if()) {
     if (stats->status_ != dacoexec::encode_status::complete || stats->input_bytes_ != size
         || stats->output_bytes_ != wire.size()) {
