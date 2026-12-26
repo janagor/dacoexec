@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/host_io.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_contract.hpp"
 #include "support/lz_schedules.hpp"
@@ -22,6 +23,7 @@
 #include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/output_bits.hpp>
 #include <dacoexec/detail/bzip2/output_block.hpp>
+#include <dacoexec/detail/bzip2/output_stream.hpp>
 #include <dacoexec/detail/bzip2/records.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
@@ -834,4 +836,82 @@ TEST_CASE("bzip2 block fields reproduce the unaligned singleton reference", "[bz
   out.write(0x81b02d8bU, 32);
   REQUIRE(out.finish().has_value());
   CHECK(wire == fixture("single"));
+}
+
+TEST_CASE("bzip2 callback writer matches exact member bytes and honours input and output limits", "[bzip2]")
+{
+  using namespace dacoexec;
+
+  struct controls
+  {
+    std::size_t level_;
+    std::uint64_t max_input_bytes_;
+    std::uint64_t max_output_bytes_;
+  };
+
+  bytes const input{ std::byte{ 'A' } };
+  bytes const expected = fixture("single");
+  auto const run = [&](controls options, std::size_t capacity, bool fail = false, std::stop_token const &stop = {}) {
+    test::page_source read{ .remaining_ = input, .fail_ = fail };
+    bytes wire(capacity);
+    test::bounded_sink write{ .storage_ = wire };
+    auto const status = impl::write_member(read, write, options, stop);
+    if (auto const *stats = status.value_if(); stats && stats->status_ == encode_status::complete) {
+      CHECK(stats->members_ == 1);
+      CHECK(stats->blocks_ == 1);
+      CHECK(stats->input_bytes_ == 1);
+      CHECK(stats->output_bytes_ == expected.size());
+      CHECK(wire == expected);
+    }
+    return status;
+  };
+  controls const exact{ 1, 1, expected.size() };
+  auto const success = run(exact, expected.size());
+  REQUIRE(success.value_if());
+  REQUIRE(success.value_if()->status_ == encode_status::complete);
+  auto const reject = [](auto status, errc code) {
+    REQUIRE(status.error_if());
+    CHECK(status.error_if()->code_ == code);
+  };
+  reject(run({ 1, 0, expected.size() }, expected.size()), errc::input_limit_exceeded);
+  reject(run({ 1, 1, expected.size() - 1 }, expected.size()), errc::output_limit_exceeded);
+  reject(run(exact, expected.size() - 1), errc::io_error);
+  reject(run(exact, expected.size(), true), errc::io_error);
+  std::stop_source stop;
+  stop.request_stop();
+  auto const cancelled = run(exact, 0, true, stop.get_token());
+  REQUIRE(cancelled.value_if());
+  CHECK(cancelled.value_if()->status_ == encode_status::cancelled);
+}
+
+TEST_CASE("bzip2 cancellation between the last two blocks suppresses the final block and trailer", "[bzip2]")
+{
+  using namespace dacoexec;
+
+  struct controls
+  {
+    std::size_t level_;
+    std::uint64_t max_input_bytes_;
+    std::uint64_t max_output_bytes_;
+  };
+
+  bytes input(100001);
+  for (std::size_t i = 0; i < input.size(); ++i) { input.at(i) = static_cast<std::byte>(i % 2); }
+  test::page_source read{ .remaining_ = input };
+  std::stop_source stop;
+  unsigned calls = 0;
+  std::size_t accepted = 0;
+  auto write = [&](std::span<std::byte const> page) -> write_result {
+    if (++calls == 2) { stop.request_stop(); }
+    accepted += page.size();
+    return { .accepted_ = page.size() };
+  };
+  auto const result = impl::write_member(read, write, controls{ 1, input.size(), input.size() }, stop.get_token());
+  REQUIRE(result.value_if());
+  CHECK(result.value_if()->status_ == encode_status::cancelled);
+  CHECK(result.value_if()->input_bytes_ == input.size());
+  CHECK(result.value_if()->output_bytes_ == accepted);
+  CHECK(result.value_if()->blocks_ == 1);
+  CHECK(result.value_if()->members_ == 0);
+  CHECK(calls == 2);
 }
