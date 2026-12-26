@@ -65,7 +65,9 @@ allows even one literal per packet. Adjust limits explicitly for larger
 blocks.
 Include `<dacoexec/lzf_decoder.hpp>` for exception-disabled use. Follow
 the [incremental protocol](strict-decoding.md). Set `limits.expected_size_`
-for every block. Reset checks the output cap (`output_limit_exceeded`),
+for every block. The workspace query returns zero for an empty block, an
+expected size above the output cap or an unrepresentable span size.
+Reset checks the output cap (`output_limit_exceeded`),
 representable span size (`numeric_overflow`) and caller workspace
 (`capacity_exceeded`) before reading. The first wire byte past the
 input limit fails with `capacity_exceeded`. A missing literal, extension

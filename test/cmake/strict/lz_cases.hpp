@@ -8,6 +8,7 @@
 #include <dacoexec/lzf_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/snappy_decoder.hpp>
+#include <limits>
 #include <span>
 
 namespace dacoexec::test {
@@ -19,6 +20,18 @@ inline auto lzf_checks() -> int
   constexpr lzf::limits exact{ .expected_size_ = 265, .max_input_bytes_ = 5, .max_output_bytes_ = 265 };
   std::array<std::byte, lzf::decoder::workspace_size(exact)> scratch{}, output{};
   lzf::decoder decoder;
+  constexpr auto largest = std::numeric_limits<std::size_t>::max();
+  constexpr lzf::limits too_large{ .expected_size_ = lzf::default_block_size + 1 };
+  constexpr lzf::limits too_wide{ .expected_size_ = largest, .max_output_bytes_ = largest };
+  static_assert(lzf::decoder::workspace_size(too_large) == 0);
+  static_assert(lzf::decoder::workspace_size(too_wide) == 0);
+  auto const limited = decoder.reset(too_large, {});
+  auto const overflow = decoder.reset(too_wide, {});
+  if (!limited.error_if() || *limited.error_if() != failure{ errc::output_limit_exceeded, field::limits }
+      || !overflow.error_if() || *overflow.error_if() != failure{ errc::numeric_overflow, field::limits }
+      || decoder.step({}, true, {}, 1).has_value()) {
+    return 115;
+  }
   if (decoder.reset(exact, std::span(scratch).first(264)).has_value() || decoder.step({}, false, {}, 1).has_value()) {
     return 115;
   }

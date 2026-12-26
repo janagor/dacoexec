@@ -30,16 +30,29 @@ template<class Parser, class Limits> struct raw_block
   expansion plain_{};
   std::size_t limit_ = 0;
 
+  [[nodiscard]] static constexpr auto checked_size(Limits options) noexcept -> result<std::size_t>
+  {
+    auto const size = options.capacity();
+    if (size > options.max_output_bytes_) {
+      return result<std::size_t>::fail({ errc::output_limit_exceeded, field::limits });
+    }
+    if (size > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max())) {
+      return result<std::size_t>::fail({ errc::numeric_overflow, field::limits });
+    }
+    return result<std::size_t>::success(size);
+  }
+
   [[nodiscard]] static constexpr auto workspace_size(Limits options) noexcept -> std::size_t
-  { return options.capacity(); }
+  {
+    auto const size = checked_size(options);
+    return size.has_value() ? *size.value_if() : 0;
+  }
 
   auto start(Limits options, std::span<std::byte> workspace) noexcept -> result<void>
   {
-    auto const size = workspace_size(options);
-    if (size > options.max_output_bytes_) { return result<void>::fail({ errc::output_limit_exceeded, field::limits }); }
-    if (size > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max())) {
-      return result<void>::fail({ errc::numeric_overflow, field::limits });
-    }
+    auto const checked = checked_size(options);
+    if (auto const *error = checked.error_if()) { return result<void>::fail(*error); }
+    auto const size = *checked.value_if();
     if (workspace.size() < size) { return result<void>::fail({ errc::capacity_exceeded, field::workspace }); }
     plain_.bytes_ = workspace.first(size);
     limit_ = options.max_input_bytes_;
