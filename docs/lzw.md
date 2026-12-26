@@ -100,3 +100,16 @@ writing backwards into the output buffer.
 These formulas exclude caller storage, spare capacity and allocator
 overhead. Views may also retain a serialized frame or previous decoded
 block. Vector APIs retain the full result.
+
+## DLW1 reader migration
+
+Replace the vector, range and decode view entry points with an incremental
+frame reader. Keep the 256 literal entries implicit. Store the remaining
+3840 entries as two 32-bit slice coordinates each in the decoder. A
+dictionary phrase spans the previous plaintext phrase and the first byte
+of its successor. At most 30720 bytes of table storage on conventional
+ABIs, fixed protocol state and one caller-owned plaintext frame of up
+to 16 MiB suffice. One input byte can finish at most one 3841-byte
+expansion. Validate missing and forward codes, expansion capacity and
+the last nibble before publication. Test the independent literal, RAW,
+tie and repeat fixtures, string dictionary and saturation chain.
