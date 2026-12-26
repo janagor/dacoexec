@@ -10,7 +10,6 @@
 #include <dacoexec/detail/huffman/input_frame.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>

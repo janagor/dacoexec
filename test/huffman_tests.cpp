@@ -1,15 +1,13 @@
-#include "error_test_utils.hpp"
 #include "huffman_test_utils.hpp"
+#include "support/entropy_cases.hpp"
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
 #include <dacoexec/detail/support/byte.hpp>
-#include <dacoexec/error.hpp>
 
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adt/huffman_tree.hpp>
 #include <dacoexec/detail/huffman/tree.hpp>
 #include <dacoexec/detail/memory/node_storage.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
 
 #include <dacoexec/detail/views/blocks.hpp>
 
@@ -63,8 +61,7 @@ constexpr std::uint64_t histogram_seed = 0xA11CE5EEDULL;
 [[nodiscard]] constexpr auto symbol(char value) -> unsigned char { return static_cast<unsigned char>(value); }
 
 template<class R>
-concept can_count_frequencies =
-  requires(R &&range) { dacoexec::detail::model::count_frequencies(std::forward<R>(range)); };
+concept can_count_frequencies = requires(R &&range) { dacoexec::test::entropy::count(std::forward<R>(range)); };
 
 static_assert(can_count_frequencies<std::vector<std::byte>>);
 static_assert(can_count_frequencies<std::vector<char>>);
@@ -405,7 +402,7 @@ template<class Byte> auto require_extreme_byte_counts() -> void
     std::bit_cast<Byte>(static_cast<unsigned char>(0xFF)),
   } };
   if constexpr (std::signed_integral<Byte>) { REQUIRE(input.at(2) < 0); }
-  auto const frequencies = dacoexec::detail::model::count_frequencies(input);
+  auto const frequencies = dacoexec::test::entropy::count(input);
   REQUIRE(frequencies.at(0x00) == 1);
   REQUIRE(frequencies.at(0x80) == 1);
   REQUIRE(frequencies.at(0xFF) == 1);
@@ -487,15 +484,14 @@ static_assert(std::same_as<std::iter_reference_t<huffman_proxy_bytes::iterator>,
 
 TEST_CASE("empty input has an all-zero frequency table", "[model]")
 {
-  REQUIRE(dacoexec::detail::model::count_frequencies(std::string_view{}) == dacoexec::detail::model::frequency_table{});
-  REQUIRE(
-    dacoexec::detail::model::count_frequencies(std::vector<std::byte>{}) == dacoexec::detail::model::frequency_table{});
+  REQUIRE(dacoexec::test::entropy::count(std::string_view{}) == dacoexec::detail::model::frequency_table{});
+  REQUIRE(dacoexec::test::entropy::count(std::vector<std::byte>{}) == dacoexec::detail::model::frequency_table{});
 }
 
 TEST_CASE("a repeated symbol is counted", "[model]")
 {
   std::vector<char> const input(100, 'Q');
-  auto const frequencies = dacoexec::detail::model::count_frequencies(input);
+  auto const frequencies = dacoexec::test::entropy::count(input);
   REQUIRE(frequencies.at(symbol('Q')) == 100);
   REQUIRE(frequencies.at(symbol('A')) == 0);
   REQUIRE(frequencies.at(0x00) == 0);
@@ -509,7 +505,7 @@ TEST_CASE("the full alphabet populates every counter", "[model]")
   bytes.push_back(high_bit_value);
   bytes.push_back(all_bits_value);
 
-  auto const frequencies = dacoexec::detail::model::count_frequencies(bytes);
+  auto const frequencies = dacoexec::test::entropy::count(bytes);
   for (std::size_t index = 0; index < dacoexec::detail::model::alphabet_size; ++index) {
     std::uint64_t const expected = (index == 0x00 || index == 0x80 || index == 0xFF) ? 2 : 1;
     REQUIRE(frequencies.at(index) == expected);
@@ -536,16 +532,16 @@ TEST_CASE("a move-only unsized source is read once", "[model]")
   auto stats = std::make_shared<source_stats>();
   byte_source source{ data, stats };
 
-  auto const frequencies = dacoexec::detail::model::count_frequencies(source);
+  auto const frequencies = dacoexec::test::entropy::count(source);
   REQUIRE(stats->begin_calls_ == 1);
   REQUIRE(stats->dereferences_ == data.size());
   REQUIRE(stats->increments_ == data.size());
-  REQUIRE(frequencies == dacoexec::detail::model::count_frequencies(data));
+  REQUIRE(frequencies == dacoexec::test::entropy::count(data));
   REQUIRE(frequencies.at(0x00) == 2);
   REQUIRE(frequencies.at(0x80) == 1);
   REQUIRE(frequencies.at(0xFF) == 1);
 
-  auto const remainder = dacoexec::detail::model::count_frequencies(source);
+  auto const remainder = dacoexec::test::entropy::count(source);
   REQUIRE(remainder == dacoexec::detail::model::frequency_table{});
   REQUIRE(stats->begin_calls_ == 2);
   REQUIRE(stats->dereferences_ == data.size());
@@ -559,7 +555,7 @@ TEST_CASE("a proxy reference is materialized as its byte value", "[model]")
     std::byte{ 0xFF },
     std::byte{ 0x80 },
   };
-  auto const frequencies = dacoexec::detail::model::count_frequencies(huffman_proxy_bytes{ data });
+  auto const frequencies = dacoexec::test::entropy::count(huffman_proxy_bytes{ data });
   REQUIRE(frequencies.at(0x00) == 1);
   REQUIRE(frequencies.at(0x80) == 2);
   REQUIRE(frequencies.at(0xFF) == 1);
@@ -573,7 +569,8 @@ TEST_CASE("a throwing input iterator propagates its exception", "[model]")
   byte_source source{ data, stats };
   dacoexec::detail::model::frequency_table frequencies{};
 
-  REQUIRE_THROWS_AS(dacoexec::detail::model::accumulate_frequencies(frequencies, source), injected_read_error);
+  REQUIRE_THROWS_AS(
+    static_cast<void>(dacoexec::detail::model::accumulate_frequencies(frequencies, source)), injected_read_error);
   REQUIRE(frequencies.at(0x01) == 1);
   REQUIRE(frequencies.at(0x02) == 1);
   REQUIRE(frequencies.at(0x03) == 0);
@@ -587,12 +584,10 @@ TEST_CASE("frequency counters reject overflow and keep earlier increments", "[mo
   frequencies.at(0x00) = std::numeric_limits<std::uint64_t>::max();
   std::array<unsigned char, 2> const input{ { 0x11, 0x00 } };
 
-  try {
-    dacoexec::detail::model::accumulate_frequencies(frequencies, input);
-    FAIL("expected frequency overflow");
-  } catch (dacoexec::exception const &error) {
-    REQUIRE(error.code() == dacoexec::errc::numeric_overflow);
-  }
+  auto const status = dacoexec::detail::model::accumulate_frequencies(frequencies, input);
+  REQUIRE(status.error_if());
+  REQUIRE(status.error_if()->code_ == dacoexec::errc::numeric_overflow);
+  CHECK(status.error_if()->field_ == dacoexec::field::normalized_counts);
   REQUIRE(frequencies.at(0x11) == 1);
   REQUIRE(frequencies.at(0x00) == std::numeric_limits<std::uint64_t>::max());
   REQUIRE(frequencies.at(0x01) == 0);
@@ -601,15 +596,17 @@ TEST_CASE("frequency counters reject overflow and keep earlier increments", "[mo
 TEST_CASE("accumulated ranges match the concatenated input", "[model]")
 {
   dacoexec::detail::model::frequency_table frequencies{};
-  dacoexec::detail::model::accumulate_frequencies(frequencies, std::string_view{ "ABCA" });
-  dacoexec::detail::model::accumulate_frequencies(frequencies, std::string_view{ "AAB" });
-  REQUIRE(frequencies == dacoexec::detail::model::count_frequencies(std::string_view{ "ABCAAAB" }));
+  dacoexec::test::entropy::valid(
+    dacoexec::detail::model::accumulate_frequencies(frequencies, std::string_view{ "ABCA" }));
+  dacoexec::test::entropy::valid(
+    dacoexec::detail::model::accumulate_frequencies(frequencies, std::string_view{ "AAB" }));
+  REQUIRE(frequencies == dacoexec::test::entropy::count(std::string_view{ "ABCAAAB" }));
 }
 
 TEST_CASE("the same bytes in a different order share a histogram", "[model]")
 {
-  auto const forward = dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" });
-  auto const reverse = dacoexec::detail::model::count_frequencies(std::string_view{ "DCBBAAAAA" });
+  auto const forward = dacoexec::test::entropy::count(std::string_view{ "AAAAABBCD" });
+  auto const reverse = dacoexec::test::entropy::count(std::string_view{ "DCBBAAAAA" });
   REQUIRE(forward == reverse);
   REQUIRE(forward.at(symbol('A')) == 5);
   REQUIRE(forward.at(symbol('B')) == 2);
@@ -624,12 +621,12 @@ TEST_CASE("an owned block is counted through its byte buffer", "[model]")
   bytes.reserve(text.size());
   for (char const character : text) { bytes.push_back(dacoexec::detail::support::to_byte(character)); }
   dacoexec::detail::byte_block block{ 0, bytes };
-  REQUIRE(dacoexec::detail::model::count_frequencies(block.bytes_) == dacoexec::detail::model::count_frequencies(text));
+  REQUIRE(dacoexec::test::entropy::count(block.bytes_) == dacoexec::test::entropy::count(text));
 }
 
 TEST_CASE("the documented sample has the canonical fixture lengths", "[huffman]")
 {
-  auto const counted = dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" });
+  auto const counted = dacoexec::test::entropy::count(std::string_view{ "AAAAABBCD" });
   dacoexec::detail::model::frequency_table manual{};
   manual.at(symbol('A')) = sample_a_count;
   manual.at(symbol('B')) = 2;
@@ -872,9 +869,9 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
     std::string_view{ "A" }, std::string_view{ "AB" }, std::string_view{ "AAAAABBCD" }, std::string_view{ "ABCD" }
   };
   for (auto const input : samples) {
-    auto const lengths = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(input));
+    auto const lengths = test_detail::valid_lengths(dacoexec::test::entropy::count(input));
     auto const book = test_detail::valid_words(lengths);
-    auto const saved = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(input));
+    auto const saved = test_detail::valid_lengths(dacoexec::test::entropy::count(input));
     auto const rebuilt = test_detail::valid_words(saved);
     REQUIRE(saved == lengths);
     for (std::size_t index = 0; index < dacoexec::detail::model::alphabet_size; ++index) {
@@ -883,18 +880,18 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
       REQUIRE(test_detail::canonical_word(book, byte).length_ == lengths.at(index));
     }
   }
-  auto const singleton = test_detail::valid_words(
-    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" })));
+  auto const singleton =
+    test_detail::valid_words(test_detail::valid_lengths(dacoexec::test::entropy::count(std::string_view{ "A" })));
   REQUIRE(test_detail::canonical_word(singleton, symbol('A'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0U, .length_ = 1 });
-  auto const pair = test_detail::valid_words(
-    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "BA" })));
+  auto const pair =
+    test_detail::valid_words(test_detail::valid_lengths(dacoexec::test::entropy::count(std::string_view{ "BA" })));
   REQUIRE(
     test_detail::canonical_word(pair, symbol('A')) == dacoexec::detail::huffman::codeword{ .bits_ = 0U, .length_ = 1 });
   REQUIRE(
     test_detail::canonical_word(pair, symbol('B')) == dacoexec::detail::huffman::codeword{ .bits_ = 1U, .length_ = 1 });
   auto const book = test_detail::valid_words(
-    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" })));
+    test_detail::valid_lengths(dacoexec::test::entropy::count(std::string_view{ "AAAAABBCD" })));
   REQUIRE(test_detail::canonical_word(book, symbol('A'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b0U, .length_ = 1 });
   REQUIRE(test_detail::canonical_word(book, symbol('B'))
@@ -903,8 +900,8 @@ TEST_CASE("canonical codebooks reconstruct deterministic fixtures", "[huffman][c
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b110U, .length_ = 3 });
   REQUIRE(test_detail::canonical_word(book, symbol('D'))
           == dacoexec::detail::huffman::codeword{ .bits_ = 0b111U, .length_ = 3 });
-  auto const equal = test_detail::valid_words(
-    test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "DCBA" })));
+  auto const equal =
+    test_detail::valid_words(test_detail::valid_lengths(dacoexec::test::entropy::count(std::string_view{ "DCBA" })));
   constexpr unsigned equal_length = 2;
   constexpr std::uint8_t equal_symbols = 4;
   for (std::uint8_t index = 0; index < equal_symbols; ++index) {
@@ -942,8 +939,7 @@ TEST_CASE("canonical codes preserve all unsigned byte indexes", "[huffman][canon
       == dacoexec::detail::huffman::codeword{ .bits_ = static_cast<std::uint32_t>(index), .length_ = byte_width });
   }
   constexpr std::array<unsigned char, 3> extremes{ 0x00, 0x80, 0xFF };
-  auto const sparse =
-    test_detail::valid_words(test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(extremes)));
+  auto const sparse = test_detail::valid_words(test_detail::valid_lengths(dacoexec::test::entropy::count(extremes)));
   REQUIRE(
     test_detail::canonical_word(sparse, 0x00) == dacoexec::detail::huffman::codeword{ .bits_ = 0b10U, .length_ = 2 });
   REQUIRE(
@@ -1071,7 +1067,7 @@ TEST_CASE("typed tree storage preserves deterministic lengths", "[huffman][alloc
     std::string_view{ "A" }, std::string_view{ "AB" }, std::string_view{ "AAAAABBCD" }, std::string_view{ "ABCD" }
   };
   for (auto const sample : samples) {
-    auto const frequencies = dacoexec::detail::model::count_frequencies(sample);
+    auto const frequencies = dacoexec::test::entropy::count(sample);
     dacoexec::detail::adt::static_huffman_tree_arena arena;
     dacoexec::detail::adt::dynamic_huffman_tree_allocator<> dynamic;
     auto const expected = test_detail::valid_lengths(frequencies);
@@ -1095,7 +1091,7 @@ TEST_CASE("typed node arenas reject exhaustion without invalidating nodes", "[hu
   using node = dacoexec::detail::adt::static_huffman_tree_arena::value_type;
   constexpr std::size_t leaf_capacity = 2;
   dacoexec::detail::memory::static_node_arena<node, leaf_capacity> arena;
-  auto const frequencies = dacoexec::detail::model::count_frequencies(std::string_view{ "AB" });
+  auto const frequencies = dacoexec::test::entropy::count(std::string_view{ "AB" });
   dacoexec::detail::huffman::code_length_table lengths{};
   auto const exhausted = dacoexec::detail::huffman::build_code_lengths(frequencies, lengths, arena);
   REQUIRE(exhausted.error_if());
@@ -1122,7 +1118,7 @@ TEST_CASE("dynamic tree storage releases PMR nodes after success and overflow", 
   counting_node_resource resource;
   {
     dacoexec::detail::adt::dynamic_huffman_tree_allocator<allocator> storage{ allocator{ &resource } };
-    auto const frequencies = dacoexec::detail::model::count_frequencies(std::string_view{ "AAAAABBCD" });
+    auto const frequencies = dacoexec::test::entropy::count(std::string_view{ "AAAAABBCD" });
     REQUIRE(test_detail::valid_lengths(frequencies, storage) == test_detail::valid_lengths(frequencies));
     REQUIRE(resource.outstanding() == storage.size());
   }

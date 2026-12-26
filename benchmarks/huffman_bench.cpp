@@ -1,5 +1,6 @@
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
+#include "../test/support/entropy_cases.hpp"
 #include "fixtures.hpp"
 #include <dacoexec/ans.hpp>
 #include <dacoexec/decoder.hpp>
@@ -12,8 +13,6 @@
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
-#include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
@@ -137,11 +136,11 @@ auto bm_huffman_decompress_stream(benchmark::State &state) -> void
 auto bm_ans_normalize(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const counts = dacoexec::detail::model::count_frequencies(input);
+  auto const counts = dacoexec::test::entropy::count(input);
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto model = dacoexec::detail::model::make_model(counts);
-    benchmark::DoNotOptimize(model.frequencies().data());
+    auto model = dacoexec::test::entropy::from_counts(counts);
+    benchmark::DoNotOptimize(model.frequencies_.data());
   }
 }
 
@@ -341,7 +340,7 @@ auto bm_huffman_scheduling_overhead(benchmark::State &state) -> void
   auto const block_size = static_cast<std::size_t>(state.range(block_parameter));
   exec::static_thread_pool pool{ static_cast<std::uint32_t>(state.range(workers_parameter)) };
   auto process = [](std::span<std::byte const> block) -> dacoexec::detail::model::frequency_table {
-    return dacoexec::detail::model::count_frequencies(block);
+    return dacoexec::test::entropy::count(block);
   };
   for (auto iteration : state) {
     static_cast<void>(iteration);

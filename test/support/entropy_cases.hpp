@@ -2,28 +2,26 @@
 #ifndef DACOEXEC_TEST_ENTROPY_CASES_HPP
 #define DACOEXEC_TEST_ENTROPY_CASES_HPP
 #include <dacoexec/detail/model/entropy_output.hpp>
-#include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/detail/model/frequency.hpp>
 #include <ranges>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace dacoexec::test::entropy {
 using static_model = detail::model::entropy_table;
 using bytes = std::vector<std::byte>;
 
-template<class T> auto valid(result<T> status) -> T
+template<class T> constexpr auto valid(result<T> status) -> T
 {
   if (!status.has_value()) { throw std::logic_error("Expected a valid entropy fixture"); }
   if constexpr (!std::is_void_v<T>) { return *status.value_if(); }
 }
 
-inline auto count(auto &&source) -> detail::model::frequency_table
+template<detail::byte_input_range R> constexpr auto count(R &&source) -> detail::model::frequency_table
 {
   detail::model::frequency_table counts{};
-  for (auto &&value : source) {
-    auto const byte = detail::support::to_byte(static_cast<std::ranges::range_value_t<decltype(source)>>(value));
-    ++counts.at(std::to_integer<unsigned>(byte));
-  }
+  valid(detail::model::accumulate_frequencies(counts, std::forward<R>(source)));
   return counts;
 }
 

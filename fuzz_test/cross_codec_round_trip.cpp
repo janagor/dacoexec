@@ -21,8 +21,7 @@
 #include <dacoexec/detail/lz78/pack.hpp>
 #include <dacoexec/detail/lzss/pack.hpp>
 #include <dacoexec/detail/lzw/pack.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
-#include <dacoexec/detail/model/frequency_model.hpp>
+#include <dacoexec/detail/model/entropy_output.hpp>
 #include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm/pack.hpp>
 #include <dacoexec/detail/rle/frame.hpp>

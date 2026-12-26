@@ -7,14 +7,13 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/detail/support/byte.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <ranges>
-#include <stdexcept>
 #include <utility>
 
 namespace dacoexec::detail::model {
@@ -29,15 +28,15 @@ namespace dacoexec::detail::model {
  * the low eight bits, so 0x00, 0x80, and 0xFF stay distinct.
  *
  * A counter stops at the maximum std::uint64_t. The next occurrence of that
- * symbol throws dacoexec::exception (errc::numeric_overflow). An exception from the source, or that
- * overflow, leaves earlier increments applied.
+ * symbol returns errc::numeric_overflow. Source exceptions propagate.
+ * Either failure leaves earlier increments applied.
  *
  * @param frequencies Existing counters to mutate without clearing them.
  * @param input Byte input range consumed once.
- * @throws dacoexec::exception (errc::numeric_overflow) If an increment cannot fit in std::uint64_t.
- * @see count_frequencies
+ * @return Success or the first counter overflow.
  */
-template<byte_input_range R> constexpr auto accumulate_frequencies(frequency_table &frequencies, R &&input) -> void
+template<byte_input_range R>
+constexpr auto accumulate_frequencies(frequency_table &frequencies, R &&input) -> result<void>
 {
   auto &&range = std::forward<R>(input);
   auto cursor = std::ranges::begin(range);
@@ -48,31 +47,13 @@ template<byte_input_range R> constexpr auto accumulate_frequencies(frequency_tab
     std::size_t const symbol = std::to_integer<unsigned char>(value);
     auto &count = frequencies.at(symbol);
     if (count == std::numeric_limits<std::uint64_t>::max()) {
-      throw ::dacoexec::exception(::dacoexec::errc::numeric_overflow, "Byte frequency counter overflow");
+      return result<void>::fail({ errc::numeric_overflow, field::normalized_counts });
     }
     ++count;
     std::ranges::advance(cursor, 1);
   }
+  return result<void>::success();
 }
-
-/**
- * Count byte symbols in `input`.
- *
- * This is accumulate_frequencies on a zeroed table. The caller receives a
- * finished table, or the function throws and no table is returned.
- *
- * @return Counts indexed by unsigned byte value.
- * @throws dacoexec::exception (errc::numeric_overflow) If a symbol count cannot fit in std::uint64_t.
- * Source exceptions propagate.
- * @see accumulate_frequencies
- */
-template<byte_input_range R> [[nodiscard]] constexpr auto count_frequencies(R &&input) -> frequency_table
-{
-  frequency_table frequencies{};
-  ::dacoexec::detail::model::accumulate_frequencies(frequencies, std::forward<R>(input));
-  return frequencies;
-}
-
 }// namespace dacoexec::detail::model
 
-#endif// DACOEXEC_MODEL_FREQUENCY_HPP
+#endif

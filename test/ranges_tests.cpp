@@ -1,5 +1,4 @@
 #include <dacoexec/detail/concepts.hpp>
-#include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/detail/support/buffer.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
 #include <dacoexec/error.hpp>

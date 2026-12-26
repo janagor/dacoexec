@@ -1,4 +1,5 @@
 #include "huffman_test_utils.hpp"
+#include "support/entropy_cases.hpp"
 #include <concepts>
 #include <dacoexec/detail/bit/codeword.hpp>
 #include <dacoexec/detail/concepts.hpp>
@@ -6,7 +7,6 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <utility>
 
-#include <dacoexec/detail/model/frequency.hpp>
 
 #include <dacoexec/detail/adt/huffman_tree.hpp>
 #include <dacoexec/detail/huffman/tree.hpp>
@@ -183,7 +183,7 @@ static_assert(
   std::is_same_v<dacoexec::detail::huffman::code_length_table, std::array<std::uint8_t, expected_alphabet_size>>);
 
 constexpr std::string_view huffman_sample = "AAAAABBCD";
-constexpr auto huffman_frequencies = dacoexec::detail::model::count_frequencies(huffman_sample);
+constexpr auto huffman_frequencies = dacoexec::test::entropy::count(huffman_sample);
 static_assert(huffman_frequencies.at(static_cast<unsigned char>('A')) == sample_a_count);
 static_assert(huffman_frequencies.at(static_cast<unsigned char>('B')) == 2);
 static_assert(huffman_frequencies.at(static_cast<unsigned char>('C')) == 1);
@@ -197,12 +197,10 @@ static_assert(huffman_lengths.at(static_cast<unsigned char>('C')) == 3);
 static_assert(huffman_lengths.at(static_cast<unsigned char>('D')) == 3);
 static_assert(huffman_lengths.at(0) == 0);
 
-static_assert(
-  dacoexec::detail::model::count_frequencies(std::string_view{}) == dacoexec::detail::model::frequency_table{});
+static_assert(dacoexec::test::entropy::count(std::string_view{}) == dacoexec::detail::model::frequency_table{});
 static_assert(test_detail::valid_lengths({}) == dacoexec::detail::huffman::code_length_table{});
 
-constexpr auto only_a_lengths =
-  test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(std::string_view{ "A" }));
+constexpr auto only_a_lengths = test_detail::valid_lengths(dacoexec::test::entropy::count(std::string_view{ "A" }));
 
 constexpr auto single_symbol_length(dacoexec::detail::huffman::code_length_table const &lengths, unsigned char symbol)
   -> bool
@@ -218,13 +216,13 @@ constexpr auto single_symbol_length(dacoexec::detail::huffman::code_length_table
 static_assert(single_symbol_length(only_a_lengths, static_cast<unsigned char>('A')));
 
 constexpr std::array<char, 2> huffman_pair{ { 'X', 'Y' } };
-constexpr auto pair_lengths = test_detail::valid_lengths(dacoexec::detail::model::count_frequencies(huffman_pair));
+constexpr auto pair_lengths = test_detail::valid_lengths(dacoexec::test::entropy::count(huffman_pair));
 static_assert(pair_lengths.at(static_cast<unsigned char>('X')) == 1);
 static_assert(pair_lengths.at(static_cast<unsigned char>('Y')) == 1);
 static_assert(pair_lengths.at(static_cast<unsigned char>('Z')) == 0);
 
 constexpr std::array<unsigned char, 3> huffman_bytes{ { 0x00, 0x80, 0xFF } };
-constexpr auto byte_frequencies = dacoexec::detail::model::count_frequencies(huffman_bytes);
+constexpr auto byte_frequencies = dacoexec::test::entropy::count(huffman_bytes);
 static_assert(byte_frequencies.at(0x00) == 1);
 static_assert(byte_frequencies.at(high_bit_value) == 1);
 static_assert(byte_frequencies.at(all_bits_value) == 1);
@@ -232,14 +230,14 @@ static_assert(byte_frequencies.at(1) == 0);
 
 constexpr auto signed_all_ones = std::bit_cast<signed char>(static_cast<unsigned char>(0xFF));
 constexpr std::array<signed char, 1> signed_bytes{ { signed_all_ones } };
-constexpr auto signed_frequencies = dacoexec::detail::model::count_frequencies(signed_bytes);
+constexpr auto signed_frequencies = dacoexec::test::entropy::count(signed_bytes);
 static_assert(signed_frequencies.at(all_bits_value) == 1);
 static_assert(signed_frequencies.at(0) == 0);
 
 constexpr auto accumulated_frequencies = []() -> dacoexec::detail::model::frequency_table {
   dacoexec::detail::model::frequency_table table{};
-  dacoexec::detail::model::accumulate_frequencies(table, std::string_view{ "AA" });
-  dacoexec::detail::model::accumulate_frequencies(table, std::string_view{ "ABB" });
+  dacoexec::test::entropy::valid(dacoexec::detail::model::accumulate_frequencies(table, std::string_view{ "AA" }));
+  dacoexec::test::entropy::valid(dacoexec::detail::model::accumulate_frequencies(table, std::string_view{ "ABB" }));
   return table;
 }();
 static_assert(accumulated_frequencies.at(static_cast<unsigned char>('A')) == 3);
