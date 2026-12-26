@@ -9,7 +9,8 @@ dacoexec compress --algorithm lzw --block-size 65536 input.bin output.dlw
 dacoexec decompress --max-output-size 1048576 output.dlw restored.bin
 ```
 
-For streaming encoding use `lzw::compress_stream`. The reader is
+Use [native encoding](encoding.md) with `lzw::encode` and
+`lzw::encode_options` from `<dacoexec/lzw.hpp>`. The reader is
 `lzw::decoder` in `<dacoexec/lzw_decoder.hpp>`. See the
 [strict incremental protocol](strict-decoding.md). A frame is verified
 before publication. Earlier frames survive a later failure.
@@ -60,7 +61,7 @@ ff 00 00 00 00 00 00 00 00 00 00 00 00
 
 ## Bounds and memory
 
-`stream_options::block_size_` defaults to 1 MiB and
+`encode_options::block_size_` defaults to 1 MiB and
 `lzw::limits::max_frame_size_` to 16 MiB. Both accept 1 byte through
 16 MiB. The decoder checks N and P before reading a body and checks N
 against the remaining `max_output_bytes_` before decoding. The default
@@ -68,7 +69,7 @@ total is `UINT64_MAX`. Zero permits only an empty archive.
 
 Let M be the implementation's bytes per ordered map node, mapping a
 parent code and suffix byte to a child code. For block limit B,
-streaming encoding uses **B + ceil(3N / 2) + min(N − 1, 3840) × M + O(1)**
+streaming encoding uses **B + (N − 1) + min(N − 1, 3840) × M + O(1)**
 bytes for a data frame. The input block, candidate and dictionary coexist.
 Each code consumes at least one source byte.
 
@@ -88,13 +89,13 @@ capacity and the last nibble before publication. Tests cover independent
 literal, RAW, tie and repeat fixtures, a string dictionary and a saturation
 chain.
 
-## DLW1 writer migration
+## DLW1 writer
 
 The native callback writer replaces the vector, range and encode view
-interfaces. Use the existing greedy parser with the bounded MSB-first
+interfaces. It uses the greedy parser with the bounded MSB-first
 field writer. A candidate of N − 1 bytes suffices because the first tie
 selects RAW. This removes the expanded reservation and its overflow check.
 The ordered dictionary remains limited to 3840 extension entries and can
-propagate allocation failures. Check callback errors, short writes and
-byte limits in the native loop. Compare packed codes with the independent
+propagate allocation failures. The native loop checks callback errors, short writes and
+byte limits. Tests compare packed codes with the independent
 pair packer and test the three-byte tie and six-byte repeat fixtures.

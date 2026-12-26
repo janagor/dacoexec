@@ -25,8 +25,14 @@ class input_dictionary
   std::size_t previous_ = 0;
 
 public:
+  // Only live slots are initialized. Clearing every entry would charge
+  // a table-sized operation on every frame, including a one-byte RAW frame.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init,hicpp-use-equals-default,modernize-use-equals-default)
   input_dictionary() noexcept {}
 
+  ~input_dictionary() = default;
+  input_dictionary(input_dictionary &&) = delete;
+  auto operator=(input_dictionary &&) -> input_dictionary & = delete;
   input_dictionary(input_dictionary const &) = delete;
   auto operator=(input_dictionary const &) -> input_dictionary & = delete;
 

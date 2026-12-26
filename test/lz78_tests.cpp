@@ -283,29 +283,29 @@ TEST_CASE("D781 indexes complete plaintext slices and rejects duplicates and ill
   // All 256 edges from the root, followed by a two-byte phrase.
   for (unsigned i = 0; i < 256; ++i) {
     auto const value = static_cast<std::byte>(i);
-    auto const first = table.prepare(0, value, plain, capacity - plain.size(), position);
+    auto const first = table.prepare(0, value, position, plain, capacity - plain.size());
     REQUIRE(first.has_value());
     CHECK(first.value_if()->count_ == 0);
     plain.push_back(value);
   }
   for (auto value : plain) {
-    auto const duplicate = table.prepare(0, value, plain, capacity - plain.size(), position);
+    auto const duplicate = table.prepare(0, value, position, plain, capacity - plain.size());
     REQUIRE(duplicate.error_if());
     CHECK(duplicate.error_if()->bit_offset_ == suffix_bit);
   }
-  auto const pair = table.prepare(1, byte_a, plain, 2, position);
+  auto const pair = table.prepare(1, byte_a, position, plain, 2);
   REQUIRE(pair.has_value());
   REQUIRE(pair.value_if()->start_ == 0);
   CHECK(pair.value_if()->count_ == 1);
   plain.insert(plain.end(), { zero, byte_a });
   constexpr auto index = 257;
-  auto const terminal = table.prepare(index, std::nullopt, plain, 2, position);
+  auto const terminal = table.prepare(index, std::nullopt, position, plain, 2);
   REQUIRE(terminal.has_value());
   CHECK(terminal.value_if()->start_ == 256);
   CHECK(terminal.value_if()->count_ == 2);
-  CHECK_FALSE(table.prepare(index, std::nullopt, plain, 1, position).has_value());
-  CHECK_FALSE(table.prepare(index + 1, std::nullopt, plain, 2, position).has_value());
-  CHECK_FALSE(table.prepare(0, std::nullopt, plain, 1, position).has_value());
+  CHECK_FALSE(table.prepare(index, std::nullopt, position, plain, 1).has_value());
+  CHECK_FALSE(table.prepare(index + 1, std::nullopt, position, plain, 2).has_value());
+  CHECK_FALSE(table.prepare(0, std::nullopt, position, plain, 1).has_value());
 }
 
 TEST_CASE("lz78 packs exact and undersized candidate buffers", "[lz78]")

@@ -11,6 +11,7 @@ only during its callback.
 | `lz77` | `<dacoexec/lz77.hpp>` | 1048576 | 16777216 | `frames_` |
 | `lzss` | `<dacoexec/lzss.hpp>` | 1048576 | 16777216 | `frames_` |
 | `lz78` | `<dacoexec/lz78.hpp>` | 1048576 | 16777216 | `frames_` |
+| `lzw` | `<dacoexec/lzw.hpp>` | 1048576 | 16777216 | `frames_` |
 | `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
 | `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |
@@ -88,7 +89,8 @@ The [mutation runner](../test/mutation/run.py) rebuilds the
 [native fixture](../test/mutation/encoder.cpp) and the exception-disabled
 decoder probe separately. Run `CXX=clang++ python3 test/mutation/run.py`
 from the Clang shell. The encoder cases check the exact DRL1 output cap,
-the DHF1 RAW tie, the final raw block bit, Adler-32 and CRC32. Each
+the DHF1 RAW tie, the final raw block bit, Adler-32 and CRC32. They also
+check exact independent DAH1, D771, DSS1, D781 and DLW1 frames. Each
 mutation has a designated exit code. A failed build or a different assertion
 cannot pass the check.
 

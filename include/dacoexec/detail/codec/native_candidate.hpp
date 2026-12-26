@@ -10,6 +10,8 @@
 #include <vector>
 
 namespace dacoexec::detail::codec {
+inline constexpr std::size_t native_default_block = 1U << 20U;
+
 template<auto pack> struct native_candidate
 {
   std::vector<std::byte> payload_;

@@ -15,7 +15,7 @@
 #include <dacoexec/detail/lz77/pack.hpp>
 #include <dacoexec/detail/lz78/pack.hpp>
 #include <dacoexec/detail/lzss/pack.hpp>
-#include <dacoexec/detail/lzw/codes.hpp>
+#include <dacoexec/detail/lzw/pack.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/ppm/payload.hpp>
@@ -157,7 +157,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
-    [=](auto source) { return dacoexec::lzw::compress(source, { .block_size_ = block_size }); },
+    [=](auto source) {
+      return dacoexec::test::encode_schedules(source, dacoexec::lzw::encode_options{ .block_size_ = block_size });
+    },
     [&](auto const &archive) { return strict.template operator()<dacoexec::lzw::decoder>(archive); },
     1U);
   check(
@@ -199,7 +201,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
         input, dacoexec::test::valid_body<dacoexec::detail::lz78::packed_body>(pairs, input.size()))) {
     std::abort();
   }
-  auto const codes = dacoexec::detail::lzw::encode_codes(input);
+  auto const codes = dacoexec::test::pack_body<dacoexec::detail::lzw::pack>(input);
   if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::lzw::packed_body>(codes, input.size()))) {
     std::abort();
   }

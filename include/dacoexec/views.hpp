@@ -20,7 +20,6 @@
 #include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/fse.hpp>
-#include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <limits>
 
@@ -85,14 +84,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_ }
-    };
-  }
-
-  //! Produces a DLW1 archive with independent LZW dictionaries.
-  [[nodiscard]] inline auto lzw(::dacoexec::lzw::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::lzw::stream_format>{
-      { .block_size_ = options.block_size_ }
     };
   }
 

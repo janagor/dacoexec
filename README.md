@@ -29,13 +29,17 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/decoder.hpp>` | Step statuses and decoder progress |
 | `<dacoexec/result.hpp>`, `<dacoexec/errc.hpp>` | [Results and diagnostics](docs/strict-decoding.md) |
 | `<dacoexec/trace.hpp>` | [Observed DEFLATE, zlib and gzip steps and encoder choices](docs/tracing.md) |
-| `<dacoexec/lz77.hpp>` | LZ77 archive compression and decompression |
+| `<dacoexec/lz77.hpp>` | [D771 LZ77 archives](docs/lz77.md) |
+| `<dacoexec/lz77_decoder.hpp>` | [Verified D771 decoding](docs/lz77.md) |
 | `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
+| `<dacoexec/lzss_decoder.hpp>` | [Verified DSS1 decoding](docs/lzss.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
 | `<dacoexec/snappy.hpp>` | [Snappy framed streams and raw blocks](docs/snappy.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
-| `<dacoexec/lz78.hpp>` | LZ78 archive compression and decompression |
-| `<dacoexec/lzw.hpp>` | LZW archive compression and decompression |
+| `<dacoexec/lz78.hpp>` | [D781 LZ78 archives](docs/lz78.md) |
+| `<dacoexec/lz78_decoder.hpp>` | [Verified D781 decoding](docs/lz78.md) |
+| `<dacoexec/lzw.hpp>` | [DLW1 LZW archives](docs/lzw.md) |
+| `<dacoexec/lzw_decoder.hpp>` | [Verified DLW1 decoding](docs/lzw.md) |
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
 | `<dacoexec/context_range.hpp>` | [Order-one and order-two range archives](docs/context_range.md) |
 | `<dacoexec/ppm3.hpp>` | [Order-three PPM-C and PPM-D archives](docs/ppm3.md) |
@@ -112,7 +116,7 @@ For phrase dictionaries use `dacoexec::lz78::encode` and
 dictionary, which resets after insertion 65535. D781 requires a matching
 reader and uses the same block limits as DRL1.
 
-For fixed-width LZW use `dacoexec::lzw::compress` and
+For fixed-width LZW use `dacoexec::lzw::encode` and
 `dacoexec::lzw::decoder`. [DLW1](docs/lzw.md) packs 12-bit codes MSB
 first. The candidate for `AAA` is `04 11 00`, a tie that selects RAW.
 Each frame starts with 256 literals and freezes at 4096 entries.
@@ -294,7 +298,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 
 The `views::encode` and `views::decode` namespaces both offer
 `ans(options)`, `arithmetic(options)`,
-`lzw(options)`, `bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
+`bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 

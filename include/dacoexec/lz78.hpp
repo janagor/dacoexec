@@ -3,6 +3,7 @@
 #define DACOEXEC_LZ78_HPP
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/codec/native_candidate.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/detail/lz78/input_frame.hpp>
 #include <dacoexec/detail/lz78/pack.hpp>
@@ -15,7 +16,7 @@
 namespace dacoexec::lz78 {
 struct encode_options
 {
-  std::size_t block_size_ = 1024U * 1024U;
+  std::size_t block_size_ = detail::codec::native_default_block;
   std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };

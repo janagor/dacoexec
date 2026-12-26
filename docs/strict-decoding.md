@@ -119,11 +119,11 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | Header | Capability | Output verification |
 | --- | --- | --- |
 | [`<dacoexec/rle_decoder.hpp>`](rle.md) | `rle::decoder_revision == 1` | Each frame before delivery |
-| `<dacoexec/adaptive_huffman_decoder.hpp>` | `adaptive_huffman::decoder_revision == 1` | Each DAH1 frame |
-| `<dacoexec/lz77_decoder.hpp>` | `lz77::decoder_revision == 1` | Each D771 frame |
-| `<dacoexec/lzss_decoder.hpp>` | `lzss::decoder_revision == 1` | Each DSS1 frame |
-| `<dacoexec/lz78_decoder.hpp>` | `lz78::decoder_revision == 1` | Each D781 frame |
-| `<dacoexec/lzw_decoder.hpp>` | `lzw::decoder_revision == 1` | Each DLW1 frame |
+| [`<dacoexec/adaptive_huffman_decoder.hpp>`](adaptive_huffman.md) | `adaptive_huffman::decoder_revision == 1` | Each DAH1 frame |
+| [`<dacoexec/lz77_decoder.hpp>`](lz77.md) | `lz77::decoder_revision == 1` | Each D771 frame |
+| [`<dacoexec/lzss_decoder.hpp>`](lzss.md) | `lzss::decoder_revision == 1` | Each DSS1 frame |
+| [`<dacoexec/lz78_decoder.hpp>`](lz78.md) | `lz78::decoder_revision == 1` | Each D781 frame |
+| [`<dacoexec/lzw_decoder.hpp>`](lzw.md) | `lzw::decoder_revision == 1` | Each DLW1 frame |
 | [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
@@ -203,12 +203,20 @@ and the embedded strict probes link only `dacoexec::dacoexec`.
 ### Storage
 
 The first four decoders were measured in the Clang build above.
-[DHF1](dhf1.md#decoder-qualification) was added later. Sizes can change
-across builds.
+[DHF1](dhf1.md#decoder-qualification) was added later. The next five
+native archives were measured on Linux x86-64 with Clang 22.1.5, all
+with alignment 8. Keep D781 outside small stacks. Its dictionary occupies
+most of the object and is initialized one entry at a time. Sizes can
+change across builds.
 
 | Decoder | Object bytes | Caller scratch | Output policy |
 | --- | ---: | --- | --- |
 | DRL1 | 248 | One frame, up to 16 MiB | Cumulative plaintext |
+| DAH1 | 6912 | One frame, up to 16 MiB | Cumulative plaintext |
+| D771 | 272 | One frame, up to 16 MiB | Cumulative plaintext |
+| DSS1 | 272 | One frame, up to 16 MiB | Cumulative plaintext |
+| D781 | 524560 | One frame, up to 16 MiB | Cumulative plaintext |
+| DLW1 | 30976 | One frame, up to 16 MiB | Cumulative plaintext |
 | Raw DEFLATE | 38840 | None | Cumulative plaintext |
 | zlib | 38872 | None | Cumulative plaintext |
 | gzip | 38920 | None | Cumulative across all members |

@@ -27,7 +27,7 @@ struct profile
     return { .distance_ = support::read_u16_le(bytes.first<size>()),
       .length_ = std::to_integer<std::size_t>(bytes.back()) + min_length,
       .distance_bit_ = start,
-      .length_bit_ = start + size * support::bits_per_byte };
+      .length_bit_ = start + (size * support::bits_per_byte) };
   }
 };
 

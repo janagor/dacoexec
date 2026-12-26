@@ -65,9 +65,9 @@ struct packed_body
       }
       auto const prepared = dictionary_.prepare(support::read_u16_le(index_),
         suffix_,
+        position_,
         scratch.first(frame.produced_),
-        scratch.size() - frame.produced_,
-        position_);
+        scratch.size() - frame.produced_);
       if (auto const *error = prepared.error_if()) { return result<void>::fail(*error); }
       copy_ = *prepared.value_if();
       filled_ = 0;

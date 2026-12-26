@@ -39,8 +39,14 @@ class input_dictionary
   auto entry(std::uint16_t index) noexcept -> node & { return std::span(nodes_).subspan(index).front(); }
 
 public:
+  // Only live slots are initialized. Clearing every entry would charge
+  // a table-sized operation on every frame, including a one-byte RAW frame.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
   input_dictionary() noexcept { nodes_.front() = {}; }
 
+  ~input_dictionary() = default;
+  input_dictionary(input_dictionary &&) = delete;
+  auto operator=(input_dictionary &&) -> input_dictionary & = delete;
   input_dictionary(input_dictionary const &) = delete;
   auto operator=(input_dictionary const &) -> input_dictionary & = delete;
 
@@ -48,9 +54,9 @@ public:
   // followed by exactly remaining bytes of available output.
   auto prepare(std::uint16_t parent,
     std::optional<std::byte> suffix,
+    std::uint64_t position,
     std::span<std::byte const> history,
-    std::size_t remaining,
-    std::uint64_t position) noexcept -> result<expansion>
+    std::size_t remaining) noexcept -> result<expansion>
   {
     using outcome = result<expansion>;
     if (parent >= used_ || (parent == 0 && !suffix)) {

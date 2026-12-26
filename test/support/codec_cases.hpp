@@ -111,8 +111,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<lz78::encode_options, Source, WireSink>,
     archive_reader<lz78::decoder>{},
     lz78::encode_options{});
-  visit(
-    "lzw", "DLW1", lzw::compress_stream<Source &, WireSink &>, archive_reader<lzw::decoder>{}, lzw::stream_options{});
+  visit("lzw",
+    "DLW1",
+    encode_checked<lzw::encode_options, Source, WireSink>,
+    archive_reader<lzw::decoder>{},
+    lzw::encode_options{});
   visit("bwt-rle",
     "DBR1",
     bwt_rle::compress_stream<Source &, WireSink &>,

@@ -28,7 +28,7 @@ struct symbol_reader
     using outcome = result<symbol>;
     std::byte value{};
     if (number_ == model_.nyt()) {
-      literal_ = (literal_ << 1U) | bit;
+      literal_ = (literal_ << 1U) | static_cast<unsigned>(bit);
       if (++count_ != support::bits_per_byte) { return outcome::success({}); }
       value = static_cast<std::byte>(literal_);
       if (model_.find(value) != tree::none) {
@@ -37,7 +37,7 @@ struct symbol_reader
       literal_ = count_ = 0;
     } else {
       auto const &branch = model_.at(number_);
-      number_ = bit == 0 ? branch.left_ : branch.right_;
+      number_ = bit ? branch.right_ : branch.left_;
       if (!model_.at(number_).leaf()) { return outcome::success({}); }
       if (number_ == model_.nyt()) {
         if (number_ == 0) { return outcome::fail({ errc::invalid_payload, field::body, position }); }

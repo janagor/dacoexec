@@ -89,6 +89,23 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
     return result<void>::success();
   }
 
+  [[nodiscard]] auto awaits_input() const noexcept -> bool { return next_ != stage::body || !frame_.pending(); }
+
+  auto advance_input(step_io &pages) noexcept -> result<void>
+  {
+    auto const status = next_ == stage::body ? frame_.expand(pages, scratch_) : accept_header(pages);
+    if (status.has_value() && next_ == stage::body && frame_.left_ == 0 && !frame_.pending()) { next_ = stage::verify; }
+    return status;
+  }
+
+  [[nodiscard]] auto finish_archive(step_io const &pages) const noexcept -> outcome
+  {
+    if (!pages.input_.empty()) {
+      return outcome::fail({ errc::invalid_archive, field::end_of_stream, state_.progress_.bit_offset_ });
+    }
+    return outcome::success(state_.final_ ? step_status::done : step_status::need_input);
+  }
+
   auto run(step_io pages, work_quota work) noexcept -> outcome
   {
     while (work != 0) {
@@ -97,12 +114,9 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
       case stage::signature:
       case stage::header:
       case stage::body: {
-        if (pages.input_.empty() && !(next_ == stage::body && frame_.pending())) {
-          return pages.missing(errc::truncated_archive, missing_field());
-        }
-        auto const status = next_ == stage::body ? frame_.expand(pages, scratch_) : accept_header(pages);
+        if (pages.input_.empty() && awaits_input()) { return pages.missing(errc::truncated_archive, missing_field()); }
+        auto const status = advance_input(pages);
         if (auto const *error = status.error_if()) { return outcome::fail(*error); }
-        if (next_ == stage::body && frame_.left_ == 0 && !frame_.pending()) { next_ = stage::verify; }
         break;
       }
       case stage::verify: {
@@ -119,10 +133,7 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
         break;
       }
       case stage::eof:
-        if (!pages.input_.empty()) {
-          return outcome::fail({ errc::invalid_archive, field::end_of_stream, state_.progress_.bit_offset_ });
-        }
-        return outcome::success(state_.final_ ? step_status::done : step_status::need_input);
+        return finish_archive(pages);
       }
     }
     return outcome::success(step_status::yielded);

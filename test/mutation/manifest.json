@@ -141,7 +141,7 @@
   {
     "name": "DAH1 first literal bit",
     "header": "detail/adaptive_huffman/symbol_reader.hpp",
-    "pattern": "literal_ = \\(literal_ << 1U\\) \\| bit;",
+    "pattern": "literal_ = \\(literal_ << 1U\\) \\| static_cast<unsigned>\\(bit\\);",
     "replacement": "literal_ = (literal_ << 1U) | (bit ^ 1U);",
     "assertion": 90
   },
@@ -204,5 +204,13 @@
     "pattern": "code_\\ <<\\ 1U",
     "replacement": "code_ << 0U",
     "assertion": 94
+  },
+  {
+    "name": "DLW1 code width",
+    "header": "detail/lzw/pack.hpp",
+    "pattern": "field<code_width>",
+    "replacement": "field<code_width - 1>",
+    "probe": "encoder",
+    "assertion": 104
   }
 ]

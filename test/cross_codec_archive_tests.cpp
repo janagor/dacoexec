@@ -103,9 +103,9 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
   check(dacoexec::test::encode_bytes<dacoexec::lz78::encode_options>(input, { .block_size_ = block_size }),
     0x01U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::lz78::decoder>(archive); });
-  check(dacoexec::lzw::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::test::valid_archive<dacoexec::lzw::decoder>(archive);
-  });
+  check(dacoexec::test::encode_bytes<dacoexec::lzw::encode_options>(input, { .block_size_ = block_size }),
+    0x01U,
+    [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::lzw::decoder>(archive); });
   check(dacoexec::bwt_rle::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::bwt_rle::decompress(archive);
   });

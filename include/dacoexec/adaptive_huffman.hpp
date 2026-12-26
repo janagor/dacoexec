@@ -6,6 +6,7 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/adaptive_huffman/pack.hpp>
+#include <dacoexec/detail/codec/native_candidate.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/result.hpp>
@@ -15,7 +16,7 @@
 namespace dacoexec::adaptive_huffman {
 struct encode_options
 {
-  std::size_t block_size_ = 1024U * 1024U;
+  std::size_t block_size_ = detail::codec::native_default_block;
   std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };
