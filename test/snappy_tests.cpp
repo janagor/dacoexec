@@ -4,6 +4,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/block.hpp>
+#include <dacoexec/detail/snappy/prefix.hpp>
 #include <dacoexec/error.hpp>
 #include <initializer_list>
 #include <random>
@@ -93,3 +94,24 @@ TEST_CASE("Snappy rejects malformed prefixes, literals and copies", "[snappy]")
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+TEST_CASE("Snappy five-byte prefix accepts redundant groups and rejects excess bits", "[snappy]")
+{
+  for (unsigned high = 0; high <= 255; ++high) {
+    raw::length_prefix prefix;
+    auto encoded = wire({ 128, 128, 128, 128, high });
+    raw::block bytes_view(encoded);
+    for (auto value : bytes_view.first(4)) {
+      REQUIRE(prefix.append(std::to_integer<unsigned>(value), 0).has_value());
+      REQUIRE_FALSE(prefix.complete_);
+    }
+    auto const last = prefix.append(high, 0);
+    if (high < 16) {
+      REQUIRE(last.has_value());
+      CHECK(prefix.complete_);
+      CHECK(prefix.value_ == raw::read_size(bytes_view));
+    } else {
+      REQUIRE(last.error_if());
+      CHECK(last.error_if()->code_ == errc::invalid_payload);
+    }
+  }
+}
