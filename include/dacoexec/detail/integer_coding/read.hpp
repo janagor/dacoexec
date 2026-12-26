@@ -8,6 +8,7 @@
 #include <dacoexec/detail/integer_coding/domain.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
+#include <span>
 
 namespace dacoexec::detail::integer_coding::checked {
 using number = result<std::uint64_t>;
@@ -181,6 +182,69 @@ template<bool signed_code> [[nodiscard]] constexpr auto read_leb128(bit::input &
     }
     previous_sign = (group & group_sign) != 0;
   }
+}
+
+template<class Read>
+constexpr auto
+  read_sequence(bit::input &reader, std::size_t count, std::span<std::uint64_t> output, Read decode) noexcept(
+    noexcept(decode(reader))) -> result<void>
+{
+  if (count > output.size()) { return result<void>::fail({ errc::capacity_exceeded, field::output }); }
+  for (auto &item : output.first(count)) {
+    auto const decoded = decode(reader);
+    if (!decoded.has_value()) { return result<void>::fail(*decoded.error_if()); }
+    item = *decoded.value_if();
+  }
+  return result<void>::success();
+}
+
+[[nodiscard]] constexpr auto
+  read_gamma_sequence(bit::input &reader, std::size_t count, std::span<std::uint64_t> output) noexcept -> result<void>
+{ return read_sequence(reader, count, output, read_gamma); }
+
+[[nodiscard]] constexpr auto
+  read_delta_sequence(bit::input &reader, std::size_t count, std::span<std::uint64_t> output) noexcept -> result<void>
+{ return read_sequence(reader, count, output, read_delta); }
+
+[[nodiscard]] constexpr auto read_fibonacci_sequence(bit::input &reader,
+  std::size_t count,
+  std::span<std::uint64_t> output) noexcept -> result<void>
+{ return read_sequence(reader, count, output, read_fibonacci); }
+
+[[nodiscard]] constexpr auto
+  read_omega_sequence(bit::input &reader, std::size_t count, std::span<std::uint64_t> output) noexcept -> result<void>
+{ return read_sequence(reader, count, output, read_omega); }
+
+[[nodiscard]] constexpr auto read_exp_golomb_sequence(bit::input &reader,
+  std::size_t count,
+  std::span<std::uint64_t> output,
+  unsigned order) noexcept -> result<void>
+{
+  if (order >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  return read_sequence(
+    reader, count, output, [=](bit::input &cursor) noexcept { return read_exp_golomb(cursor, order); });
+}
+
+[[nodiscard]] constexpr auto read_rice_sequence(bit::input &reader,
+  std::size_t count,
+  std::span<std::uint64_t> output,
+  unsigned shift,
+  decode_limits limits = {}) noexcept -> result<void>
+{
+  if (shift >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  return read_sequence(
+    reader, count, output, [=](bit::input &cursor) noexcept { return read_rice(cursor, shift, limits); });
+}
+
+[[nodiscard]] constexpr auto read_golomb_sequence(bit::input &reader,
+  std::size_t count,
+  std::span<std::uint64_t> output,
+  std::uint32_t divisor,
+  decode_limits limits = {}) noexcept -> result<void>
+{
+  if (divisor == 0) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  return read_sequence(
+    reader, count, output, [=](bit::input &cursor) noexcept { return read_golomb(cursor, divisor, limits); });
 }
 
 }// namespace dacoexec::detail::integer_coding::checked

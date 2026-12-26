@@ -444,3 +444,17 @@ TEST_CASE("Checked SLEB128 fields honor each bit boundary", "[integer]")
 {
   check_integer_prefix("01111111", UINT64_MAX, [](auto &reader) { return ic::read_leb128<true>(reader); });
 }
+
+TEST_CASE("Checked sequences preflight storage and preserve complete values", "[integer]")
+{
+  dacoexec::detail::bit::input reader;
+  constexpr std::array wire{ std::byte{ 0xa6 } };
+  REQUIRE(reader.reset(wire, 7).has_value());
+  std::array<std::uint64_t, 4> output{};
+  CHECK_FALSE(ic::read_gamma_sequence(reader, 5, output).has_value());
+  CHECK(reader.bit_offset() == 0);
+  auto const missing = ic::read_gamma_sequence(reader, 4, output);
+  REQUIRE(missing.error_if());
+  CHECK(*missing.error_if() == dacoexec::failure{ dacoexec::errc::truncated_input, dacoexec::field::input, 7 });
+  CHECK(output == std::array<std::uint64_t, 4>{ 1, 2, 3, 0 });
+}
