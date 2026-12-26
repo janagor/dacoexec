@@ -82,7 +82,9 @@ DPC1 shares these counts, exclusions and suffix rules.
 
 ## Encoder workspace
 
-The writer stops building the candidate at the RAW tie. Its carry
+The writer skips the model for N ≤ 6 and reuses storage across larger
+blocks as in [DCR1](context_range.md#encoder-workspace). Counts and
+history restart on each frame. The writer stops at the RAW tie. Its carry
 state consists of one pending byte and a count. Add up to B
 bytes of candidate storage to the decoder budget, replacing plaintext
 scratch with the staged input. Four intervals per symbol and at most

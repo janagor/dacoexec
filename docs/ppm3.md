@@ -68,7 +68,10 @@ for both profiles and mixed frames.
 ## Encoder workspace
 
 The writer checks the selected profile before the first callback. It
-shares the radix tree and the two suffix policies with the decoder. Reserve the decoder workspace with
+shares the radix tree and the two suffix policies with the decoder.
+Both profiles skip model setup for N ≤ 6 and reuse storage across
+larger blocks as in [DCR1](context_range.md#encoder-workspace).
+Counts, history and the tree restart on each frame. Reserve the decoder workspace with
 B staged input bytes in place of plaintext, plus at most B bytes for a
 candidate. A full reference candidate can use at most 10N + 5 bytes
 for five intervals of at most two normalization shifts each and the

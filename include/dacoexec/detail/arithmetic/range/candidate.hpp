@@ -3,11 +3,13 @@
 #define DACOEXEC_ARITHMETIC_RANGE_CANDIDATE_HPP
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/arithmetic/range/parameters.hpp>
 #include <dacoexec/detail/arithmetic/range/writer.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/result.hpp>
+#include <memory>
 #include <span>
 #include <stop_token>
 #include <utility>
@@ -25,7 +27,14 @@ template<class Model, codec::native_kind profile = codec::native_kind::compresse
     if (input.size() > codec::native_max_frame) {
       return result<void>::fail({ errc::invalid_argument, field::plain_size });
     }
-    std::vector<std::byte> storage(Model::output_bytes(input.size(), profile));
+    // Only the backing bytes survive between frames. Each new model
+    // tracks its own visited rows and constructs them on first use.
+    auto const needed = Model::output_bytes(input.size(), profile);
+    if (!workspace_ || needed > capacity_) {
+      workspace_ = std::make_unique_for_overwrite<workspace_type>(needed);
+      capacity_ = needed;
+    }
+    std::span<std::byte> const storage(workspace_.get(), needed);
     Model model;
     range_writer writer(std::move(payload_), capacity);
     for (auto byte : input) {
@@ -40,10 +49,23 @@ template<class Model, codec::native_kind profile = codec::native_kind::compresse
   {
     using outcome = result<codec::native_kind>;
     if (input.empty()) { return outcome::fail({ errc::invalid_argument, field::plain_size }); }
+    // All profiles start with 256 unit intervals. The first symbol
+    // forces one normalization shift before the five-byte flush.
+    if (input.size() <= range_flush_bytes + 1U) {
+      payload_.clear();
+      return outcome::success(codec::native_kind::raw);
+    }
     auto const status = pack(input, input.size());
     if (auto const *error = status.error_if()) { return outcome::fail(*error); }
     return outcome::success(payload_.size() < input.size() ? profile : codec::native_kind::raw);
   }
+
+private:
+  // A runtime-sized byte array allows first-use construction without clearing every possible row.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,hicpp-avoid-c-arrays,modernize-avoid-c-arrays)
+  using workspace_type = std::byte[];
+  std::unique_ptr<workspace_type> workspace_;
+  std::size_t capacity_ = 0;
 };
 
 template<class Model, codec::native_signature signature>

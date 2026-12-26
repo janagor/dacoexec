@@ -11,6 +11,7 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/bzip2.hpp>
+#include <dacoexec/context_range.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/codec/checked_parallel.hpp>
@@ -31,6 +32,8 @@
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
+#include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm3.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
@@ -658,6 +661,39 @@ auto check_numeric_memory() -> void
   }
 }
 
+void check_range_memory(auto options)
+{
+  constexpr std::size_t minimum_payload = 6;
+  constexpr std::size_t overhead = 256;
+  constexpr std::size_t many = 128;
+  auto const run = [&](std::size_t frames) -> std::size_t {
+    auto remaining = frames;
+    auto read = [&](std::span<std::byte> page) -> dacoexec::read_result {
+      std::ranges::fill(page, std::byte{ 'A' });
+      return { .count_ = page.size(), .final_ = --remaining == 0 };
+    };
+    auto write = [](std::span<std::byte const> bytes) -> dacoexec::write_result {
+      return { .accepted_ = bytes.size() };
+    };
+    peak_allocations const counter;
+    auto const result = encode(read, write, options);
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    if (!result.has_value() || result.value_if()->frames_ != frames || !counter.released()) {
+      throw std::logic_error("Tiny range encoder failed or retained storage");
+    }
+    if (options.block_size_ <= minimum_payload && counter.bytes() > overhead) {
+      throw std::logic_error("Forced RAW frame allocated range model storage");
+    }
+    return counter.attempts();
+  };
+  // Check forced RAW, the flush tie, the first possible win and a compressed run.
+  for (auto block : { 1U, 6U, 7U, 32U }) {
+    options.block_size_ = block;
+    auto const single = run(1);
+    if (run(many) > single) { throw std::logic_error("Range encoder allocated again for later frames"); }
+  }
+}
+
 void check_trace_memory()
 {
   {
@@ -822,6 +858,12 @@ auto main(int argc, char **argv) -> int
       static_cast<void>(exercise<false>(large_size));
       static_cast<void>(exercise<true>(large_size));
     } else {
+      check_range_memory(dacoexec::context_range::encode_options{});
+      check_range_memory(
+        dacoexec::context_range::encode_options{ .coder_ = dacoexec::context_range::entropy_coder::range2 });
+      check_range_memory(dacoexec::ppm::encode_options{});
+      check_range_memory(dacoexec::ppm3::encode_options{});
+      check_range_memory(dacoexec::ppm3::encode_options{ .coder_ = dacoexec::ppm3::entropy_coder::ppm_d });
       check_trace_memory();
       check_rle_memory();
       check_huffman_worker_memory();

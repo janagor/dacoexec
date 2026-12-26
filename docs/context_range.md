@@ -62,6 +62,11 @@ the first unused byte. See the [independent fixtures](../test/fixtures/models/RE
 ## Encoder workspace
 
 The writer checks the selected profile before the first callback.
+The first uniform 256-way interval requires one normalization byte.
+Together with the five-byte flush this guarantees RAW for N ≤ 6.
+The writer skips model setup for those frames. For larger frames the
+writer reuses row and index storage across blocks. Each new model
+starts with empty history and constructs rows on their first visit.
 The model reserves only the rows for the selected order.
 With input block limit B, budget two B-byte buffers for staged data and
 the candidate. Once B or the actual frame length is reached, equal cost
