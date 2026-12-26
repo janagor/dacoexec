@@ -76,10 +76,11 @@ accepted prefix is replayed. A count larger than the offered span gives
 `invalid_argument`. Unexpected callback exceptions and allocation failures
 propagate to the host. Native encoding can allocate.
 
-Each codec's `encode_options` accepts a positive `block_size_` within the
-table bounds. Invalid sizes fail before any callback. `max_input_bytes_`
-and `max_output_bytes_` default to `UINT64_MAX`. The output budget includes
-all framing. Exceeding either cap gives `input_limit_exceeded` or
+The framed and DEFLATE-family encoders accept a positive `block_size_`
+within the table bounds. Invalid sizes fail before any callback. For these
+encoders, `max_input_bytes_` and `max_output_bytes_` default to `UINT64_MAX`.
+The output budget includes all framing. Exceeding either cap gives
+`input_limit_exceeded` or
 `output_limit_exceeded` respectively. When EOF is unknown the source can
 be asked for one excess byte to distinguish exact input from overflow.
 
@@ -106,9 +107,10 @@ The [mutation runner](../test/mutation/run.py) rebuilds the
 decoder probe separately. Run `CXX=clang++ python3 test/mutation/run.py`
 from the Clang shell. The encoder cases check the exact DRL1 output cap,
 the DHF1 RAW tie, the final raw block bit, Adler-32 and CRC32. They also
-check exact independent DAH1, D771, DSS1, D781 and DLW1 frames. Each
-mutation has a designated exit code. A failed build or a different assertion
-cannot pass the check.
+check exact independent DAH1, D771, DSS1, D781 and DLW1 frames, raw LZF,
+LZ4 and Snappy literals, the LZ4 content checksum and the Snappy stream
+identifier. Each mutation has a designated exit code. A failed build or
+a different assertion cannot pass the check.
 
 The round-trip fuzzers encode each input twice. One source fills each
 page and signals EOF with its last bytes. The other cycles through reads

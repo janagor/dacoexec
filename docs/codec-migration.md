@@ -2,10 +2,12 @@
 
 ## Available operations
 
-Seventeen codecs expose the [bounded decoder](strict-decoding.md)
+Twenty codecs expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. The encoder header is `<dacoexec/<name>.hpp>`.
+LZ4 and Snappy also expose `block_decoder_revision == 1` and
+`block_decoder` for externally bounded raw blocks.
 The narrower decoder headers and common result protocol are covered by
 exception-disabled builds. Native allocation and callback errors can still
 propagate as host exceptions outside that profile.
@@ -29,6 +31,9 @@ propagate as host exceptions outside that profile.
 | `deflate` | No checksum in the raw format | None |
 | `zlib` | One Adler-32 stream at EOF | None |
 | `gzip` | Each member after CRC32 and ISIZE | None |
+| [`lzf`](lzf.md) | No checksum in the raw format | None |
+| [`lz4`](lz4.md) | Optional block or frame XXH32. Raw blocks have no checksum | None |
+| [`snappy`](snappy.md) | Each data chunk after CRC32C. Raw blocks have no checksum | None |
 
 The fourteen native archives share signature and field checks, work accounting,
 RAW path, scratch-backed CRC pass and publication state machine. The writers
@@ -196,52 +201,9 @@ distinct range endpoints.
 | `rle_decoder` | 3494315017 | 2144031 | 258 |
 | `round_trip` | 3492532493 | 143897 | 257 |
 
-## Remaining work
+## LZ block and stream inventory
 
-Each direction needs a measured workspace bound, differential primitive
-tests, checked public cutover and installed probes. Keep direct callers
-of the shared tools covered until their final migration. The sequence
-below uses the committed [samples](../test/fixtures) and
-[decoder corpora](../fuzz_test/corpus), together with workspace sharing
-and format dependencies. Seed counts measure present test material. They
-do not establish relative workload frequency.
-
-| Order | Family | Evidence and dependency |
-| --- | --- | --- |
-| 1 | LZF, LZ4 and Snappy | 4 LZF, 12 LZ4 and 6 Snappy block and frame seeds. Split raw block operations from framing. Cover linked history, checksums and skipped chunks. |
-| 2 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
-| 3 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
-
-### Exception users after DAC1 and DAN1
-
-A source search after migrating the ordered sender finds direct references
-in 44 library headers, 2 CLI sources, 25 test files and 11 fuzz sources. These counts
-include declarations and header comments. The benchmark sources have no
-direct references. Recheck with the following command and follow the
-include paths to account for indirect callers.
-
-```sh
-rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src test fuzz_test benchmarks
-```
-
-* LZF, LZ4, Snappy, bzip2, integer coding, packing, numeric and time-series
-  operations still use exceptions for codec failures. Public references
-  remain in `bit.hpp`, `lzf.hpp`, `lz4.hpp`, `snappy.hpp`, `packing.hpp` and
-  `timeseries.hpp`.
-* Shared users include BWT transform wrappers, LZ history and matcher,
-  stream statistics, buffered byte, integer and block views, frame reader
-  and output sink. The BWT and LZ helpers also serve migrated callers
-  through checked operations. Keep their regression suites active.
-* The ordered sender carries `failure` in all six pipelines. The stream sink adapter
-  can still raise a host-side I/O exception. Synthetic workers and the scheduling benchmark
-  use the same typed protocol as the codecs.
-* The CLI's file and command handlers, fixture clients, malformed-input
-  matchers, allocation probes, fuzz rejection policies and user examples
-  need a final audit. Keep host exceptions distinct from codec failures.
-  Remove the type in `error.hpp` only with the last actual user and retain
-  `errc`, category and standard error-code formatting.
-
-## LZF decoder inventory
+### LZF decoder inventory
 
 One externally sized block is the publication unit. Its expected plaintext
 size N bounds scratch exactly. The decoder can read overlapping matches
@@ -255,7 +217,7 @@ length and empty input. Migrate the matrix, allocation probe, installed
 and subproject clients, liblzf comparison and both fuzz harnesses.
 There is no CLI or execution sender for this codec.
 
-## LZF encoder inventory
+### LZF encoder inventory
 
 The encoder emits one externally bounded block, including the empty
 representation. Collect at most the configured input limit in pages,
@@ -268,7 +230,7 @@ Check exact packet bytes, liblzf compatibility, callback counts and
 errors, fragmented reads, limits, cancellation and all decoder clients
 listed above that also encode.
 
-## LZ4 decoder inventory
+### LZ4 decoder inventory
 
 Raw sequences require a caller-supplied output ceiling, 16 MiB by
 default. Reserve each literal or match before expanding into the same
@@ -288,7 +250,7 @@ subproject clients, both liblz4 comparisons and raw and framed fuzz
 harnesses. Preserve fixture coverage for reference blocks and frames.
 There is no execution sender for this family.
 
-## LZ4 encoder inventory
+### LZ4 encoder inventory
 
 Keep exact greedy matches, extension byte order and the terminal zero
 token for an empty raw block. The callback driver collects one raw
@@ -301,7 +263,7 @@ with one XXH32. Test all callers in the decoder inventory, including
 the CLI's early block-size validation, exact and short callback
 budgets, concatenated frames and liblz4 cross-decoding.
 
-## Snappy decoder inventory
+### Snappy decoder inventory
 
 Share the LZ raw driver and framed payload boundary. Decode a one- to
 five-byte size prefix with redundant groups allowed, all literal length
@@ -316,7 +278,7 @@ Retain Go wire fixtures and the live filter, malformed vectors, both
 consumers, CLI, memory and matrix calls and all four fuzz harnesses.
 There is no Snappy execution sender.
 
-## Snappy encoder inventory
+### Snappy encoder inventory
 
 Collect one raw block bounded by the configured limit and uint32.
 Emit a minimal one- to five-byte prefix directly, avoiding the general
@@ -327,3 +289,105 @@ For streams, reuse a source page and candidate for chunks of 1 through
 cover every data chunk with the same masked CRC32C as the reader.
 Test raw tag vectors, the framed filter, exact sizes, short writes,
 single-pass callbacks, CLI validation and the shared caller inventory.
+
+### LZF, LZ4 and Snappy qualification
+
+The streaming tests on Linux x86-64 measured the following peak
+allocations in bytes. Eight and 128 full blocks gave identical peaks
+for both repetitive and high-entropy streams. All five decoders used
+caller scratch and allocated zero bytes.
+
+| Operation | Block size | Encoder peak |
+| --- | ---: | ---: |
+| LZF | 8192 | 475200 |
+| LZ4 block | 8192 | 81954 |
+| Snappy block | 8192 | 50549 |
+| LZ4 stream | 65536 | 655619 |
+| Snappy stream | 8192 | 50549 |
+
+On a local replay, all 1792 encoder cases matched the pre-migration
+wire bytes at `3723192`. These included empty blocks, sizes around the
+format boundaries and the round-trip corpora. Cross-decoding in both
+directions used liblz4 1.10.0, libsnappy 1.2.2, an independent Python
+LZF packet reader and literal writer, and Python Snappy framing and
+CRC32C. All jointly accepted decoder cases produced identical plaintext.
+liblz4 also accepted a zero offset, two last matches less than twelve
+bytes from the end and three streams made exclusively of skippable
+frames. The [LZ4 profile](lz4.md) rejects all six. The committed liblzf
+and Go Snappy fixtures passed. Their pinned live suites were unavailable
+offline.
+
+The full Linux native suites passed with GCC 16.2.0 (632 tests) and
+Clang 22.1.5 (681 tests including optional execution). These included
+the CLI, installed and embedded consumer checks. The LZF, LZ4 and
+Snappy examples ran against an installed prefix. Apple Clang and MSVC
+were unavailable. No throughput measurements were taken.
+
+All 110 tests in the clean Clang fuzz build passed. Both compilers'
+exception-disabled consumers replayed 1252 decoder inputs each. The two [mutation runs](../test/mutation/manifest.json)
+each detected 53 of 53 changes through the designated assertions.
+The following Clang libFuzzer campaigns ran with ASan, UBSan and
+`dacoexec_FUZZ_SECONDS=900`. The DEFLATE family and cross-codec tests
+cover the other users of the shared matcher.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `cross_codec_round_trip` | 686900892 | 9342 | 275 |
+| `deflate_round_trip` | 686220363 | 39929 | 319 |
+| `gzip_round_trip` | 687707969 | 250485 | 295 |
+| `lz4_decoder` | 4012431310 | 1400520 | 260 |
+| `lz4_frame_decoder` | 4008844916 | 5797390 | 259 |
+| `lz4_frame_round_trip` | 4010434816 | 1651898 | 379 |
+| `lz4_round_trip` | 4016201778 | 4119104 | 289 |
+| `lzf_decoder` | 1060362844 | 2117957 | 258 |
+| `lzf_round_trip` | 1062800903 | 2919747 | 273 |
+| `snappy_decoder` | 544252443 | 6056243 | 261 |
+| `snappy_frame_decoder` | 542490824 | 4475472 | 261 |
+| `snappy_frame_round_trip` | 543579855 | 961777 | 372 |
+| `snappy_round_trip` | 545030127 | 2791408 | 352 |
+| `zlib_round_trip` | 688590654 | 117450 | 394 |
+
+## Remaining work
+
+Each direction needs a measured workspace bound, differential primitive
+tests, checked public cutover and installed probes. Keep direct callers
+of the shared tools covered until their final migration. The sequence
+below uses the committed [samples](../test/fixtures) and
+[decoder corpora](../fuzz_test/corpus), together with workspace sharing
+and format dependencies. Seed counts measure present test material. They
+do not establish relative workload frequency.
+
+| Order | Family | Evidence and dependency |
+| --- | --- | --- |
+| 1 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
+| 2 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
+
+### Exception users after LZF, LZ4 and Snappy
+
+A source search finds direct references in 31 library headers, 2 CLI
+sources, 19 test files and 6 fuzz sources. These counts
+include declarations and header comments. The benchmark sources have no
+direct references. Recheck with the following command and follow the
+include paths to account for indirect callers.
+
+```sh
+rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src test fuzz_test benchmarks
+```
+
+* bzip2, integer coding, packing, numeric and time-series
+  operations still use exceptions for codec failures. Public references
+  remain in `bit.hpp`, `packing.hpp` and
+  `timeseries.hpp`.
+* Shared users include the BWT transform wrappers, stream statistics,
+  buffered byte, integer and block views and the output sink. The BWT
+  helpers also serve migrated callers through checked operations. Keep
+  their regression suites active. The old LZ history and frame reader
+  have been removed. The matcher no longer throws codec exceptions.
+* The ordered sender carries `failure` in all six pipelines. The stream sink adapter
+  can still raise a host-side I/O exception. Synthetic workers and the scheduling benchmark
+  use the same typed protocol as the codecs.
+* The CLI's file and command handlers, fixture clients, malformed-input
+  matchers, allocation probes, fuzz rejection policies and user examples
+  need a final audit. Keep host exceptions distinct from codec failures.
+  Remove the type in `error.hpp` only with the last actual user and retain
+  `errc`, category and standard error-code formatting.

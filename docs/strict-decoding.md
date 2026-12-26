@@ -135,6 +135,11 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
 | [`<dacoexec/gzip_decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
+| [`<dacoexec/lzf_decoder.hpp>`](lzf.md) | `lzf::decoder_revision == 1` | Raw block, no checksum |
+| [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::decoder_revision == 1` | Optional block or content XXH32 |
+| [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::block_decoder_revision == 1` | Raw block, no checksum |
+| [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
+| [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::block_decoder_revision == 1` | Raw block, no checksum |
 
 Native archive decoders provide `decoder::workspace_size(max_frame_size)`.
 An invalid limit returns zero. Reset checks the frame limit independently
@@ -143,6 +148,13 @@ last column and unaligned occurrence indices. DFE1 stages a reverse
 stream and needs twice the limit. The three context models also reserve
 their row and index storage in caller scratch. Use the workspace query
 for the exact amount, including any alignment padding.
+
+LZF, LZ4 and Snappy take their entire limits structure in
+`decoder::workspace_size(limits)`. For raw LZ4 and Snappy use
+`block_decoder::workspace_size(block_limits)`. Pass the same options to
+`reset`. Raw blocks stay private until valid EOF. An LZ4 stream can
+deliver a block before the frame's final content hash. Its contiguous
+verified prefix cannot advance over a frame with unchecked plaintext.
 
 A package reporting version 0.0.2 can predate these declarations. Require
 the selected revision and compile real calls with the same options as the

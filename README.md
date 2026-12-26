@@ -141,7 +141,7 @@ view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
 For DHF1, DAH1, DAC1, DAN1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
-raw DEFLATE, zlib and gzip,
+raw DEFLATE, zlib, gzip, LZF, LZ4 and Snappy,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
 output. For decoding use the
@@ -150,9 +150,11 @@ with input and output spans. The [step loop](docs/rle.md) shows how to
 supply new pages, handle failures and check completion. For native
 archives, supply `decoder::workspace_size(max_frame_size_)` bytes.
 Choose a limit that accommodates both plaintext and payload sizes in
-each frame.
+each frame. For LZF, LZ4 and Snappy pass the complete limits object
+to the workspace query. Use `block_decoder` and `encode_block` for raw
+LZ4 and Snappy blocks. LZF uses `decoder` and `encode` for its raw format.
 
-Throwing stream encoders use `compress_stream(input, destination, options)`.
+The bzip2 stream encoder uses `compress_stream(input, destination, options)`.
 Destinations can be output iterators accepting `std::byte`, `std::ostream` objects, or lvalue
 sink objects providing `void write(std::span<std::byte const>)`.
 
