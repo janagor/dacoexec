@@ -29,7 +29,7 @@ inline auto binary_probabilities(std::span<std::byte const> plain, unsigned prec
   std::array<std::uint32_t, 2> frequencies{};
   auto const status = model::normalize_frequencies(counts, precision, frequencies);
   if (auto const *error = status.error_if()) { return outcome::fail(*error); }
-  return outcome::success({ frequencies.front(), frequencies.back() });
+  return outcome::success({ .zero_frequency_ = frequencies.front(), .one_frequency_ = frequencies.back() });
 }
 
 inline auto binary_metadata(binary_model const &probabilities, model::entropy_output &metadata) noexcept -> result<void>

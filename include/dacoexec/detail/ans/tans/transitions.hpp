@@ -27,7 +27,7 @@ struct transitions
   static constexpr auto capacity = 1U << max_table_log;
 
   // Only [0, total) is initialized, once, in state order.
-  // NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default)
+  // NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default,cppcoreguidelines-pro-type-member-init,hicpp-member-init)
   transitions() noexcept {}
 
   std::array<decode_entry, capacity> rows_;

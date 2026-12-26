@@ -34,6 +34,7 @@ struct entropy_output
 
   [[nodiscard]] auto bytes() const noexcept -> std::span<std::byte const> { return std::span(storage_).first(used_); }
 
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Little-endian storage at a byte offset.
   void put(std::size_t index, std::uint32_t value) noexcept
   {
     auto const bytes = support::write_u16_le(static_cast<std::uint16_t>(value));

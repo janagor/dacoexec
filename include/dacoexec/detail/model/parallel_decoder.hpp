@@ -9,16 +9,16 @@
 #include <span>
 
 namespace dacoexec::detail::model {
-template<class Frame, auto Magic, auto Minima, auto Layout> struct entropy_batch
+template<class Frame, auto magic, auto minimum_lengths, auto layout_for> struct entropy_batch
 {
   using frame_type = Frame;
   using limits_type = codec::native_limits;
-  static constexpr auto signature = Magic;
-  static constexpr auto minima = Minima;
+  static constexpr auto signature = magic;
+  static constexpr auto minima = minimum_lengths;
 
   static auto acquire(auto &source, codec::owned_body &body) -> bool
   {
-    auto const layout = Layout(body.header_.kind_);
+    auto const layout = layout_for(body.header_.kind_);
     auto const initial = initial_size(layout);
     auto &bytes = body.bytes_;
     bytes.resize(initial);

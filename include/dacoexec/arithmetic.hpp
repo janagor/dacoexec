@@ -7,6 +7,7 @@
 #include <dacoexec/detail/arithmetic/coder.hpp>// IWYU pragma: export
 #include <dacoexec/detail/arithmetic/input_frame.hpp>
 #include <dacoexec/detail/arithmetic/payload.hpp>
+#include <dacoexec/detail/codec/native_candidate.hpp>
 #include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/result.hpp>
@@ -16,7 +17,7 @@
 namespace dacoexec::arithmetic {
 struct encode_options
 {
-  std::size_t block_size_ = 1U << 20U;
+  std::size_t block_size_ = detail::codec::native_default_block;
   entropy_coder coder_ = entropy_coder::static_range;
   std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();

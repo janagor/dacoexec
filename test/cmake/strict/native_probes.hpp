@@ -67,11 +67,13 @@ inline auto native_checks() noexcept -> int
     return 146;
   }
   if (!check_bad_native<ans::decoder, 32>(dan_1, 29, 0, { errc::invalid_payload, field::entropy_state, 216 }, 0)
-      || !check_bad_native<ans::decoder, 32>(dan_3, 39, 1, { errc::invalid_payload, field::entropy_state, 312 }, 32)
       || !check_bad_native<ans::decoder, 32>(dan_2, 31, 1, { errc::invalid_payload, field::payload_size, 248 }, 0)
       || !check_bad_native<ans::decoder, 32>(dan_2, 27, 1, { errc::invalid_payload, field::entropy_state, 216 }, 32)
       || !check_bad_native<ans::decoder, 32>(dan_2, 21, 0, { errc::invalid_frame, field::normalized_counts, 168 }, 0)) {
     return 147;
+  }
+  if (!check_bad_native<ans::decoder, 32>(dan_3, 39, 1, { errc::invalid_payload, field::entropy_state, 312 }, 32)) {
+    return 122;
   }
   static_assert(arithmetic::decoder_revision == 1);
   // Four independent tags from test/fixtures/dac1, with zero END fields.

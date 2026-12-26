@@ -18,6 +18,7 @@ class reader
   std::size_t lane_ = 0;
 
 public:
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Symbol count and absolute wire position.
   auto start(std::span<std::byte const> prefix, std::size_t count, std::uint64_t position) noexcept -> result<void>
   {
     if (prefix.size() != state_bytes && prefix.size() != interleaved_lanes * state_bytes) {
@@ -30,7 +31,7 @@ public:
       if (state < lower_bound || state >= std::uint64_t{ lower_bound } * radix
           || (lane >= count && state != lower_bound)) {
         return result<void>::fail(
-          { errc::invalid_payload, field::entropy_state, position + lane * state_bytes * byte_bits });
+          { errc::invalid_payload, field::entropy_state, position + (lane * state_bytes * byte_bits) });
       }
       states_.at(lane) = state;
       prefix = prefix.subspan(state_bytes);
@@ -61,7 +62,7 @@ public:
     for (std::size_t lane = 0; lane < lanes_; ++lane) {
       if (states_.at(lane) != lower_bound) {
         return result<void>::fail(
-          { errc::invalid_payload, field::entropy_state, start + lane * state_bytes * byte_bits });
+          { errc::invalid_payload, field::entropy_state, start + (lane * state_bytes * byte_bits) });
       }
     }
     return result<void>::success();

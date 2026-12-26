@@ -16,12 +16,15 @@
 namespace dacoexec::detail::model {
 inline constexpr std::size_t entry_bytes = 1 + sizeof(std::uint16_t);
 inline constexpr std::size_t prefix_bytes = entry_bytes;
-inline constexpr std::size_t maximum_metadata = prefix_bytes + alphabet_size * entry_bytes;
+inline constexpr std::size_t maximum_metadata = prefix_bytes + (alphabet_size * entry_bytes);
 enum class model_layout : std::uint8_t { none, sparse, binary };
 inline constexpr std::size_t binary_bytes = 2 * sizeof(std::uint16_t);
 
 constexpr auto initial_size(model_layout layout) noexcept -> std::size_t
-{ return layout == model_layout::sparse ? prefix_bytes : (layout == model_layout::binary ? binary_bytes : 0); }
+{
+  if (layout == model_layout::sparse) { return prefix_bytes; }
+  return layout == model_layout::binary ? binary_bytes : 0;
+}
 
 constexpr auto metadata_length(std::span<std::byte const, prefix_bytes> prefix, std::uint64_t start) noexcept
   -> result<std::size_t>
@@ -35,7 +38,7 @@ constexpr auto metadata_length(std::span<std::byte const, prefix_bytes> prefix, 
   if (count == 0 || count > alphabet_size) {
     return outcome::fail({ errc::invalid_frame, field::normalized_counts, start + support::bits_per_byte });
   }
-  return outcome::success(prefix_bytes + entry_bytes * count);
+  return outcome::success(prefix_bytes + (entry_bytes * count));
 }
 
 struct metadata_reader
@@ -90,9 +93,9 @@ struct entropy_table
   // The caller supplies one complete table collected by metadata_reader.
   auto parse(std::span<std::byte const> bytes, std::uint64_t start) noexcept -> result<void>
   {
-    auto const reject = [start](std::size_t offset) {
+    auto const reject = [start](std::size_t offset) -> result<void> {
       return result<void>::fail(
-        { errc::invalid_frame, field::normalized_counts, start + offset * support::bits_per_byte });
+        { errc::invalid_frame, field::normalized_counts, start + (offset * support::bits_per_byte) });
     };
     if (bytes.size() < prefix_bytes) { return reject(0); }
     auto const length = metadata_length(bytes.first<prefix_bytes>(), start);
@@ -107,7 +110,7 @@ struct entropy_table
       auto const symbol = std::to_integer<unsigned>(entry.front());
       if (offset != prefix_bytes && symbol <= previous) { return reject(offset); }
       auto const count = 1U + support::read_u16_le(entry.last<sizeof(std::uint16_t)>());
-      if (count > remaining || remaining - count < (bytes.size() - offset) / entry_bytes - 1) {
+      if (count > remaining || remaining - count < ((bytes.size() - offset) / entry_bytes) - 1) {
         return reject(offset + 1);
       }
       remaining -= count;
@@ -121,10 +124,7 @@ struct entropy_table
 
   // The range or ANS engine first checks slot < total().
   [[nodiscard]] auto symbol_at(std::uint32_t slot) const noexcept -> std::uint8_t
-  {
-    return static_cast<std::uint8_t>(
-      std::upper_bound(cumulative_.begin(), cumulative_.end(), slot) - cumulative_.begin() - 1);
-  }
+  { return static_cast<std::uint8_t>(std::ranges::upper_bound(cumulative_, slot) - cumulative_.begin() - 1); }
 };
 }// namespace dacoexec::detail::model
 #endif

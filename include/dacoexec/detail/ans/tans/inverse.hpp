@@ -17,6 +17,8 @@ struct transition
   std::uint32_t bits_;
 };
 
+// Build initializes every symbol and the live prefix of states.
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
 class inverse
 {
   struct transform
@@ -53,12 +55,13 @@ public:
       // For a state shifted into [M,2M), a single bias selects either
       // width or width-1 bits at the threshold frequency * 2^width.
       auto const width = table.precision_ + 1U - static_cast<unsigned>(std::bit_width(frequency - 1U));
-      entry = { (width << transform_shift) - (frequency << width),
-        static_cast<std::int32_t>(table.cumulative_.at(symbol)) - static_cast<std::int32_t>(frequency) };
+      entry = { .bias_ = (width << transform_shift) - (frequency << width),
+        .shift_ = static_cast<std::int32_t>(table.cumulative_.at(symbol)) - static_cast<std::int32_t>(frequency) };
     }
     return result<void>::success();
   }
 
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) The transition maps a state and a byte to another state.
   [[nodiscard]] auto encode(std::uint32_t state, unsigned symbol) const noexcept -> result<transition>
   {
     using outcome = result<transition>;
@@ -70,7 +73,9 @@ public:
     auto const value = state + size_;
     auto const width = (value + entry.bias_) >> transform_shift;
     auto const index = static_cast<std::int32_t>(value >> width) + entry.shift_;
-    return outcome::success({ states_.at(static_cast<std::size_t>(index)), width, state & ((1U << width) - 1U) });
+    return outcome::success({ .state_ = states_.at(static_cast<std::size_t>(index)),
+      .num_bits_ = width,
+      .bits_ = state & ((1U << width) - 1U) });
   }
 };
 }// namespace dacoexec::detail::ans::tans

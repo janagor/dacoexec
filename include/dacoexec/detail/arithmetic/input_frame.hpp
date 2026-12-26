@@ -85,11 +85,29 @@ struct packed_body
       contexts_.emplace();
     } else {
       auto const bytes = metadata_.bytes();
-      fixed_ = { 1U + support::read_u16_le(bytes.first<2>()), 1U + support::read_u16_le(bytes.last<2>()) };
+      fixed_ = { .zero_frequency_ = 1U + support::read_u16_le(bytes.first<2>()),
+        .one_frequency_ = 1U + support::read_u16_le(bytes.last<2>()) };
       if (!fixed_.valid()) {
         return result<void>::fail({ errc::invalid_frame, field::normalized_counts, frame.body_start_ });
       }
     }
+    return result<void>::success();
+  }
+
+  auto select_symbol(input_frame &frame, std::span<std::byte> plain) noexcept -> result<void>
+  {
+    if (!table_ && !adaptive_) { return result<void>::fail({ errc::invalid_state, field::body, start_ }); }
+    auto const slot = range_.cumulative(table_ ? table_->total() : adaptive_->total(), { start_ });
+    if (auto const *error = slot.error_if()) { return result<void>::fail(*error); }
+    auto const symbol = table_ ? table_->symbol_at(*slot.value_if()) : adaptive_->find_symbol(*slot.value_if());
+    auto const interval = table_ ? adaptive_interval{ .cumulative_ = table_->cumulative_.at(symbol),
+      .frequency_ = table_->frequencies_.at(symbol),
+      .total_ = table_->total() }
+                                 : adaptive_->interval_for(symbol);
+    auto const accepted = range_.select(interval.cumulative_, interval.frequency_, interval.total_, { start_ });
+    if (!accepted.has_value()) { return accepted; }
+    plain.subspan(frame.produced_++).front() = static_cast<std::byte>(symbol);
+    if (adaptive_) { adaptive_->update(symbol); }
     return result<void>::success();
   }
 
@@ -104,16 +122,8 @@ struct packed_body
       auto const accepted = range_.feed(byte, start_);
       if (!accepted.has_value()) { return accepted; }
     } else {
-      auto const slot = range_.cumulative(table_ ? table_->total() : adaptive_->total(), { start_ });
-      if (auto const *error = slot.error_if()) { return result<void>::fail(*error); }
-      auto const symbol = table_ ? table_->symbol_at(*slot.value_if()) : adaptive_->find_symbol(*slot.value_if());
-      auto const interval =
-        table_ ? adaptive_interval{ table_->cumulative_.at(symbol), table_->frequencies_.at(symbol), table_->total() }
-               : adaptive_->interval_for(symbol);
-      auto const accepted = range_.select(interval.cumulative_, interval.frequency_, interval.total_, { start_ });
-      if (!accepted.has_value()) { return accepted; }
-      plain.subspan(frame.produced_++).front() = static_cast<std::byte>(symbol);
-      if (adaptive_) { adaptive_->update(symbol); }
+      auto const selected = select_symbol(frame, plain);
+      if (!selected.has_value()) { return selected; }
     }
     if (range_.needs_byte() && frame.left_ == 0) {
       return result<void>::fail({ errc::invalid_payload, field::body, offset });
@@ -135,6 +145,20 @@ struct packed_body
     if (!aligned.has_value()) { return aligned; }
     if (frame.left_ != 0) { return result<void>::fail({ errc::invalid_payload, field::body, offset }); }
     finished_ = true;
+    return result<void>::success();
+  }
+
+  auto select_bit(input_frame &frame, std::span<std::byte> plain) noexcept -> result<void>
+  {
+    auto const bit = binary_.select(contexts_ ? contexts_->probabilities() : fixed_, start_);
+    if (auto const *error = bit.error_if()) { return result<void>::fail(*error); }
+    if (contexts_) { contexts_->update(*bit.value_if()); }
+    partial_ = (partial_ << 1U) | static_cast<unsigned>(*bit.value_if());
+    if (++bits_ == support::bits_per_byte) {
+      plain.subspan(frame.produced_++).front() = static_cast<std::byte>(partial_);
+      bits_ = 0;
+      partial_ = 0;
+    }
     return result<void>::success();
   }
 
@@ -164,15 +188,8 @@ struct packed_body
       } else if (frame.produced_ != before) {
         return result<void>::success();
       } else {
-        auto const bit = binary_.select(contexts_ ? contexts_->probabilities() : fixed_, start_);
-        if (auto const *error = bit.error_if()) { return result<void>::fail(*error); }
-        if (contexts_) { contexts_->update(*bit.value_if()); }
-        partial_ = (partial_ << 1U) | static_cast<unsigned>(*bit.value_if());
-        if (++bits_ == support::bits_per_byte) {
-          plain.subspan(frame.produced_++).front() = static_cast<std::byte>(partial_);
-          bits_ = 0;
-          partial_ = 0;
-        }
+        auto const selected = select_bit(frame, plain);
+        if (!selected.has_value()) { return selected; }
       }
     }
   }

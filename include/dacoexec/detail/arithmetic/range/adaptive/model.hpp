@@ -30,14 +30,11 @@ public:
   [[nodiscard]] auto total() const noexcept -> std::uint32_t { return total_; }
 
   [[nodiscard]] auto interval_for(std::uint8_t symbol) const noexcept -> adaptive_interval
-  { return { cumulative_.at(symbol), frequencies_.at(symbol), total_ }; }
+  { return { .cumulative_ = cumulative_.at(symbol), .frequency_ = frequencies_.at(symbol), .total_ = total_ }; }
 
   // The range engine checked slot < total() before selecting this interval.
   [[nodiscard]] auto find_symbol(std::uint32_t slot) const noexcept -> std::uint8_t
-  {
-    return static_cast<std::uint8_t>(
-      std::upper_bound(cumulative_.begin(), cumulative_.end(), slot) - cumulative_.begin() - 1);
-  }
+  { return static_cast<std::uint8_t>(std::ranges::upper_bound(cumulative_, slot) - cumulative_.begin() - 1); }
 
   //! Call exactly once AFTER encoding or decoding with the current interval.
   //! Equality does not rescale: only a total above the threshold triggers it.

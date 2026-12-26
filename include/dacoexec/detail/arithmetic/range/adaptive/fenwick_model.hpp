@@ -31,7 +31,7 @@ public:
     std::uint32_t cumulative = 0;
     // One-based tree: prefix(symbol) excludes the symbol's own frequency.
     for (std::size_t index = symbol; index != 0; index -= low_bit(index)) { cumulative += tree_.at(index); }
-    return { cumulative, frequencies_.at(symbol), total_ };
+    return { .cumulative_ = cumulative, .frequency_ = frequencies_.at(symbol), .total_ = total_ };
   }
 
   // The range engine checked slot < total() before selecting this interval.

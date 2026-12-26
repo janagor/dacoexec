@@ -26,7 +26,8 @@ public:
     if (initial_ != 0) {
       --initial_;
     } else {
-      auto const offset = high_ < binary_half ? 0U : (low_ >= binary_half ? binary_half : binary_quarter);
+      auto const shifted = low_ >= binary_half ? binary_half : binary_quarter;
+      auto const offset = high_ < binary_half ? 0U : shifted;
       low_ = (low_ - offset) << 1U;
       high_ = ((high_ - offset) << 1U) | 1U;
       code_ -= offset;

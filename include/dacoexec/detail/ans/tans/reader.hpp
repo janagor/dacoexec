@@ -22,6 +22,7 @@ class reader
 
 public:
   auto start(std::span<std::byte const, payload_prefix_size> prefix,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Payload length, state count and absolute position.
     std::size_t bytes,
     std::uint32_t total,
     std::uint64_t start) noexcept -> result<void>
@@ -30,8 +31,8 @@ public:
     if (state_ >= total) { return result<void>::fail({ errc::invalid_payload, field::entropy_state, start }); }
     remaining_ = support::read_u32_le(prefix.last<sizeof(std::uint32_t)>());
     constexpr auto bits = support::bits_per_byte;
-    if (bytes != remaining_ / bits + static_cast<unsigned>(remaining_ % bits != 0)) {
-      return result<void>::fail({ errc::invalid_payload, field::payload_size, start + sizeof(std::uint32_t) * bits });
+    if (bytes != (remaining_ / bits) + static_cast<unsigned>(remaining_ % bits != 0)) {
+      return result<void>::fail({ errc::invalid_payload, field::payload_size, start + (sizeof(std::uint32_t) * bits) });
     }
     return result<void>::success();
   }

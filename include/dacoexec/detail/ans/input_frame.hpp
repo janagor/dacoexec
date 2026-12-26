@@ -46,7 +46,7 @@ struct packed_body
   bool ready_ = false;
   bool finished_ = false;
 
-  [[nodiscard]] auto missing_field(native_kind) const noexcept -> field
+  [[nodiscard]] auto missing_field(native_kind /*kind*/) const noexcept -> field
   {
     if (table_.precision_ == 0) { return field::normalized_counts; }
     if (ready_) { return field::body; }

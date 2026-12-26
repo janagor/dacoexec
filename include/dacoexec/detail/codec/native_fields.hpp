@@ -47,7 +47,7 @@ constexpr auto check_signature(std::span<std::byte const, native_archive_size> i
 
 struct frame_budget
 {
-  std::size_t limit_;
+  std::size_t limit_ = 0;
   std::uint64_t remaining_ = std::numeric_limits<std::uint64_t>::max();
 };
 

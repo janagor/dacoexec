@@ -308,7 +308,7 @@
     "header": "detail/ans/rans/reader.hpp",
     "pattern": "states_\\.at\\(lane\\)\\ !=\\ lower_bound",
     "replacement": "states_.at(lane) < lower_bound",
-    "assertion": 147
+    "assertion": 122
   },
   {
     "name": "DAN1 four-lane encoding cannot emit the single-lane prefix",
