@@ -68,13 +68,23 @@ the decoder reads the body. The remaining `max_output_bytes_` must
 cover N before decoding. Its default is `UINT64_MAX`. Zero permits only
 an empty archive.
 
-For block limit B, streaming compression uses at most
-**B + max(12N + 4 × max(N, 256), 5N, N + C) + O(1)** bytes of live buffers,
-where C = 4 + N + ceil(N / 128) is the candidate reservation. The staged
-input coexists first with three arrays of N 32-bit indices and a count
-array, then with the sorted offsets and last column. Finally MTF replaces
-the column in place and the packet writer fills the candidate directly.
-Sorting takes O(N log N) time.
+### Encoder workspace
+
+The range, stream and view writers currently rely on throwing BWT size
+and packet capacity checks. Validate block size before sorting. Pass the
+checked packet writer the four-byte primary row as its prefix, then use
+the native frame writer to compare the entire candidate to RAW.
+
+For block limit B and input size N ≤ B, allow
+**B + C(B) + max(12N + 4 × max(N, 256), 5N) + O(1)** bytes of requested
+storage, where C(B) = 4 + B + ceil(B / 128). This includes a retained
+candidate while sorting later blocks. The staged input coexists first
+with three arrays of N 32-bit indices and a count array, then with the
+sorted offsets and last column. MTF replaces the column in place.
+Sorting takes O(N log N) time. Check row ordering against independent
+sorted rotations and verify the full RAW tie and periodic archives.
+
+### Decoder workspace
 
 Decoding takes O(N + P) time. For a configured frame limit B use
 `decoder::workspace_size(B)` caller bytes, exactly 6B. This holds the
