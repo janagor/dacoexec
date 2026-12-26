@@ -1,8 +1,11 @@
 #include "error_test_utils.hpp"
+#include "support/archive_schedules.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <dacoexec/ans.hpp>
 #include <dacoexec/detail/ans/block.hpp>
 #include <dacoexec/detail/ans/encoded_block.hpp>
 #include <dacoexec/detail/ans/format.hpp>
+#include <dacoexec/detail/ans/input_frame.hpp>
 #include <dacoexec/detail/ans/metadata.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/ans/stream.hpp>
@@ -586,4 +589,39 @@ TEST_CASE("DAN1 writes sparse metadata in one sink call", "[ans][wire]")
             == std::vector<std::size_t>{
               ans::frame_header_size, ans::metadata_size(*frame.block_.model_), frame.block_.payload_.size() });
   }
+}
+
+TEST_CASE("DAN1 mixed profiles dispatch and verify independently at every split", "[ans][wire]")
+{
+  namespace api = dacoexec::ans;
+  using coder = api::entropy_coder;
+  using reader = dacoexec::detail::ans::input_decoder;
+  std::vector<std::byte> expected;
+  auto wire = api::compress(std::vector<std::byte>{});
+  auto const append = [&](coder selected, unsigned log, std::size_t size, unsigned tag) {
+    std::vector<std::byte> plain(size);
+    for (std::size_t i = 0; i < plain.size(); ++i) { plain.at(i) = static_cast<std::byte>(i % 7); }
+    auto const next = api::compress(plain, { .coder_ = selected, .table_log_ = log });
+    REQUIRE(next.at(8) == static_cast<std::byte>(tag));
+    wire.resize(wire.size() - 13);
+    wire.insert(wire.end(), next.begin() + 8, next.end());
+    expected.insert(expected.end(), plain.begin(), plain.end());
+  };
+  append(coder::rans, 0, 131, 1);
+  append(coder::tans, 8, 154, 2);
+  append(coder::tans, 9, 1, 0);
+  append(coder::rans4, 0, 201, 3);
+  append(coder::tans, 12, 409, 2);
+  for (std::size_t split = 0; split <= wire.size(); ++split) {
+    REQUIRE(dacoexec::test::compare_archive_schedules<reader>(wire, 17, split, expected.size()));
+  }
+  reader decoder;
+  std::vector<std::byte> scratch(expected.size(), std::byte{ 0xff });
+  std::vector<std::byte> output(expected.size());
+  REQUIRE(decoder.reset({ expected.size(), expected.size() }, scratch).has_value());
+  auto const status = decoder.step(wire, true, output, 100000);
+  REQUIRE(status.value_if());
+  CHECK(*status.value_if() == dacoexec::step_status::done);
+  CHECK(output == expected);
+  CHECK(decoder.progress().frames_ == 5);
 }
