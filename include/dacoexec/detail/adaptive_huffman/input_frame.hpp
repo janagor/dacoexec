@@ -17,6 +17,11 @@
 namespace dacoexec::detail::adaptive_huffman {
 struct packed_body
 {
+  // Preserve member initialization when the frame's optional constructs
+  // this payload. Avoid a redundant clear of the adaptive tree.
+  // NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default)
+  packed_body() noexcept {}
+
   symbol_reader reader_{};
 
   [[nodiscard]] static auto missing_field() noexcept -> field { return field::body; }

@@ -19,6 +19,11 @@
 namespace dacoexec::detail::bwt_rle {
 struct packed_body
 {
+  // Preserve member initialization when the frame's optional constructs
+  // this payload. Avoid a redundant clear of the MTF list and inverse walk.
+  // NOLINTNEXTLINE(hicpp-use-equals-default,modernize-use-equals-default)
+  packed_body() noexcept {}
+
   static constexpr auto width = sizeof(std::uint32_t);
   std::array<std::byte, width> row_{};
   std::size_t filled_ = 0;
