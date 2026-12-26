@@ -50,13 +50,21 @@ auto unpack_body(std::span<std::byte const> input,
   auto const extra = frame.extra_size(std::max(input.size(), plain.size()));
   std::vector<std::byte> workspace(extra == 0 ? 0 : plain.size() + extra);
   auto const storage = extra == 0 ? plain : std::span(workspace);
+  // DPC1 can select ESC in four successive orders without fetching
+  // a normalization byte. The next interval must emit or fail.
+  constexpr unsigned max_escapes = 4;
+  unsigned escapes = 0;
   while (!pages.input_.empty() || frame.pending()) {
     auto const previous = frame.produced_;
     auto const before = pages.input_.size();
     auto const status = frame.expand(pages, storage);
     if (!status.has_value()) { return status; }
     if (pages.input_.size() == before && frame.produced_ == previous) {
-      throw std::logic_error("Decoder failed to advance");
+      if ((pages.input_.empty() && !frame.pending()) || ++escapes > max_escapes) {
+        throw std::logic_error("Decoder failed to advance");
+      }
+    } else {
+      escapes = 0;
     }
   }
   if (extra != 0) { std::ranges::copy(storage.first(plain.size()), plain.begin()); }

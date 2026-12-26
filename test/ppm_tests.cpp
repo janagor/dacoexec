@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/common.hpp>
 #include <dacoexec/detail/ppm/distribution.hpp>
+#include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/error.hpp>
@@ -110,6 +112,7 @@ TEST_CASE("DPP1 rescales after crossing 32768 and rounds each count up", "[ppm]"
 
   bytes plain(payload::threshold + 4, byte_a);
   plain.push_back(std::byte{ 'B' });
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), plain.size()) == plain);
   CHECK(payload::decode_payload(payload::encode_payload(plain), plain.size()) == plain);
 }
 
@@ -118,8 +121,10 @@ TEST_CASE("DPP1 consumes a complete range stream without model bytes", "[ppm]")
   bytes plain;
   for (std::size_t i = 0; i < payload::alphabet; ++i) { plain.push_back(static_cast<std::byte>(i)); }
   auto wire = payload::encode_payload(plain);
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(wire, plain.size()) == plain);
   CHECK(payload::decode_payload(wire, plain.size()) == plain);
   auto const reject = [&](std::span<std::byte const> input) -> void {
+    CHECK(dacoexec::test::invalid_body<payload::packed_body>(input, plain.size()));
     CHECK_THROWS_MATCHES(payload::decode_payload(input, plain.size()),
       dacoexec::exception,
       dacoexec::test::error_is(dacoexec::errc::invalid_payload));
