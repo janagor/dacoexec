@@ -3,10 +3,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
 #include <dacoexec/detail/adaptive_huffman/payload.hpp>
+#include <dacoexec/detail/adaptive_huffman/symbol_reader.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
@@ -261,4 +263,31 @@ TEST_CASE("DAH1 matches independent paths, orders and weights after each symbol"
   CHECK(trace.eof());
   CHECK(adaptive::compress(plain) == fixture("mixed.dah"));
   CHECK(adaptive::decompress(fixture("mixed.dah")) == plain);
+}
+
+TEST_CASE("FGK bit transitions follow the independent trace and reject repeated introductions", "[adaptive-huffman]")
+{
+  fgk::symbol_reader reader;
+  auto const archive = fixture("mixed.dah");
+  constexpr std::size_t body = contract::archive_header + contract::frame_header;
+  auto const payload = std::span(archive).subspan(body, archive.size() - body - contract::frame_header);
+  bytes actual;
+  std::uint64_t position = 0;
+  for (auto value : payload) {
+    for (unsigned left = fgk::literal_bits; left != 0; --left) {
+      auto const step = reader.next((std::to_integer<unsigned>(value) >> (left - 1)) & 1U, position++);
+      REQUIRE(step.has_value());
+      if (step.value_if()->complete_) {
+        actual.push_back(step.value_if()->value_);
+        REQUIRE(valid_tree(reader.model_, static_cast<unsigned>(actual.size())));
+        if (actual.size() == std::to_integer<unsigned>(archive.at(contract::archive_header + 1))) { break; }
+      }
+    }
+  }
+  CHECK(actual == adaptive::decompress(archive));
+  fgk::symbol_reader duplicate;
+  for (unsigned bit = 0; bit != 2 * fgk::literal_bits; ++bit) { REQUIRE(duplicate.next(0, bit).has_value()); }
+  auto const rejected = duplicate.next(0, 2 * fgk::literal_bits);
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->bit_offset_ == fgk::literal_bits + 1);
 }

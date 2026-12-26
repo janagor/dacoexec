@@ -28,14 +28,17 @@ public:
 
   tree() noexcept { symbols_.fill(none); }
 
-  [[nodiscard]] auto at(index number) const -> node const & { return nodes_.at(number); }
+  // Slots come only from the root, NYT, symbols or a non-leaf's children.
+  // Never use an untrusted byte as a node index.
+  [[nodiscard]] auto at(index number) const noexcept -> node const & { return nodes_.at(number); }
 
   [[nodiscard]] auto nyt() const noexcept -> index { return nyt_; }
 
-  [[nodiscard]] auto find(std::byte value) const -> index { return symbols_.at(std::to_integer<unsigned>(value)); }
+  [[nodiscard]] auto find(std::byte value) const noexcept -> index
+  { return symbols_.at(std::to_integer<unsigned>(value)); }
 
   // At most 16 MiB per frame. Even the root count fits in uint32_t.
-  auto observe(std::byte value) -> void
+  auto observe(std::byte value) noexcept -> void
   {
     auto number = find(value);
     if (number == none) { number = split(value); }
@@ -59,7 +62,9 @@ private:
   std::array<index, alphabet> symbols_{};
   index nyt_ = root;
 
-  auto split(std::byte value) -> index
+  // A split requires an unseen symbol. Before the last insertion there
+  // are at most 255 symbols and the two slots below NYT are always free.
+  auto split(std::byte value) noexcept -> index
   {
     auto &branch = nodes_.at(nyt_);
     auto const symbol = std::to_integer<index>(value);
@@ -76,7 +81,7 @@ private:
   }
 
   // The sibling property keeps equal weights contiguous in order.
-  [[nodiscard]] auto highest_equal(index number) const -> index
+  [[nodiscard]] auto highest_equal(index number) const noexcept -> index
   {
     auto const weight = at(number).weight_;
     if (number == root || at(number + 1).weight_ != weight) { return number; }
@@ -93,7 +98,7 @@ private:
     return lower;
   }
 
-  auto reindex(index number) -> void
+  auto reindex(index number) noexcept -> void
   {
     auto const &entry = at(number);
     if (entry.leaf()) {
