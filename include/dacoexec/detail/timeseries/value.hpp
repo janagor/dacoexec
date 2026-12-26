@@ -5,7 +5,6 @@
 
 #include <bit>
 #include <cstdint>
-#include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
@@ -47,14 +46,6 @@ inline auto read_window(bit::input &reader) noexcept -> result<window>
     return result<window>::fail({ errc::invalid_payload, field::value_window, start });
   }
   return result<window>::success({ .leading_ = leading, .trailing_ = word_bits - leading - width });
-}
-
-inline auto read_window(bit_reader &reader) -> window
-{
-  auto const leading = static_cast<unsigned>(reader.read_bits(metadata_bits));
-  auto const width = static_cast<unsigned>(reader.read_bits(metadata_bits)) + 1U;
-  if (leading + width > word_bits) { throw exception(errc::invalid_payload); }
-  return { .leading_ = leading, .trailing_ = word_bits - leading - width };
 }
 
 class values
@@ -115,23 +106,6 @@ public:
     active_ = next;
     previous_ ^= difference;
     return value::success(previous_);
-  }
-
-  auto read(bit_reader &reader) -> std::uint64_t
-  {
-    if (first_) {
-      first_ = false;
-      previous_ = reader.read_bits(word_bits);
-    } else if (reader.read_bit()) {
-      bool const fresh = reader.read_bit();
-      auto const next = fresh ? read_window(reader) : active_;
-      if (next.width() == 0 || (fresh && active_.contains(next))) { throw exception(errc::invalid_payload); }
-      auto const difference = reader.read_bits(next.width()) << next.trailing_;
-      if (difference == 0 || (fresh && significant(difference) != next)) { throw exception(errc::invalid_payload); }
-      active_ = next;
-      previous_ ^= difference;
-    }
-    return previous_;
   }
 
 private:

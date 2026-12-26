@@ -570,9 +570,10 @@ auto check_timeseries_memory() -> void
   auto const encoding = writer.bytes();
   peak_allocations const reader;
   {
-    auto const decoded = ts::decode(encoded, count);
+    std::array<ts::sample, count> decoded{};
+    auto const status = ts::decode(encoded, count, decoded);
     std::atomic_signal_fence(std::memory_order_seq_cst);
-    if (!std::ranges::equal(decoded, input) || reader.bytes() > sizeof(input) + overhead
+    if (!status.has_value() || decoded != input || reader.attempts() != 0
         || encoding > (count * bytes_per_sample) + overhead) {
       throw std::logic_error("Time series memory check failed");
     }

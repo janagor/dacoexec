@@ -23,7 +23,8 @@ int main()
     {100, 0}, {102, 0x8000000000000000ULL}, {104, 0x8000000000000000ULL}
   };
   auto const block = ts::encode(points);
-  return ts::decode(block, points.size()) == points ? 0 : 1;
+  std::vector<ts::sample> output(points.size());
+  return ts::decode(block, points.size(), output).has_value() && output == points ? 0 : 1;
 }
 ```
 
@@ -75,9 +76,10 @@ additional regular, unchanged samples. There is no checksum.
 
 `decode_options` defaults to 32 MiB of compressed input and 1,048,576
 samples. The decoder checks the byte limit (`capacity_exceeded`) then
-the sample limit (`output_limit_exceeded`) before allocating. For larger
-blocks pass explicit limits. Errors throw `dacoexec::exception` and no
-partial result is published.
+the sample limit (`output_limit_exceeded`) before writing. For larger
+blocks pass explicit limits. Decoding returns `result<void>`. A short destination gives
+`capacity_exceeded`. Discard destination contents on failure. Encoding
+still throws on failure.
 
 - `invalid_argument` reports backwards input timestamps.
 - `numeric_overflow` reports an unrepresentable capacity, bit count,
@@ -89,8 +91,7 @@ partial result is published.
 
 Both operations run in O(N) time for N samples. Encoding reserves
 19N bytes once for the result, rounding up a per-sample upper bound of
-68 timestamp bits plus 78 value bits. Decoding reserves
-N × `sizeof(sample)` bytes once. These requested heap capacities exclude
+68 timestamp bits plus 78 value bits. Decoding needs N slots in a disjoint caller span and allocates nothing. These requested heap capacities exclude
 allocator rounding and caller storage (N samples or the encoded extent).
 Scratch on the stack is constant, consisting of bit I/O state, timestamps,
 the previous value, window limits and scalar temporaries. There is no

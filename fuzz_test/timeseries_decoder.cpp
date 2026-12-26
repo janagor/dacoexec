@@ -1,7 +1,8 @@
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/timeseries.hpp>
 #include <span>
 
@@ -16,14 +17,15 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   if (size < 2 || size > limit) { return 0; }
   std::span const input(data, size);
   auto const count = input.front() + (std::size_t{ input.first(2).back() } << byte_bits);
-  try {
-    auto const result = ts::decode(std::as_bytes(input.subspan(2)), count, options);
-    if (result.size() != count || result.size() > options.max_samples_) { std::abort(); }
-  } catch (dacoexec::exception const &error) {
-    auto const code = error.code();
+  std::array<ts::sample, options.max_samples_> output{};
+  auto const status = ts::decode(std::as_bytes(input.subspan(2)), count, output, options);
+  if (status.has_value()) {
+    if (count > options.max_samples_) { std::abort(); }
+  } else {
+    auto const code = status.error_if()->code_;
     if (code != errc::invalid_payload && code != errc::numeric_overflow && code != errc::truncated_input
         && code != errc::output_limit_exceeded) {
-      throw;
+      std::abort();
     }
   }
   return 0;

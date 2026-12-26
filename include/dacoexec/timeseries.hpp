@@ -6,9 +6,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/detail/timeseries/value.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <iterator>
 #include <limits>
 #include <span>
@@ -52,30 +54,41 @@ struct decode_options
 }
 
 //! Decode exactly count samples, accepting only zero padding to the next byte boundary.
-[[nodiscard]] inline auto decode(std::span<std::byte const> input, std::size_t count, decode_options options = {})
-  -> std::vector<sample>
+[[nodiscard]] inline auto decode(std::span<std::byte const> input,
+  std::size_t count,
+  std::span<sample> output,
+  decode_options options = {}) noexcept -> result<void>
 {
-  if (input.size() > options.max_input_bytes_) { throw exception(errc::capacity_exceeded); }
-  if (count > options.max_samples_) { throw exception(errc::output_limit_exceeded); }
+  if (input.size() > options.max_input_bytes_) { return result<void>::fail({ errc::capacity_exceeded, field::input }); }
+  if (count > options.max_samples_) { return result<void>::fail({ errc::output_limit_exceeded, field::output }); }
   constexpr auto byte_bits = std::numeric_limits<unsigned char>::digits;
-  std::vector<sample> output;
-  if (input.size() > std::numeric_limits<std::size_t>::max() / byte_bits || count > output.max_size()) {
-    throw exception(errc::numeric_overflow);
+  constexpr auto maximum = std::numeric_limits<std::size_t>::max();
+  if (input.size() > maximum / byte_bits || count > maximum / sizeof(sample)) {
+    return result<void>::fail({ errc::numeric_overflow, field::limits });
   }
-  bit_reader reader(input, input.size() * byte_bits);
-  // Even a regular interval and unchanged value require two control bits.
-  if (count > reader.remaining_bits() / 2) { throw exception(errc::truncated_input); }
-  output.reserve(count);
+  if (count > output.size()) { return result<void>::fail({ errc::capacity_exceeded, field::output }); }
+  detail::bit::input reader;
+  auto const ready = reader.reset(input, input.size() * byte_bits);
+  if (!ready.has_value()) { return ready; }
+  if (count > reader.remaining_bits() / 2) {
+    return result<void>::fail({ errc::truncated_input, field::input, reader.remaining_bits() });
+  }
   detail::timeseries::timestamps ticks;
   detail::timeseries::values values;
-  for (std::size_t i = 0; i < count; ++i) {
-    output.push_back({ .timestamp_ = ticks.read(reader), .value_bits_ = values.read(reader) });
+  for (auto &point : output.first(count)) {
+    auto const stamp = ticks.read(reader);
+    if (!stamp.has_value()) { return result<void>::fail(*stamp.error_if()); }
+    auto const bits = values.read(reader);
+    if (!bits.has_value()) { return result<void>::fail(*bits.error_if()); }
+    point = { .timestamp_ = *stamp.value_if(), .value_bits_ = *bits.value_if() };
   }
+  auto const start = reader.bit_offset();
   auto const padding = reader.remaining_bits();
-  if (padding >= byte_bits || reader.read_bits(static_cast<unsigned>(padding)) != 0) {
-    throw exception(errc::invalid_payload);
-  }
-  return output;
+  if (padding >= byte_bits) { return result<void>::fail({ errc::invalid_payload, field::end_of_stream, start }); }
+  auto const last = reader.read_bits(static_cast<unsigned>(padding));
+  if (!last.has_value()) { return result<void>::fail(*last.error_if()); }
+  if (*last.value_if() != 0) { return result<void>::fail({ errc::invalid_payload, field::padding, start }); }
+  return result<void>::success();
 }
 }// namespace dacoexec::timeseries
 #endif

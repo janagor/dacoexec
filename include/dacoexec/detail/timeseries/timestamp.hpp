@@ -6,7 +6,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/error.hpp>
@@ -83,31 +82,6 @@ inline auto read_change(bit::input &reader) noexcept -> result<change>
   return result<change>::fail({ errc::invalid_payload, field::timestamp, start });
 }
 
-inline auto read_change(bit_reader &reader) -> change
-{
-  if (!reader.read_bit()) { return {}; }
-  unsigned width = word_bits;
-  if (!reader.read_bit()) {
-    width = short_width;
-  } else if (!reader.read_bit()) {
-    width = medium_width;
-  } else if (!reader.read_bit()) {
-    width = long_width;
-  }
-  auto const field = reader.read_bits(width);
-  auto const sign = std::uint64_t{ 1 } << (width - 1);
-  auto const negative = field >= sign;
-  change const result{ .magnitude_ = negative ? sign - (field - sign) : field, .negative_ = negative };
-  if (field == 0 || result.width() != width) { throw exception(errc::invalid_payload); }
-  return result;
-}
-
-inline auto checked_add(std::uint64_t base, std::uint64_t increment) -> std::uint64_t
-{
-  if (increment > std::numeric_limits<std::uint64_t>::max() - base) { throw exception(errc::numeric_overflow); }
-  return base + increment;
-}
-
 class timestamps
 {
 public:
@@ -151,23 +125,6 @@ public:
     previous_ += interval_;
     ++index_;
     return value::success(previous_);
-  }
-
-  auto read(bit_reader &reader) -> std::uint64_t
-  {
-    if (index_++ < 2) {
-      interval_ = reader.read_bits(word_bits);
-    } else {
-      auto const delta = read_change(reader);
-      if (delta.negative_) {
-        if (delta.magnitude_ > interval_) { throw exception(errc::numeric_overflow); }
-        interval_ -= delta.magnitude_;
-      } else {
-        interval_ = checked_add(interval_, delta.magnitude_);
-      }
-    }
-    previous_ = checked_add(previous_, interval_);
-    return previous_;
   }
 
 private:

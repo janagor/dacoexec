@@ -28,6 +28,24 @@ using dacoexec::exception;
 using dacoexec::test::error_is;
 using bytes = std::vector<std::byte>;
 constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
+
+auto restore(std::span<std::byte const> wire, std::size_t count, ts::decode_options options = {}) -> samples
+{
+  samples out(count);
+  REQUIRE(ts::decode(wire, count, out, options).has_value());
+  return out;
+}
+
+void reject_decode(errc expected, std::span<std::byte const> wire, std::size_t count, ts::decode_options options = {})
+{
+  samples out(8);
+  auto const status = ts::decode(wire, count, out, options);
+  REQUIRE(status.error_if());
+  CHECK(status.error_if()->code_ == expected);
+  if (expected == errc::truncated_input) {
+    CHECK(*status.error_if() == dacoexec::failure{ expected, dacoexec::field::input, wire.size() * 8 });
+  }
+}
 }// namespace
 
 // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers) Wire boundary examples.
@@ -80,10 +98,6 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
         REQUIRE(missing.error_if());
         CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::input, cut });
       }
-      dacoexec::bit_reader reader(encoded, width + prefix);
-      auto const result = fields::read_change(reader);
-      CHECK(result.negative_ == delta.negative_);
-      CHECK(result.magnitude_ == delta.magnitude_);
     }
   }
   bytes encoded;
@@ -112,10 +126,6 @@ TEST_CASE("Value windows persist across unchanged samples and reuse contained XO
     CHECK(*value.value_if() == bits);
   }
   CHECK(cursor.remaining_bits() == 0);
-  dacoexec::bit_reader reader(wire, (wire.size() * 8) - padding);
-  fields::values decoder;
-  for (auto bits : words) { CHECK(decoder.read(reader) == bits); }
-  CHECK(reader.remaining_bits() == 0);
 }
 
 TEST_CASE("Value windows reject reuse before definition and impossible width sums", "[timeseries]")
@@ -133,10 +143,6 @@ TEST_CASE("Value windows reject reuse before definition and impossible width sum
     CHECK(*invalid.error_if()
           == dacoexec::failure{
             errc::invalid_payload, dacoexec::field::value_window, tag == std::byte{ 0x80 } ? 64U : 66U });
-    dacoexec::bit_reader reader(wire, 80);
-    fields::values decoder;
-    CHECK(decoder.read(reader) == 0);
-    CHECK_THROWS_MATCHES(decoder.read(reader), exception, error_is(errc::invalid_payload));
   }
 }
 
@@ -163,11 +169,10 @@ TEST_CASE("Sample blocks match independent timestamps and binary64 payloads", "[
     }
     CAPTURE(cases);
     CHECK(ts::encode(points) == expected);
-    CHECK(ts::decode(expected, count) == points);
+    CHECK(restore(expected, count) == points);
     if (count <= 7) {
       for (std::size_t cut = 0; cut < expected.size(); ++cut) {
-        CHECK_THROWS_MATCHES(
-          ts::decode(std::span(expected).first(cut), count), exception, error_is(errc::truncated_input));
+        reject_decode(errc::truncated_input, std::span(expected).first(cut), count);
       }
     }
   }
@@ -177,27 +182,30 @@ TEST_CASE("Sample blocks match independent timestamps and binary64 payloads", "[
 TEST_CASE("Blocks require exact extent, zero alignment and bounded sample counts", "[timeseries]")
 {
   CHECK(ts::encode({}).empty());
-  CHECK(ts::decode({}, 0, { 0, 0 }).empty());
-  CHECK_THROWS_MATCHES(ts::decode(bytes(1), 0), exception, error_is(errc::invalid_payload));
+  CHECK(restore({}, 0, { 0, 0 }).empty());
+  reject_decode(errc::invalid_payload, bytes(1), 0);
   samples const points(2, ts::sample{});
   auto wire = ts::encode(points);
+  samples short_output(1);
+  auto const short_status = ts::decode(wire, 2, short_output);
+  REQUIRE(short_status.error_if());
+  CHECK(*short_status.error_if() == dacoexec::failure{ errc::capacity_exceeded, dacoexec::field::output });
   CHECK(wire == bytes(25));
-  CHECK(ts::decode(wire, 2, { 25, 2 }) == points);
-  CHECK(ts::decode(wire, 2, { 26, 3 }) == points);
-  CHECK_THROWS_MATCHES(ts::decode(wire, 2, { 24, 2 }), exception, error_is(errc::capacity_exceeded));
-  CHECK_THROWS_MATCHES(ts::decode(wire, 2, { 25, 1 }), exception, error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(ts::decode(wire, 2, { 25, 0 }), exception, error_is(errc::output_limit_exceeded));
-  CHECK_THROWS_MATCHES(
-    ts::decode(wire, ts::default_sample_count + 1), exception, error_is(errc::output_limit_exceeded));
+  CHECK(restore(wire, 2, { 25, 2 }) == points);
+  CHECK(restore(wire, 2, { 26, 3 }) == points);
+  reject_decode(errc::capacity_exceeded, wire, 2, { 24, 2 });
+  reject_decode(errc::output_limit_exceeded, wire, 2, { 25, 1 });
+  reject_decode(errc::output_limit_exceeded, wire, 2, { 25, 0 });
+  reject_decode(errc::output_limit_exceeded, wire, ts::default_sample_count + 1);
   constexpr auto huge = std::numeric_limits<std::size_t>::max();
-  CHECK_THROWS_MATCHES(ts::decode({}, huge, { 0, huge }), exception, error_is(errc::numeric_overflow));
+  reject_decode(errc::numeric_overflow, {}, huge, { 0, huge });
   wire.back() = std::byte{ 1 };
-  CHECK_THROWS_MATCHES(ts::decode(wire, 2), exception, error_is(errc::invalid_payload));
+  reject_decode(errc::invalid_payload, wire, 2);
   wire.back() = std::byte{ 0 };
   wire.emplace_back();
-  CHECK_THROWS_MATCHES(ts::decode(wire, 2), exception, error_is(errc::invalid_payload));
+  reject_decode(errc::invalid_payload, wire, 2);
   samples const constant(ts::default_sample_count, ts::sample{});
-  CHECK(ts::decode(ts::encode(constant), constant.size()) == constant);
+  CHECK(restore(ts::encode(constant), constant.size()) == constant);
 }
 
 TEST_CASE("Timestamp arithmetic rejects backwards ticks and unrepresentable changes", "[timeseries]")
@@ -209,18 +217,18 @@ TEST_CASE("Timestamp arithmetic rejects backwards ticks and unrepresentable chan
     ts::encode(samples{ { 0, 0 }, { maximum, 0 }, { maximum, 0 } }), exception, error_is(errc::numeric_overflow));
   auto wire = ts::encode(samples{ {}, { .timestamp_ = maximum, .value_bits_ = 0 } });
   wire.front() = std::byte{ 1 };
-  CHECK_THROWS_MATCHES(ts::decode(wire, 2), exception, error_is(errc::numeric_overflow));
+  reject_decode(errc::numeric_overflow, wire, 2);
   wire.front() = std::byte{ 0 };
-  CHECK_THROWS_MATCHES(ts::decode(wire, 3), exception, error_is(errc::numeric_overflow));
+  reject_decode(errc::numeric_overflow, wire, 3);
   // After unchanged value, 10 and signed +1 overflow the previous interval.
   wire.back() = std::byte{ 0x40 };
   wire.push_back(std::byte{ 0x40 });
-  CHECK_THROWS_MATCHES(ts::decode(wire, 3), exception, error_is(errc::numeric_overflow));
+  reject_decode(errc::numeric_overflow, wire, 3);
   // The same layout with a zero interval and signed -1 would go backwards.
   wire = bytes(24);
   wire.push_back(std::byte{ 0x5f });
   wire.push_back(std::byte{ 0xc0 });
-  CHECK_THROWS_MATCHES(ts::decode(wire, 3), exception, error_is(errc::numeric_overflow));
+  reject_decode(errc::numeric_overflow, wire, 3);
 }
 
 TEST_CASE("Nonminimal changes and redundant windows are malformed", "[timeseries]")
@@ -230,7 +238,7 @@ TEST_CASE("Nonminimal changes and redundant windows are malformed", "[timeseries
     dacoexec::bit_writer writer(std::back_inserter(wire));
     for (auto bit : suffix) { writer.write_bit(bit == '1'); }
     static_cast<void>(writer.finish());
-    CHECK_THROWS_MATCHES(ts::decode(wire, count), exception, error_is(errc::invalid_payload));
+    reject_decode(errc::invalid_payload, wire, count);
   };
   reject(3,
     "0"
