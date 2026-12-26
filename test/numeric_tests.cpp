@@ -289,6 +289,13 @@ auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -
     }
   }
   CHECK(numeric::byte_shuffle(input, width) == columns);
+  bytes byte_encoded(input.size());
+  REQUIRE(dacoexec::detail::numeric::byte_planes<false>(input, width, byte_encoded).has_value());
+  CHECK(byte_encoded == columns);
+  if (!input.empty()) {
+    CHECK_FALSE(
+      dacoexec::detail::numeric::byte_planes<false>(input, width, std::span(byte_encoded).subspan(1)).has_value());
+  }
   bytes byte_restored(input.size());
   REQUIRE(numeric::byte_unshuffle(input, width, byte_restored).has_value());
   CHECK(byte_restored == rows);
@@ -299,6 +306,13 @@ auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -
     CHECK(actual == rows);
   }
   CHECK(numeric::bit_shuffle(input, width) == planes);
+  bytes bit_encoded(input.size());
+  REQUIRE(dacoexec::detail::numeric::bit_planes<false>(input, width, bit_encoded).has_value());
+  CHECK(bit_encoded == planes);
+  if (!input.empty()) {
+    CHECK_FALSE(
+      dacoexec::detail::numeric::bit_planes<false>(input, width, std::span(bit_encoded).subspan(1)).has_value());
+  }
   bytes bit_restored(input.size());
   REQUIRE(numeric::bit_unshuffle(input, width, bit_restored).has_value());
   CHECK(bit_restored == elements);
