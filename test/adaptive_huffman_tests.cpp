@@ -1,8 +1,10 @@
 #include "archive_contract.hpp"
+#include "cmake/strict/native_cases.hpp"
 #include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
 #include "support/archive_schedules.hpp"
 #include "support/native_body.hpp"
+#include "support/native_contract.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
@@ -299,6 +301,48 @@ TEST_CASE("FGK bit transitions follow the independent trace and reject repeated 
 TEST_CASE("DAH1 checked driver agrees with independent archives across fragmented input", "[adaptive-huffman]")
 {
   using decoder = fgk::input_decoder;
+  constexpr std::array<unsigned char, 36> repeat{ 68,
+    65,
+    72,
+    49,
+    0,
+    0,
+    0,
+    0,
+    1,
+    6,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    126,
+    222,
+    28,
+    170,
+    65,
+    248,
+    255,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0 };
+  CHECK(dacoexec::test::check_native<decoder, sample_size>(repeat));
+  dacoexec::test::check_native_contract<decoder>({ .empty_ = fixture("empty.dah"),
+    .raw_ = fixture("raw.dah"),
+    .compressed_ = fixture("repeat.dah"),
+    .plain_ = bytes(sample_size, letter) });
+
   for (auto const *name : { "empty.dah", "raw.dah", "repeat.dah", "mixed.dah", "tie.dah" }) {
     auto const wire = fixture(name);
     CHECK(dacoexec::test::valid_archive<decoder>(wire, { contract::default_block }) == adaptive::decompress(wire));
