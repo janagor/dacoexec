@@ -1,6 +1,7 @@
 //! Test one bounded body without adding an archive header or checksum.
 #ifndef DACOEXEC_TEST_NATIVE_BODY_HPP
 #define DACOEXEC_TEST_NATIVE_BODY_HPP
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/frame_header.hpp>
@@ -43,15 +44,19 @@ template<class Payload> auto unpack_body(std::span<std::byte const> input, std::
   state.final_bytes_ = input.size();
   state.progress_.bit_offset_ = offset;
   codec::step_io pages{ .state_ = state, .input_ = input, .output_ = {} };
+  auto const extra = frame.extra_size(std::max(input.size(), plain.size()));
+  std::vector<std::byte> workspace(extra == 0 ? 0 : plain.size() + extra);
+  auto const storage = extra == 0 ? plain : std::span(workspace);
   while (!pages.input_.empty() || frame.pending()) {
     auto const previous = frame.produced_;
     auto const before = pages.input_.size();
-    auto const status = frame.expand(pages, plain);
+    auto const status = frame.expand(pages, storage);
     if (!status.has_value()) { return status; }
     if (pages.input_.size() == before && frame.produced_ == previous) {
       throw std::logic_error("Decoder failed to advance");
     }
   }
+  if (extra != 0) { std::ranges::copy(storage.first(plain.size()), plain.begin()); }
   if (frame.produced_ != plain.size()) { return result<void>::fail({ errc::invalid_payload, field::plain_size }); }
   return result<void>::success();
 }

@@ -50,7 +50,8 @@ enum class field : std::uint8_t {
   member_size,
   member_count,
   block_count,
-  trace_sequence
+  trace_sequence,
+  primary_row
 };
 
 struct failure

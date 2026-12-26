@@ -23,6 +23,7 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
   session state_{};
   stage next_ = stage::signature;
   std::span<std::byte> scratch_;
+  std::size_t capacity_ = 0;
   std::uint64_t limit_ = 0;
   std::array<std::byte, frame_header_size> header_{};
   std::size_t filled_ = 0;
@@ -58,7 +59,7 @@ template<class Frame, native_signature magic, class Limits, bool alternate = fal
 
     auto &progress = state_.progress_;
     auto const parsed = checked_native_header<alternate>(
-      header_, { .limit_ = scratch_.size(), .remaining_ = limit_ - progress.reserved_bytes_ }, progress.bit_offset_);
+      header_, { .limit_ = capacity_, .remaining_ = limit_ - progress.reserved_bytes_ }, progress.bit_offset_);
     if (auto const *error = parsed.error_if()) { return result<void>::fail(*error); }
     auto const &header = *parsed.value_if();
     if (header.kind_ == native_kind::end) {
@@ -149,6 +150,11 @@ public:
   auto operator=(frame_decoder &&) -> frame_decoder & = delete;
   ~frame_decoder() = default;
 
+  //! Required bytes for both the plaintext and any codec workspace.
+  //! An invalid frame limit returns zero and reset rejects that limit.
+  [[nodiscard]] static constexpr auto workspace_size(std::size_t limit) noexcept -> std::size_t
+  { return limit == 0 || limit > native_max_frame ? 0 : limit + Frame::extra_size(limit); }
+
   //! Borrow workspace exclusively until the next reset or terminal result.
   auto reset(Limits options, std::span<std::byte> workspace) noexcept -> result<void>
   {
@@ -157,10 +163,11 @@ public:
     if (options.max_frame_size_ == 0 || options.max_frame_size_ > native_max_frame) {
       return result<void>::fail({ errc::invalid_argument, field::limits });
     }
-    if (workspace.size() < options.max_frame_size_) {
+    if (workspace.size() < workspace_size(options.max_frame_size_)) {
       return result<void>::fail({ errc::capacity_exceeded, field::workspace });
     }
-    scratch_ = workspace.first(options.max_frame_size_);
+    capacity_ = options.max_frame_size_;
+    scratch_ = workspace.first(workspace_size(capacity_));
     limit_ = options.max_output_bytes_;
     next_ = stage::signature;
     filled_ = 0;

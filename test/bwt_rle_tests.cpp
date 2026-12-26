@@ -1,5 +1,6 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/payload.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -42,6 +44,7 @@ auto check_stages(std::span<std::byte const> plain) -> void
   CHECK(decoded == ranks);
   CHECK(dacoexec::mtf::decode(decoded) == block.last_column_);
   CHECK(std::ranges::equal(payload::decode_payload(body, plain.size()), plain));
+  CHECK(std::ranges::equal(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()), plain));
 }
 }// namespace
 
@@ -55,6 +58,7 @@ TEST_CASE("DBR1 matches standalone BWT, MTF and RLE stages before fallback", "[b
   for (auto i = alphabet; i > 0; --i) { descending.push_back(static_cast<std::byte>(i - 1)); }
   descending.push_back(std::byte{});
   check_stages(descending);
+  check_stages(bytes(dacoexec::detail::codec::step_slice + 1, std::byte{ 1 }));
   check_stages(bytes((2 * dacoexec::detail::rle::max_run) + 1));
 }
 
@@ -63,6 +67,7 @@ TEST_CASE("DBR1 rejects invalid primary rows and incomplete or excessive rank ex
   constexpr std::size_t size = 6;
   constexpr auto run = 0x83U;
   auto const reject = [](bytes const &body) -> void {
+    CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size));
     CHECK_THROWS_MATCHES(payload::decode_payload(body, size),
       dacoexec::exception,
       dacoexec::test::error_is(dacoexec::errc::invalid_payload));

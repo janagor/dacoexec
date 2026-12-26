@@ -14,7 +14,7 @@
 
 namespace dacoexec::detail::codec {
 // Construct only after checking the header and reserving the full output.
-// No body bytes or caller input addresses are stored here.
+// No caller input addresses are stored here.
 template<class Payload> struct input_frame
 {
   native_header header_;
@@ -24,6 +24,12 @@ template<class Payload> struct input_frame
   std::size_t checked_ = 0;
   Payload payload_{};
   frame_check check_{};
+
+  [[nodiscard]] static constexpr auto extra_size(std::size_t limit) noexcept -> std::size_t
+  {
+    if constexpr (requires { Payload::extra_size(limit); }) { return Payload::extra_size(limit); }
+    return 0;
+  }
 
   [[nodiscard]] auto missing_field() const noexcept -> field
   {
@@ -51,6 +57,9 @@ template<class Payload> struct input_frame
       std::ranges::copy(bytes, scratch.subspan(produced_).begin());
       left_ -= count;
       produced_ += count;
+    } else if constexpr (requires { Payload::extra_size(scratch.size()); }) {
+      auto const size = header_.uncompressed_size_;
+      status = payload_.expand(*this, pages, scratch.first(size), scratch.subspan(size));
     } else {
       status = payload_.expand(*this, pages, scratch.first(header_.uncompressed_size_));
     }
