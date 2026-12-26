@@ -20,7 +20,7 @@ auto check_bad_native(std::array<unsigned char, size> wire,
   std::size_t decoded) noexcept -> bool
 {
   wire.at(index) = value;
-  std::array<std::byte, count> scratch{};
+  std::array<std::byte, Decoder::workspace_size(count)> scratch{};
   std::array<std::byte, count> output{};
   Decoder decoder;
   if (!decoder.reset({ .max_frame_size_ = count, .max_output_bytes_ = count }, scratch).has_value()) { return false; }
@@ -39,7 +39,7 @@ auto check_native(std::array<unsigned char, size> wire) noexcept -> bool
   constexpr std::size_t checksum_bit = 136;
   constexpr auto frame_max = 16U << 20U;
   constexpr work_quota budget = size * 4U;
-  std::array<std::byte, count> scratch{};
+  std::array<std::byte, Decoder::workspace_size(count)> scratch{};
   std::array<std::byte, count> output{};
   auto const input = std::as_bytes(std::span(wire));
   Decoder decoder;
@@ -49,7 +49,7 @@ auto check_native(std::array<unsigned char, size> wire) noexcept -> bool
     auto const inactive = decoder.step({}, false, {}, 1);
     if (inactive.error_if() == nullptr || inactive.error_if()->code_ != errc::invalid_state) { return false; }
   }
-  auto const short_buffer = decoder.reset({ count, count }, std::span(scratch).first(count - 1));
+  auto const short_buffer = decoder.reset({ count, count }, std::span(scratch).first(scratch.size() - 1));
   if (short_buffer.error_if() == nullptr || short_buffer.error_if()->code_ != errc::capacity_exceeded) { return false; }
   for (auto cap : { std::size_t{}, count - 1 }) {
     if (!decoder.reset({ count, cap }, scratch).has_value()) { return false; }

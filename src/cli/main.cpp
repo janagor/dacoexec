@@ -7,6 +7,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
@@ -14,7 +15,7 @@
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/arithmetic/format.hpp>
-#include <dacoexec/detail/bwt_rle/archive_format.hpp>
+#include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/context_range/archive_format.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
 #include <dacoexec/detail/fse/archive_format.hpp>
@@ -326,7 +327,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_lzss = matches(dacoexec::detail::lzss::signature);
     auto const read_archive = [&]<class Decoder>() -> dacoexec::result<void> {
       typename Decoder::limits_type const limits{ .max_output_bytes_ = options.output_limit_ };
-      std::vector<std::byte> scratch(limits.max_frame_size_);
+      std::vector<std::byte> scratch(Decoder::workspace_size(limits.max_frame_size_));
       Decoder decoder;
       auto const reset = decoder.reset(limits, scratch);
       if (!reset.has_value()) { return reset; }
@@ -341,7 +342,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_adaptive_huffman = matches(dacoexec::detail::adaptive_huffman::signature);
     auto const is_lz78 = matches(dacoexec::detail::lz78::signature);
     auto const is_lzw = matches(dacoexec::detail::lzw::signature);
-    auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::stream_format::archive_header_bytes);
+    auto const is_bwt_rle = matches(dacoexec::detail::bwt_rle::signature);
     auto const is_ppm = matches(dacoexec::detail::ppm::stream_format::archive_header_bytes);
     auto const is_ppm3 = matches(dacoexec::detail::ppm3::stream_format::archive_header_bytes);
     auto const is_context_range = matches(dacoexec::detail::context_range::stream_format::archive_header_bytes);
@@ -362,8 +363,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       auto const status = read_archive.template operator()<dacoexec::lzw::decoder>();
       if (!status.has_value()) { return status; }
     } else if (is_bwt_rle) {
-      static_cast<void>(
-        dacoexec::bwt_rle::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::bwt_rle::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_ppm) {
       static_cast<void>(
         dacoexec::ppm::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));

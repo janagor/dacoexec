@@ -7,7 +7,7 @@
 #include <dacoexec/detail/codec/native_archive.hpp>
 
 namespace dacoexec::detail::bwt_rle {
-using stream_format = codec::native_archive<std::array{ 'D', 'B', 'R', '1' }, encode_payload, decode_payload>;
+using stream_format = codec::native_archive<std::array{ 'D', 'B', 'R', '1' }, encode_payload, nullptr>;
 }// namespace dacoexec::detail::bwt_rle
 
 #endif// DACOEXEC_BWT_RLE_ARCHIVE_FORMAT_HPP

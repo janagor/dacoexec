@@ -212,5 +212,12 @@
     "replacement": "field<code_width - 1>",
     "probe": "encoder",
     "assertion": 104
+  },
+  {
+    "name": "DBR1 move to front",
+    "header": "detail/bwt_rle/input_frame.hpp",
+    "pattern": "rank\\ =\\ symbols_\\.decode\\(rank\\);",
+    "replacement": "rank = symbols_.decode(rank ^ std::byte{1});",
+    "assertion": 105
   }
 ]

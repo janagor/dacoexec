@@ -13,6 +13,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
@@ -107,7 +108,7 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     0x01U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::lzw::decoder>(archive); });
   check(dacoexec::bwt_rle::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::bwt_rle::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::bwt_rle::decoder>(archive);
   });
   check(dacoexec::ppm::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
     return dacoexec::ppm::decompress(archive);

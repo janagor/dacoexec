@@ -11,6 +11,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/deflate.hpp>
@@ -119,7 +120,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("bwt-rle",
     "DBR1",
     bwt_rle::compress_stream<Source &, WireSink &>,
-    bwt_rle::decompress_stream<Archive &, PlainSink &>,
+    archive_reader<bwt_rle::decoder>{},
     bwt_rle::stream_options{});
   visit("ppm",
     "DPP1",

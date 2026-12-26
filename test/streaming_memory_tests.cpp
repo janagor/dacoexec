@@ -301,7 +301,7 @@ void check_codec_memory(bool high_entropy)
           using decoder = typename decltype(decode)::decoder_type;
           // The generic fixture host allocates its caller-owned frame scratch.
           // Keep this measurement confined to the decoder and preallocated pages.
-          std::array<std::byte, release_block_size> scratch{};
+          static thread_local std::array<std::byte, decoder::workspace_size(release_block_size)> scratch{};
           return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<decoder>(
             archive, restored, { options.block_size_, size }, scratch));
         } else {

@@ -10,28 +10,10 @@ dacoexec compress --algorithm bwt-rle --block-size 65536 input.bin output.dbr
 dacoexec decompress --max-output-size 1048576 output.dbr restored.bin
 ```
 
-This example writes one compressed frame followed by a RAW tail.
-
-```cpp
-#include <dacoexec/bwt_rle.hpp>
-#include <dacoexec/views.hpp>
-#include <string>
-
-std::string input = "babababababababaZ";
-auto archive = dacoexec::bwt_rle::compress(input, { .block_size_ = 16 });
-auto plain = dacoexec::bwt_rle::decompress(archive, { .max_output_bytes_ = 17 });
-auto lazy = input | dacoexec::views::encode::bwt_rle({ .block_size_ = 16 })
-                  | dacoexec::views::decode::bwt_rle();
-```
-
-The vector API materializes the entire result. For incremental output,
-`bwt_rle::compress_stream` and `bwt_rle::decompress_stream` take a byte
-range, a destination and optional settings. Pass an output iterator,
-an output stream or a sink with `void write(std::span<std::byte const>)`.
-Statistics include input and output bytes and the number of data frames.
-Each decoded frame passes its CRC check before publication. Earlier
-verified writes may survive a later error. Exhaust the single-pass decode
-view to validate END and exact EOF.
+Use [strict decoding](strict-decoding.md) with `bwt_rle::decoder` in
+`<dacoexec/bwt_rle_decoder.hpp>`. Each frame passes its CRC check
+before publication. Earlier frames survive later errors. Supply END
+and exact EOF to complete the archive.
 
 ## Layout
 
@@ -80,9 +62,9 @@ ff 00 00 00 00 00 00 00 00 00 00 00 00
 ## Bounds and memory
 
 `stream_options::block_size_` defaults to 1 MiB and
-`decode_options::max_frame_size_` to 16 MiB. Both accept 1 byte through
+`limits::max_frame_size_` to 16 MiB. Both accept 1 byte through
 16 MiB. N and P must each be positive and within the frame limit before
-the decoder stages the body. The remaining `max_output_bytes_` must
+the decoder reads the body. The remaining `max_output_bytes_` must
 cover N before decoding. Its default is `UINT64_MAX`. Zero permits only
 an empty archive.
 
@@ -94,28 +76,16 @@ array, then with the sorted offsets and last column. Finally MTF replaces
 the column in place and the packet writer fills the candidate directly.
 Sorting takes O(N log N) time.
 
-Streaming decompression takes O(N + P) time and uses
-**P + 6N + O(1)** bytes for the staged body, N ranks overwritten in place
-with the last column, 4N bytes of occurrence ranks and N restored bytes.
-Fixed storage includes the 256-byte MTF list and 1,024-byte cumulative
-starts table. These bounds exclude caller storage, spare capacity and
-allocator overhead. Views may also retain a serialized frame or the
-previous decoded block.
+Decoding takes O(N + P) time. For a configured frame limit B use
+`decoder::workspace_size(B)` caller bytes, exactly 6B. This holds the
+N-byte private plaintext, N ranks converted in place to the last column
+and 4N occurrence bytes. The fixed decoder includes a 256-byte MTF list
+and a 1024-byte cumulative starts table. No input page is retained.
 
-## Checked decoder design
-
-The DBR1 range, stream and view readers currently rely on exceptions
-from the envelope, primary row, rank packets and CRC checks. The native
-frame driver can own the envelope, RAW, limits, CRC and publication.
-For a configured frame limit B, reserve 6B caller bytes. Use N bytes for
-private plaintext, N bytes for ranks converted in place to the last
-column and 4N bytes for occurrence indices stored as bytes. Decode the
-four-byte primary row and packets directly from input pages. Reject an
-invalid row at its first bit, then check every packet against the remaining
-wire and column sizes. Only the final reverse walk produces plaintext.
-Split the walk into at most 4096 rows per work unit, even at EOF.
-
-Use the [independent frames](../test/fixtures/bwt_rle) for the RAW tie,
-expanded packet body and periodic rotations. Cross-check the intermediate
-column against the standalone BWT and MTF operations. The isolated BWT
-interface, its transform views and the bzip2 writer are separate callers.
+The reader checks the primary row and packets directly on input pages.
+An invalid row reports `field::primary_row` at its first bit. Each control
+is checked against the remaining wire and column space before expanding
+at most 130 ranks. Only the final reverse walk produces plaintext. It
+advances at most 4096 rows per work unit, even at EOF. The
+[independent frames](../test/fixtures/bwt_rle) cover the RAW tie,
+expanded packet body and periodic rotations.

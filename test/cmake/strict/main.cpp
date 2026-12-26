@@ -1,6 +1,7 @@
 #include "../../support/archive_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
 #include "huffman_cases.hpp"
+#include "native_cases.hpp"
 #include "native_probes.hpp"
 #include "rle_cases.hpp"
 #include "stream_cases.hpp"
@@ -9,6 +10,7 @@
 #include <concepts>
 #include <cstddef>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
+#include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/errc.hpp>
@@ -61,6 +63,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexce
   if (codec == "lzss") { return test::check_archive_input<dacoexec::lzss::decoder>(bytes); }
   if (codec == "lz78") { return test::check_archive_input<dacoexec::lz78::decoder>(bytes); }
   if (codec == "lzw") { return test::check_archive_input<dacoexec::lzw::decoder>(bytes); }
+  if (codec == "bwt_rle") { return test::check_archive_input<dacoexec::bwt_rle::decoder>(bytes); }
   if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
   if (codec == "frame_parser") {
     return test::check_archive_input<dacoexec::huffman::decoder, 4 * test::schedule_limit>(bytes);

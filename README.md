@@ -123,7 +123,7 @@ Each frame starts with 256 literals and freezes at 4096 entries.
 DLW1 uses the same block limits as DRL1 and requires a DLW1 reader.
 
 For block sorting use `dacoexec::bwt_rle::compress` and
-`dacoexec::bwt_rle::decompress`. [DBR1](docs/bwt_rle.md) stores a four-byte
+`dacoexec::bwt_rle::decoder`. [DBR1](docs/bwt_rle.md) stores a four-byte
 primary row followed by RLE packets of move-to-front ranks from the BWT
 last column. Nine ASCII A bytes give `00 00 00 00 00 41 85 00` in hex.
 Each frame uses RAW on ties and checks the original bytes with CRC32.

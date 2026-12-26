@@ -28,12 +28,12 @@ template<class Decoder>
 void check_native_rejection(archive::bytes const &wire, rejected_archive expected, std::size_t cap = schedule_limit)
 {
   Decoder decoder;
-  archive::bytes scratch(schedule_limit);
+  archive::bytes scratch(Decoder::workspace_size(schedule_limit));
   constexpr std::byte untouched{ 0xa5 };
   archive::bytes output(expected.decoded_ + 1, untouched);
   auto want = output;
   std::ranges::copy(expected.prefix_, want.begin());
-  REQUIRE(decoder.reset({ .max_frame_size_ = scratch.size(), .max_output_bytes_ = cap }, scratch).has_value());
+  REQUIRE(decoder.reset({ .max_frame_size_ = schedule_limit, .max_output_bytes_ = cap }, scratch).has_value());
   auto const status = decoder.step(wire, true, output, 4 * schedule_limit);
   REQUIRE(status.error_if());
   CHECK(status.error_if()->code_ == expected.code_);

@@ -9,6 +9,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/bwt_rle/payload.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
@@ -103,7 +104,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check_ans(input, block_size);
   auto strict = []<class Decoder>(auto const &archive) {
     constexpr std::size_t limit = 4096;
-    std::vector<std::byte> scratch(limit);
+    std::vector<std::byte> scratch(Decoder::workspace_size(limit));
     std::vector<std::byte> output(limit);
     Decoder decoder;
     if (!decoder.reset({ limit, limit }, scratch).has_value()) { std::abort(); }
@@ -165,9 +166,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check(
     input,
     [=](auto source) { return dacoexec::bwt_rle::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) {
-      return dacoexec::bwt_rle::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::bwt_rle::decoder>(archive); },
     1U);
   check(
     input,
@@ -207,7 +206,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   }
   if (!input.empty()) {
     auto const body = dacoexec::detail::bwt_rle::encode_payload(input);
-    if (!std::ranges::equal(input, dacoexec::detail::bwt_rle::decode_payload(body, input.size()))) { std::abort(); }
+    if (!std::ranges::equal(
+          input, dacoexec::test::valid_body<dacoexec::detail::bwt_rle::packed_body>(body, input.size()))) {
+      std::abort();
+    }
   }
   auto const range = dacoexec::detail::ppm::encode_payload(input);
   if (!std::ranges::equal(input, dacoexec::detail::ppm::decode_payload(range, input.size()))) { std::abort(); }

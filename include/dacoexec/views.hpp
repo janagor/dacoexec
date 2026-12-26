@@ -153,14 +153,6 @@ namespace decode {
     };
   }
 
-  //! Verifies DBR1 frames before yielding their contents. Exhaust to check END and EOF.
-  [[nodiscard]] inline auto bwt_rle(::dacoexec::bwt_rle::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::bwt_rle::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   //! Verifies DPP1 frames before yielding their contents. Exhaust to check END and EOF.
   [[nodiscard]] inline auto ppm(::dacoexec::ppm::decode_options options = {})
   {

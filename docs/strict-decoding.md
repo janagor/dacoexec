@@ -124,10 +124,16 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/lzss_decoder.hpp>`](lzss.md) | `lzss::decoder_revision == 1` | Each DSS1 frame |
 | [`<dacoexec/lz78_decoder.hpp>`](lz78.md) | `lz78::decoder_revision == 1` | Each D781 frame |
 | [`<dacoexec/lzw_decoder.hpp>`](lzw.md) | `lzw::decoder_revision == 1` | Each DLW1 frame |
+| [`<dacoexec/bwt_rle_decoder.hpp>`](bwt_rle.md) | `bwt_rle::decoder_revision == 1` | Each DBR1 frame |
 | [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
 | [`<dacoexec/gzip_decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
+
+Native archive decoders provide `decoder::workspace_size(max_frame_size)`.
+An invalid limit returns zero. Reset checks the frame limit independently
+of scratch size. DBR1 needs six times the frame limit, including its
+last column and unaligned occurrence indices.
 
 A package reporting version 0.0.2 can predate these declarations. Require
 the selected revision and compile real calls with the same options as the

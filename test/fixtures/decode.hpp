@@ -11,7 +11,7 @@ template<class Decoder>
 auto decode_fixture(std::span<std::byte const> wire, std::span<std::byte const> expected) -> bool
 {
   auto const size = std::max(std::size_t{ 1 }, expected.size());
-  std::vector<std::byte> scratch(size);
+  std::vector<std::byte> scratch(Decoder::workspace_size(size));
   std::vector<std::byte> output(expected.size());
   Decoder decoder;
   if (!decoder.reset({ size, expected.size() }, scratch).has_value()) { return false; }

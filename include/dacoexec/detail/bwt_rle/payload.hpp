@@ -21,19 +21,6 @@ namespace dacoexec::detail::bwt_rle {
   return rle::encode_prefixed_packets(block.last_column_, support::write_u32_le(block.primary_index_));
 }
 
-// The native reader bounds both sizes before entering this function.
-[[nodiscard]] inline auto decode_payload(std::span<std::byte const> input, std::size_t size) -> std::vector<std::byte>
-{
-  constexpr auto row_size = sizeof(std::uint32_t);
-  if (input.size() < row_size) { throw exception(errc::invalid_payload, "Missing DBR1 primary row"); }
-  auto const row = support::read_u32_le(input.first<row_size>());
-  if (row >= size) { throw exception(errc::invalid_payload, "DBR1 primary row out of range"); }
-
-  auto column = rle::decode_packets(input.subspan(row_size), size);
-  mtf::list symbols;
-  for (auto &rank : column) { rank = symbols.decode(rank); }
-  return bwt::inverse(column, row);
-}
 }// namespace dacoexec::detail::bwt_rle
 
 #endif// DACOEXEC_BWT_RLE_PAYLOAD_HPP
