@@ -144,5 +144,13 @@
     "pattern": "literal_ = \\(literal_ << 1U\\) \\| bit;",
     "replacement": "literal_ = (literal_ << 1U) | (bit ^ 1U);",
     "assertion": 90
+  },
+  {
+    "name": "DAH1 reverse FGK path",
+    "header": "detail/adaptive_huffman/pack.hpp",
+    "pattern": "writer\\.bit\\(path\\.at\\(start\\+\\+\\)\\)",
+    "replacement": "writer.bit(!path.at(start++))",
+    "probe": "encoder",
+    "assertion": 100
   }
 ]

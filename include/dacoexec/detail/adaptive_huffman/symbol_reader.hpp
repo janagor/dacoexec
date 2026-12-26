@@ -17,13 +17,13 @@ struct symbol
 
 struct symbol_reader
 {
-  tree model_{};
+  tree model_;
   tree::index number_ = tree::root;
   unsigned literal_ = 0;
   unsigned count_ = 0;
 
   // Position identifies the supplied bit, before advancing to the next.
-  auto next(unsigned bit, std::uint64_t position) noexcept -> result<symbol>
+  auto next(bool bit, std::uint64_t position) noexcept -> result<symbol>
   {
     using outcome = result<symbol>;
     std::byte value{};
@@ -47,7 +47,7 @@ struct symbol_reader
     }
     model_.observe(value);
     number_ = tree::root;
-    return outcome::success({ value, true });
+    return outcome::success({ .value_ = value, .complete_ = true });
   }
 };
 }// namespace dacoexec::detail::adaptive_huffman

@@ -13,6 +13,11 @@ frames. The [native limits](archive-formats.md#validation-and-publication)
 apply. The frame limit defaults to 16 MiB and the cumulative output
 limit to UINT64_MAX bytes.
 
+Use [native encoding](encoding.md) with `adaptive_huffman::encode` and
+`adaptive_huffman::encode_options` from `<dacoexec/adaptive_huffman.hpp>`.
+The default source block is 1 MiB. Verify `encode_status::complete`
+before committing callback output.
+
 ## Wire layout
 
 Use the [native envelope](archive-formats.md#envelope) with magic
@@ -57,19 +62,14 @@ the leader of a weight class in O(log 513) time. Subtree exchanges repair
 only the immediate child or symbol indexes. Encoding and decoding take
 O(N (H + 1) log 513 + P) time per frame, linear with this fixed alphabet.
 
-For block limit B and input length N, the encoder requests B bytes for
-staged input and N + 33 bytes for the candidate. It abandons the candidate
-once N whole bytes have been written. One symbol can add at most 256 path
-bits and eight literal bits before this check. RAW reuses the staged bytes.
-Decoding needs up to N bytes of caller-owned scratch for verified plaintext.
-No additional history or candidate buffers persist across frames.
+For block limit B and input length N, the encoder holds B bytes for input
+and up to B − 1 for the candidate. A field that cannot fit selects RAW,
+which borrows the staged input. The encoder also uses 256 booleans to
+reverse a path. Account for allocator overhead and caller storage separately.
 
-Both directions keep 513 nodes, 256 symbol indexes and the NYT index on
-the stack. Add fixed framing, iterator and bit I/O state, including
-stream view allocations. The encoder also uses
-256 booleans for path reversal. Budget actual vector capacities, allocator
-overhead, caller input and sink storage separately. Returning a vector
-also retains the entire result.
+The strict decoder keeps the model and cursor in its fixed object and
+borrows one frame of plaintext. Both operations use 513 nodes, 256 symbol
+indexes and the NYT index. Neither keeps history across frames.
 
 [Independent fixtures and update traces](../test/fixtures/adaptive_huffman/README.md)
 exercise this exact profile.

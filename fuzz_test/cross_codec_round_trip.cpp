@@ -138,7 +138,10 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
-    [=](auto source) -> auto { return dacoexec::adaptive_huffman::compress(source, { .block_size_ = block_size }); },
+    [=](auto source) -> auto {
+      return dacoexec::test::encode_schedules(
+        source, dacoexec::adaptive_huffman::encode_options{ .block_size_ = block_size });
+    },
     [&](auto const &archive) { return strict.template operator()<dacoexec::adaptive_huffman::decoder>(archive); },
     1U);
   check(

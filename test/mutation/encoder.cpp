@@ -1,3 +1,4 @@
+#include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/huffman.hpp>
 // Native encoder decisions and wire bytes for targeted single-site mutations.
 #include "../fixtures/encode.hpp"
@@ -68,6 +69,41 @@ try {
   if (!encode_fixture(singleton, wire, dacoexec::huffman::encode_options{}).has_value() || wire.size() <= first_tag
       || wire.at(first_tag) != std::byte{}) {
     return tie_failure;
+  }
+  {
+    // Independent DAH1 repeat frame, including a zero-filled END.
+    constexpr int incorrect_adaptive_huffman = 100;
+    constexpr std::array<unsigned char, 36> expected{ 0x44,
+      0x41,
+      0x48,
+      0x31,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x06,
+      0x00,
+      0x00,
+      0x00,
+      0x02,
+      0x00,
+      0x00,
+      0x00,
+      0x7e,
+      0xde,
+      0x1c,
+      0xaa,
+      0x41,
+      0xf8,
+      0xff };
+    std::array<std::byte, 6> plain{};
+    plain.fill(repeat);
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::adaptive_huffman::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_adaptive_huffman;
+    }
   }
   return 0;
 } catch (...) {

@@ -41,7 +41,7 @@ struct packed_body
         }
         break;
       }
-      auto const symbol = reader_.next((bits >> (left - 1U)) & 1U, position++);
+      auto const symbol = reader_.next(((bits >> (left - 1U)) & 1U) != 0, position++);
       if (auto const *error = symbol.error_if()) { return result<void>::fail(*error); }
       if (symbol.value_if()->complete_) { scratch.subspan(frame.produced_++).front() = symbol.value_if()->value_; }
     }

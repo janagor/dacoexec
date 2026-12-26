@@ -34,7 +34,7 @@ inline auto pack_symbol(tree &model, std::byte value, codec::packed_output &writ
 inline auto pack(std::span<std::byte const> input, std::span<std::byte> destination) noexcept -> std::size_t
 {
   tree model;
-  codec::packed_output writer{ destination };
+  codec::packed_output writer{ .storage_ = destination };
   for (auto value : input) {
     if (!pack_symbol(model, value, writer)) { return 0; }
   }

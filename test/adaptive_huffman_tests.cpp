@@ -2,28 +2,28 @@
 #include "cmake/strict/native_probes.hpp"
 #include "support/archive_cases.hpp"
 #include "support/archive_schedules.hpp"
+#include "support/encode_cases.hpp"
 #include "support/host_io.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
-#include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/adaptive_huffman/pack.hpp>
-#include <dacoexec/detail/adaptive_huffman/payload.hpp>
 #include <dacoexec/detail/adaptive_huffman/symbol_reader.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
-#include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/detail/codec/packed_output.hpp>
-#include <dacoexec/huffman.hpp>
+#include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/errc.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
-#include <ranges>
 #include <span>
 #include <string>
 #include <utility>
@@ -95,8 +95,10 @@ constexpr std::byte zero{};
 TEST_CASE("DAH1 packs pre-update paths MSB first and rejects invalid padding and NYT literals", "[adaptive-huffman]")
 {
   bytes const run(6, letter);
-  CHECK(fgk::encode_payload(run) == bytes{ letter, std::byte{ 0xf8 } });
-  CHECK(dacoexec::test::valid_body<fgk::packed_body>(fgk::encode_payload(run), run.size()) == run);
+  bytes packed(run.size());
+  packed.resize(fgk::pack(run, packed));
+  CHECK(packed == bytes{ letter, std::byte{ 0xf8 } });
+  CHECK(dacoexec::test::valid_body<fgk::packed_body>(packed, run.size()) == run);
   auto const reject = [](bytes const &body, std::size_t count) -> void {
     CHECK(dacoexec::test::invalid_body<fgk::packed_body>(body, count));
   };
@@ -115,13 +117,13 @@ TEST_CASE("FGK handles all byte values and closes NYT when the alphabet is exhau
 {
   tree model;
   bytes plain;
-  bytes packed;
-  dacoexec::bit_writer writer(std::back_inserter(packed));
+  bytes packed(static_cast<std::size_t>(tree::alphabet) * tree::alphabet);
+  dacoexec::detail::codec::packed_output writer{ .storage_ = packed };
   for (unsigned i = 0; i < tree::alphabet; ++i) {
     plain.push_back(static_cast<std::byte>(i));
-    fgk::write_symbol(model, plain.back(), writer);
+    REQUIRE(fgk::pack_symbol(model, plain.back(), writer));
   }
-  static_cast<void>(writer.finish());
+  packed.resize(writer.written_);
   CHECK(dacoexec::test::valid_body<fgk::packed_body>(packed, plain.size()) == plain);
   // Feed the exhausted tree's actual NYT path without updating it.
   std::vector<bool> reversed;
@@ -130,7 +132,7 @@ TEST_CASE("FGK handles all byte values and closes NYT when the alphabet is exhau
   }
   fgk::symbol_reader exhausted{ .model_ = model };
   for (std::size_t i = 0; i != reversed.size(); ++i) {
-    auto const step = exhausted.next(static_cast<unsigned>(reversed.at(reversed.size() - i - 1)), i);
+    auto const step = exhausted.next(reversed.at(reversed.size() - i - 1), i);
     if (i + 1 == reversed.size()) {
       REQUIRE(step.error_if());
       CHECK(step.error_if()->code_ == dacoexec::errc::invalid_payload);
@@ -159,10 +161,12 @@ constexpr std::size_t sample_size = 6;
 
 TEST_CASE("DAH1 follows the archive contract", "[adaptive-huffman][archive]")
 {
-  dacoexec::test::check_native_contract<adaptive::decoder>({ .empty_ = fixture("empty.dah"),
+  contract::known_archives const known{ .empty_ = fixture("empty.dah"),
     .raw_ = fixture("raw.dah"),
     .compressed_ = fixture("repeat.dah"),
-    .plain_ = bytes(sample_size, letter) });
+    .plain_ = bytes(sample_size, letter) };
+  dacoexec::test::check_native_contract<adaptive::decoder>(known);
+  dacoexec::test::check_native_writer<adaptive::decoder, adaptive::encode_options>(known);
 }
 
 TEST_CASE("DAH1 resets history at full block boundaries", "[adaptive-huffman][archive]")
@@ -170,7 +174,7 @@ TEST_CASE("DAH1 resets history at full block boundaries", "[adaptive-huffman][ar
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, letter);
     contract::span_sink encoded;
-    auto const stats = adaptive::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, adaptive::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());
@@ -198,19 +202,23 @@ TEST_CASE("DAH1 emits RAW ties and verifies each frame before publication", "[ad
 {
   consuming_sink sink;
   bytes const tie(2, letter);
-  CHECK(fgk::encode_payload(tie).size() == tie.size());
-  CHECK(adaptive::compress(tie) == fixture("tie.dah"));
+  bytes raw(tie.size());
+  CHECK(fgk::pack(tie, raw) == tie.size());
+  CHECK(dacoexec::test::encode_bytes<adaptive::encode_options>(tie) == fixture("tie.dah"));
   bytes const plain(2 * sample_size, letter);
-  CHECK(adaptive::compress_stream(plain, sink, { .block_size_ = sample_size }).frames_ == 2);
+  CHECK(
+    dacoexec::test::encode_checked(plain, sink, adaptive::encode_options{ .block_size_ = sample_size }).frames_ == 2);
   auto const archive = std::move(sink.data_);
   sink.data_.clear();
-  auto const decoded = dacoexec::test::read_archive<adaptive::decoder>(archive, sink, { sample_size });
+  auto const decoded =
+    dacoexec::test::read_archive<adaptive::decoder>(archive, sink, { .max_frame_size_ = sample_size });
   REQUIRE(decoded.has_value());
   CHECK(decoded.value_if()->frames_ == 2);
   CHECK(sink.data_ == plain);
   sink.data_.clear();
   auto const duplicate = fixture("duplicate.dah");
-  auto const damaged = dacoexec::test::read_archive<adaptive::decoder>(duplicate, sink, { sample_size });
+  auto const damaged =
+    dacoexec::test::read_archive<adaptive::decoder>(duplicate, sink, { .max_frame_size_ = sample_size });
   REQUIRE(damaged.error_if());
   CHECK(damaged.error_if()->code_ == dacoexec::errc::invalid_payload);
   CHECK(sink.data_ == bytes(sample_size, letter));
@@ -248,7 +256,7 @@ TEST_CASE("DAH1 matches independent paths, orders and weights after each symbol"
     }
   }
   CHECK(trace.eof());
-  CHECK(adaptive::compress(plain) == fixture("mixed.dah"));
+  CHECK(dacoexec::test::encode_bytes<adaptive::encode_options>(plain) == fixture("mixed.dah"));
   CHECK(dacoexec::test::valid_archive<adaptive::decoder>(fixture("mixed.dah")) == plain);
 }
 
@@ -261,7 +269,7 @@ TEST_CASE("FGK bit transitions follow the independent trace and reject repeated 
   bytes actual;
   std::uint64_t position = 0;
   for (auto value : payload) {
-    for (unsigned left = fgk::literal_bits; left != 0; --left) {
+    for (unsigned left = dacoexec::detail::support::bits_per_byte; left != 0; --left) {
       auto const step = reader.next((std::to_integer<unsigned>(value) >> (left - 1)) & 1U, position++);
       REQUIRE(step.has_value());
       if (step.value_if()->complete_) {
@@ -273,10 +281,12 @@ TEST_CASE("FGK bit transitions follow the independent trace and reject repeated 
   }
   CHECK(actual == dacoexec::test::valid_archive<adaptive::decoder>(archive));
   fgk::symbol_reader duplicate;
-  for (unsigned bit = 0; bit != 2 * fgk::literal_bits; ++bit) { REQUIRE(duplicate.next(0, bit).has_value()); }
-  auto const rejected = duplicate.next(0, 2 * fgk::literal_bits);
+  for (unsigned bit = 0; bit != 2 * dacoexec::detail::support::bits_per_byte; ++bit) {
+    REQUIRE(duplicate.next(0, bit).has_value());
+  }
+  auto const rejected = duplicate.next(false, std::uint64_t{ 2 } * dacoexec::detail::support::bits_per_byte);
   REQUIRE(rejected.error_if());
-  CHECK(rejected.error_if()->bit_offset_ == fgk::literal_bits + 1);
+  CHECK(rejected.error_if()->bit_offset_ == dacoexec::detail::support::bits_per_byte + 1);
 }
 
 TEST_CASE("DAH1 checked driver agrees with independent archives across fragmented input", "[adaptive-huffman]")
@@ -285,12 +295,15 @@ TEST_CASE("DAH1 checked driver agrees with independent archives across fragmente
   CHECK(dacoexec::test::native_checks() == 0);
   for (auto const *name : { "empty.dah", "raw.dah", "repeat.dah", "mixed.dah", "tie.dah" }) {
     auto const wire = fixture(name);
-    CHECK(adaptive::compress(dacoexec::test::valid_archive<decoder>(wire, { contract::default_block })) == wire);
+    CHECK(dacoexec::test::encode_bytes<adaptive::encode_options>(
+            dacoexec::test::valid_archive<decoder>(wire, { .max_frame_size_ = contract::default_block }))
+          == wire);
     REQUIRE(dacoexec::test::check_archive_input<decoder>(wire));
   }
   for (auto const *name : { "padding.dah", "duplicate.dah" }) {
     auto const wire = fixture(name);
-    CHECK(dacoexec::test::archive_error<decoder>(wire, { contract::default_block }) == dacoexec::errc::invalid_payload);
+    CHECK(dacoexec::test::archive_error<decoder>(wire, { .max_frame_size_ = contract::default_block })
+          == dacoexec::errc::invalid_payload);
     REQUIRE(dacoexec::test::check_archive_input<decoder>(wire));
   }
   CHECK(dacoexec::test::valid_body<fgk::packed_body>(bytes{ letter, std::byte{ 0xf8 } }, sample_size)
@@ -305,7 +318,7 @@ TEST_CASE("Bounded MSB fields respect the final bit and leave no stale padding",
   constexpr unsigned words = 1U << width;
   for (unsigned value = 0; value != words; ++value) {
     std::array<std::byte, octets> output{ std::byte{ 1 }, std::byte{ 1 }, std::byte{ 1 } };
-    packed_output writer{ output };
+    packed_output writer{ .storage_ = output };
     REQUIRE(writer.field<width>(value));
     CHECK(writer.written_ == 2);
     CHECK(output.front() == static_cast<std::byte>(value >> 4U));
@@ -319,15 +332,17 @@ TEST_CASE("Bounded MSB fields respect the final bit and leave no stale padding",
 
 TEST_CASE("DAH1 bounded candidate and serializer match the independent FGK archives", "[adaptive-huffman]")
 {
-  using namespace dacoexec::test;
+  using dacoexec::test::valid_archive;
+  using dacoexec::test::page_source;
+  using dacoexec::test::bounded_sink;
   for (auto const *name : { "empty.dah", "raw.dah", "repeat.dah", "mixed.dah", "tie.dah" }) {
     auto const expected = fixture(name);
-    auto const plain = valid_archive<adaptive::decoder>(expected, { contract::default_block });
+    auto const plain = valid_archive<adaptive::decoder>(expected, { .max_frame_size_ = contract::default_block });
     page_source source{ .remaining_ = plain };
     bytes output(expected.size());
     bounded_sink sink{ .storage_ = output };
-    auto const status = dacoexec::detail::codec::encode_archive<fgk::candidate, fgk::signature>(
-      source, sink, dacoexec::huffman::encode_options{ .block_size_ = contract::default_block }, {});
+    auto const status =
+      adaptive::encode(source, sink, adaptive::encode_options{ .block_size_ = contract::default_block }, {});
     REQUIRE(status.has_value());
     CHECK(status.value_if()->output_bytes_ == output.size());
     CHECK(output == expected);

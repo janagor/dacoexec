@@ -20,6 +20,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/huffman.hpp>` | [Native DHF1 encoding](docs/encoding.md) |
 | `<dacoexec/huffman_decoder.hpp>` | [Verified DHF1 decoding](docs/dhf1.md) |
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
+| `<dacoexec/adaptive_huffman_decoder.hpp>` | [Verified DAH1 decoding](docs/adaptive_huffman.md) |
 | `<dacoexec/ans.hpp>` | ANS archive compression and decompression |
 | `<dacoexec/arithmetic.hpp>` | Static/adaptive range and fixed/context binary arithmetic archives |
 | `<dacoexec/encoder.hpp>` | [Native source, sink and completion contracts](docs/encoding.md) |
@@ -83,6 +84,8 @@ write complete archives, including empty archives, and estimate models
 automatically. Custom ANS probability distributions are not currently public.
 Huffman uses DHF1, adaptive Huffman uses DAH1, ANS uses DAN1, and arithmetic uses DAC1. Existing archive bytes and checksum validation
 are preserved. Decompression requires the matching codec.
+
+For DAH1 use `adaptive_huffman::encode` and the [verified decoder](docs/adaptive_huffman.md).
 
 For DHF1 use `huffman::encode` and the [verified decoder](docs/dhf1.md#library-usage).
 

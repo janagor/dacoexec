@@ -35,8 +35,12 @@ int main()
   // Verify these APIs through the umbrella header.
   // NOLINTBEGIN(misc-include-cleaner)
   if (dacoexec::lzss::decompress(dacoexec::lzss::compress(input)) != input) { return 1; }
-  if (!decode_fixture<dacoexec::adaptive_huffman::decoder>(dacoexec::adaptive_huffman::compress(input), input)) {
-    return 1;
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::adaptive_huffman::encode_options{}).has_value()
+        || !decode_fixture<dacoexec::adaptive_huffman::decoder>(wire, input)) {
+      return 1;
+    }
   }
   if (dacoexec::lzf::decompress(dacoexec::lzf::compress(input), input.size()) != input) { return 1; }
   if (dacoexec::lz4::decompress(dacoexec::lz4::compress(input)) != input) { return 1; }

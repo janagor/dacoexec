@@ -1,68 +1,34 @@
-//! \file
-//! Complete DAH1 adaptive Huffman archives over ordinary byte ranges; internal blocks never cross this interface.
-
+//! Native DAH1 encoding and verified incremental decoding.
 #ifndef DACOEXEC_ADAPTIVE_HUFFMAN_HPP
 #define DACOEXEC_ADAPTIVE_HUFFMAN_HPP
-
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/adaptive_huffman_decoder.hpp>// IWYU pragma: export
-#include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
-#include <dacoexec/detail/codec/stream.hpp>
-#include <dacoexec/detail/concepts.hpp>
-#include <dacoexec/detail/facade_sink.hpp>
-#include <iterator>
-#include <ostream>
-#include <ranges>
-#include <span>
-#include <type_traits>
-#include <utility>
-#include <vector>
+#include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
+#include <dacoexec/detail/adaptive_huffman/pack.hpp>
+#include <dacoexec/detail/codec/output_frame.hpp>
+#include <dacoexec/encoder.hpp>// IWYU pragma: export
+#include <dacoexec/result.hpp>
+#include <limits>
+#include <stop_token>
 
 namespace dacoexec::adaptive_huffman {
-//! Maximum source bytes staged per frame. Valid block sizes are 1 through 16 MiB.
-struct stream_options
+struct encode_options
 {
-  std::size_t block_size_ = ::dacoexec::detail::adaptive_huffman::stream_format::default_block_size;
+  std::size_t block_size_ = 1024U * 1024U;
+  std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
+  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };
 
-//! Successful operation counts; archive byte counts include headers and checksums.
-struct stream_statistics
+//! Borrow both callbacks until completion. Only encode_status::complete
+//! certifies the output. See docs/encoding.md for limits and cancellation.
+template<encode_source Source, encode_sink Sink>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
+[[nodiscard]] auto encode(Source &&source, Sink &&sink, encode_options options = {}, std::stop_token const &stop = {})
+  -> result<encode_statistics>
 {
-  std::uint64_t input_bytes_ = 0;
-  std::uint64_t output_bytes_ = 0;
-  std::uint64_t frames_ = 0;
-};
-
-//! One-pass compression. Destination is an output iterator, ostream, or object with void write(span<const byte>).
-//! Input may contain byte, char, signed/unsigned char, or char8_t values, including single-pass ranges.
-//! Memory is bounded by the block size. Source and destination failures propagate; accepted writes remain.
-template<std::ranges::viewable_range R, class Destination>
-  requires ::dacoexec::detail::byte_input_range<std::views::all_t<R>>
-    && (std::derived_from<std::remove_reference_t<Destination>, std::ostream>
-    || std::output_iterator<std::remove_cvref_t<Destination>, std::byte>
-    || requires(Destination &sink, std::span<std::byte const> bytes) { { sink.write(bytes) } -> std::same_as<void>; })
-[[nodiscard]] auto compress_stream(R &&source, Destination &&destination, stream_options options = {})
-  -> stream_statistics
-{
-  auto statistics = ::dacoexec::detail::with_byte_sink(std::forward<Destination>(destination), [&](auto &sink) -> auto {
-    return ::dacoexec::detail::codec::compress_stream<::dacoexec::detail::adaptive_huffman::stream_format>(
-      std::forward<R>(source), sink, { .block_size_ = options.block_size_ });
-  });
-  return { statistics.input_bytes_, statistics.output_bytes_, statistics.frames_ };
+  return detail::codec::encode_archive<detail::adaptive_huffman::candidate, detail::adaptive_huffman::signature>(
+    source, sink, options, stop);
 }
-
-//! Returns a complete archive. Empty input produces a valid empty archive.
-template<std::ranges::viewable_range R>
-  requires ::dacoexec::detail::byte_input_range<std::views::all_t<R>>
-[[nodiscard]] auto compress(R &&source, stream_options options = {}) -> std::vector<std::byte>
-{
-  std::vector<std::byte> result;
-  static_cast<void>(compress_stream(std::forward<R>(source), std::back_inserter(result), options));
-  return result;
-}
-
 }// namespace dacoexec::adaptive_huffman
-
-#endif// DACOEXEC_ADAPTIVE_HUFFMAN_HPP
+#endif

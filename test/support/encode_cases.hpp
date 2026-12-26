@@ -21,8 +21,9 @@ auto write_stream(Source &&source, Destination &&destination, Options options) -
   client::encode_reader reader(source);
   return detail::with_byte_sink(std::forward<Destination>(destination), [&](auto &sink) -> result<encode_statistics> {
     auto output = [&](std::span<std::byte const> bytes) -> write_result {
+      auto const offered = bytes.size();
       sink.write(bytes);
-      return write_result{ .accepted_ = bytes.size() };
+      return write_result{ .accepted_ = offered };
     };
     return encode(reader, output, options);
   });
