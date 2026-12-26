@@ -165,6 +165,9 @@ TEST_CASE("All Simple-8b selectors match InfluxDB numeric words before serializa
     CHECK(remaining.empty());
     auto const wire = reference_pack({ expected }, 64);
     CHECK(packing::encode_simple8b(values) == wire);
+    words restored(count);
+    REQUIRE(dacoexec::detail::packing::read_groups(wire, restored).has_value());
+    CHECK(restored == values);
     CHECK(packing::decode_simple8b(wire, count) == values);
   }
   words mixed(360, 1);
@@ -185,6 +188,10 @@ TEST_CASE("Simple-8b checks counts, implicit runs, field range and unused bits",
     CHECK_THROWS_MATCHES(
       packing::decode_simple8b(std::span(wire).first(cut), 240), exception, error_is(errc::truncated_input));
   }
+  words small(239);
+  auto const extra = dacoexec::detail::packing::read_groups(wire, small);
+  REQUIRE(extra.error_if());
+  CHECK(*extra.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::selector, 60 });
   CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 239), exception, error_is(errc::invalid_payload));
   CHECK_THROWS_MATCHES(packing::decode_simple8b(wire, 241), exception, error_is(errc::truncated_input));
   CHECK_THROWS_MATCHES(

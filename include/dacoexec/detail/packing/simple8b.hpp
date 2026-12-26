@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <dacoexec/detail/packing/fixed.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
+#include <span>
 #include <vector>
 
 namespace dacoexec::detail::packing {
@@ -93,6 +95,40 @@ inline constexpr std::array<group, 16> selectors{ { { .count_ = 240, .width_ = 0
   }
   if (output.size() != count) { throw exception(errc::truncated_input); }
   return output;
+}
+
+[[nodiscard]] inline auto read_groups(bytes input, std::span<std::uint64_t> output) noexcept -> result<void>
+{
+  auto const end = input.size();
+  auto const truncated = result<void>::fail({ errc::truncated_input, field::body, bit_index(end) });
+  if (end % sizeof(std::uint64_t) != 0) { return truncated; }
+  auto const extent = end / sizeof(std::uint64_t);
+  if (extent > output.size()) {
+    return result<void>::fail(
+      { errc::invalid_payload, field::end_of_stream, bit_index(output.size() * sizeof(std::uint64_t)) });
+  }
+  if (!output.empty() && extent <= (output.size() - 1) / selectors.front().count_) { return truncated; }
+  while (!input.empty()) {
+    auto const start = bit_index(end - input.size());
+    auto const word = read_word(input);
+    auto const layout = std::span(selectors).subspan(static_cast<std::uint8_t>(word >> payload_bits)).front();
+    if (layout.count_ > output.size()) {
+      return result<void>::fail({ errc::invalid_payload, field::selector, start + payload_bits });
+    }
+    auto payload = word & ((std::uint64_t{ 1 } << payload_bits) - 1);
+    auto const mask = (std::uint64_t{ 1 } << layout.width_) - 1;
+    for (auto &value : output.first(layout.count_)) {
+      value = layout.width_ == 0 ? 1 : payload & mask;
+      payload >>= layout.width_;
+    }
+    if (payload != 0) {
+      return result<void>::fail({ errc::invalid_payload, field::padding, start + (layout.count_ * layout.width_) });
+    }
+    output = output.subspan(layout.count_);
+    input = input.subspan(sizeof(word));
+  }
+  if (!output.empty()) { return truncated; }
+  return result<void>::success();
 }
 }// namespace dacoexec::detail::packing
 #endif
