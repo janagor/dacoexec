@@ -198,11 +198,14 @@ concept unsigned_integer_range = std::ranges::input_range<R> && std::unsigned_in
                                  && (std::numeric_limits<std::ranges::range_value_t<R>>::digits <= integer_bits);
 
 template<bit_output Writer, unsigned_integer_range R, class Encode>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow temporary ranges while acquiring both endpoints.
 constexpr auto write_sequence(Writer &writer, R &&input, Encode encode) -> result<void>
 {
-  for (auto &&item : std::forward<R>(input)) {
-    using value = std::ranges::range_value_t<R>;
-    auto const word = static_cast<value>(std::forward<decltype(item)>(item));
+  using value = std::ranges::range_value_t<R>;
+  auto cursor = std::ranges::begin(input);
+  auto const last = std::ranges::end(input);
+  for (; cursor != last; ++cursor) {
+    auto const word = static_cast<value>(*cursor);
     auto const status = encode(writer, static_cast<std::uint64_t>(word));
     if (!status.has_value()) { return status; }
   }

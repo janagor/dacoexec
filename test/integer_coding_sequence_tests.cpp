@@ -47,6 +47,27 @@ struct single_pass_numbers
   static auto end() -> std::istream_iterator<std::uint64_t> { return {}; }
 };
 
+struct member_begin
+{
+  std::array<unsigned, 3> words_{ 1, 2, 3 };
+
+  [[nodiscard]] auto begin() const noexcept { return words_.begin(); }
+
+  friend auto end(member_begin const &source) noexcept { return source.words_.end(); }
+};
+
+struct member_end
+{
+  std::array<unsigned, 3> words_{ 1, 2, 3 };
+
+  friend auto begin(member_end const &source) noexcept { return source.words_.begin(); }
+
+  [[nodiscard]] auto end() const noexcept { return words_.end(); }
+};
+
+static_assert(std::ranges::input_range<member_begin>);
+static_assert(std::ranges::input_range<member_end>);
+
 struct proxy_cursor
 {
   using value_type = unsigned;
@@ -132,6 +153,21 @@ TEST_CASE("integer coding sequence helpers concatenate codecs without finalizing
     REQUIRE(decoded == positive_values);
   }
   REQUIRE(reader.remaining_bits() == 0U);
+}
+
+TEST_CASE("integer sequences accept mixed member and free endpoints", "[integer_coding][sequence]")
+{
+  auto const check = [](auto &source) -> void {
+    std::array<std::byte, 1> bytes{};
+    dacoexec::bit_writer writer{ std::span(bytes) };
+    REQUIRE(dacoexec::integer::write_gamma_sequence(writer, source).has_value());
+    CHECK(valid_integer(writer.finish()) == 1);
+    CHECK(bytes.front() == std::byte{ 0b10100110 });
+  };
+  member_begin first;
+  member_end second;
+  check(first);
+  check(second);
 }
 
 TEST_CASE("integer sequence writers convert temporary single-pass proxies", "[integer_coding][sequence]")

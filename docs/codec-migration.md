@@ -478,7 +478,8 @@ The MTF campaign also checks byte block boundaries. Integer fuzzing
 checks the permitted error codes per family. It exercises all seven
 counted sequence codecs with truncated input and short destinations,
 and checks the positive mapping at both ends of the unsigned range.
-Each compiler passed 122 focused tests after the single-pass proxy fix.
+Each compiler passed 123 focused tests, including temporary proxies and
+mixed member and free range endpoints.
 
 | Target | Seed | Executions | Peak RSS (MiB) |
 | --- | ---: | ---: | ---: |
@@ -494,7 +495,7 @@ Each compiler passed 122 focused tests after the single-pass proxy fix.
 | `packing_round_trip` | 1942005163 | 12785527 | 258 |
 | `timeseries_round_trip` | 1751207165 | 2686008 | 296 |
 | `timeseries_decoder` | 1739221181 | 21995680 | 265 |
-| `integer_round_trip` | 1921680817 | 1719534 | 258 |
+| `integer_round_trip` | 2330100767 | 2015264 | 258 |
 | `integer_decoder` | 1922235026 | 190048629 | 269 |
 
 ## Remaining work
