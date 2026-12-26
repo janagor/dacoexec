@@ -271,3 +271,8 @@ TEST_CASE("Checked Golomb emission matches exact bits and stops at capacity", "[
 {
   check_integer_encoding("110110", [](auto &writer) { return ic::write_golomb(writer, 13, 5); });
 }
+
+TEST_CASE("Checked Exp-Golomb emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("0010001", [](auto &writer) { return ic::write_exp_golomb(writer, 13, 2); });
+}

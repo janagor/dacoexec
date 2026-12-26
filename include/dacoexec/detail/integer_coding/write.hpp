@@ -114,5 +114,22 @@ constexpr auto write_golomb(Writer &out, std::uint64_t value, std::uint32_t divi
   return bit::write_low(out, bits, width);
 }
 
+template<bit_output Writer>
+constexpr auto write_exp_golomb(Writer &out, std::uint64_t value, unsigned order) -> result<void>
+{
+  if (order >= integer_bits) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  auto const quotient = value >> order;
+  if (quotient == UINT64_MAX) {
+    auto const zeros = bit::write_low(out, 0, integer_bits);
+    if (!zeros.has_value()) { return zeros; }
+    auto const one = out.write_bit(true);
+    if (!one.has_value()) { return one; }
+    return bit::write_low(out, 0, integer_bits);
+  }
+  auto const head = write_gamma(out, quotient + 1U);
+  if (!head.has_value()) { return head; }
+  return bit::write_low(out, value, order);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
