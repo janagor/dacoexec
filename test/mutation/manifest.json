@@ -272,5 +272,12 @@
     "replacement": "coder_ = entropy_coder::ppm_d",
     "assertion": 118,
     "probe": "encoder"
+  },
+  {
+    "name": "DFE1 alternating states",
+    "header": "detail/fse/input_frame.hpp",
+    "pattern": "frame\\.produced_\\ %\\ lanes",
+    "replacement": "(frame.produced_ + 1U) % lanes",
+    "assertion": 109
   }
 ]

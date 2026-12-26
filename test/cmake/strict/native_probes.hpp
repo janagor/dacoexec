@@ -5,6 +5,7 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range_decoder.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/lz77_decoder.hpp>
 #include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss_decoder.hpp>
@@ -173,6 +174,23 @@ inline auto native_checks() noexcept -> int
   }
   if (!check_bad_native<ppm3::decoder, 32>(ppm3_second, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
     return 113;
+  }
+  // Independent binary.dfe from test/fixtures/fse. The END fields are zero.
+  static_assert(fse::decoder_revision == 1);
+  // clang-format off
+  constexpr std::array<unsigned char, 48> fse_binary{
+    0x44, 0x46, 0x45, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x40, 0x00, 0x00,
+    0x00, 0x0e, 0x00, 0x00, 0x00, 0xcf, 0xbb, 0x16, 0xcf, 0x15, 0xe0, 0xff,
+    0x10, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xd5, 0x05, 0x00, 0x04, 0xff
+  };
+  // clang-format on
+  if (!check_native<fse::decoder, 64, true>(fse_binary)) { return 109; }
+  if (!check_bad_native<fse::decoder, 64>(
+        fse_binary, 21, 8, { errc::invalid_payload, field::normalized_counts, 168 }, 0)) {
+    return 114;
+  }
+  if (!check_bad_native<fse::decoder, 64>(fse_binary, 34, 0, { errc::invalid_payload, field::entropy_state, 272 }, 0)) {
+    return 114;
   }
   return 0;
 }

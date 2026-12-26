@@ -17,6 +17,7 @@
 #include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz4.hpp>
@@ -150,11 +151,8 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<context_range::encode_options, Source, WireSink>,
     archive_reader<context_range::decoder>{},
     context_range::encode_options{ .coder_ = context_range::entropy_coder::range1 });
-  visit("fse",
-    "DFE1",
-    fse::compress_stream<Source &, WireSink &>,
-    fse::decompress_stream<Archive &, PlainSink &>,
-    fse::stream_options{});
+  visit(
+    "fse", "DFE1", fse::compress_stream<Source &, WireSink &>, archive_reader<fse::decoder>{}, fse::stream_options{});
   visit("deflate",
     "",
     encode_checked<deflate::encode_options, Source, WireSink>,

@@ -135,14 +135,6 @@ namespace decode {
     };
   }
 
-  //! Verifies DFE1 frames before yielding their contents. Exhaust to check END and EOF.
-  [[nodiscard]] inline auto fse(::dacoexec::fse::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::fse::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   [[nodiscard]] constexpr auto gamma(std::uint64_t count) { return ::dacoexec::detail::views::decode::gamma(count); }
 
   [[nodiscard]] constexpr auto delta(std::uint64_t count) { return ::dacoexec::detail::views::decode::delta(count); }

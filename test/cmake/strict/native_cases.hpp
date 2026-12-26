@@ -1,4 +1,4 @@
-//! Strict one-frame vectors. The expected plaintext is a run of 'A'.
+//! Strict one-frame vectors. Plaintext is either a run of A or alternating 0,1.
 #ifndef DACOEXEC_TEST_STRICT_NATIVE_CASES_HPP
 #define DACOEXEC_TEST_STRICT_NATIVE_CASES_HPP
 #include <algorithm>
@@ -30,7 +30,7 @@ auto check_bad_native(std::array<unsigned char, size> wire,
          && progress.verified_bytes_ == 0 && progress.delivered_bytes_ == 0;
 }
 
-template<class Decoder, std::size_t count, std::size_t size>
+template<class Decoder, std::size_t count, bool binary = false, std::size_t size>
 auto check_native(std::array<unsigned char, size> wire) noexcept -> bool
 {
   constexpr std::size_t first_crc = 17;
@@ -77,10 +77,13 @@ auto check_native(std::array<unsigned char, size> wire) noexcept -> bool
     auto const status = decoder.step(input, true, output, quota);
     if (status.value_if() == nullptr) { return false; }
     if (*status.value_if() == step_status::done) {
+      for (std::size_t i = 0; i < count; ++i) {
+        auto const byte = binary ? static_cast<std::byte>(i % 2) : std::byte{ 'A' };
+        if (output.at(i) != byte) { return false; }
+      }
       auto const progress = decoder.progress();
       return progress.complete_ && progress.consumed_ == size && progress.written_ == count
-             && progress.verified_bytes_ == count && progress.frames_ == 1
-             && std::ranges::all_of(output, [](auto byte) { return byte == std::byte{ 'A' }; });
+             && progress.verified_bytes_ == count && progress.frames_ == 1;
     }
     if (*status.value_if() != step_status::yielded) { return false; }
     auto const stopped = decoder.cancel();

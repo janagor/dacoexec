@@ -136,7 +136,7 @@ The order-two model resets per frame. This project-specific variant uses
 the DRL1 block limits and requires a DPP1 reader.
 
 For Finite State Entropy use `dacoexec::fse::compress` and
-`dacoexec::fse::decompress`. [DFE1](docs/fse.md) stores a standalone FSE
+`dacoexec::fse::decoder`. [DFE1](docs/fse.md) stores a standalone FSE
 block in each compressed frame. The encoder uses table log 10 and two
 interleaved states. Singleton alphabets and ties use RAW. DFE1 uses the
 same block limits as DRL1 and requires a DFE1 reader.

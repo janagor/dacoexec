@@ -118,7 +118,7 @@ int main()
       return 1;
     }
   }
-  if (dacoexec::fse::decompress(dacoexec::fse::compress(input)) != input) { return 1; }
+  if (!decode_fixture<dacoexec::fse::decoder>(dacoexec::fse::compress(input), input)) { return 1; }
   {
     std::vector<std::byte> plain(input.size());
     dacoexec::deflate::decoder stream;

@@ -23,6 +23,7 @@
 #include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz77.hpp>
@@ -182,9 +183,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check(
     input,
     [=](auto source) { return dacoexec::fse::compress(source, { .block_size_ = block_size }); },
-    [](auto const &archive) {
-      return dacoexec::fse::decompress(archive, { .max_frame_size_ = 65536, .max_output_bytes_ = 65536 });
-    },
+    [&](auto const &archive) { return strict.template operator()<dacoexec::fse::decoder>(archive); },
     0U);
   // RAW fallback can hide errors in packets that are larger than their source.
   std::vector<std::byte> packets;
@@ -229,7 +228,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     std::abort();
   }
   auto const fse = dacoexec::detail::fse::encode_payload(input);
-  if (!fse.empty() && !std::ranges::equal(input, dacoexec::detail::fse::decode_payload(fse, input.size()))) {
+  if (!fse.empty()
+      && !std::ranges::equal(
+        input, dacoexec::test::valid_body<dacoexec::detail::fse::packed_body>(fse, input.size()))) {
     std::abort();
   }
   return 0;

@@ -19,7 +19,7 @@
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/deflate/encode.hpp>
-#include <dacoexec/detail/fse/archive_format.hpp>
+#include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/lz4/descriptor.hpp>
 #include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz78/input_frame.hpp>
@@ -32,6 +32,7 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/huffman.hpp>
@@ -357,7 +358,7 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const is_ppm = matches(dacoexec::detail::ppm::signature);
     auto const is_ppm3 = matches(dacoexec::detail::ppm3::signature);
     auto const is_context_range = matches(dacoexec::detail::context_range::signature);
-    auto const is_fse = matches(dacoexec::detail::fse::stream_format::archive_header_bytes);
+    auto const is_fse = matches(dacoexec::detail::fse::signature);
     if (is_lz77) {
       auto const status = read_archive.template operator()<dacoexec::lz77::decoder>();
       if (!status.has_value()) { return status; }
@@ -386,8 +387,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
       auto const status = read_archive.template operator()<dacoexec::context_range::decoder>();
       if (!status.has_value()) { return status; }
     } else if (is_fse) {
-      static_cast<void>(
-        dacoexec::fse::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+      auto const status = read_archive.template operator()<dacoexec::fse::decoder>();
+      if (!status.has_value()) { return status; }
     } else if (is_rle) {
       auto const status = read_archive.template operator()<dacoexec::rle::decoder>();
       if (!status.has_value()) { return status; }

@@ -81,14 +81,5 @@ inline void write_counts(std::vector<std::byte> &out, distribution const &freq)
   writer.finish();
 }
 
-[[nodiscard]] inline auto read_counts(std::span<std::byte const> &input) -> distribution
-{
-  distribution freq;
-  std::uint64_t position = 0;
-  auto const parsed = parse_counts(input, freq, position);
-  if (!parsed.has_value()) { invalid(); }
-  input = input.subspan(*parsed.value_if());
-  return freq;
-}
 }// namespace dacoexec::detail::fse
 #endif// DACOEXEC_FSE_COUNTS_HPP

@@ -18,6 +18,7 @@
 #include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz77.hpp>
@@ -123,7 +124,7 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     0x01U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ppm::decoder>(archive); });
   check(dacoexec::fse::compress(input, { .block_size_ = block_size }), 0x00U, [](auto const &archive) -> auto {
-    return dacoexec::fse::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::fse::decoder>(archive);
   });
   check(dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size }),
     0x01U,

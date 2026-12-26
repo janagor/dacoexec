@@ -4,18 +4,9 @@ Use DFE1 to exchange compressed frame bodies with the
 [pinned standalone FSE implementation](../test/fixtures/fse/README.md).
 The C++20 library itself has no dependency on that implementation.
 
-```cpp
-#include <dacoexec/fse.hpp>
-#include <string>
-
-int main()
-{
-  std::string const input = "ABABABABABABABABABABABABABABABAB";
-  auto const archive = dacoexec::fse::compress(input);
-  auto const restored = dacoexec::fse::decompress(archive);
-  return restored.size() == input.size() ? 0 : 1;
-}
-```
+Use `fse::decoder` from `<dacoexec/fse_decoder.hpp>` with
+[caller-owned scratch](strict-decoding.md). For a configured frame limit B
+allocate `fse::decoder::workspace_size(B)` bytes once before reset.
 
 ```sh
 dacoexec compress --algorithm fse --block-size 1048576 input.bin output.dfe
@@ -82,10 +73,7 @@ has N = 64, P = 14 and the following compressed body in hex.
 
 ## Streaming and limits
 
-`compress_stream` and `decompress_stream` report input and output bytes
-and frame count. The corresponding `views::encode::fse` and
-`views::decode::fse` adaptors share a single pass. Exhaust the decoded
-view to check END and EOF. The default block is 1 MiB. Both block size
+The default encoder block is 1 MiB. Both block size
 and frame limit range from 1 byte to 16 MiB. The decoder applies the
 frame limit to both N and P, then checks the remaining total output
 before decoding. The total defaults to UINT64_MAX. Zero allows only empty
@@ -104,10 +92,8 @@ and occurrence arrays. Each transition stores a byte, two unsigned values
 and a flag with platform padding. See the [memory accounting rules](archive-formats.md#sequential-working-memory)
 for vector capacities and caller-owned output.
 
-## Checked decoding design
+## Checked decoding
 
-The current vector, stream and view readers use exceptions from count
-parsing, table placement, reverse bit extraction and terminal lane checks.
 The reverse stream requires the end marker before reading either starting
 state. Use 2B bytes of caller workspace for a configured frame limit B.
 Stage at most P bytes in slices up to 4096, leaving N private bytes for

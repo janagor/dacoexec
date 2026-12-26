@@ -1,11 +1,11 @@
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/native_body.hpp"
+#include "support/native_contract.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
 #include <dacoexec/detail/fse/input_frame.hpp>
@@ -15,12 +15,13 @@
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <limits>
 #include <ranges>
 #include <span>
 #include <string>
@@ -45,31 +46,29 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
 {
   for (unsigned log = payload::min_log; log <= payload::max_log; ++log) {
     auto const block = fixture("log" + std::to_string(log) + ".body");
-    auto stream = std::span(block);
-    auto const freq = payload::read_counts(stream);
-    REQUIRE(freq.log_ == log);
+
     payload::distribution parsed;
     constexpr std::uint64_t origin = 1ULL << 54U;
     auto cursor = origin;
     auto const count = payload::parse_counts(block, parsed, cursor);
     REQUIRE(count.value_if());
-    CHECK(parsed.counts_ == freq.counts_);
+    auto const &freq = parsed;
+    REQUIRE(freq.log_ == log);
     CHECK(cursor == origin + payload::octet * (*count.value_if()));
     bytes header;
     payload::write_counts(header, freq);
-    CHECK(header.size() + stream.size() == block.size());
+    CHECK(header.size() == *count.value_if());
     CHECK(std::ranges::equal(header, std::span(block).first(header.size())));
-    auto const symbols = payload::spread(freq);
+    bytes symbols(freq.size());
+    REQUIRE(payload::spread_into(freq, symbols, origin).has_value());
     payload::transitions bounded;
     REQUIRE(bounded.build(freq, origin).has_value());
-    auto const reference = payload::decoder_table(freq);
-    for (std::size_t i = 0; i < reference.size(); ++i) {
-      auto const expected = reference.at(i);
+    for (std::size_t i = 0; i < symbols.size(); ++i) {
       auto const active = bounded.rows_.at(i);
-      CHECK(active.base_ == expected.base_);
-      CHECK(active.bits_ == expected.bits_);
-      CHECK(active.symbol_ == expected.symbol_);
-      CHECK(active.initial_ == expected.initial_);
+      CHECK(active.base_ + (1U << active.bits_) <= symbols.size());
+      CHECK(active.symbol_ == symbols.at(i));
+      CHECK(active.initial_
+            == (std::ranges::find(symbols, symbols.at(i)) == symbols.begin() + static_cast<std::ptrdiff_t>(i)));
     }
     bytes short_table(freq.size() - 1);
     auto const refused = payload::spread_into(freq, short_table, origin);
@@ -89,9 +88,6 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
       CHECK(*incomplete.error_if()
             == dacoexec::failure{
               dacoexec::errc::invalid_payload, dacoexec::field::normalized_counts, origin + payload::octet * end });
-      CHECK_THROWS_MATCHES(payload::read_counts(short_input),
-        dacoexec::exception,
-        dacoexec::test::error_is(dacoexec::errc::invalid_payload));
     }
   }
 }
@@ -108,18 +104,19 @@ TEST_CASE("FSE rejects unsupported logs, zero-run overflow, bad sums and singlet
   overflow.at(1) = continuation;
   for (auto const &bad : { bytes{ unsupported }, overflow }) {
     auto input = std::span(bad);
-    CHECK_THROWS_MATCHES(
-      payload::read_counts(input), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    payload::distribution freq;
+    std::uint64_t cursor = 0;
+    auto const parsed = payload::parse_counts(input, freq, cursor);
+    REQUIRE(parsed.error_if());
+    CHECK(parsed.error_if()->code_ == dacoexec::errc::invalid_payload);
   }
   constexpr int size = 1U << payload::min_log;
   for (auto count : { -2, 0, 2, size }) {
     payload::distribution const freq{ .log_ = payload::min_log, .counts_ = { size - 1, count } };
-    CHECK_THROWS_MATCHES(
-      payload::spread(freq), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    CHECK_FALSE(payload::spread_into(freq, {}, 0).has_value());
   }
   payload::distribution const single{ .log_ = payload::min_log, .counts_ = { size } };
-  CHECK_THROWS_MATCHES(
-    payload::spread(single), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+  CHECK_FALSE(payload::spread_into(single, {}, 0).has_value());
 }
 
 namespace {
@@ -153,12 +150,7 @@ auto sample(unsigned log) -> bytes
 }
 
 void reject(bytes const &body, std::size_t size = sample_size)
-{
-  CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size));
-  CHECK_THROWS_MATCHES(payload::decode_payload(body, size),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_payload));
-}
+{ CHECK(dacoexec::test::invalid_body<payload::packed_body>(body, size)); }
 }// namespace
 
 TEST_CASE("FSE accepts odd and even standalone blocks across all logs", "[fse]")
@@ -167,8 +159,7 @@ TEST_CASE("FSE accepts odd and even standalone blocks across all logs", "[fse]")
     auto const plain = sample(log);
     auto const body = fixture("log" + std::to_string(log) + ".body");
     CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
-    CHECK(payload::decode_payload(body, plain.size()) == plain);
-    CHECK(payload::decode_payload(payload::encode_payload(plain), plain.size()) == plain);
+    CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), plain.size()) == plain);
     reject(body, plain.size() - 1);
     reject(body, plain.size() + 1);
   }
@@ -178,16 +169,17 @@ TEST_CASE("FSE accepts odd and even standalone blocks across all logs", "[fse]")
   for (std::size_t size = 3; size < sample_size; ++size) {
     auto const plain = binary(size);
     CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), size) == plain);
-    CHECK(payload::decode_payload(payload::encode_payload(plain), size) == plain);
   }
 }
 
 TEST_CASE("FSE requires two complete states, their initial rows and exact exhaustion", "[fse]")
 {
   auto const body = payload::encode_payload(binary());
-  auto stream = std::span(body);
-  static_cast<void>(payload::read_counts(stream));
-  auto const header = body.size() - stream.size();
+  payload::distribution freq;
+  std::uint64_t cursor = 0;
+  auto const parsed = payload::parse_counts(body, freq, cursor);
+  REQUIRE(parsed.value_if());
+  auto const header = *parsed.value_if();
   auto bad = body;
   bad.back() = std::byte{};
   reject(bad);
@@ -223,17 +215,16 @@ TEST_CASE("DFE1 uses RAW for singletons, ties and incompressible data", "[fse][a
   for (auto const &plain : { bytes(sample_size, std::byte{ 1 }), binary(tie), all }) {
     auto const wire = fse::compress(plain);
     CHECK(wire.at(contract::archive_header) == std::byte{});
-    CHECK(fse::decompress(wire) == plain);
+    CHECK(dacoexec::test::valid_archive<fse::decoder>(wire) == plain);
   }
   auto const larger = fixture("expanded.dfe");
-  CHECK(fse::decompress(larger) == binary(4));
-  CHECK_THROWS_MATCHES(fse::decompress(larger, { .max_frame_size_ = 4 }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  CHECK(dacoexec::test::valid_archive<fse::decoder>(larger) == binary(4));
+  CHECK(dacoexec::test::archive_error<fse::decoder>(larger, { .max_frame_size_ = 4 })
+        == dacoexec::errc::output_limit_exceeded);
   auto const tiny = binary(3);
   auto const expanded = payload::encode_payload(tiny);
   REQUIRE(expanded.size() > tiny.size());
-  CHECK(payload::decode_payload(expanded, tiny.size()) == tiny);
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(expanded, tiny.size()) == tiny);
 }
 
 TEST_CASE("DFE1 rejects malformed complete bodies before frame publication", "[fse][archive]")
@@ -255,33 +246,20 @@ TEST_CASE("DFE1 rejects malformed complete bodies before frame publication", "[f
     archive.resize(archive.size() - contract::frame_header);
     archive.insert(archive.end(), damaged.begin() + contract::archive_header, damaged.end());
     contract::span_sink sink;
-    CHECK_THROWS_MATCHES(fse::decompress_stream(archive, sink),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    auto const rejected = dacoexec::test::read_archive<fse::decoder>(archive, sink, {});
+    REQUIRE(rejected.error_if());
+    CHECK(rejected.error_if()->code_ == dacoexec::errc::invalid_payload);
     CHECK(sink.data_ == binary());
   }
 }
 
 TEST_CASE("DFE1 follows the archive contract", "[fse][archive]")
 {
-  namespace views = dacoexec::views;
-  contract::check_contract(
-    contract::facade{ .options_ = fse::stream_options{},
-      .limits_ = fse::decode_options{},
-      .compress_ = [](auto &source, auto options) -> auto { return fse::compress(source, options); },
-      .decompress_ = [](auto &source, auto options) -> auto { return fse::decompress(source, options); },
-      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return fse::compress_stream(source, sink, options);
-      },
-      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return fse::decompress_stream(source, sink, options);
-      },
-      .encode_ = views::encode::fse,
-      .decode_ = views::decode::fse },
-    { .empty_ = fixture("empty.dfe"),
-      .raw_ = fixture("raw.dfe"),
-      .compressed_ = fixture("binary.dfe"),
-      .plain_ = binary() });
+  contract::known_archives const known{
+    .empty_ = fixture("empty.dfe"), .raw_ = fixture("raw.dfe"), .compressed_ = fixture("binary.dfe"), .plain_ = binary()
+  };
+  dacoexec::test::check_native_contract<fse::decoder>(known);
+  CHECK(fse::compress(known.plain_) == known.compressed_);
 }
 
 TEST_CASE("DFE1 resets the model at full block boundaries", "[fse][archive]")
@@ -296,64 +274,8 @@ TEST_CASE("DFE1 resets the model at full block boundaries", "[fse][archive]")
     REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
     auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
     CHECK(encoded.data_.at(last) == std::byte{ 0 });
-    CHECK(dacoexec::fse::decompress(encoded.data_) == plain);
+    CHECK(dacoexec::test::valid_archive<fse::decoder>(encoded.data_) == plain);
   }
-}
-
-TEST_CASE("DFE1 views defer input and share a cursor across moves", "[fse][archive][views]")
-{
-  namespace views = dacoexec::views;
-  std::size_t reads = 0;
-  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
-    ++reads;
-    return value;
-  });
-  auto encoded = binary() | counted | views::encode::fse();
-  auto cursor = encoded.begin();
-  CHECK(reads == 0);
-  CHECK(*cursor == std::byte{ 'D' });
-  auto copy = cursor;
-  auto owner = std::move(encoded);
-  ++copy;
-  CHECK(*cursor == std::byte{ 'F' });
-  CHECK(*owner.begin() == std::byte{ 'F' });
-  CHECK(reads == 0);
-  auto decoded = fixture("binary.dfe") | counted | views::decode::fse();
-  auto first = decoded.begin();
-  CHECK(reads == 0);
-  CHECK(*first == std::byte{ 0 });
-  auto moved = std::move(decoded);
-  auto shared = first;
-  std::ranges::advance(shared, sample_size - 1);
-  CHECK(*first == std::byte{ 1 });
-  CHECK(*moved.begin() == std::byte{ 1 });
-  ++first;
-  CHECK(shared == moved.end());
-}
-
-TEST_CASE("DFE1 checks exact EOF on demand and a failed view stays empty", "[fse][archive][views]")
-{
-  namespace views = dacoexec::views;
-  auto wire = fixture("binary.dfe");
-  wire.push_back(std::byte{ 1 });
-  auto decoded = wire | views::decode::fse();
-  auto cursor = decoded.begin();
-  for (std::size_t index = 0; index < sample_size; ++index) {
-    CHECK(*cursor == static_cast<std::byte>(index % 2));
-    ++cursor;
-  }
-  CHECK_THROWS_MATCHES(
-    cursor == decoded.end(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
-  CHECK(decoded.begin() == decoded.end());
-
-  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
-    throw dacoexec::test::archive::source_failure{};
-  });
-  auto encoded = throws | views::encode::fse();
-  auto position = encoded.begin();
-  std::ranges::advance(position, dacoexec::test::archive::archive_header);
-  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
-  CHECK(encoded.begin() == encoded.end());
 }
 
 TEST_CASE("FSE charges reverse reads in decoding order while retaining absolute wire positions", "[fse]")
@@ -384,4 +306,64 @@ TEST_CASE("FSE charges reverse reads in decoding order while retaining absolute 
   REQUIRE(missing.error_if());
   CHECK(
     *missing.error_if() == dacoexec::failure{ dacoexec::errc::invalid_payload, dacoexec::field::entropy_state, start });
+}
+
+TEST_CASE("DFE1 separates physical input from logical reverse progress", "[fse][archive]")
+{
+  using dacoexec::step_status;
+  auto const wire = fixture("binary.dfe");
+  auto const frame = std::span(wire).first(wire.size() - end_size);
+  constexpr auto all = std::numeric_limits<dacoexec::work_quota>::max();
+  constexpr auto counts = 3 * payload::octet;
+  constexpr auto marker_and_padding = 6;
+  constexpr auto initial_bits =
+    (body_offset * payload::octet) + counts + marker_and_padding + (payload::lanes * payload::encoder_log);
+
+  fse::decoder decoder;
+  bytes scratch(fse::decoder::workspace_size(sample_size));
+  bytes output(sample_size);
+  REQUIRE(decoder.reset({ sample_size, sample_size }, scratch).has_value());
+  auto const copied = decoder.step(frame, false, output, 3);
+  REQUIRE(copied.value_if());
+  REQUIRE(*copied.value_if() == step_status::yielded);
+  CHECK(decoder.progress().input_bytes_ == frame.size());
+  CHECK(decoder.progress().bit_offset_ == body_offset * payload::octet);
+
+  auto const initialized = decoder.step({}, false, output, 1);
+  REQUIRE(initialized.value_if());
+  REQUIRE(*initialized.value_if() == step_status::yielded);
+  CHECK(decoder.progress().bit_offset_ == initial_bits);
+  CHECK(decoder.progress().decoded_bytes_ == 0);
+  auto const first = decoder.step({}, false, output, 1);
+  REQUIRE(first.value_if());
+  REQUIRE(*first.value_if() == step_status::yielded);
+  CHECK(decoder.progress().bit_offset_ == initial_bits + 1);
+  CHECK(decoder.progress().decoded_bytes_ == 1);
+  CHECK(decoder.progress().verified_bytes_ == 0);
+  CHECK(decoder.progress().delivered_bytes_ == 0);
+
+  auto const drained = decoder.step({}, false, output, all);
+  REQUIRE(drained.value_if());
+  REQUIRE(*drained.value_if() == step_status::need_input);
+  CHECK(decoder.progress().bit_offset_ == frame.size() * payload::octet);
+  CHECK(decoder.progress().verified_bytes_ == sample_size);
+  CHECK(decoder.progress().written_ == sample_size);
+  CHECK(output == binary());
+  auto const finished = decoder.step(std::span(wire).last(end_size), true, output, all);
+  REQUIRE(finished.value_if());
+  CHECK(*finished.value_if() == step_status::done);
+  CHECK(decoder.progress().delivered_bytes_ == sample_size);
+  CHECK(decoder.progress().written_ == 0);
+
+  REQUIRE(decoder.reset({ sample_size, sample_size }, scratch).has_value());
+  auto const partial = frame.first(frame.size() - 1);
+  auto const waiting = decoder.step(partial, false, output, all);
+  REQUIRE(waiting.value_if());
+  REQUIRE(*waiting.value_if() == step_status::need_input);
+  auto const truncated = decoder.step({}, true, output, all);
+  REQUIRE(truncated.error_if());
+  CHECK(
+    *truncated.error_if()
+    == dacoexec::failure{ dacoexec::errc::truncated_archive, dacoexec::field::body, partial.size() * payload::octet });
+  CHECK(decoder.progress().decoded_bytes_ == 0);
 }

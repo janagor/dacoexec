@@ -15,6 +15,7 @@
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/gzip_decoder.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/lz77_decoder.hpp>
@@ -70,6 +71,7 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexce
   if (codec == "context_range") { return test::check_archive_input<dacoexec::context_range::decoder>(bytes); }
   if (codec == "ppm") { return test::check_archive_input<dacoexec::ppm::decoder>(bytes); }
   if (codec == "ppm3") { return test::check_archive_input<dacoexec::ppm3::decoder>(bytes); }
+  if (codec == "fse") { return test::check_archive_input<dacoexec::fse::decoder>(bytes); }
   if (codec == "huffman") { return test::check_archive_input<dacoexec::huffman::decoder>(bytes); }
   if (codec == "frame_parser") {
     return test::check_archive_input<dacoexec::huffman::decoder, 4 * test::schedule_limit>(bytes);

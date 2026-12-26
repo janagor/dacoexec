@@ -1,7 +1,9 @@
+#include "../decode.hpp"
 #include <cstddef>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/fse_decoder.hpp>
 #include <iterator>
-#include <sstream>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -10,7 +12,5 @@
   std::string const input = "ABABABABABABABABABZ";
   std::vector<std::byte> archive;
   auto const encoded = dacoexec::fse::compress_stream(input, std::back_inserter(archive), { .block_size_ = 18 });
-  std::ostringstream output;
-  auto const decoded = dacoexec::fse::decompress_stream(archive, output);
-  return output.str() == input && encoded.frames_ == 2 && decoded.output_bytes_ == input.size();
+  return encoded.frames_ == 2 && decode_fixture<dacoexec::fse::decoder>(archive, std::as_bytes(std::span(input)));
 }
