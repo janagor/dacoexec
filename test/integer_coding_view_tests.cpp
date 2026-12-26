@@ -1,12 +1,14 @@
 #include "error_test_utils.hpp"
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
+#include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/detail/integer_coding/delta.hpp>
 #include <dacoexec/detail/integer_coding/gamma.hpp>
 #include <dacoexec/detail/integer_coding/golomb.hpp>
 #include <dacoexec/detail/integer_coding/read.hpp>
 #include <dacoexec/detail/integer_coding/rice.hpp>
+#include <dacoexec/detail/integer_coding/write.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/integer_encode.hpp>
 #include <dacoexec/error.hpp>
@@ -218,4 +220,35 @@ TEST_CASE("Checked positive decoding covers both boundaries", "[integer]")
   auto const good = ic::from_positive(UINT64_MAX);
   REQUIRE(good.value_if());
   CHECK(*good.value_if() == UINT64_MAX - 1);
+}
+
+namespace {
+auto check_integer_encoding(std::string_view expected, auto encode) -> void
+{
+  constexpr std::size_t bits = 8;
+  std::vector<std::byte> bytes((expected.size() + bits - 1) / bits);
+  dacoexec::detail::bit::bounded_output writer(bytes);
+  REQUIRE(encode(writer).has_value());
+  auto const done = writer.finish();
+  REQUIRE(done.value_if());
+  CHECK(*done.value_if() == bytes.size() * bits - expected.size());
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    CHECK(((bytes.at(i / bits) >> (bits - 1 - i % bits)) & std::byte{ 1 })
+          == (expected.at(i) == '1' ? std::byte{ 1 } : std::byte{}));
+  }
+  dacoexec::detail::bit::bounded_output small(std::span{ bytes }.subspan(1));
+  auto const status = encode(small);
+  if (status.has_value()) {
+    auto const flush = small.finish();
+    REQUIRE(flush.error_if());
+    CHECK(flush.error_if()->code_ == dacoexec::errc::capacity_exceeded);
+  } else {
+    CHECK(status.error_if()->code_ == dacoexec::errc::capacity_exceeded);
+  }
+}
+}// namespace
+
+TEST_CASE("Checked Gamma emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("0001101", [](auto &writer) { return ic::write_gamma(writer, 13); });
 }
