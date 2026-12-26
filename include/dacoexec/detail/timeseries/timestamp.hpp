@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/bit/input.hpp>
+#include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
@@ -40,6 +41,23 @@ struct change
     return size;
   }
 };
+
+inline auto write_change(bit::bounded_output &writer, change delta) noexcept -> result<void>
+{
+  if (delta.magnitude_ == 0) { return writer.write_bit(false); }
+  auto const width = delta.shortest();
+  if (width == 0) { return result<void>::fail({ errc::numeric_overflow, field::timestamp }); }
+  for (auto bits : change_widths) {
+    auto const status = writer.write_bit(true);
+    if (!status.has_value()) { return status; }
+    if (bits == width) { break; }
+  }
+  if (width != word_bits) {
+    auto const end = writer.write_bit(false);
+    if (!end.has_value()) { return end; }
+  }
+  return bit::write_low(writer, delta.negative_ ? 0 - delta.magnitude_ : delta.magnitude_, width);
+}
 
 inline auto write_change(integer_coding::bit_output auto &writer, change delta) -> void
 {
@@ -85,6 +103,23 @@ inline auto read_change(bit::input &reader) noexcept -> result<change>
 class timestamps
 {
 public:
+  auto write(bit::bounded_output &writer, std::uint64_t stamp) noexcept -> result<void>
+  {
+    if (stamp < previous_) { return result<void>::fail({ errc::invalid_argument, field::timestamp }); }
+    auto const interval = stamp - previous_;
+    auto const smaller = interval < interval_;
+    auto const status =
+      index_ < 2 ? bit::write_low(writer, interval, word_bits)
+                 : write_change(writer,
+                     { .magnitude_ = smaller ? interval_ - interval : interval - interval_, .negative_ = smaller });
+    if (status.has_value()) {
+      ++index_;
+      previous_ = stamp;
+      interval_ = interval;
+    }
+    return status;
+  }
+
   auto write(integer_coding::bit_output auto &writer, std::uint64_t timestamp) -> void
   {
     if (timestamp < previous_) { throw exception(errc::invalid_argument); }

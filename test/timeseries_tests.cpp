@@ -110,6 +110,13 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
       auto const padding = writer.finish();
       auto const prefix = 2U + (width > 7 ? 1U : 0U) + (width > 9 ? 1U : 0U);
       CHECK((encoded.size() * 8) - padding == width + prefix);
+      bytes buffer(encoded.size());
+      dacoexec::detail::bit::bounded_output bounded(buffer);
+      REQUIRE(fields::write_change(bounded, delta).has_value());
+      auto const closed = bounded.finish();
+      REQUIRE(closed.value_if());
+      CHECK(*closed.value_if() == padding);
+      CHECK(buffer == encoded);
       dacoexec::detail::bit::input cursor;
       REQUIRE(cursor.reset(encoded, width + prefix).has_value());
       auto const checked = fields::read_change(cursor);
