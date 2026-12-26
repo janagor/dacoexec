@@ -241,7 +241,10 @@ void add_words(std::string const &name)
       inverse,
       integers(name),
       [=](auto data) -> bytes {
-        bytes out(data.size() * sizeof(std::uint64_t) + 9 * ((data.size() + 127) / 128));
+        constexpr std::size_t frame_header = 9;
+        constexpr std::size_t words_per_frame = 128;
+        auto const frames = (data.size() + words_per_frame - 1) / words_per_frame;
+        bytes out((data.size() * sizeof(std::uint64_t)) + (frame_header * frames));
         auto const size = pack::encode_for(data, out);
         if (!size.has_value()) { throw std::logic_error("Packing mismatch"); }
         out.resize(*size.value_if());
@@ -359,7 +362,8 @@ void matrix::register_typed()
         inverse,
         observations(name),
         [](auto data) -> bytes {
-          bytes out(19 * data.size());
+          constexpr std::size_t max_sample_bytes = 19;
+          bytes out(max_sample_bytes * data.size());
           auto const length = dacoexec::timeseries::encode(data, out);
           if (!length.has_value()) { throw std::logic_error("Time series mismatch"); }
           out.resize(*length.value_if());

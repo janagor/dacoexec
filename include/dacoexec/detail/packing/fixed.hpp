@@ -22,6 +22,7 @@ using bytes = std::span<std::byte const>;
 // Checked once before slicing any packed field.
 [[nodiscard]] constexpr auto check_input(bytes input,
   std::size_t count,
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Output capacity and input and output limits.
   std::size_t capacity,
   std::size_t byte_limit,
   std::size_t word_limit) noexcept -> result<void>
@@ -39,6 +40,7 @@ using bytes = std::span<std::byte const>;
 [[nodiscard]] constexpr auto bit_index(std::size_t offset) noexcept -> std::uint64_t
 { return static_cast<std::uint64_t>(offset) * byte_bits; }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Field width and absolute byte offset.
 inline auto read_block(bytes input, std::span<std::uint64_t> output, std::size_t width, std::size_t start = 0) noexcept
   -> result<void>
 {

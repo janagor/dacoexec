@@ -9,6 +9,7 @@
 #include <span>
 
 namespace dacoexec::detail::numeric {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) Element width and output capacity.
 [[nodiscard]] constexpr auto layout(std::size_t count, std::size_t width, std::size_t capacity) noexcept -> result<void>
 {
   if (!valid_width(width) || count % width != 0) {

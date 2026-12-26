@@ -112,7 +112,8 @@ int main()
   }
   std::vector<std::uint64_t> const words{ 1, 2, 3 };
   std::vector<std::uint64_t> unpacked(words.size());
-  std::vector<std::byte> packed(words.size() * sizeof(std::uint64_t) + 9);
+  constexpr std::size_t frame_header = 9;
+  std::vector<std::byte> packed((words.size() * sizeof(std::uint64_t)) + frame_header);
   auto const encoded = dacoexec::packing::encode_for(words, packed);
   if (!encoded.has_value()
       || !dacoexec::packing::decode_for(std::span(packed).first(*encoded.value_if()), words.size(), unpacked)
@@ -125,7 +126,8 @@ int main()
     { .timestamp_ = 1, .value_bits_ = 0 }, { .timestamp_ = 2, .value_bits_ = 1 }, { .timestamp_ = 3, .value_bits_ = 0 }
   };
   std::vector<ts::sample> samples(points.size());
-  std::vector<std::byte> time_block(points.size() * 19);
+  constexpr std::size_t max_sample_bytes = 19;
+  std::vector<std::byte> time_block(points.size() * max_sample_bytes);
   auto const length = ts::encode(points, time_block);
   if (!length.has_value()
       || !ts::decode(std::span(time_block).first(*length.value_if()), points.size(), samples).has_value()
@@ -209,6 +211,7 @@ int main()
     auto const outcome = stream.step(gzip_wire, true, plain, 512);
     if (!outcome.has_value() || *outcome.value_if() != dacoexec::step_status::done || plain != input) { return 1; }
   }
+  // NOLINTBEGIN(misc-include-cleaner) Verify umbrella imports.
   if (!dacoexec::mtf::encode(input, restored).has_value() || !dacoexec::mtf::decode(restored, restored).has_value()
       || restored != input) {
     return 1;
@@ -232,6 +235,7 @@ int main()
     return 1;
   }
 
+  // NOLINTEND(misc-include-cleaner)
   std::cout << "dacoexec subproject consumer ok\n";
   return 0;
 }

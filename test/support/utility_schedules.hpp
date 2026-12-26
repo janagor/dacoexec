@@ -1,6 +1,7 @@
 #ifndef DACOEXEC_TEST_UTILITY_SCHEDULES_HPP
 #define DACOEXEC_TEST_UTILITY_SCHEDULES_HPP
 #include "archive_schedules.hpp"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -39,22 +40,22 @@ inline auto check_numeric_layout(std::span<std::byte const> input) -> bool
   bool const valid =
     (width == 1 || width == 2 || width == 4 || width == sizeof(std::uint64_t)) && block.size() % width == 0;
   auto output = replay_storage(block.size());
-  for (auto transform :
-    { numeric::byte_shuffle, numeric::byte_unshuffle, numeric::bit_shuffle, numeric::bit_unshuffle }) {
+  constexpr std::array transforms{
+    numeric::byte_shuffle, numeric::byte_unshuffle, numeric::bit_shuffle, numeric::bit_unshuffle
+  };
+  return std::ranges::all_of(transforms, [&](auto transform) -> bool {
     auto const status = transform(block, width, output);
-    if (status.has_value() != valid
-        || (!valid && *status.error_if() != failure{ errc::invalid_argument, field::limits })) {
-      return false;
-    }
-  }
-  return true;
+    return status.has_value() == valid
+           && (valid || *status.error_if() == failure{ errc::invalid_argument, field::limits });
+  });
 }
 
 inline auto check_packing(std::span<std::byte const> input) -> bool
 {
   constexpr std::size_t prefix = 3;
   constexpr unsigned bits = 8;
-  constexpr packing::decode_options options{ schedule_limit, schedule_limit / sizeof(std::uint64_t) };
+  constexpr packing::decode_options options{ .max_input_bytes_ = schedule_limit,
+    .max_words_ = schedule_limit / sizeof(std::uint64_t) };
   if (input.size() < prefix || input.size() > schedule_limit) { return true; }
   auto const width = std::to_integer<unsigned>(input.front());
   auto const count = std::to_integer<std::size_t>(input.subspan(1).front())
@@ -77,7 +78,8 @@ inline auto check_timeseries(std::span<std::byte const> input) -> bool
 {
   namespace ts = dacoexec::timeseries;
   constexpr unsigned bits = 8;
-  constexpr ts::decode_options options{ schedule_limit, schedule_limit / sizeof(ts::sample) };
+  constexpr ts::decode_options options{ .max_input_bytes_ = schedule_limit,
+    .max_samples_ = schedule_limit / sizeof(ts::sample) };
   if (input.size() < 2 || input.size() > schedule_limit) { return true; }
   auto const count =
     std::to_integer<std::size_t>(input.front()) + (std::to_integer<std::size_t>(input.first(2).back()) << bits);
@@ -116,9 +118,9 @@ inline auto check_integer(std::span<std::byte const> input) -> bool
     if (!check(decode)) { return false; }
   }
   return check(codes::read_sleb128) && check(codes::read_zigzag_uleb128)
-         && check([order](auto &reader) { return codes::read_exp_golomb(reader, order); })
-         && check([order](auto &reader) { return codes::read_golomb(reader, order + 1, { orders }); })
-         && check([order](auto &reader) { return codes::read_rice(reader, order, { orders }); });
+         && check([order](auto &reader) -> auto { return codes::read_exp_golomb(reader, order); })
+         && check([order](auto &reader) -> auto { return codes::read_golomb(reader, order + 1, { orders }); })
+         && check([order](auto &reader) -> auto { return codes::read_rice(reader, order, { orders }); });
 }
 }// namespace dacoexec::test
 #endif

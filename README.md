@@ -135,11 +135,12 @@ block in each compressed frame. The encoder uses table log 10 and two
 interleaved states. Singleton alphabets and ties use RAW. DFE1 uses the
 same block limits as DRL1 and requires a DFE1 reader.
 
-Range-based codecs accept viewable ranges of `std::byte`, `char`,
+Byte adaptors accept viewable ranges of `std::byte`, `char`,
 `signed char`, `unsigned char` or `char8_t`, including unsized and
 single-pass ranges. As with standard C++20 adaptors, move a move-only
-view when transferring ownership. Convenience
-operations return `std::vector<std::byte>` and materialize the complete result.
+view when transferring ownership. [Block transforms and integer
+operations](docs/checked-utilities.md) accept caller storage and return
+a checked result.
 
 For DHF1, DAH1, DAC1, DAN1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
 raw DEFLATE, zlib, gzip, LZF, LZ4, Snappy and bzip2,
@@ -174,9 +175,9 @@ unchanged. Parallel codecs report `dacoexec::failure`, host exceptions use
 
 For checked operations, call `error_if()` and inspect the diagnostic's
 `code_` and `field_`. Read `bit_offset_` when `has_offset_` is true.
-The [remaining throwing operations](docs/codec-migration.md#remaining-work)
-use `dacoexec::exception` with `code()`. When catching `std::system_error`,
-check the category before switching on the numeric value.
+The [remaining exceptions](docs/codec-migration.md#remaining-work)
+come from host file, stream and CLI adapters. Check the category before
+switching on the numeric value of a system error.
 
 The header-only category has one identity across translation units within a
 linked program. Identity across independently loaded shared libraries or DLLs
@@ -187,7 +188,7 @@ contract without a shared category provider.
 
 `dacoexec::mtf::encode` and `dacoexec::mtf::decode` write N output bytes
 for N input bytes. Use disjoint spans or exactly the same storage.
-Check for `errc::capacity_exceeded` before using its output.
+A short destination gives `errc::capacity_exceeded`. Check for success before using the output.
 Each call starts with bytes 0 through 255 in ascending order. Encoding writes
 the current zero-based rank of each symbol. Decoding selects the symbol at
 that rank. Both operations then move the selected symbol to the front, so an
@@ -286,7 +287,7 @@ int main()
 }
 ```
 
-Blocks follow the single-pass rules above. Each reference is valid until
+The view is single-pass. Iterators share a cursor. Each reference is valid until
 advancing the cursor. Copy or move the vector to retain it.
 
 `views::encode::mtf()` and `views::decode::mtf()` operate one byte at a

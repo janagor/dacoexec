@@ -36,38 +36,32 @@ template<class Word> auto check_predictors() -> void
     second.resize(count);
     exclusive_or.resize(count);
     {
-      auto actual = first;
-      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      std::vector<Word> actual(first.size());
       REQUIRE(numeric::differences(std::span(input), actual).has_value());
       CHECK(actual == first);
     }
     {
-      auto actual = input;
-      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      std::vector<Word> actual(input.size());
       REQUIRE(numeric::inverse_differences(std::span(first), actual).has_value());
       CHECK(actual == input);
     }
     {
-      auto actual = second;
-      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      std::vector<Word> actual(second.size());
       REQUIRE(numeric::second_differences(std::span(input), actual).has_value());
       CHECK(actual == second);
     }
     {
-      auto actual = input;
-      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      std::vector<Word> actual(input.size());
       REQUIRE(numeric::inverse_second_differences(std::span(second), actual).has_value());
       CHECK(actual == input);
     }
     {
-      auto actual = exclusive_or;
-      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      std::vector<Word> actual(exclusive_or.size());
       REQUIRE(numeric::xor_previous(std::span(input), actual).has_value());
       CHECK(actual == exclusive_or);
     }
     {
-      auto actual = input;
-      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      std::vector<Word> actual(input.size());
       REQUIRE(numeric::inverse_xor_previous(std::span(exclusive_or), actual).has_value());
       CHECK(actual == input);
     }
@@ -152,26 +146,22 @@ TEST_CASE("Numeric shuffle planes have exact byte and bit order", "[numeric]")
   auto const planes = fixture("bits.bin");
   constexpr std::size_t width = 2;
   {
-    auto actual = columns;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<std::byte> actual(columns.size());
     REQUIRE(numeric::byte_shuffle(input, width, actual).has_value());
     CHECK(actual == columns);
   }
   {
-    auto actual = input;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<std::byte> actual(input.size());
     REQUIRE(numeric::byte_unshuffle(columns, width, actual).has_value());
     CHECK(actual == input);
   }
   {
-    auto actual = planes;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<std::byte> actual(planes.size());
     REQUIRE(numeric::bit_shuffle(input, width, actual).has_value());
     CHECK(actual == planes);
   }
   {
-    auto actual = input;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<std::byte> actual(input.size());
     REQUIRE(numeric::bit_unshuffle(planes, width, actual).has_value());
     CHECK(actual == input);
   }
@@ -232,38 +222,32 @@ template<class Word> auto check_word_oracle(std::span<Word const> input) -> void
     cumulative_xors.push_back(static_cast<Word>(parity));
   }
   {
-    auto actual = first;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(first.size());
     REQUIRE(numeric::differences(input, actual).has_value());
     CHECK(actual == first);
   }
   {
-    auto actual = second;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(second.size());
     REQUIRE(numeric::second_differences(input, actual).has_value());
     CHECK(actual == second);
   }
   {
-    auto actual = xors;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(xors.size());
     REQUIRE(numeric::xor_previous(input, actual).has_value());
     CHECK(actual == xors);
   }
   {
-    auto actual = sums;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(sums.size());
     REQUIRE(numeric::inverse_differences(input, actual).has_value());
     CHECK(actual == sums);
   }
   {
-    auto actual = double_sums;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(double_sums.size());
     REQUIRE(numeric::inverse_second_differences(input, actual).has_value());
     CHECK(actual == double_sums);
   }
   {
-    auto actual = cumulative_xors;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(cumulative_xors.size());
     REQUIRE(numeric::inverse_xor_previous(input, actual).has_value());
     CHECK(actual == cumulative_xors);
   }
@@ -289,8 +273,7 @@ auto check_patterns(std::array<Word, count> const &patterns) -> void
   std::vector<Word> residuals(words.size());
   REQUIRE(numeric::xor_previous(std::span(words), residuals).has_value());
   {
-    auto actual = words;
-    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    std::vector<Word> actual(words.size());
     REQUIRE(numeric::inverse_xor_previous(std::span(residuals), actual).has_value());
     CHECK(actual == words);
   }

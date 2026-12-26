@@ -66,9 +66,9 @@ public:
     if (!mode.has_value()) { return mode; }
     if (fresh) {
       active_ = exact;
-      auto const leading = writer.write_bits({ exact.leading_, metadata_bits });
+      auto const leading = writer.write_bits({ .value_ = exact.leading_, .bit_count_ = metadata_bits });
       if (!leading.has_value()) { return leading; }
-      auto const width = writer.write_bits({ exact.width() - 1, metadata_bits });
+      auto const width = writer.write_bits({ .value_ = exact.width() - 1, .bit_count_ = metadata_bits });
       if (!width.has_value()) { return width; }
     }
     return bit::write_low(writer, diff >> active_.trailing_, active_.width());

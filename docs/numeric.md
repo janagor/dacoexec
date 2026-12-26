@@ -37,8 +37,8 @@ int main()
   std::array<std::uint8_t, 3> const input{255, 0, 2};
   std::array<std::uint8_t, 3> residuals{};
   if (!num::second_differences(std::span(input), residuals).has_value()) { return 1; }
-  std::array<std::uint8_t,3> restored{};
-  if(!num::inverse_second_differences(std::span(residuals),restored).has_value()){return 1;}
+  std::array<std::uint8_t, 3> restored{};
+  if (!num::inverse_second_differences(std::span(residuals), restored).has_value()) { return 1; }
   return restored.back() == 2 ? 0 : 1;
 }
 ```

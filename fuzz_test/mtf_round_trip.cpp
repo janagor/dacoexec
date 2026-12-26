@@ -12,7 +12,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
 {
   constexpr std::size_t block_limit = 4096;
   auto const input = std::as_bytes(std::span(data, std::min(size, block_limit)));
-  std::size_t const width = input.empty() ? 0 : data[0];
+  std::size_t const width = input.empty() ? 0 : std::to_integer<std::size_t>(input.front());
   auto const parts = dacoexec::views::blocks(width);
   if (auto const *split = parts.value_if()) {
     auto remaining = input;
@@ -26,7 +26,7 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     std::abort();
   }
   std::vector<std::byte> buffer(input.size());
-  for (bool encode : { false, true }) {
+  for (bool const encode : { false, true }) {
     auto first = encode ? dacoexec::mtf::encode : dacoexec::mtf::decode;
     auto last = encode ? dacoexec::mtf::decode : dacoexec::mtf::encode;
     if (!first(input, buffer).has_value() || !last(buffer, buffer).has_value() || !std::ranges::equal(input, buffer)) {

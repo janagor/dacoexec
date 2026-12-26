@@ -13,7 +13,8 @@
 
 [[nodiscard]] auto installed_views_round_trip() -> bool
 {
-  std::array<std::int64_t, 3> input{ -1, 2, -13 };
+  constexpr std::int64_t negative = -13;
+  std::array<std::int64_t, 3> input{ -1, 2, negative };
   auto values = input | dacoexec::views::encode::zigzag() | dacoexec::views::decode::zigzag();
   std::array<char, 5> text{ 'h', 'e', 'l', 'l', 'o' };
   auto const first = std::as_bytes(std::span(text));

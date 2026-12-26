@@ -53,7 +53,7 @@ inline auto numeric_checks() noexcept -> bool
   constexpr std::array<std::byte, 8> planes{ std::byte{ 3 } };
   std::array<std::byte, 8> bytes{};
   auto const short_span = numeric::inverse_differences(std::span(words), std::span(output).subspan(1));
-  return short_span.error_if() && *short_span.error_if() == failure{ errc::capacity_exceeded, field::output }
+  return short_span.error_if() != nullptr && *short_span.error_if() == failure{ errc::capacity_exceeded, field::output }
          && numeric::second_differences(std::span(words), output).has_value() && output == residuals
          && numeric::inverse_second_differences(std::span(residuals), output).has_value() && output == words
          && numeric::bit_shuffle(original, 1, bytes).has_value() && bytes == planes
@@ -78,14 +78,15 @@ inline auto packing_checks() noexcept -> bool
   }
   auto const simple = packing::encode_simple8b(values, bytes);
   auto const small = packing::decode_simple8b({}, 1, {});
-  return small.error_if() && *small.error_if() == failure{ errc::capacity_exceeded, field::output }
+  return small.error_if() != nullptr && *small.error_if() == failure{ errc::capacity_exceeded, field::output }
          && simple.has_value() && *simple.value_if() == 8 && bytes.at(7) == std::byte{ 0xd0 }
          && packing::decode_simple8b(std::span(bytes).first(8), 3, restored).has_value() && restored == values;
 }
 
 inline auto timeseries_checks() noexcept -> bool
 {
-  constexpr std::array<timeseries::sample, 2> samples{ { { 0, 0 }, { 0, 1 } } };
+  constexpr std::array<timeseries::sample, 2> samples{ { { .timestamp_ = 0, .value_bits_ = 0 },
+    { .timestamp_ = 0, .value_bits_ = 1 } } };
   std::array<std::byte, 26> wire{};
   wire.at(24) = std::byte{ 0xff };
   wire.back() = std::byte{ 2 };
@@ -98,7 +99,7 @@ inline auto timeseries_checks() noexcept -> bool
   }
   wire.back() |= std::byte{ 1 };
   auto const bad = timeseries::decode(wire, 2, restored);
-  return bad.error_if() && *bad.error_if() == failure{ errc::invalid_payload, field::padding, 207 };
+  return bad.error_if() != nullptr && *bad.error_if() == failure{ errc::invalid_payload, field::padding, 207 };
 }
 
 inline auto integer_checks() noexcept -> bool
@@ -112,7 +113,7 @@ inline auto integer_checks() noexcept -> bool
     return false;
   }
   auto const exhausted = reader.read_bit();
-  if (!exhausted.error_if() || *exhausted.error_if() != failure{ errc::truncated_input, field::input, 7 }) {
+  if (exhausted.error_if() == nullptr || *exhausted.error_if() != failure{ errc::truncated_input, field::input, 7 }) {
     return false;
   }
   std::array<std::byte, 1> encoded{};
@@ -123,7 +124,8 @@ inline auto integer_checks() noexcept -> bool
     return false;
   }
   auto const limit = integer::read_rice(reader, 0, { 0 });
-  return limit.error_if() && *limit.error_if() == failure{ errc::codeword_limit_exceeded, field::integer, 0 };
+  return limit.error_if() != nullptr
+         && *limit.error_if() == failure{ errc::codeword_limit_exceeded, field::integer, 0 };
 }
 
 inline auto utility_checks() noexcept -> int

@@ -10,7 +10,8 @@
   namespace packing = dacoexec::packing;
   std::vector<std::uint64_t> const words{ 1, 2, 3 };
   std::vector<std::uint64_t> restored(words.size());
-  std::array<std::byte, 64> bytes{};
+  constexpr std::size_t capacity = 64;
+  std::array<std::byte, capacity> bytes{};
   auto const fixed = packing::pack(words, 2, bytes);
   if (!fixed.has_value()
       || !packing::unpack(std::span(bytes).first(*fixed.value_if()), 2, words.size(), restored).has_value()

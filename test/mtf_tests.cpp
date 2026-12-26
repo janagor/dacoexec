@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/detail/mtf/list.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/result.hpp>
 #include <iterator>

@@ -4,6 +4,7 @@
 #include <dacoexec/detail/packing/simple8b.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/packing.hpp>
+#include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -52,7 +53,7 @@ auto read_decode_simple8b(std::span<std::byte const> input, std::size_t count, p
 
 auto make_pack(std::span<std::uint64_t const> input, std::size_t width) -> bytes
 {
-  bytes buffer(input.size_bytes() + 0);
+  bytes buffer(input.size_bytes());
   auto const written = packing::pack(input, width, buffer);
   REQUIRE(written.value_if());
   buffer.resize(*written.value_if());
@@ -61,7 +62,10 @@ auto make_pack(std::span<std::uint64_t const> input, std::size_t width) -> bytes
 
 auto make_encode_for(std::span<std::uint64_t const> input) -> bytes
 {
-  bytes buffer(input.size_bytes() + 9 * ((input.size() + 127) / 128));
+  constexpr std::size_t frame_header = 9;
+  constexpr std::size_t words_per_frame = 128;
+  auto const frames = (input.size() + words_per_frame - 1) / words_per_frame;
+  bytes buffer(input.size_bytes() + (frame_header * frames));
   auto const written = packing::encode_for(input, buffer);
   REQUIRE(written.value_if());
   buffer.resize(*written.value_if());
@@ -70,7 +74,7 @@ auto make_encode_for(std::span<std::uint64_t const> input) -> bytes
 
 auto make_encode_simple8b(std::span<std::uint64_t const> input) -> bytes
 {
-  bytes buffer(input.size_bytes() + 0);
+  bytes buffer(input.size_bytes());
   auto const written = packing::encode_simple8b(input, buffer);
   REQUIRE(written.value_if());
   buffer.resize(*written.value_if());
@@ -144,8 +148,8 @@ TEST_CASE("Packed fields require exact extents and bounded counts even without b
   reject(packing::unpack(block, 2, 1, storage), errc::invalid_payload);
   reject(packing::unpack(block, 0, 1, storage), errc::invalid_payload);
   reject(packing::unpack(block, 3, 3, storage), errc::truncated_input);
-  reject(packing::unpack(block, 3, 1, storage, { 0, 1 }), errc::capacity_exceeded);
-  reject(packing::unpack({}, 0, 1, storage, { 0, 0 }), errc::output_limit_exceeded);
+  reject(packing::unpack(block, 3, 1, storage, { .max_input_bytes_ = 0, .max_words_ = 1 }), errc::capacity_exceeded);
+  reject(packing::unpack({}, 0, 1, storage, { .max_input_bytes_ = 0, .max_words_ = 0 }), errc::output_limit_exceeded);
   CHECK(read_unpack({}, 0, 1, { 0, 1 }) == words{ 0 });
   CHECK(read_unpack({}, 0, packing::default_word_count).size() == packing::default_word_count);
   reject(packing::unpack({}, 0, packing::default_word_count + 1, storage), errc::output_limit_exceeded);
@@ -155,7 +159,7 @@ TEST_CASE("Packed fields require exact extents and bounded counts even without b
   reject(packing::decode_simple8b({}, 1, {}), errc::capacity_exceeded);
   constexpr auto huge = std::numeric_limits<std::size_t>::max();
   reject(packing::unpack({}, 0, huge, storage), errc::output_limit_exceeded);
-  reject(packing::unpack({}, 64, huge, storage, { 0, huge }), errc::numeric_overflow);
+  reject(packing::unpack({}, 64, huge, storage, { .max_input_bytes_ = 0, .max_words_ = huge }), errc::numeric_overflow);
 }
 
 TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 words", "[packing]")
@@ -197,8 +201,10 @@ TEST_CASE("Frames reject invalid metadata, padding and reconstruction overflow",
 {
   words storage(241);
   auto wire = make_encode_for(words{ maximum - 1, maximum });
-  reject(packing::decode_for(wire, 2, storage, { wire.size(), 1 }), errc::output_limit_exceeded);
-  reject(packing::decode_for(wire, 2, storage, { wire.size() - 1, 2 }), errc::capacity_exceeded);
+  reject(packing::decode_for(wire, 2, storage, { .max_input_bytes_ = wire.size(), .max_words_ = 1 }),
+    errc::output_limit_exceeded);
+  reject(packing::decode_for(wire, 2, storage, { .max_input_bytes_ = wire.size() - 1, .max_words_ = 2 }),
+    errc::capacity_exceeded);
   wire.front() = std::byte{ 255 };
   reject(packing::decode_for(wire, 2, storage), errc::numeric_overflow);
   wire.front() = std::byte{};
@@ -273,8 +279,10 @@ TEST_CASE("Simple-8b checks counts, implicit runs, field range and unused bits",
   CHECK(*extra.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::selector, 60 });
   reject(packing::decode_simple8b(wire, 239, storage), errc::invalid_payload);
   reject(packing::decode_simple8b(wire, 241, storage), errc::truncated_input);
-  reject(packing::decode_simple8b(wire, 240, storage, { 8, 239 }), errc::output_limit_exceeded);
-  reject(packing::decode_simple8b(wire, 240, storage, { 7, 240 }), errc::capacity_exceeded);
+  reject(packing::decode_simple8b(wire, 240, storage, { .max_input_bytes_ = 8, .max_words_ = 239 }),
+    errc::output_limit_exceeded);
+  reject(packing::decode_simple8b(wire, 240, storage, { .max_input_bytes_ = 7, .max_words_ = 240 }),
+    errc::capacity_exceeded);
   CHECK(read_decode_simple8b(wire, 240, { 8, 240 }) == words(240, 1));
   wire.front() = std::byte{ 1 };
   reject(packing::decode_simple8b(wire, 240, storage), errc::invalid_payload);
@@ -305,11 +313,14 @@ TEST_CASE("Packed integer profiles accept varied data at exact and relaxed limit
     CHECK(read_decode_for(frames, values.size(), { frames.size() + slack, cap }) == values);
     CHECK(read_decode_simple8b(simple, values.size(), { simple.size() + slack, cap }) == values);
   }
-  reject(packing::unpack(fixed, 8, values.size(), storage, { fixed.size(), values.size() - 1 }),
+  reject(packing::unpack(
+           fixed, 8, values.size(), storage, { .max_input_bytes_ = fixed.size(), .max_words_ = values.size() - 1 }),
     errc::output_limit_exceeded);
-  reject(packing::decode_for(frames, values.size(), storage, { frames.size(), values.size() - 1 }),
+  reject(packing::decode_for(
+           frames, values.size(), storage, { .max_input_bytes_ = frames.size(), .max_words_ = values.size() - 1 }),
     errc::output_limit_exceeded);
-  reject(packing::decode_simple8b(simple, values.size(), storage, { simple.size(), values.size() - 1 }),
+  reject(packing::decode_simple8b(
+           simple, values.size(), storage, { .max_input_bytes_ = simple.size(), .max_words_ = values.size() - 1 }),
     errc::output_limit_exceeded);
 }
 

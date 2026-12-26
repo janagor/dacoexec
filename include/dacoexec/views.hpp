@@ -1,16 +1,14 @@
 //! \file
-//! Archive, byte/bit, and integer range adaptors. Concrete view and iterator types are unspecified.
+//! Byte, bit and ZigZag adaptors. Concrete view and iterator types are unspecified.
 #ifndef DACOEXEC_VIEWS_HPP
 #define DACOEXEC_VIEWS_HPP
 #include <cstddef>
-#include <cstdint>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
 #include <dacoexec/detail/views/mtf.hpp>
 #include <dacoexec/detail/views/partition.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
-#include <limits>
 
 namespace dacoexec::views {
 //! Normalize compatible byte elements to std::byte on dereference.

@@ -1,4 +1,4 @@
-//! Normalize byte elements and expose independently owned byte vectors.
+//! Normalize byte elements on dereference.
 #ifndef DACOEXEC_VIEWS_BYTES_HPP
 #define DACOEXEC_VIEWS_BYTES_HPP
 

@@ -7,6 +7,7 @@
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/detail/timeseries/value.hpp>
 #include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/timeseries.hpp>
 #include <filesystem>
 #include <fstream>
@@ -22,11 +23,12 @@ namespace ts = dacoexec::timeseries;
 using samples = std::vector<ts::sample>;
 using dacoexec::errc;
 using bytes = std::vector<std::byte>;
+constexpr std::size_t sample_bound = 19;
 constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
 
 auto encode(samples const &points) -> bytes
 {
-  bytes output(points.size() * 19);
+  bytes output(points.size() * sample_bound);
   auto const encoded = ts::encode(points, output);
   REQUIRE(encoded.value_if());
   output.resize(*encoded.value_if());
@@ -35,7 +37,7 @@ auto encode(samples const &points) -> bytes
 
 void reject_encode(samples const &points, errc code)
 {
-  bytes output(points.size() * 19);
+  bytes output(points.size() * sample_bound);
   auto const status = ts::encode(points, output);
   REQUIRE(status.error_if());
   CHECK(status.error_if()->code_ == code);
@@ -50,7 +52,8 @@ auto restore(std::span<std::byte const> wire, std::size_t count, ts::decode_opti
 
 void reject_decode(errc expected, std::span<std::byte const> wire, std::size_t count, ts::decode_options options = {})
 {
-  samples out(8);
+  constexpr std::size_t sample_limit = 8;
+  samples out(sample_limit);
   auto const status = ts::decode(wire, count, out, options);
   REQUIRE(status.error_if());
   CHECK(status.error_if()->code_ == expected);
@@ -137,7 +140,8 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
     }
   }
   dacoexec::detail::bit::bounded_output writer({});
-  for (auto change : { fields::change{ maximum, true }, fields::change{ (maximum / 2) + 1, false } }) {
+  for (auto change : { fields::change{ .magnitude_ = maximum, .negative_ = true },
+         fields::change{ .magnitude_ = (maximum / 2) + 1, .negative_ = false } }) {
     auto const invalid = fields::write_change(writer, change);
     REQUIRE(invalid.error_if());
     CHECK(invalid.error_if()->code_ == errc::numeric_overflow);
@@ -241,14 +245,14 @@ TEST_CASE("Blocks require exact extent, zero alignment and bounded sample counts
   REQUIRE(short_status.error_if());
   CHECK(*short_status.error_if() == dacoexec::failure{ errc::capacity_exceeded, dacoexec::field::output });
   CHECK(wire == bytes(25));
-  CHECK(restore(wire, 2, { 25, 2 }) == points);
-  CHECK(restore(wire, 2, { 26, 3 }) == points);
-  reject_decode(errc::capacity_exceeded, wire, 2, { 24, 2 });
-  reject_decode(errc::output_limit_exceeded, wire, 2, { 25, 1 });
-  reject_decode(errc::output_limit_exceeded, wire, 2, { 25, 0 });
+  CHECK(restore(wire, 2, { .max_input_bytes_ = 25, .max_samples_ = 2 }) == points);
+  CHECK(restore(wire, 2, { .max_input_bytes_ = 26, .max_samples_ = 3 }) == points);
+  reject_decode(errc::capacity_exceeded, wire, 2, { .max_input_bytes_ = 24, .max_samples_ = 2 });
+  reject_decode(errc::output_limit_exceeded, wire, 2, { .max_input_bytes_ = 25, .max_samples_ = 1 });
+  reject_decode(errc::output_limit_exceeded, wire, 2, { .max_input_bytes_ = 25, .max_samples_ = 0 });
   reject_decode(errc::output_limit_exceeded, wire, ts::default_sample_count + 1);
   constexpr auto huge = std::numeric_limits<std::size_t>::max();
-  reject_decode(errc::numeric_overflow, {}, huge, { 0, huge });
+  reject_decode(errc::numeric_overflow, {}, huge, { .max_input_bytes_ = 0, .max_samples_ = huge });
   wire.back() = std::byte{ 1 };
   reject_decode(errc::invalid_payload, wire, 2);
   wire.back() = std::byte{ 0 };
@@ -260,9 +264,16 @@ TEST_CASE("Blocks require exact extent, zero alignment and bounded sample counts
 
 TEST_CASE("Timestamp arithmetic rejects backwards ticks and unrepresentable changes", "[timeseries]")
 {
-  reject_encode(samples{ { 1, 0 }, { 0, 0 } }, errc::invalid_argument);
-  reject_encode(samples{ { 0, 0 }, { 0, 0 }, { (maximum / 2) + 1, 0 } }, errc::numeric_overflow);
-  reject_encode(samples{ { 0, 0 }, { maximum, 0 }, { maximum, 0 } }, errc::numeric_overflow);
+  reject_encode(
+    samples{ { .timestamp_ = 1, .value_bits_ = 0 }, { .timestamp_ = 0, .value_bits_ = 0 } }, errc::invalid_argument);
+  reject_encode(samples{ { .timestamp_ = 0, .value_bits_ = 0 },
+                  { .timestamp_ = 0, .value_bits_ = 0 },
+                  { .timestamp_ = (maximum / 2) + 1, .value_bits_ = 0 } },
+    errc::numeric_overflow);
+  reject_encode(samples{ { .timestamp_ = 0, .value_bits_ = 0 },
+                  { .timestamp_ = maximum, .value_bits_ = 0 },
+                  { .timestamp_ = maximum, .value_bits_ = 0 } },
+    errc::numeric_overflow);
   auto wire = encode(samples{ {}, { .timestamp_ = maximum, .value_bits_ = 0 } });
   wire.front() = std::byte{ 1 };
   reject_decode(errc::numeric_overflow, wire, 2);
