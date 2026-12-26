@@ -266,3 +266,8 @@ TEST_CASE("Checked Rice emission matches exact bits and stops at capacity", "[in
   REQUIRE(full.error_if());
   CHECK(full.error_if()->code_ == dacoexec::errc::capacity_exceeded);
 }
+
+TEST_CASE("Checked Golomb emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("110110", [](auto &writer) { return ic::write_golomb(writer, 13, 5); });
+}

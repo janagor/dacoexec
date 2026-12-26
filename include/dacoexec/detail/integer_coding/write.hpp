@@ -82,5 +82,37 @@ template<bit_output Writer> constexpr auto write_rice(Writer &out, std::uint64_t
   return bit::write_low(out, value, shift);
 }
 
+struct remainder_code
+{
+  std::uint64_t value_;
+  unsigned width_;
+};
+
+[[nodiscard]] constexpr auto remainder_bits(std::uint64_t value, std::uint32_t divisor) noexcept -> remainder_code
+{
+  auto const width = static_cast<unsigned>(std::bit_width(divisor - 1U));
+  auto const cutoff = (std::uint64_t{ 1 } << width) - divisor;
+  auto const remainder = value % divisor;
+  if (remainder < cutoff) { return { remainder, width - 1U }; }
+  return { remainder + cutoff, width };
+}
+
+[[nodiscard]] constexpr auto golomb_bit_length(std::uint64_t value, std::uint32_t divisor) noexcept
+  -> result<std::uint64_t>
+{
+  if (divisor == 0) { return result<std::uint64_t>::fail({ errc::invalid_argument, field::limits }); }
+  return unary_length(value / divisor, remainder_bits(value, divisor).width_);
+}
+
+template<bit_output Writer>
+constexpr auto write_golomb(Writer &out, std::uint64_t value, std::uint32_t divisor) -> result<void>
+{
+  if (divisor == 0) { return result<void>::fail({ errc::invalid_argument, field::limits }); }
+  auto const head = write_unary(out, value / divisor);
+  if (!head.has_value()) { return head; }
+  auto const [bits, width] = remainder_bits(value, divisor);
+  return bit::write_low(out, bits, width);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
