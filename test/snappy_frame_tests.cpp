@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <dacoexec/detail/snappy/frame_format.hpp>
 #include <dacoexec/detail/snappy/stream.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/snappy.hpp>
@@ -46,6 +47,13 @@ TEST_CASE("Snappy checksum, identifier and chunk boundaries", "[snappy]")
   constexpr std::string_view reference = "123456789";
   CHECK(impl::masked_crc32c(std::as_bytes(std::span(reference))) == 0xc78ab0e5U);
   CHECK(impl::masked_crc32c({}) == 0xa282ead8U);
+  auto const known = std::as_bytes(std::span(reference));
+  for (std::size_t split = 0; split <= known.size(); ++split) {
+    impl::chunk_crc checksum;
+    checksum.update(known.first(split));
+    checksum.update(known.subspan(split));
+    CHECK(checksum.masked() == 0xc78ab0e5U);
+  }
   bytes const plain(65537, std::byte{ 1 });
   consuming_sink encoded;
   auto const stats = impl::encode_stream(plain, encoded, 65536);

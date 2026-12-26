@@ -10,6 +10,7 @@
 #include <dacoexec/detail/io/frame_reader.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/snappy/block.hpp>
+#include <dacoexec/detail/snappy/frame_format.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
@@ -17,18 +18,6 @@
 #include <ranges>
 
 namespace dacoexec::detail::snappy {
-inline constexpr std::uint32_t chunk_limit = 65536;
-inline constexpr unsigned identifier = 0xff;
-inline constexpr unsigned skippable = 0x80;
-inline constexpr unsigned stored = 1;
-inline constexpr unsigned compressed = 0;
-inline constexpr std::array magic{ std::byte{ 's' },
-  std::byte{ 'N' },
-  std::byte{ 'a' },
-  std::byte{ 'P' },
-  std::byte{ 'p' },
-  std::byte{ 'Y' } };
-
 [[nodiscard]] inline auto masked_crc32c(block plain) -> std::uint32_t
 {
   constexpr std::uint32_t polynomial = 0x82f63b78U;
