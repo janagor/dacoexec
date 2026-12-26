@@ -135,5 +135,18 @@ inline auto read_block(bytes input, std::span<std::uint64_t> output, std::size_t
   return result<void>::success();
 }
 
+[[nodiscard]] inline auto read_word(bytes input) noexcept -> std::uint64_t
+{
+  std::uint64_t value = 0;
+
+  std::size_t shift = 0;
+  for (auto part : input.first(sizeof(value))) {
+    value |= std::to_integer<std::uint64_t>(part) << shift;
+    shift += byte_bits;
+  }
+
+  return value;
+}
+
 }// namespace dacoexec::detail::packing
 #endif

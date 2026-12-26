@@ -104,6 +104,9 @@ TEST_CASE("Frames store a little-endian minimum and the smallest width per 128 w
       expected.emplace_back();
     }
     CHECK(packing::encode_for(values) == expected);
+    words restored(count);
+    REQUIRE(dacoexec::detail::packing::read_frames(expected, restored).has_value());
+    CHECK(restored == values);
     CHECK(packing::decode_for(expected, count) == values);
     values.front() = 0;
     CHECK(packing::decode_for(packing::encode_for(values), count) == values);
@@ -134,6 +137,10 @@ TEST_CASE("Frames reject invalid metadata, padding and reconstruction overflow",
   }
   wire.at(8) = std::byte{ 65 };
   CHECK_THROWS_MATCHES(packing::decode_for(wire, 2), exception, error_is(errc::invalid_payload));
+  words restored(2);
+  auto const invalid = dacoexec::detail::packing::read_frames(wire, restored);
+  REQUIRE(invalid.error_if());
+  CHECK(*invalid.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::code_length, 64 });
   CHECK_THROWS_MATCHES(packing::decode_for(wire, 0), exception, error_is(errc::invalid_payload));
 }
 
