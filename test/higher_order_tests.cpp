@@ -6,9 +6,11 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/arithmetic/range/candidate.hpp>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
 #include <dacoexec/detail/context_range/model.hpp>
+#include <dacoexec/detail/context_range/pack.hpp>
 #include <dacoexec/detail/model/contexts.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
@@ -113,6 +115,12 @@ TEST_CASE("DCR1 matches independent context intervals at startup and rescaling",
   auto const plain = std::as_bytes(std::span(input));
   auto const check = [&]<unsigned order>() {
     auto payload = engine::encode_model<context::probabilities<order>>(plain);
+    using tag = dacoexec::detail::codec::native_kind;
+    engine::range_candidate<context::output_model, order == 1 ? tag::compressed : tag::alternate> candidate;
+    REQUIRE(candidate.pack(plain, payload.size() + 1).has_value());
+    CHECK(candidate.payload_ == payload);
+    REQUIRE(candidate.pack(plain, payload.size() - 1).has_value());
+    CHECK(std::ranges::equal(candidate.payload_, std::span(payload).first(payload.size() - 1)));
     std::vector<std::byte> restored(plain.size());
     auto const decode = [&] {
       using kind = dacoexec::detail::codec::native_kind;
