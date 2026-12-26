@@ -11,6 +11,7 @@
 #include <dacoexec/detail/fse/counts.hpp>
 #include <dacoexec/detail/fse/input_frame.hpp>
 #include <dacoexec/detail/fse/normalize.hpp>
+#include <dacoexec/detail/fse/output_table.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/fse/reverse.hpp>
 #include <dacoexec/detail/fse/table.hpp>
@@ -425,4 +426,40 @@ TEST_CASE("FSE normalization preserves support and gives tied remainders to lowe
   CHECK(freq.counts_.at(1) == share);
   CHECK(freq.counts_.at(2) == share);
   CHECK(freq.counts_.at(3) == 0);
+}
+
+TEST_CASE("FSE inverse rows preserve all log-10 states including low-probability symbols", "[fse]")
+{
+  auto const body = fixture("log10.body");
+  payload::distribution freq;
+  std::uint64_t cursor = 0;
+  REQUIRE(payload::parse_counts(body, freq, cursor).has_value());
+  payload::encoder_table encoder;
+  payload::transitions decoder;
+  REQUIRE(encoder.build(freq).has_value());
+  REQUIRE(decoder.build(freq, 0).has_value());
+  for (auto symbol : { std::byte{ 0 }, std::byte{ 1 }, std::byte{ 0xff } }) {
+    bytes bits;
+    payload::bit_writer writer(bits);
+    auto const first = encoder.encode(0, symbol, writer);
+    REQUIRE(first.value_if());
+    auto const initial = decoder.rows_.at(*first.value_if() - freq.size());
+    CHECK(initial.initial_);
+    CHECK(initial.symbol_ == symbol);
+    REQUIRE_FALSE(encoder.encode(1, symbol, writer).has_value());
+    REQUIRE_FALSE(encoder.encode(2 * freq.size(), symbol, writer).has_value());
+    for (unsigned state = freq.size(); state < 2 * freq.size(); ++state) {
+      bits.clear();
+      auto const next = encoder.encode(state, symbol, writer);
+      REQUIRE(next.value_if());
+      writer.finish();
+      auto const row = decoder.rows_.at(*next.value_if() - freq.size());
+      CHECK(row.symbol_ == symbol);
+      auto const low = payload::read_field(0, bits, row.bits_);
+      REQUIRE(low.has_value());
+      CHECK(row.base_ + *low + freq.size() == state);
+    }
+  }
+  freq.log_ = payload::min_log;
+  CHECK_FALSE(encoder.build(freq).has_value());
 }
