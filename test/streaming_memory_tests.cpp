@@ -1,3 +1,4 @@
+#include "../src/decoder_storage.hpp"
 #include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/native_probes.hpp"
 #include "cmake/strict/rle_cases.hpp"
@@ -268,6 +269,7 @@ void check_codec_memory(bool high_entropy)
   using plain = generated_bytes<decltype(generate)>;
   using wire = generated_bytes<decltype(read)>;
   using sink = checking_sink<decltype(generate)>;
+  dacoexec::client::decoder_storage storage;
   auto check = [&](std::string_view name, auto, auto encode, auto decode, auto options) -> void {
     if constexpr (std::is_same_v<decltype(options), dacoexec::bzip2::stream_options>) {
       options.level_ = 1;
@@ -278,6 +280,12 @@ void check_codec_memory(bool high_entropy)
     } else {
       if (name != "lz4") { options.block_size_ = release_block_size; }
       repetition = options.block_size_;
+    }
+    // The caller supplies its workspace before measuring the decoder.
+    std::span<std::byte> scratch;
+    if constexpr (requires { typename decltype(decode)::decoder_type; }) {
+      using decoder = typename decltype(decode)::decoder_type;
+      scratch = storage.acquire(decoder::workspace_size(options.block_size_));
     }
     // The function pointer arguments consume mutable single-pass sources and sinks.
     // NOLINTBEGIN(misc-const-correctness)
@@ -302,9 +310,6 @@ void check_codec_memory(bool high_entropy)
       auto const decoded = [&] {
         if constexpr (requires { typename decltype(decode)::decoder_type; }) {
           using decoder = typename decltype(decode)::decoder_type;
-          // The generic fixture host allocates its caller-owned frame scratch.
-          // Keep this measurement confined to the decoder and preallocated pages.
-          static thread_local std::array<std::byte, decoder::workspace_size(release_block_size)> scratch{};
           return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<decoder>(
             archive, restored, { options.block_size_, size }, scratch));
         } else {

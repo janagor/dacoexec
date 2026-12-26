@@ -2,6 +2,7 @@
 #ifndef DACOEXEC_TEST_ARCHIVE_SCHEDULES_HPP
 #define DACOEXEC_TEST_ARCHIVE_SCHEDULES_HPP
 
+#include "../../src/decoder_storage.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -14,6 +15,14 @@
 namespace dacoexec::test {
 inline constexpr std::size_t schedule_limit = 64U << 10U;
 
+// All codec schedules on a worker run serially. Allocate on the first
+// replay and keep only the largest workspace requested by that thread.
+inline auto replay_storage(std::size_t count) -> std::span<std::byte>
+{
+  static thread_local client::decoder_storage storage;
+  return storage.acquire(count);
+}
+
 inline auto expected_archive_failure(errc code) noexcept -> bool
 {
   return code == errc::invalid_archive || code == errc::invalid_frame || code == errc::invalid_payload
@@ -21,16 +30,12 @@ inline auto expected_archive_failure(errc code) noexcept -> bool
 }
 
 template<class Decoder, std::size_t output_limit = schedule_limit>
-auto compare_archive_schedules(std::span<std::byte const> wire,
-  std::uint32_t seed,
-  std::size_t split,
-  std::size_t cap) noexcept -> bool
+auto compare_archive_schedules(std::span<std::byte const> wire, std::uint32_t seed, std::size_t split, std::size_t cap)
+  -> bool
 {
   if (wire.size() > schedule_limit || split > wire.size() || cap > output_limit) { return false; }
   constexpr unsigned byte_bits = 8;
-  // Some bounded probability tables exceed the host stack. Keep the
-  // per-thread replay workspace separate from the decoder and output.
-  static thread_local std::array<std::byte, Decoder::workspace_size(schedule_limit)> scratch{};
+  auto const scratch = replay_storage(Decoder::workspace_size(schedule_limit));
   std::array<std::byte, output_limit> expected{};
   std::array<std::byte, output_limit> actual{};
   Decoder decoder;
@@ -111,7 +116,7 @@ auto compare_archive_schedules(std::span<std::byte const> wire,
 }
 
 template<class Decoder, std::size_t output_limit = schedule_limit>
-auto check_archive_input(std::span<std::byte const> wire) noexcept -> bool
+auto check_archive_input(std::span<std::byte const> wire) -> bool
 {
   // FNV-1a supplies a stable schedule without consuming any wire bytes.
   constexpr std::uint32_t basis = 2166136261U;

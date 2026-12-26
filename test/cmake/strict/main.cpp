@@ -55,7 +55,7 @@ static_assert([]() -> bool {
   return mutable_copy{ value }.value_ == -1 && stored.has_value() && stored.value_if()->value_ == value.value_;
 }());
 
-auto check_seed(std::string_view codec, std::span<std::byte const> bytes) noexcept -> bool
+auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> bool
 {
   namespace test = dacoexec::test;
   if (codec == "inflate") { return test::check_stream<dacoexec::deflate::decoder>(bytes); }
