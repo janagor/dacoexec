@@ -93,7 +93,7 @@ public:
       count += std::to_integer<unsigned>(read(row_));
       --left_;
     }
-    return result<run>::success({ value, count });
+    return result<run>::success({ .value_ = value, .count_ = count });
   }
 };
 }// namespace dacoexec::detail::bzip2

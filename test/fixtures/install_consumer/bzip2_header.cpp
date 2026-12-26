@@ -1,11 +1,12 @@
+#include "../decode.hpp"
 #include <array>
+#include <cstddef>
 #include <dacoexec/bzip2.hpp>
-#include <sstream>
+#include <dacoexec/bzip2_decoder.hpp>
 
 [[nodiscard]] auto installed_bzip2_round_trip() -> bool
 {
-  auto const encoded = dacoexec::bzip2::compress(std::array{ 'A' });
-  std::ostringstream stream;
-  auto const stats = dacoexec::bzip2::decompress_stream(encoded, stream);
-  return stream.str() == "A" && stats.blocks_ == 1 && stats.input_bytes_ == encoded.size() && stats.output_bytes_ == 1;
+  std::array const input{ std::byte{ 'A' } };
+  auto const encoded = dacoexec::bzip2::compress(input);
+  return decode_lz_fixture<dacoexec::bzip2::decoder>(encoded, input, { .max_output_bytes_ = input.size() });
 }

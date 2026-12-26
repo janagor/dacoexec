@@ -39,15 +39,15 @@ class input_block
   {
     switch (next_) {
     case stage::randomized:
-      return { 1, field::randomized };
+      return { .width_ = 1, .operation_ = field::randomized };
     case stage::primary:
-      return { primary_bits, field::primary_row };
+      return { .width_ = primary_bits, .operation_ = field::primary_row };
     case stage::map:
       return fields_.wanted();
     case stage::tables:
       return lengths_.wanted();
     case stage::codes:
-      return { 1, field::body };
+      return { .width_ = 1, .operation_ = field::body };
     case stage::complete:
       return {};
     }

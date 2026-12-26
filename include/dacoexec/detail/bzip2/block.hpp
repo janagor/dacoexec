@@ -60,52 +60,5 @@ template<byte_input_range R, class Emit> auto split_blocks(R &source, std::size_
   return total;
 }
 
-template<class Visit> auto visit_runs(std::span<std::byte const> encoded, Visit visit) -> void
-{
-  while (!encoded.empty()) {
-    auto const value = encoded.front();
-    std::size_t count = 0;
-    while (count < run_prefix && !encoded.empty() && encoded.front() == value) {
-      encoded = encoded.subspan(1);
-      ++count;
-    }
-    if (count == run_prefix) {
-      if (encoded.empty()) { throw exception(errc::invalid_payload, "Missing bzip2 run count"); }
-      count += std::to_integer<unsigned>(encoded.front());
-      encoded = encoded.subspan(1);
-    }
-    visit(value, count);
-  }
-}
-
-// Verify first, then replay the same bounded run records. No expanded
-// plaintext buffer is required, even for blocks of maximal runs.
-template<io::byte_output_sink S>
-auto publish(std::span<std::byte const> encoded, std::uint32_t expected, S &sink, std::uint64_t remaining)
-  -> std::uint64_t
-{
-  block_crc crc;
-  std::uint64_t size = 0;
-  visit_runs(encoded, [&](std::byte value, std::size_t count) -> void {
-    if (count > remaining - size) { throw exception(errc::output_limit_exceeded, "bzip2 output limit exceeded"); }
-    size += count;
-    crc.append(value, count);
-  });
-  if (crc.value() != expected) { throw exception(errc::checksum_mismatch, "Invalid bzip2 block CRC"); }
-  constexpr std::size_t buffer_size = 4096;
-  std::array<std::byte, buffer_size> buffer{};
-  std::size_t used = 0;
-  visit_runs(encoded, [&](std::byte value, std::size_t count) -> void {
-    if (count > buffer.size() - used) {
-      io::write_bytes(sink, std::span(buffer).first(used));
-      used = 0;
-    }
-    auto chunk = std::span(buffer).subspan(used, count);
-    std::ranges::fill(chunk, value);
-    used += count;
-  });
-  if (used != 0) { io::write_bytes(sink, std::span(buffer).first(used)); }
-  return size;
-}
 }// namespace dacoexec::detail::bzip2
 #endif

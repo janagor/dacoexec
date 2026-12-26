@@ -37,7 +37,7 @@ class table_reader
 
 public:
   [[nodiscard]] auto wanted() const noexcept -> request
-  { return { next_ == stage::initial ? length_bits : 1U, field::code_length }; }
+  { return { .width_ = next_ == stage::initial ? length_bits : 1U, .operation_ = field::code_length }; }
 
   auto accept(input_bits const &bits, unsigned count, input_table &table) noexcept -> result<bool>
   {

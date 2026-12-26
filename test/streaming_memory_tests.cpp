@@ -1,4 +1,5 @@
 #include "../src/decoder_storage.hpp"
+#include "cmake/strict/bzip2_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/lz_cases.hpp"
 #include "cmake/strict/native_probes.hpp"
@@ -234,7 +235,6 @@ void check_bzip2_memory()
   constexpr std::size_t originals = 255;
   constexpr auto size = (capacity / bytes_per_record) * originals;
   constexpr std::size_t encode_factor = 17;
-  constexpr std::size_t decode_factor = 6;
   constexpr std::size_t overhead = std::size_t{ 64 } * 1024;
   auto const generate = [](std::uint64_t) -> std::byte { return std::byte{ 'R' }; };
   std::vector<std::byte> wire;
@@ -247,11 +247,18 @@ void check_bzip2_memory()
     throw std::logic_error("Invalid bzip2 level 9 encoder workspace or run count");
   }
   checking_sink<decltype(generate)> restored{ .expected_ = generate };
+  dacoexec::client::decoder_storage storage;
+  dacoexec::bzip2::decoder decoder;
+  auto const scratch = storage.acquire(decoder.workspace_size());
+  dacoexec::client::range_reader pages(wire);
   peak_allocations const reader;
-  auto const decoded = dacoexec::bzip2::decompress_stream(wire, restored, { .max_output_bytes_ = size });
+  auto const reset = decoder.reset({ .max_output_bytes_ = size }, scratch);
+  auto const status = dacoexec::client::drive(decoder, pages, restored);
   auto const decoding = reader.bytes();
-  if (!reader.released() || decoding > (capacity * decode_factor) + overhead || decoded.output_bytes_ != size
-      || decoded.blocks_ != 1 || restored.count_ != size) {
+  auto const decoded = decoder.progress();
+  if (!reset.has_value() || !status.has_value() || !decoded.complete_ || reader.attempts() != 0
+      || decoded.delivered_bytes_ != size || decoded.verified_bytes_ != size || decoded.blocks_ != 1
+      || restored.count_ != size) {
     throw std::logic_error("Invalid bzip2 level 9 decoder workspace or expanded size");
   }
   std::cout << "bzip2 level=9 size=" << size << " encode=" << encoding << " decode=" << decoding << '\n';
@@ -805,12 +812,13 @@ void check_rle_memory()
 {
   {
     peak_allocations const counter;
-    if (dacoexec::test::native_checks() != 0 || dacoexec::test::huffman_checks() != 0
-        || dacoexec::test::lzf_checks() != 0 || dacoexec::test::lz4_checks() != 0
-        || dacoexec::test::snappy_checks() != 0 || dacoexec::test::trace_checks() != 0
-        || dacoexec::test::deflate_checks() != 0 || dacoexec::test::gzip_checks() != 0
-        || dacoexec::test::zlib_checks() != 0 || dacoexec::test::recovery_checks() != 0
-        || dacoexec::test::fragmentation_checks() != 0 || counter.attempts() != 0) {
+    if (dacoexec::test::bzip2_checks() != 0 || dacoexec::test::native_checks() != 0
+        || dacoexec::test::huffman_checks() != 0 || dacoexec::test::lzf_checks() != 0
+        || dacoexec::test::lz4_checks() != 0 || dacoexec::test::snappy_checks() != 0
+        || dacoexec::test::trace_checks() != 0 || dacoexec::test::deflate_checks() != 0
+        || dacoexec::test::gzip_checks() != 0 || dacoexec::test::zlib_checks() != 0
+        || dacoexec::test::recovery_checks() != 0 || dacoexec::test::fragmentation_checks() != 0
+        || counter.attempts() != 0) {
       throw std::logic_error("Strict decoder recovery allocated or failed");
     }
   }

@@ -14,6 +14,7 @@ foreach(
         trace
         rle_decoder
         huffman_decoder
+        bzip2_decoder
         lz4_decoder
         snappy_decoder
         lzf_decoder
@@ -55,6 +56,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          bzip2
           lz4
           lz4_frame
           snappy

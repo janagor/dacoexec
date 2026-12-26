@@ -54,6 +54,7 @@ foreach(
   gzip_decoder.hpp
   detail/adt/huffman_tree.hpp
   detail/huffman/tree.hpp
+  bzip2_decoder.hpp
   lz4_decoder.hpp
   snappy_decoder.hpp
   lzf_decoder.hpp

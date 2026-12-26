@@ -5,6 +5,7 @@
 #include "lz4_linked.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/bzip2_decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz4_decoder.hpp>
 #include <dacoexec/lzf_decoder.hpp>
@@ -63,6 +64,9 @@ auto check_lz_schedules(std::span<std::byte const> wire, auto accepts, bool veri
   return compare_lz<Decoder>(wire, { .max_output_bytes_ = schedule_limit }, schedule_limit + 1, accepts, verified)
          && compare_lz<Decoder>(wire, { .max_output_bytes_ = wire.size() }, wire.size() / 2, accepts, verified);
 }
+
+inline auto check_bzip2(std::span<std::byte const> wire) -> bool
+{ return check_lz_schedules<bzip2::decoder>(wire, framed_error, true); }
 
 inline auto check_lz4(std::span<std::byte const> wire) -> bool
 {

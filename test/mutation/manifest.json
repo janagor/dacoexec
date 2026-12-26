@@ -392,5 +392,26 @@
     "replacement": "header(stored,magic.size())",
     "assertion": 83,
     "probe": "encoder"
+  },
+  {
+    "name": "BZh block CRC",
+    "header": "detail/bzip2/input_stream.hpp",
+    "pattern": "crc_\\.value\\(\\) != expected_",
+    "replacement": "false",
+    "assertion": 120
+  },
+  {
+    "name": "BZh run output budget",
+    "header": "detail/bzip2/input_stream.hpp",
+    "pattern": "count > options_\\.max_output_bytes_",
+    "replacement": "count >= options_.max_output_bytes_",
+    "assertion": 120
+  },
+  {
+    "name": "BZh member CRC",
+    "header": "detail/bzip2/input_stream.hpp",
+    "pattern": "value != combined_",
+    "replacement": "false",
+    "assertion": 120
   }
 ]

@@ -135,6 +135,7 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 | [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
 | [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
 | [`<dacoexec/gzip_decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
+| [`<dacoexec/bzip2_decoder.hpp>`](bzip2.md) | `bzip2::decoder_revision == 1` | Each block after CRC, before member CRC |
 | [`<dacoexec/lzf_decoder.hpp>`](lzf.md) | `lzf::decoder_revision == 1` | Raw block, no checksum |
 | [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::decoder_revision == 1` | Optional block or content XXH32 |
 | [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::block_decoder_revision == 1` | Raw block, no checksum |
@@ -149,7 +150,7 @@ stream and needs twice the limit. The three context models also reserve
 their row and index storage in caller scratch. Use the workspace query
 for the exact amount, including any alignment padding.
 
-LZF, LZ4 and Snappy take their entire limits structure in
+bzip2, LZF, LZ4 and Snappy take their entire limits structure in
 `decoder::workspace_size(limits)`. For raw LZ4 and Snappy use
 `block_decoder::workspace_size(block_limits)`. Pass the same options to
 `reset`. Raw blocks stay private until valid EOF. An LZ4 stream can

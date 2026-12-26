@@ -61,36 +61,46 @@ The reader accepts differing tables, including lengths up to 20.
 
 ```cpp
 #include <dacoexec/bzip2.hpp>
-#include <sstream>
+#include <algorithm>
+#include <span>
 #include <string_view>
+#include <vector>
 
 int main()
 {
+  namespace bz = dacoexec::bzip2;
   constexpr std::string_view input = "banana bandana";
-  auto wire = dacoexec::bzip2::compress(input, { .level_ = 1 });
-  std::ostringstream plain;
-  auto stats = dacoexec::bzip2::decompress_stream(
-    wire, plain, { .max_output_bytes_ = input.size() });
-  return plain.str() == input && stats.blocks_ == 1 ? 0 : 1;
+  auto wire = bz::compress(input, { .level_ = 1 });
+  bz::limits const limits{ .max_output_bytes_ = input.size(), .max_level_ = 1 };
+  std::vector<std::byte> scratch(bz::decoder::workspace_size(limits));
+  std::vector<std::byte> plain(input.size());
+  bz::decoder decoder;
+  if (!decoder.reset(limits, scratch).has_value()) { return 1; }
+  auto const done = decoder.step(wire, true, plain, 4096);
+  return done.value_if() && *done.value_if() == dacoexec::step_status::done
+         && decoder.progress().blocks_ == 1
+         && std::ranges::equal(plain, std::as_bytes(std::span(input))) ? 0 : 1;
 }
 ```
 
-`compress` and `decompress` return owned byte vectors. The stream
-forms `compress_stream` and `decompress_stream` take a byte output
-iterator, ostream or sink accepting a span of bytes. All four consume
-single-pass byte ranges. The encoder writes one member, including for
-empty input. The decoder requires at least one member and consumes the
-entire range. The checked 64-bit counters `input_bytes_` and
-`output_bytes_` include all wire overhead on the compressed side.
-`blocks_` counts data blocks across members, excluding end records.
+Include `<dacoexec/bzip2_decoder.hpp>` for exception-disabled decoding.
+Use the [incremental protocol](strict-decoding.md), keeping caller scratch
+alive until termination or reset. The decoder requires at least one member
+and checks the entire input through EOF. Progress reports `input_bytes_`
+including overhead, `decoded_bytes_`, `verified_bytes_`, `delivered_bytes_`,
+`blocks_` and `members_`. Data blocks count once their CRC passes. A member
+counts after the combined CRC and padding pass.
 
 `stream_options::level_` defaults to 9. Use `compress --algorithm bzip2`
 with optional `--level 1` through `--level 9`. The CLI rejects
 `--block-size` and `--table-log`. Select `decompress --format bzip2`
 explicitly. The default CLI detector only recognizes native archives.
-`--max-output-size` and `decode_options::max_output_bytes_` limit the
+`--max-output-size` and `limits::max_output_bytes_` limit the
 total plaintext across all blocks and members, defaulting to UINT64_MAX.
-Zero allows only empty output.
+Zero allows only empty output. The decoder accepts `limits::max_level_`
+in the range 1 through 9. The default 9 accepts all level digits. The
+workspace query returns zero for an invalid level and reset reports
+`invalid_argument`.
 
 Inverse BWT follows the stable first-to-last permutation forward
 from the primary row, advancing before each output byte. It takes
@@ -110,6 +120,7 @@ exceptions propagate and sink writes are never retried.
 | --- | --- |
 | `invalid_argument` | Compression level outside 1–9, checked before I/O |
 | `invalid_archive` | Bad initial BZh signature or level |
+| `capacity_exceeded` | Short workspace or legal member level above the configured ceiling |
 | `truncated_input` | Short field, missing end record or incomplete next member |
 | `unsupported_coder` | Randomized block |
 | `invalid_payload` | Bad marker, row, bitmap, code, selector, run, nonzero padding or non-member suffix |
@@ -121,6 +132,17 @@ exceptions propagate and sink writes are never retried.
 The decoder requires nonempty listed bitmap groups, exactly the
 selectors consumed through EOB, complete trees and zero end padding.
 Some readers tolerate redundant selectors or ignore padding.
+The diagnostic identifies the offending field start in bits, or the
+first missing bit at EOF. A malformed delta points to its change bit,
+a bad tree to the start of its table and an unused or missing selector
+to the selector count. A first-RLE error or run budget failure after
+inverse BWT identifies the start of the coded symbol sequence. CRC
+errors identify the corresponding checksum field.
+
+One work unit handles a field of at most 48 bits, one Huffman code bit,
+a fixed-alphabet table or state transition, a permutation or zero-run
+slice of at most 4096 entries, or one run of at most 259 bytes. A
+short output page can split even one run across calls.
 
 ## Work and storage
 
@@ -143,18 +165,15 @@ also retain their growing result. A streaming caller can avoid this.
   temporary pairs and vector descriptors. Allow 192 KiB for this
   workspace with 16-byte items. The peak is the larger of the two
   phases, bounded by 17B plus 64 KiB for all levels.
-* Decoding reserves B bytes for the BWT last column. Selectors occupy
-  at most floor(B/50) + 1 bytes, and up to six decode tables hold
-  258 symbols and three 21-entry interval arrays each. Inverse BWT
-  adds 4n forward permutation bytes and n output bytes. At most 6B plus
-  64 KiB is live. A five-byte first-RLE record can decode to 259
-  bytes, including count values beyond the encoder's maximum.
-  No buffer grows with that expansion.
-* Stack storage is independent of the block size apart from the
-  standard library sort on the bounded symbol alphabet. It includes
-  fixed alphabet, frequency, code and MTF arrays, scalar bit cursors,
-  the inverse BWT bucket array and a 4096-byte publication buffer in
-  separate phases. The static CRC table occupies 1024 bytes.
+* Decoding uses `decoder::workspace_size(limits)` bytes of caller
+  storage. For B equal to the configured level ceiling times 100000,
+  reserve exactly 5B + floor(B/50) + 1 bytes. This covers the BWT column,
+  a four-byte forward permutation per entry and selectors. The memory
+  may be unaligned and needs no initialization. The decoder state also
+  holds six fixed Huffman tables, a 256-entry bucket array and bounded
+  field and run state. The static CRC table occupies 1024 bytes.
+  Decoding performs no allocation. A first-RLE record of five bytes can
+  yield 259 original bytes without needing an expanded block buffer.
 
 The streaming memory test generates 45900000 equal bytes for one
 full level-9 block, then validates every decoded byte with a counting

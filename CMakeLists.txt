@@ -119,6 +119,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/gzip.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/gzip_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bzip2.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/bzip2_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/mtf.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/numeric.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/packing.hpp"

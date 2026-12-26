@@ -29,19 +29,33 @@ class input_map
   [[nodiscard]] static auto present(unsigned mask, unsigned index) noexcept -> bool
   { return (mask & (1U << (map_width - 1 - index))) != 0; }
 
+  void record_mask(unsigned value) noexcept
+  {
+    if (next_ == stage::groups) {
+      groups_ = value;
+    } else {
+      for (unsigned index = 0; index < map_width; ++index) {
+        if (present(value, index)) { used_.set((group_ * map_width) + index); }
+      }
+      ++group_;
+    }
+    while (group_ < map_width && !present(groups_, group_)) { ++group_; }
+    next_ = group_ == map_width ? stage::tables : stage::mask;
+  }
+
 public:
   [[nodiscard]] auto wanted() const noexcept -> request
   {
     switch (next_) {
     case stage::groups:
     case stage::mask:
-      return { map_width, field::alphabet };
+      return { .width_ = map_width, .operation_ = field::alphabet };
     case stage::tables:
-      return { table_bits, field::table_count };
+      return { .width_ = table_bits, .operation_ = field::table_count };
     case stage::count:
-      return { selector_bits, field::selector_count };
+      return { .width_ = selector_bits, .operation_ = field::selector_count };
     case stage::unary:
-      return { 1, field::selector };
+      return { .width_ = 1, .operation_ = field::selector };
     }
     return {};
   }
@@ -62,16 +76,7 @@ public:
     case stage::groups:
     case stage::mask:
       if (value == 0) { return outcome::fail({ errc::invalid_payload, field::alphabet, bits.start() }); }
-      if (next_ == stage::groups) {
-        groups_ = value;
-      } else {
-        for (unsigned index = 0; index < map_width; ++index) {
-          if (present(value, index)) { used_.set((group_ * map_width) + index); }
-        }
-        ++group_;
-      }
-      while (group_ < map_width && !present(groups_, group_)) { ++group_; }
-      next_ = group_ == map_width ? stage::tables : stage::mask;
+      record_mask(value);
       break;
     case stage::tables:
       if (value < min_tables || value > max_tables) {

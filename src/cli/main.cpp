@@ -394,8 +394,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const status = decode_stream<dacoexec::snappy::decoder>(source, output, options.output_limit_);
     if (!status.has_value()) { return status; }
   } else if (options.format_ == "bzip2") {
-    static_cast<void>(
-      dacoexec::bzip2::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    auto const status = decode_stream<dacoexec::bzip2::decoder>(source, output, options.output_limit_);
+    if (!status.has_value()) { return status; }
   } else if (options.format_ == "gzip") {
     auto const status = decode_stream<dacoexec::gzip::decoder>(source, output, options.output_limit_);
     if (!status.has_value()) { return status; }

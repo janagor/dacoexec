@@ -46,7 +46,8 @@ auto compare_schedules(std::span<std::byte const> wire,
   Decoder decoder;
   if (!decoder.reset(limits, scratch).has_value()) { return false; }
   // DPC1 can visit five intervals per decoded byte, in addition to the wire bytes.
-  auto const whole = decoder.step(wire, true, expected, (4 * schedule_limit) + (5 * output_limit));
+  // BZh can use one step per wire bit and two passes over the run records.
+  auto const whole = decoder.step(wire, true, expected, (10 * schedule_limit) + (5 * output_limit));
   if (auto const *error = whole.error_if()) {
     if (!accepts(error->code_) || !error->has_offset_ || error->bit_offset_ > wire.size() * byte_bits) { return false; }
   } else if (*whole.value_if() != step_status::done) {

@@ -59,17 +59,17 @@ class input_stream
   {
     switch (next_) {
     case stage::signature:
-      return { support::bits_per_byte, field::signature };
+      return { .width_ = support::bits_per_byte, .operation_ = field::signature };
     case stage::level:
-      return { support::bits_per_byte, field::level };
+      return { .width_ = support::bits_per_byte, .operation_ = field::level };
     case stage::marker:
-      return { marker_bits, field::block_type };
+      return { .width_ = marker_bits, .operation_ = field::block_type };
     case stage::checksum:
-      return { crc_bits, field::checksum };
+      return { .width_ = crc_bits, .operation_ = field::checksum };
     case stage::combined:
-      return { crc_bits, field::combined_checksum };
+      return { .width_ = crc_bits, .operation_ = field::combined_checksum };
     case stage::padding:
-      return { bits_.pending(), field::padding };
+      return { .width_ = bits_.pending(), .operation_ = field::padding };
     default:
       return {};
     }
@@ -177,7 +177,7 @@ public:
   {
     if (options.max_level_ == 0 || options.max_level_ > max_level) { return 0; }
     auto const capacity = options.max_level_ * level_unit;
-    return capacity * (1 + sizeof(std::uint32_t)) + (capacity / group_size) + 1;
+    return (capacity * (1 + sizeof(std::uint32_t))) + (capacity / group_size) + 1;
   }
 
   auto start(limits options, std::span<std::byte> workspace) noexcept -> result<void>

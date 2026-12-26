@@ -51,6 +51,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive encoding and verified decoding |
 | `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
 | `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
+| `<dacoexec/bzip2_decoder.hpp>` | [Strict BZh decoding](docs/bzip2.md) |
 | `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
 | `<dacoexec/gzip.hpp>`, `<dacoexec/gzip_decoder.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
 | `<dacoexec/zlib.hpp>`, `<dacoexec/zlib_decoder.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
@@ -394,7 +395,8 @@ concatenated frames and skippable frames. Use `lz4::encode_block` and
 ## bzip2 members
 
 Use [`<dacoexec/bzip2.hpp>`](docs/bzip2.md) to encode one BZh member
-and decode one or more concatenated members. Each block reaches a sink
+and `<dacoexec/bzip2_decoder.hpp>` for `bzip2::decoder` on concatenated
+members. Each block reaches the caller
 after its own CRC passes, before the final combined CRC check. The
 decoder rejects legacy randomized blocks. Native BWT-RLE uses DBR1.
 

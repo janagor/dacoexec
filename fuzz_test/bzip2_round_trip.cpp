@@ -1,3 +1,4 @@
+#include "../test/support/lz_cases.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +19,8 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       auto second = dacoexec::bzip2::compress(input.subspan(cut), { .level_ = level });
       encoded.insert(encoded.end(), second.begin(), second.end());
     }
-    auto const decoded = dacoexec::bzip2::decompress(encoded, { .max_output_bytes_ = input.size() });
+    auto const decoded =
+      dacoexec::test::valid_lz<dacoexec::bzip2::decoder>(encoded, { .max_output_bytes_ = input.size() });
     if (!std::ranges::equal(input, decoded)) { std::abort(); }
   }
   return 0;
