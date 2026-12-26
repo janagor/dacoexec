@@ -1,9 +1,11 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/native_body.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/lzss/archive_format.hpp>
+#include <dacoexec/detail/lzss/input_frame.hpp>
 #include <dacoexec/detail/lzss/tokens.hpp>
 #include <dacoexec/detail/views/archive_decode.hpp>
 #include <dacoexec/detail/views/archive_encode.hpp>
@@ -33,6 +35,7 @@ TEST_CASE("DSS1 flag groups and packed match boundaries", "[lzss]")
   auto const exact = [](bytes const &plain, bytes const &body) -> void {
     CHECK(encode_tokens(plain) == body);
     CHECK(decode_tokens(body, plain.size()) == plain);
+    CHECK(dacoexec::test::valid_body<dacoexec::detail::lzss::packed_body>(body, plain.size()) == plain);
   };
   exact({}, {});
   exact(bytes(4, letter), { one, letter, zero, zero });
@@ -57,11 +60,13 @@ TEST_CASE("DSS1 flag groups and packed match boundaries", "[lzss]")
   CHECK(body.at(body.size() - 2) == full);
   CHECK(body.back() == full);
   CHECK(decode_tokens(body, plain.size()) == plain);
+  CHECK(dacoexec::test::valid_body<dacoexec::detail::lzss::packed_body>(body, plain.size()) == plain);
 }
 
 TEST_CASE("DSS1 rejects truncated and inconsistent token groups", "[lzss]")
 {
   auto const rejects = [](bytes const &body, std::size_t size) -> void {
+    CHECK(dacoexec::test::invalid_body<dacoexec::detail::lzss::packed_body>(body, size));
     CHECK_THROWS_MATCHES(
       decode_tokens(body, size), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   };
