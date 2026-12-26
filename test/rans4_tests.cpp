@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <dacoexec/detail/ans/rans/codec.hpp>
 #include <dacoexec/detail/ans/rans/reader.hpp>
+#include <dacoexec/detail/ans/rans/writer.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/error.hpp>
 #include <span>
@@ -112,8 +113,6 @@ TEST_CASE("Four rANS lanes require an exact renormalization stream", "[ans][rans
     (rans::decode_block<4>(payload, model, input.size(), input.size())), dacoexec::exception, invalid);
 }
 
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
 TEST_CASE("rANS readers resume after every byte for all precisions", "[ans][rans4]")
 {
   namespace model = dacoexec::detail::model;
@@ -124,6 +123,19 @@ TEST_CASE("rANS readers resume after every byte for all precisions", "[ans][rans
       byte_model const source({ (1U << precision) - 1, 1 }, precision);
       model::entropy_table table{ source.frequencies(), source.cumulative(), precision };
       auto const payload = lanes == 1 ? rans::encode_block(input, source) : rans::encode_block<4>(input, source);
+      std::vector<std::byte> packed;
+      auto const write = [&](std::size_t capacity) {
+        return lanes == 1 ? rans::write<1>(input, table, packed, capacity)
+                          : rans::write<4>(input, table, packed, capacity);
+      };
+      auto const fits = write(payload.size() + 1);
+      REQUIRE(fits.value_if());
+      REQUIRE(*fits.value_if());
+      CHECK(packed == payload);
+      auto const tie = write(payload.size());
+      REQUIRE(tie.value_if());
+      CHECK_FALSE(*tie.value_if());
+      CHECK(packed.size() <= payload.size());
       auto data = std::span<std::byte const>(payload);
       auto const prefix = lanes * rans::state_bytes;
       rans::reader decoder;
@@ -142,3 +154,5 @@ TEST_CASE("rANS readers resume after every byte for all precisions", "[ans][rans
     }
   }
 }
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
