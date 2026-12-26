@@ -315,6 +315,7 @@ foreach(
         encoder
         rle_decoder
         huffman_decoder
+        ppm_decoder
         context_range_decoder
         bwt_rle_decoder
         lzw_decoder

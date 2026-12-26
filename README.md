@@ -130,7 +130,7 @@ Each frame uses RAW on ties and checks the original bytes with CRC32.
 DBR1 requires a matching reader and uses the same block limits as DRL1.
 
 For prediction by partial matching use `dacoexec::ppm::compress` and
-`dacoexec::ppm::decompress`. [DPP1](docs/ppm.md) stores one complete range
+`dacoexec::ppm::decoder`. [DPP1](docs/ppm.md) stores one complete range
 stream per compressed frame. Sixteen ASCII A bytes give `00 40 ff ff bf 00`.
 The order-two model resets per frame. This project-specific variant uses
 the DRL1 block limits and requires a DPP1 reader.

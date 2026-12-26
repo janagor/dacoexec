@@ -10,29 +10,9 @@ dacoexec compress --algorithm ppm --block-size 65536 input.bin output.dpp
 dacoexec decompress --max-output-size 1048576 output.dpp restored.bin
 ```
 
-```cpp
-#include <algorithm>
-#include <dacoexec/ppm.hpp>
-#include <dacoexec/views.hpp>
-#include <span>
-#include <string_view>
-
-int main()
-{
-  constexpr std::string_view input = "AAAAAAAAAAAAAAAAZ";
-  auto archive = dacoexec::ppm::compress(input, { .block_size_ = 16 });
-  auto plain = dacoexec::ppm::decompress(archive, { .max_output_bytes_ = input.size() });
-  auto lazy = input | dacoexec::views::encode::ppm({ .block_size_ = 16 })
-                    | dacoexec::views::decode::ppm();
-  return std::ranges::equal(plain, std::as_bytes(std::span(input)))
-          && std::ranges::equal(lazy, plain) ? 0 : 1;
-}
-```
-
-The stream functions `ppm::compress_stream` and `ppm::decompress_stream`
-accept a byte range, a destination (iterator, ostream or span sink) and
-optional codec options. They report input bytes, output bytes and data
-frame count. Exhaust a decode view to check END and exact EOF.
+For [verified incremental decoding](strict-decoding.md), include
+`<dacoexec/ppm_decoder.hpp>` and use `ppm::decoder`. Supply END and
+exact EOF to complete the archive.
 
 ## Layout and bounds
 
@@ -47,7 +27,7 @@ requires three zero fields and immediate EOF.
 Writers select compression only for P < N. Readers accept expanded
 compressed bodies within limits. The default block is 1 MiB. Both
 `block_size_` and `max_frame_size_` must be between 1 byte and 16 MiB.
-The latter defaults to 16 MiB and bounds N and P before allocation.
+The latter defaults to 16 MiB and bounds N and P before expansion.
 The decoder checks the remaining `max_output_bytes_` budget before
 decoding, then verifies each frame before publication. The default total
 is UINT64_MAX. Zero allows only empty output.
@@ -80,37 +60,18 @@ consume the entire payload with terminal code zero. Short initialization,
 missing normalization bytes, impossible escapes and trailing range bytes
 raise `invalid_payload`.
 
-## Working memory
+## Decoder workspace
 
-For R active rows, counter storage is 512R bytes. R includes the root
-and is at most 1 + 256 + 65536 = 65793. Each additional row is allocated
-on demand. A row also stores two u32 totals and two size_t scan bounds.
-The index contains 256 order-one row pointers, 256 order-two group
-pointers and 256 row pointers per allocated group (at most 256 groups).
-Allow for unique_ptr size, alignment and allocation overhead. Remaining
-history, range state and 256-bit exclusion masks have fixed size.
+DPP1 uses DCR1 byte normalization and dense byte/pair storage. An escape
+updates the exclusion set and suffix cursor without producing output.
+These survive page boundaries and yields. One work unit takes a range
+byte or selects one interval, scanning at most four suffixes of 256
+symbols each. An impossible escape to an empty order −1 reports
+`invalid_payload` at the range cursor.
 
-Add staged input B plus the range candidate buffer to encode, or P plus
-N bytes to decode. A range interval has total at most 32768 + 256.
-Starting at width at least 2^24, even a unit frequency requires at most
-two normalization shifts. Thus the logical candidate length is at most
-8N + 5 bytes including finalization. The candidate transfers ownership
-without a second payload copy. Budget overlapping vector capacities during
-growth, previous view buffers and any caller-owned result separately as
-described in the [memory guide](archive-formats.md#sequential-working-memory).
-
-## Checked decoding design
-
-The current vector, stream and view readers use range exceptions and
-throw on an impossible escape at order −1. Reuse DCR1 byte normalization,
-native frame verification and dense byte/pair storage. Keep a cursor,
-exclusions and the active history across page boundaries. Each transition
-must either take one range byte or select one interval, scanning at most
-four suffixes of 256 symbols each.
-
-For frame limit B budget B bytes of plaintext, a two-byte index for
-each of 65536 byte pairs, alignment and min(B, 256) + min(B, 65536)
-context slots. The root and pair bitmap have fixed size. Check the
-independent [escape trace](../test/fixtures/ppm/escape.trace), threshold
-crossing and expanded frames. DPC1 shares these counts, exclusions and
-suffix rules.
+For frame limit B use `decoder::workspace_size(B)` bytes. This includes
+B bytes of plaintext, a two-byte index for each of 65536 byte pairs,
+alignment and min(B, 256) + min(B, 65536) context slots. Each row has
+256 u16 counts, two u32 totals and two size_t scan bounds. The root and
+pair bitmap have fixed size. See the [independent escape trace](../test/fixtures/ppm/escape.trace).
+DPC1 shares these counts, exclusions and suffix rules.

@@ -1,10 +1,9 @@
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/native_body.hpp"
+#include "support/native_contract.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/common.hpp>
@@ -14,8 +13,8 @@
 #include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/ppm.hpp>
+#include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -113,7 +112,6 @@ TEST_CASE("DPP1 rescales after crossing 32768 and rounds each count up", "[ppm]"
   bytes plain(payload::threshold + 4, byte_a);
   plain.push_back(std::byte{ 'B' });
   CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), plain.size()) == plain);
-  CHECK(payload::decode_payload(payload::encode_payload(plain), plain.size()) == plain);
 }
 
 TEST_CASE("DPP1 consumes a complete range stream without model bytes", "[ppm]")
@@ -122,12 +120,8 @@ TEST_CASE("DPP1 consumes a complete range stream without model bytes", "[ppm]")
   for (std::size_t i = 0; i < payload::alphabet; ++i) { plain.push_back(static_cast<std::byte>(i)); }
   auto wire = payload::encode_payload(plain);
   CHECK(dacoexec::test::valid_body<payload::packed_body>(wire, plain.size()) == plain);
-  CHECK(payload::decode_payload(wire, plain.size()) == plain);
   auto const reject = [&](std::span<std::byte const> input) -> void {
     CHECK(dacoexec::test::invalid_body<payload::packed_body>(input, plain.size()));
-    CHECK_THROWS_MATCHES(payload::decode_payload(input, plain.size()),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   };
   for (std::size_t i = 0; i < dacoexec::detail::arithmetic::range_flush_bytes; ++i) {
     reject(std::span(wire).first(i));
@@ -203,7 +197,7 @@ TEST_CASE("DPP1 matches the independent map model at every interval and escape d
   CHECK((inverse.input_ >> std::ws).eof());
   auto const archive = fixture("escape.dpp");
   CHECK(ppm::compress(plain) == archive);
-  CHECK(std::ranges::equal(ppm::decompress(archive), std::as_bytes(std::span(plain))));
+  CHECK(std::ranges::equal(dacoexec::test::valid_archive<ppm::decoder>(archive), std::as_bytes(std::span(plain))));
 }
 
 TEST_CASE("DPP1 selects RAW on ties and accepts expanded compressed frames", "[ppm][archive]")
@@ -213,11 +207,10 @@ TEST_CASE("DPP1 selects RAW on ties and accepts expanded compressed frames", "[p
   CHECK(payload::encode_payload(tie).size() == tie.size());
   CHECK(ppm::compress(tie) == fixture("tie.dpp"));
   auto const expanded = fixture("expanded.dpp");
-  CHECK(ppm::decompress(expanded, { .max_frame_size_ = tie_size }) == bytes{ byte_a });
+  CHECK(dacoexec::test::valid_archive<ppm::decoder>(expanded, { .max_frame_size_ = tie_size }) == bytes{ byte_a });
   auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
-  CHECK_THROWS_MATCHES(ppm::decompress(header, { .max_frame_size_ = tie_size - 1 }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
+  CHECK(dacoexec::test::archive_error<ppm::decoder>(header, { .max_frame_size_ = tie_size - 1 })
+        == dacoexec::errc::output_limit_exceeded);
 }
 
 TEST_CASE("DPP1 rejects invalid range streams before publishing damaged frames", "[ppm][archive]")
@@ -231,33 +224,21 @@ TEST_CASE("DPP1 rejects invalid range streams before publishing damaged frames",
     archive.resize(archive.size() - contract::frame_header);
     archive.insert(archive.end(), damaged.begin() + contract::archive_header, damaged.end());
     contract::span_sink sink;
-    CHECK_THROWS_MATCHES(ppm::decompress_stream(archive, sink),
-      dacoexec::exception,
-      dacoexec::test::error_is(dacoexec::errc::invalid_payload));
+    auto const rejected = dacoexec::test::read_archive<ppm::decoder>(archive, sink, {});
+    REQUIRE(rejected.error_if());
+    CHECK(rejected.error_if()->code_ == dacoexec::errc::invalid_payload);
     CHECK(sink.data_ == bytes(sample_size, byte_a));
   }
 }
 
 TEST_CASE("DPP1 follows the archive contract", "[ppm][archive]")
 {
-  namespace views = dacoexec::views;
-  contract::check_contract(
-    contract::facade{ .options_ = ppm::stream_options{},
-      .limits_ = ppm::decode_options{},
-      .compress_ = [](auto &source, auto options) -> auto { return ppm::compress(source, options); },
-      .decompress_ = [](auto &source, auto options) -> auto { return ppm::decompress(source, options); },
-      .compress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return ppm::compress_stream(source, sink, options);
-      },
-      .decompress_stream_ = [](auto &source, auto &&sink, auto options) -> auto {
-        return ppm::decompress_stream(source, sink, options);
-      },
-      .encode_ = views::encode::ppm,
-      .decode_ = views::decode::ppm },
-    { .empty_ = fixture("empty.dpp"),
-      .raw_ = fixture("raw.dpp"),
-      .compressed_ = fixture("repeat.dpp"),
-      .plain_ = bytes(sample_size, byte_a) });
+  contract::known_archives const known{ .empty_ = fixture("empty.dpp"),
+    .raw_ = fixture("raw.dpp"),
+    .compressed_ = fixture("repeat.dpp"),
+    .plain_ = bytes(sample_size, byte_a) };
+  dacoexec::test::check_native_contract<ppm::decoder>(known);
+  CHECK(ppm::compress(known.plain_) == known.compressed_);
 }
 
 TEST_CASE("DPP1 resets the model at full block boundaries", "[ppm][archive]")
@@ -272,62 +253,6 @@ TEST_CASE("DPP1 resets the model at full block boundaries", "[ppm][archive]")
     REQUIRE(encoded.data_.size() > (2 * contract::frame_header) + 1);
     auto const last = encoded.data_.size() - (2 * contract::frame_header) - 1;
     CHECK(encoded.data_.at(last) == std::byte{ 0 });
-    CHECK(dacoexec::ppm::decompress(encoded.data_) == plain);
+    CHECK(dacoexec::test::valid_archive<ppm::decoder>(encoded.data_) == plain);
   }
-}
-
-TEST_CASE("DPP1 views defer input and share a cursor across moves", "[ppm][archive][views]")
-{
-  namespace views = dacoexec::views;
-  std::size_t reads = 0;
-  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
-    ++reads;
-    return value;
-  });
-  auto encoded = bytes(sample_size, byte_a) | counted | views::encode::ppm();
-  auto cursor = encoded.begin();
-  CHECK(reads == 0);
-  CHECK(*cursor == std::byte{ 'D' });
-  auto copy = cursor;
-  auto owner = std::move(encoded);
-  ++copy;
-  CHECK(*cursor == std::byte{ 'P' });
-  CHECK(*owner.begin() == std::byte{ 'P' });
-  CHECK(reads == 0);
-  auto decoded = fixture("repeat.dpp") | counted | views::decode::ppm();
-  auto first = decoded.begin();
-  CHECK(reads == 0);
-  CHECK(*first == byte_a);
-  auto moved = std::move(decoded);
-  auto shared = first;
-  std::ranges::advance(shared, sample_size - 1);
-  CHECK(*first == byte_a);
-  CHECK(*moved.begin() == byte_a);
-  ++first;
-  CHECK(shared == moved.end());
-}
-
-TEST_CASE("DPP1 checks exact EOF on demand and a failed view stays empty", "[ppm][archive][views]")
-{
-  namespace views = dacoexec::views;
-  auto wire = fixture("repeat.dpp");
-  wire.push_back(byte_a);
-  auto decoded = wire | views::decode::ppm();
-  auto cursor = decoded.begin();
-  for (std::size_t index = 0; index < sample_size; ++index) {
-    CHECK(*cursor == byte_a);
-    ++cursor;
-  }
-  CHECK_THROWS_MATCHES(
-    cursor == decoded.end(), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_archive));
-  CHECK(decoded.begin() == decoded.end());
-
-  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
-    throw dacoexec::test::archive::source_failure{};
-  });
-  auto encoded = throws | views::encode::ppm();
-  auto position = encoded.begin();
-  std::ranges::advance(position, dacoexec::test::archive::archive_header);
-  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
-  CHECK(encoded.begin() == encoded.end());
 }

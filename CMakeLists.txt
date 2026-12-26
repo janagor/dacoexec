@@ -100,6 +100,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt_rle.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt_rle_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm3.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/context_range.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/context_range_decoder.hpp"

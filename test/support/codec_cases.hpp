@@ -30,6 +30,7 @@
 #include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>
@@ -123,11 +124,8 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<bwt_rle::encode_options, Source, WireSink>,
     archive_reader<bwt_rle::decoder>{},
     bwt_rle::encode_options{});
-  visit("ppm",
-    "DPP1",
-    ppm::compress_stream<Source &, WireSink &>,
-    ppm::decompress_stream<Archive &, PlainSink &>,
-    ppm::stream_options{});
+  visit(
+    "ppm", "DPP1", ppm::compress_stream<Source &, WireSink &>, archive_reader<ppm::decoder>{}, ppm::stream_options{});
   visit("ppm-d",
     "DPC1",
     ppm3::compress_stream<Source &, WireSink &>,

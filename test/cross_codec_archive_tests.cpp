@@ -30,6 +30,7 @@
 #include <dacoexec/lzw_decoder.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/rle.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
@@ -116,7 +117,7 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
     0x01U,
     [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::bwt_rle::decoder>(archive); });
   check(dacoexec::ppm::compress(input, { .block_size_ = block_size }), 0x01U, [](auto const &archive) -> auto {
-    return dacoexec::ppm::decompress(archive);
+    return dacoexec::test::valid_archive<dacoexec::ppm::decoder>(archive);
   });
   check(dacoexec::fse::compress(input, { .block_size_ = block_size }), 0x00U, [](auto const &archive) -> auto {
     return dacoexec::fse::decompress(archive);

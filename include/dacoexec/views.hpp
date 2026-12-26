@@ -144,14 +144,6 @@ namespace decode {
     };
   }
 
-  //! Verifies DPP1 frames before yielding their contents. Exhaust to check END and EOF.
-  [[nodiscard]] inline auto ppm(::dacoexec::ppm::decode_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_decode_closure<::dacoexec::detail::ppm::stream_format>{
-      { .max_frame_size_ = options.max_frame_size_, .max_output_bytes_ = options.max_output_bytes_ }
-    };
-  }
-
   //! Verifies DFE1 frames before yielding their contents. Exhaust to check END and EOF.
   [[nodiscard]] inline auto fse(::dacoexec::fse::decode_options options = {})
   {

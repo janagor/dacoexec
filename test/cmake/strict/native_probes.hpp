@@ -9,6 +9,7 @@
 #include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/lzss_decoder.hpp>
 #include <dacoexec/lzw_decoder.hpp>
+#include <dacoexec/ppm_decoder.hpp>
 
 namespace dacoexec::test {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -131,6 +132,22 @@ inline auto native_checks() noexcept -> int
   if (!check_bad_native<context_range::decoder, 32>(
         context_range_repeat, 13, 4, { errc::invalid_payload, field::body, 200 }, 0)) {
     return 111;
+  }
+  // Independent repeat.dpp from test/fixtures/ppm. The END fields are zero.
+  static_assert(ppm::decoder_revision == 1);
+  // clang-format off
+  constexpr std::array<unsigned char, 40> ppm_repeat{
+    0x44, 0x50, 0x50, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x10, 0x00, 0x00,
+    0x00, 0x06, 0x00, 0x00, 0x00, 0x0b, 0x57, 0x04, 0xbb, 0x00, 0x40, 0xff,
+    0xff, 0xbf, 0x00, 0xff
+  };
+  // clang-format on
+  if (!check_native<ppm::decoder, 16>(ppm_repeat)) { return 107; }
+  if (!check_bad_native<ppm::decoder, 16>(ppm_repeat, 21, 1, { errc::invalid_payload, field::body, 168 }, 0)) {
+    return 112;
+  }
+  if (!check_bad_native<ppm::decoder, 16>(ppm_repeat, 26, 1, { errc::invalid_payload, field::body, 216 }, 16)) {
+    return 112;
   }
   return 0;
 }

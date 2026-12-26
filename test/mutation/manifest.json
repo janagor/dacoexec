@@ -242,5 +242,12 @@
     "replacement": "lower += active.counts_.at(index) - 1;",
     "assertion": 116,
     "probe": "encoder"
+  },
+  {
+    "name": "DPP1 observed symbol",
+    "header": "detail/ppm/input_frame.hpp",
+    "pattern": "row\\->observe\\(\\*symbol\\);",
+    "replacement": "row->observe(*symbol ^ 1U);",
+    "assertion": 107
   }
 ]

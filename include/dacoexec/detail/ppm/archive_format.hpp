@@ -7,7 +7,7 @@
 #include <dacoexec/detail/ppm/payload.hpp>
 
 namespace dacoexec::detail::ppm {
-using stream_format = codec::native_archive<std::array{ 'D', 'P', 'P', '1' }, encode_payload, decode_payload>;
+using stream_format = codec::native_archive<std::array{ 'D', 'P', 'P', '1' }, encode_payload, nullptr>;
 }// namespace dacoexec::detail::ppm
 
 #endif// DACOEXEC_PPM_ARCHIVE_FORMAT_HPP
