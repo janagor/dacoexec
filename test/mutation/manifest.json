@@ -362,5 +362,19 @@
     "replacement": "0",
     "assertion": 81,
     "probe": "encoder"
+  },
+  {
+    "name": "Snappy multi-byte size",
+    "header": "detail/snappy/prefix.hpp",
+    "pattern": "shift_\\ \\+=\\ group_width;",
+    "replacement": "shift_ += group_width-1;",
+    "assertion": 118
+  },
+  {
+    "name": "Snappy masked checksum",
+    "header": "detail/snappy/input_stream.hpp",
+    "pattern": "crc_\\.masked\\(\\)\\ !=\\ expected_",
+    "replacement": "false",
+    "assertion": 119
   }
 ]

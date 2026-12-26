@@ -1,3 +1,4 @@
+#include "../test/support/lz_cases.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -13,7 +14,8 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const input = std::as_bytes(std::span(data, size));
   auto const wire = dacoexec::snappy::compress_block(input, limit);
   if (!std::ranges::equal(input,
-        dacoexec::snappy::decompress_block(wire, { .max_input_bytes_ = 2 * limit, .max_output_bytes_ = limit }))) {
+        dacoexec::test::valid_lz<dacoexec::snappy::block_decoder>(
+          wire, { .max_input_bytes_ = 2 * limit, .max_output_bytes_ = limit }))) {
     std::abort();
   }
   return 0;

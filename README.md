@@ -36,6 +36,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lzss_decoder.hpp>` | [Verified DSS1 decoding](docs/lzss.md) |
 | `<dacoexec/lzf_decoder.hpp>` | [Strict raw LZF decoding](docs/lzf.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
+| `<dacoexec/snappy_decoder.hpp>` | [Strict Snappy decoding](docs/snappy.md) |
 | `<dacoexec/snappy.hpp>` | [Snappy framed streams and raw blocks](docs/snappy.md) |
 | `<dacoexec/lz4_decoder.hpp>` | [Strict LZ4 decoding](docs/lz4.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
@@ -375,9 +376,9 @@ ordered sender is private. The core target and umbrella never require stdexec.
 
 ## Snappy
 
-Use [`<dacoexec/snappy.hpp>`](docs/snappy.md) for framed streams. Each
-data chunk carries a masked CRC32C that is checked before delivery. The
-C++ `compress_block` and `decompress_block` operations handle raw Snappy
+Use [`<dacoexec/snappy.hpp>`](docs/snappy.md) for framed streams and
+`<dacoexec/snappy_decoder.hpp>` for `snappy::decoder`. Each data chunk carries a masked CRC32C that is checked before delivery. The
+C++ `compress_block` and `snappy::block_decoder` operations handle raw Snappy
 blocks, including their unsigned length prefix.
 
 ## LZ4 frames

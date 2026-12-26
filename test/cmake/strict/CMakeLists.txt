@@ -15,6 +15,7 @@ foreach(
         rle_decoder
         huffman_decoder
         lz4_decoder
+        snappy_decoder
         lzf_decoder
         ans_decoder
         arithmetic_decoder
@@ -56,6 +57,8 @@ function(add_decoder_consumer name)
           huffman
           lz4
           lz4_frame
+          snappy
+          snappy_frame
           lzf
           ans
           arithmetic

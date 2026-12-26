@@ -8,6 +8,7 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz4_decoder.hpp>
 #include <dacoexec/lzf_decoder.hpp>
+#include <dacoexec/snappy_decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {
@@ -75,5 +76,11 @@ inline auto check_lz4(std::span<std::byte const> wire) -> bool
 
 inline auto check_lz4_frame(std::span<std::byte const> wire) -> bool
 { return check_lz_schedules<lz4::decoder>(wire, framed_error); }
+
+inline auto check_snappy(std::span<std::byte const> wire) -> bool
+{ return check_lz_schedules<snappy::block_decoder>(wire, raw_error); }
+
+inline auto check_snappy_frame(std::span<std::byte const> wire) -> bool
+{ return check_lz_schedules<snappy::decoder>(wire, framed_error, true); }
 }// namespace dacoexec::test
 #endif

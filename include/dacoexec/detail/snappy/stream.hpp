@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/concepts.hpp>
-#include <dacoexec/detail/io/frame_reader.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/detail/snappy/block.hpp>
 #include <dacoexec/detail/snappy/frame_format.hpp>
@@ -73,70 +72,5 @@ template<byte_input_range R, io::byte_output_sink S>
   return stats;
 }
 
-template<byte_input_range R>
-[[nodiscard]] auto read_data(io::frame_reader<R> &input, unsigned type, std::size_t size, std::uint64_t remaining)
-  -> buffer
-{
-  constexpr auto checksum_size = sizeof(std::uint32_t);
-  // Even a single-byte literal has at most five header bytes. No copy costs more.
-  constexpr auto largest_block = max_prefix + ((max_prefix + 1) * chunk_limit);
-  if (size < checksum_size) { throw exception(errc::invalid_payload, "Missing Snappy checksum"); }
-  size -= checksum_size;
-  if (size > (type == stored ? chunk_limit : largest_block)) {
-    throw exception(errc::invalid_payload, "Oversized Snappy body");
-  }
-  if (type == stored && size > remaining) {
-    throw exception(errc::output_limit_exceeded, "Snappy output exceeds limit");
-  }
-  auto const expected = input.word();
-  buffer body(size);
-  input.read(body);
-  if (type == compressed) { body = decode<chunk_limit>(body, remaining); }
-  if (masked_crc32c(body) != expected) { throw exception(errc::checksum_mismatch, "Incorrect Snappy checksum"); }
-  return body;
-}
-
-template<byte_input_range R> auto check_identifier(io::frame_reader<R> &input, std::size_t length) -> void
-{
-  if (length != magic.size()) { throw exception(errc::invalid_archive, "Invalid Snappy identifier size"); }
-  for (auto byte : magic) {
-    if (input.next() != byte) { throw exception(errc::invalid_archive, "Invalid Snappy identifier"); }
-  }
-}
-
-template<byte_input_range R, io::byte_output_sink S>
-[[nodiscard]] auto decode_stream(R &source, S &sink, std::uint64_t limit) -> codec::stream_statistics
-{
-  io::frame_reader input(source);
-  codec::stream_statistics stats;
-  bool seen = false;
-  while (!input.empty()) {
-    auto const header = input.word();
-    auto const type = static_cast<std::uint8_t>(header);
-    auto const size = header >> support::bits_per_byte;
-    if (type == identifier) {
-      check_identifier(input, size);
-      seen = true;
-    } else if (!seen) {
-      throw exception(errc::invalid_archive, "Missing Snappy identifier");
-    } else if (type >= skippable) {
-      for (auto count = size; count != 0; --count) { static_cast<void>(input.next()); }
-    } else if (type == compressed || type == stored) {
-      auto const plain = read_data(input, type, size, limit - stats.output_bytes_);
-      codec::checked_add(stats.frames_, 1);
-      codec::checked_add(stats.output_bytes_, plain.size());
-      if (!plain.empty()) {
-        // NOLINTNEXTLINE(misc-const-correctness) The sink may take its span by mutable reference.
-        block bytes(plain);
-        sink.write(bytes);
-      }
-    } else {
-      throw exception(errc::unsupported_coder, "Unknown mandatory Snappy chunk");
-    }
-  }
-  if (!seen) { throw exception(errc::truncated_input, "Missing Snappy stream"); }
-  stats.input_bytes_ = input.total();
-  return stats;
-}
 }// namespace dacoexec::detail::snappy
 #endif

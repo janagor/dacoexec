@@ -55,6 +55,7 @@ foreach(
   detail/adt/huffman_tree.hpp
   detail/huffman/tree.hpp
   lz4_decoder.hpp
+  snappy_decoder.hpp
   lzf_decoder.hpp
   ans_decoder.hpp
   detail/ans/payload.hpp)

@@ -538,7 +538,7 @@ auto check_raw_memory() -> void
   check_block_memory(
     "snappy-raw",
     [](auto const &data) -> auto { return dacoexec::snappy::compress_block(data); },
-    [](auto const &data) -> auto { return dacoexec::snappy::decompress_block(data); },
+    [](auto const &data) -> auto { return check_raw_decoder<dacoexec::snappy::block_decoder>(data); },
     (count * (1 + sizeof(std::uint32_t))) + (count / divisor) + overhead);
 }
 

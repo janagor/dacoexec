@@ -19,99 +19,11 @@
 namespace dacoexec::detail::snappy {
 using buffer = std::vector<std::byte>;
 
-[[nodiscard]] inline auto field(block &input, unsigned width) -> std::uint32_t
-{
-  if (input.size() < width) { throw exception(errc::truncated_input, "Short Snappy field"); }
-  std::uint32_t value = 0;
-  unsigned shift = 0;
-  for (auto byte : input.first(width)) {
-    value |= std::to_integer<std::uint32_t>(byte) << shift;
-    shift += support::bits_per_byte;
-  }
-  input = input.subspan(width);
-  return value;
-}
-
-// Like ULEB128, except redundant groups are permitted and the last group has four bits.
-[[nodiscard]] inline auto read_size(block &input) -> std::uint32_t
-{
-  namespace leb = integer_coding;
-  std::uint64_t value = 0;
-  for (unsigned shift = 0;; shift += leb::group_bits) {
-    auto const byte = field(input, 1);
-    if (byte > (std::numeric_limits<std::uint32_t>::max() >> shift)) {
-      throw exception(errc::invalid_payload, "Invalid Snappy length prefix");
-    }
-    if (leb::append_group(value, byte, shift)) { return static_cast<std::uint32_t>(value); }
-  }
-}
-
 struct copy
 {
   std::size_t length_;
   std::size_t offset_;
 };
-
-[[nodiscard]] inline auto read_copy(block &input, unsigned tag) -> copy
-{
-  auto const kind = tag & tag_mask;
-  auto const code = tag >> tag_bits;
-  if (kind == 1) {
-    constexpr auto mask = (1U << length_bits) - 1;
-    auto const high = (code >> length_bits) << support::bits_per_byte;
-    return { .length_ = min_match + (code & mask), .offset_ = high | field(input, 1) };
-  }
-  return { .length_ = code + 1, .offset_ = field(input, kind == 2 ? 2 : 4) };
-}
-
-// Read forward so a copy may refer to bytes it has just generated.
-inline auto expand(std::span<std::byte> output, std::size_t produced, copy match) -> void
-{
-  if (output.empty()) { return; }
-  for (auto index = produced; index < produced + match.length_; ++index) {
-    output.subspan(index).front() = output.subspan(index - match.offset_).front();
-  }
-}
-
-// Verify the whole body before allocating, including for large but permitted prefixes.
-inline auto parse(block input, std::size_t expected, std::span<std::byte> output) -> void
-{
-  std::size_t produced = 0;
-  while (produced < expected) {
-    auto const tag = field(input, 1);
-    if ((tag & tag_mask) == 0) {
-      auto const code = tag >> tag_bits;
-      auto const last = code < short_literal ? code : field(input, code - short_literal + 1);
-      if (last >= expected - produced) { throw exception(errc::invalid_payload, "Excess Snappy literal"); }
-      auto const size = static_cast<std::size_t>(last) + 1;
-      if (size > input.size()) { throw exception(errc::truncated_input, "Short Snappy literal"); }
-      if (!output.empty()) { std::ranges::copy(input.first(size), output.subspan(produced).begin()); }
-      input = input.subspan(size);
-      produced += size;
-    } else {
-      auto const match = read_copy(input, tag);
-      if (match.offset_ == 0 || match.offset_ > produced || match.length_ > expected - produced) {
-        throw exception(errc::invalid_payload, "Invalid Snappy copy");
-      }
-      expand(output, produced, match);
-      produced += match.length_;
-    }
-  }
-  if (!input.empty()) { throw exception(errc::invalid_payload, "Trailing Snappy bytes"); }
-}
-
-template<std::uint32_t format_limit = std::numeric_limits<std::uint32_t>::max()>
-[[nodiscard]] inline auto decode(block input, std::uint64_t limit) -> buffer
-{
-  auto const expected = read_size(input);
-  if (expected > format_limit) { throw exception(errc::invalid_payload, "Oversized Snappy chunk"); }
-  if (expected > limit) { throw exception(errc::output_limit_exceeded, "Snappy output exceeds limit"); }
-  parse(input, expected, {});
-  if (expected > buffer{}.max_size()) { throw exception(errc::numeric_overflow, "Snappy result too large"); }
-  buffer output(expected);
-  parse(input, expected, output);
-  return output;
-}
 
 inline auto literal(buffer &output, block bytes) -> void
 {

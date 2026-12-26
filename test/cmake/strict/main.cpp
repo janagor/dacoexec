@@ -64,6 +64,8 @@ auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> boo
   namespace test = dacoexec::test;
   if (codec == "lz4") { return test::check_lz4(bytes); }
   if (codec == "lz4_frame") { return test::check_lz4_frame(bytes); }
+  if (codec == "snappy") { return test::check_snappy(bytes); }
+  if (codec == "snappy_frame") { return test::check_snappy_frame(bytes); }
   if (codec == "lzf") { return test::check_lzf(bytes); }
   if (codec == "inflate") { return test::check_stream<dacoexec::deflate::decoder>(bytes); }
   if (codec == "zlib") { return test::check_stream<dacoexec::zlib::decoder>(bytes); }
@@ -119,6 +121,7 @@ auto main(int argc, char **argv) -> int
   }
   if (auto const code = test::recovery_checks()) { return code; }
   if (auto const code = test::lz4_checks()) { return code; }
+  if (auto const code = test::snappy_checks()) { return code; }
   if (auto const code = test::lzf_checks()) { return code; }
   if (auto const code = test::native_checks()) { return code; }
   if (auto const code = test::huffman_checks()) { return code; }

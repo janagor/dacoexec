@@ -1,31 +1,40 @@
 # Snappy blocks and framed streams
 
-Include [snappy.hpp](../include/dacoexec/snappy.hpp). This example uses both
-representations for a single buffer.
+For exception-disabled decoding include
+[snappy_decoder.hpp](../include/dacoexec/snappy_decoder.hpp) and follow
+the [incremental protocol](strict-decoding.md). Both decoders report
+`input_bytes_`, `decoded_bytes_` and `delivered_bytes_`. For example,
+the following code checks an independent block containing five copies
+of A.
 
 ```cpp
-#include <dacoexec/snappy.hpp>
-#include <vector>
+#include <dacoexec/snappy_decoder.hpp>
+#include <array>
+#include <span>
 
 int main()
 {
   namespace snappy = dacoexec::snappy;
-  std::vector<std::byte> input(65537, std::byte{'A'});
-  auto raw = snappy::compress_block(input);
-  auto wire = snappy::compress(input);
-  return snappy::decompress_block(raw) == input &&
-         snappy::decompress(wire, {.max_output_bytes_ = input.size()}) == input ? 0 : 1;
+  constexpr std::array<unsigned char, 5> wire{5, 0, 65, 1, 1};
+  std::array<std::byte, 5> scratch{}, output{};
+  snappy::block_decoder decoder;
+  if (!decoder.reset({ .max_output_bytes_ = 5 }, scratch).has_value()) { return 1; }
+  auto const done = decoder.step(std::as_bytes(std::span(wire)), true, output, 32);
+  return done.has_value() && *done.value_if() == dacoexec::step_status::done
+         && output.back() == std::byte{'A'} ? 0 : 1;
 }
 ```
 
 ## Raw blocks
 
 `compress_block` accepts a const byte span and an optional maximum input
-size (default 16 MiB). The input must fit in a uint32. `decompress_block`
-takes exactly one block as a span. Its `block_decode_options` limit
-compressed input via `max_input_bytes_` (default 32 MiB) and plaintext via
-`max_output_bytes_` (default 16 MiB). Both operations return owned byte
-vectors. There is no checksum or external history.
+size (default 16 MiB). The input must fit in a uint32. `block_decoder`
+accepts one block through EOF. Its `block_limits` cap compressed input
+via `max_input_bytes_` (default 32 MiB) and plaintext via
+`max_output_bytes_` and `max_block_size_` (default 16 MiB each).
+Raise both plaintext limits for larger blocks. There is no checksum
+or external history. A valid block stays private until EOF and
+`verified_bytes_` remains zero.
 
 The [raw format](https://github.com/google/snappy/blob/main/format_description.txt)
 starts with the plaintext size in little-endian seven-bit groups with bit
@@ -52,18 +61,17 @@ for distant matches) and splits copies at 64 bytes.
 
 ## Framing
 
-`compress` and `decompress` take a byte range and return a vector.
-`compress_stream` and `decompress_stream` accept a destination after the
-source, either an ostream, byte output iterator or sink with
-`write(std::span<std::byte const>)`. Sources can be single-pass.
-The returned `input_bytes_` and `output_bytes_` include all wire overhead
-on the encoded side. `chunks_` counts data chunks including empty ones.
-All counters are checked uint64 values.
+The framed `decoder` checks each chunk before publication. Its
+`blocks_` counter includes empty data chunks and `frames_` counts
+valid stream identifiers. `verified_bytes_` advances after each
+successful chunk CRC. One work unit handles a field byte, chunk
+header, transition or at most 4096 bytes of expansion, skipping,
+checksum calculation or output.
 
 Select `compress --algorithm snappy` and `decompress --format snappy`.
 `--block-size` or `stream_options::block_size_` sets the plaintext chunk
 limit from 1 through 65536 bytes (default 65536). `--max-output-size` or
-`decode_options::max_output_bytes_` limits cumulative output including
+`limits::max_output_bytes_` limits cumulative output including
 across repeated identifiers, default UINT64_MAX. The CLI accepts framed
 streams only and replaces a destination only after success.
 
@@ -87,15 +95,17 @@ remain visible to the sink if a later chunk fails.
 ## Errors
 
 Invalid block settings fail before I/O with `invalid_argument`. Raw input
-caps use `capacity_exceeded`. A missing field or incomplete input raises
-`truncated_input`, a wrong stream identifier raises `invalid_archive`, and
-an unknown mandatory chunk raises `unsupported_coder`. Malformed tags,
-lengths, offsets, excess raw bytes and oversized chunks raise
-`invalid_payload`. Checksum failures use `checksum_mismatch`. Declared
-plaintext is checked against the chunk maximum and then the available
-output budget before allocating decoded storage. Exceeding the latter
-raises `output_limit_exceeded`. Unrepresentable capacities or counters
-raise `numeric_overflow`. Client and allocation exceptions propagate.
+caps and short workspaces use `capacity_exceeded`. A missing field
+returns `truncated_input` at EOF. A wrong identifier returns
+`invalid_archive` and an unknown mandatory chunk returns
+`unsupported_coder`. Malformed tags, lengths, offsets, excess raw bytes
+and oversized chunks give `invalid_payload`. Checksum failures use
+`checksum_mismatch` at the checksum word. Invalid sizes point to the
+prefix or length field and invalid operations to the tag. The decoder
+checks declared plaintext against the chunk maximum and then the available
+output budget before expansion. Exceeding the latter gives
+`output_limit_exceeded`. Unrepresentable capacities or counters
+give `numeric_overflow`.
 
 ## Cost
 
@@ -110,18 +120,16 @@ of static storage. No model or history persists across chunks.
   Each match saves at least one byte, paying for a short literal header.
   Longer literal runs amortize their extra header bytes over at least
   61 bytes. The final literal and prefix need at most ten header bytes.
-* Raw decoding validates without allocation, then replays into an exact
-  plaintext buffer of N bytes.
+* Raw decoding uses the smaller plaintext limit as its caller workspace.
+  The decoder does not allocate.
 * Streaming encoding adds a plaintext buffer of the configured maximum B
   to the raw encoder bound at N = B. The encoded candidate remains live
   until the selected representation has been written.
-* Streaming decoding stages a stored body directly or holds the raw block
-  and its decoded result together. Each byte produced costs at most six
-  wire bytes (a five-byte literal header and one payload byte). Thus the
-  body after the checksum is bounded by 5 + 6 × 65536 bytes and the
-  result by 65536. Skipped bodies require no heap allocation.
-* Vector convenience functions also retain the growing output, including
-  any temporary capacity during reallocation.
+* Framed decoding requires caller workspace of min(65536, output limit)
+  bytes. Each byte produced costs at most six wire bytes (a five-byte
+  literal header and one payload byte). The body after the checksum is
+  bounded by 5 + 6 × 65536 bytes. Both data and skipped bodies are
+  consumed incrementally without allocating or staging the wire.
 
 The [fixtures](../test/fixtures/snappy/README.md) include the pinned Go
 reference and commands for both directions of live comparison.

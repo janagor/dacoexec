@@ -283,7 +283,9 @@ void register_matrix()
       add(
         "snappy",
         [](view data) -> bytes { return dacoexec::snappy::compress_block(data); },
-        [](view data) -> bytes { return dacoexec::snappy::decompress_block(data); });
+        [](view data) -> bytes {
+          return dacoexec::test::valid_lz<dacoexec::snappy::block_decoder>(data, { .max_output_bytes_ = block_size });
+        });
       for (bool const bwt : { false, true }) {
         auto const label = (bwt ? "transform/bwt" : "transform/mtf") + suffix;
         benchmark::RegisterBenchmark(label,

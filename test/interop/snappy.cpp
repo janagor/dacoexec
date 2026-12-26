@@ -1,3 +1,4 @@
+#include "../support/lz_cases.hpp"
 // Binary stdin/stdout filter driven by the pinned Go reference on Linux.
 #include <cstddef>
 #include <dacoexec/snappy.hpp>
@@ -17,11 +18,11 @@ try {
   if (mode == "frame") {
     static_cast<void>(dacoexec::snappy::compress_stream(bytes, std::cout));
   } else if (mode == "unframe") {
-    static_cast<void>(dacoexec::snappy::decompress_stream(bytes, std::cout));
+    if (!dacoexec::test::read_lz<dacoexec::snappy::decoder>(bytes, std::cout).has_value()) { return 1; }
   } else {
     if (mode != "encode" && mode != "decode") { return 1; }
-    auto const result =
-      mode == "encode" ? dacoexec::snappy::compress_block(bytes) : dacoexec::snappy::decompress_block(bytes);
+    auto const result = mode == "encode" ? dacoexec::snappy::compress_block(bytes)
+                                         : dacoexec::test::valid_lz<dacoexec::snappy::block_decoder>(bytes);
     for (auto byte : result) { std::cout.put(std::to_integer<char>(byte)); }
   }
   return std::cout ? 0 : 1;

@@ -7,6 +7,7 @@
 #include <dacoexec/lz4_decoder.hpp>
 #include <dacoexec/lzf_decoder.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/snappy_decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {
@@ -120,6 +121,95 @@ inline auto lz4_checks() -> int
   if (!done.has_value() || *done.value_if() != step_status::done || stream.progress().written_ != 300
       || stream.progress().verified_bytes_ != 0 || stream.progress().frames_ != 1) {
     return 117;
+  }
+  return 0;
+}
+
+inline auto snappy_checks() -> int
+{
+  static_assert(snappy::decoder_revision == 1 && snappy::block_decoder_revision == 1);
+  constexpr std::array<unsigned char, 39> frame{ 0xff,
+    6,
+    0,
+    0,
+    0x73,
+    0x4e,
+    0x61,
+    0x50,
+    0x70,
+    0x59,
+    0,
+    0x19,
+    0,
+    0,
+    0xcc,
+    0xcf,
+    0x89,
+    0xc7,
+    0xac,
+    2,
+    8,
+    0x61,
+    0x62,
+    0x63,
+    0xfe,
+    3,
+    0,
+    0xfe,
+    3,
+    0,
+    0xfe,
+    3,
+    0,
+    0xfe,
+    3,
+    0,
+    0xa2,
+    3,
+    0 };
+  auto const wire = std::as_bytes(std::span(frame));
+  auto const raw = wire.subspan(18);
+  std::array<std::byte, 300> output{}, scratch{};
+  snappy::block_decoder block;
+  if (!block.reset({ .max_output_bytes_ = 300 }, scratch).has_value()) { return 118; }
+  auto const decoded = block.step(raw, true, output, 128);
+  if (!decoded.has_value() || *decoded.value_if() != step_status::done || block.progress().written_ != 300
+      || block.progress().verified_bytes_ != 0) {
+    return 118;
+  }
+  for (std::size_t i = 0; i < output.size(); ++i) {
+    if (output.at(i) != static_cast<std::byte>('a' + i % 3)) { return 118; }
+  }
+  if (!block.reset({ .max_output_bytes_ = 299 }, scratch).has_value()) { return 118; }
+  auto const limited = block.step(raw, true, output, 128);
+  if (!limited.error_if() || *limited.error_if() != failure{ errc::output_limit_exceeded, field::plain_size, 0 }
+      || block.progress().decoded_bytes_ != 0) {
+    return 118;
+  }
+  constexpr snappy::limits exact{ .max_output_bytes_ = 300 };
+  snappy::decoder stream;
+  if (stream.reset(exact, std::span(scratch).first(299)).has_value() || stream.step({}, true, {}, 1).has_value()) {
+    return 119;
+  }
+  auto broken = frame;
+  broken.at(14) ^= 1;
+  if (!stream.reset(exact, scratch).has_value()) { return 119; }
+  auto const damaged = stream.step(std::as_bytes(std::span(broken)), true, output, 128);
+  if (!damaged.error_if() || *damaged.error_if() != failure{ errc::checksum_mismatch, field::checksum, 112 }
+      || stream.progress().written_ != 0 || stream.progress().verified_bytes_ != 0) {
+    return 119;
+  }
+  if (!stream.reset(exact, scratch).has_value()) { return 119; }
+  auto const ready = stream.step(wire, true, {}, 128);
+  if (!ready.has_value() || *ready.value_if() != step_status::need_output || stream.progress().verified_bytes_ != 300
+      || !stream.cancel().has_value()) {
+    return 119;
+  }
+  if (!stream.reset(exact, scratch).has_value()) { return 119; }
+  auto const done = stream.step(wire, true, output, 128);
+  if (!done.has_value() || *done.value_if() != step_status::done || stream.progress().written_ != 300
+      || stream.progress().verified_bytes_ != 300 || stream.progress().blocks_ != 1) {
+    return 119;
   }
   return 0;
 }

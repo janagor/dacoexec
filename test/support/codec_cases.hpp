@@ -187,7 +187,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
   visit("snappy",
     "",
     snappy::compress_stream<Source &, WireSink &>,
-    snappy::decompress_stream<Archive &, PlainSink &>,
+    lz_reader<snappy::decoder>{},
     snappy::stream_options{});
   visit("bzip2",
     "",

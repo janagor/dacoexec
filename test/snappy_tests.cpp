@@ -1,22 +1,23 @@
-#include "error_test_utils.hpp"
+#include "support/lz_cases.hpp"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/detail/snappy/block.hpp>
 #include <dacoexec/detail/snappy/input_block.hpp>
 #include <dacoexec/detail/snappy/prefix.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/snappy_decoder.hpp>
 #include <initializer_list>
 #include <random>
 #include <span>
 #include <vector>
 
 namespace {
+auto decode_raw(std::vector<std::byte> const &body, std::size_t limit) -> std::vector<std::byte>
+{ return dacoexec::test::valid_lz<dacoexec::snappy::block_decoder>(body, { .max_output_bytes_ = limit }); }
 namespace raw = dacoexec::detail::snappy;
 using bytes = std::vector<std::byte>;
 using dacoexec::errc;
-using dacoexec::test::error_is;
 
 auto wire(std::initializer_list<unsigned> values) -> bytes
 {
@@ -31,10 +32,10 @@ auto wire(std::initializer_list<unsigned> values) -> bytes
 TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
 {
   CHECK(raw::encode({}) == wire({ 0 }));
-  CHECK(raw::decode(wire({ 128, 128, 128, 128, 0 }), 0).empty());
-  CHECK(raw::decode(wire({ 5, 0, 65, 1, 1 }), 5) == bytes(5, std::byte{ 65 }));
-  CHECK(raw::decode(wire({ 5, 0, 65, 14, 1, 0 }), 5) == bytes(5, std::byte{ 65 }));
-  CHECK(raw::decode(wire({ 5, 0, 65, 15, 1, 0, 0, 0 }), 5) == bytes(5, std::byte{ 65 }));
+  CHECK(decode_raw(wire({ 128, 128, 128, 128, 0 }), 0).empty());
+  CHECK(decode_raw(wire({ 5, 0, 65, 1, 1 }), 5) == bytes(5, std::byte{ 65 }));
+  CHECK(decode_raw(wire({ 5, 0, 65, 14, 1, 0 }), 5) == bytes(5, std::byte{ 65 }));
+  CHECK(decode_raw(wire({ 5, 0, 65, 15, 1, 0, 0, 0 }), 5) == bytes(5, std::byte{ 65 }));
   CHECK(raw::encode(bytes(5, std::byte{ 65 })) == wire({ 5, 0, 65, 1, 1 }));
   auto const exact = [](std::size_t count, bytes expected) -> void {
     bytes plain(count);
@@ -42,15 +43,15 @@ TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
     for (auto &byte : plain) { byte = static_cast<std::byte>(engine() % 256); }
     expected.insert(expected.end(), plain.begin(), plain.end());
     CHECK(raw::encode(plain) == expected);
-    CHECK(raw::decode(expected, count) == plain);
+    CHECK(decode_raw(expected, count) == plain);
   };
   exact(60, wire({ 60, 236 }));
   exact(61, wire({ 61, 240, 60 }));
   exact(256, wire({ 128, 2, 240, 255 }));
   exact(257, wire({ 129, 2, 244, 0, 1 }));
   // Accept extended literal widths even when a shorter width was sufficient.
-  CHECK(raw::decode(wire({ 1, 248, 0, 0, 0, 65 }), 1) == bytes(1, std::byte{ 65 }));
-  CHECK(raw::decode(wire({ 1, 252, 0, 0, 0, 0, 65 }), 1) == bytes(1, std::byte{ 65 }));
+  CHECK(decode_raw(wire({ 1, 248, 0, 0, 0, 65 }), 1) == bytes(1, std::byte{ 65 }));
+  CHECK(decode_raw(wire({ 1, 252, 0, 0, 0, 0, 65 }), 1) == bytes(1, std::byte{ 65 }));
   bytes distant(70000);
   auto const marker = wire({ 10, 11, 12, 13, 14, 15, 16, 17 });
   distant.insert(distant.begin(), marker.begin(), marker.end());
@@ -59,23 +60,23 @@ TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
   auto const wide = wire({ 31, 120, 17, 1, 0 });
   REQUIRE(encoded.size() >= wide.size());
   CHECK(std::ranges::equal(std::span(encoded).last(wide.size()), wide));
-  CHECK(raw::decode(encoded, distant.size()) == distant);
+  CHECK(decode_raw(encoded, distant.size()) == distant);
   auto far = wire({ 129, 128, 4, 244, 255, 255 });
   far.resize(far.size() + 65536);
   far.at(6) = std::byte{ 42 };
   far.insert(far.end(), { std::byte{ 3 }, std::byte{}, std::byte{}, std::byte{ 1 }, std::byte{} });
-  CHECK(raw::decode(far, 65537).back() == std::byte{ 42 });
+  CHECK(decode_raw(far, 65537).back() == std::byte{ 42 });
   auto high = wire({ 132, 2, 240, 255 });
   high.resize(high.size() + 256);
   high.push_back(std::byte{ 33 });
   high.push_back(std::byte{});
-  CHECK(raw::decode(high, 260) == bytes(260));
+  CHECK(decode_raw(high, 260) == bytes(260));
 }
 
 TEST_CASE("Snappy rejects malformed prefixes, literals and copies", "[snappy]")
 {
   auto const reject = [](bytes const &data, errc code = errc::invalid_payload) -> void {
-    CHECK_THROWS_MATCHES(raw::decode(data, 1024), dacoexec::exception, error_is(code));
+    CHECK(dacoexec::test::lz_error<dacoexec::snappy::block_decoder>(data, { .max_output_bytes_ = 1024 }) == code);
   };
   reject(wire({ 128, 128, 128, 128, 16 }));
   reject(wire({ 128, 128, 128, 128, 128 }));
@@ -109,7 +110,7 @@ TEST_CASE("Snappy five-byte prefix accepts redundant groups and rejects excess b
     if (high < 16) {
       REQUIRE(last.has_value());
       CHECK(prefix.complete_);
-      CHECK(prefix.value_ == raw::read_size(bytes_view));
+      CHECK(prefix.value_ == (high << 28U));
     } else {
       REQUIRE(last.error_if());
       CHECK(last.error_if()->code_ == errc::invalid_payload);
@@ -122,7 +123,7 @@ TEST_CASE("Snappy incremental tags split extended literals and all offset widths
   for (auto const &encoded :
     { wire({ 5, 248, 0, 0, 0, 65, 1, 1 }), wire({ 5, 0, 65, 14, 1, 0 }), wire({ 5, 0, 65, 15, 1, 0, 0, 0 }) }) {
     constexpr std::size_t size = 5;
-    raw::raw_decoder decoder;
+    dacoexec::snappy::block_decoder decoder;
     bytes scratch(size), output(size);
     for (std::size_t split = 0; split <= encoded.size(); ++split) {
       REQUIRE(decoder.reset({ .max_output_bytes_ = size }, scratch).has_value());
@@ -132,7 +133,7 @@ TEST_CASE("Snappy incremental tags split extended literals and all offset widths
       auto const last = decoder.step(std::span(encoded).subspan(split), true, output, 32);
       REQUIRE(last.value_if());
       REQUIRE(*last.value_if() == dacoexec::step_status::done);
-      CHECK(output == raw::decode(encoded, size));
+      CHECK(output == bytes(size, std::byte{ 65 }));
     }
   }
 }
