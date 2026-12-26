@@ -15,9 +15,14 @@
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/detail/ans/payload.hpp>
+#include <dacoexec/detail/arithmetic/payload.hpp>
+#include <dacoexec/detail/byte_block.hpp>
+#include <dacoexec/detail/codec/checked_encode_source.hpp>
 #include <dacoexec/detail/codec/checked_parallel.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/huffman/parallel_decoder.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
@@ -681,6 +686,36 @@ void check_trace_memory()
   }
 }
 
+template<class Payload> void check_raw_worker(auto options)
+{
+  namespace codec = dacoexec::detail::codec;
+  // A uniform byte histogram forces a real candidate to reach the RAW cost.
+  constexpr std::size_t count = 8192;
+  dacoexec::detail::byte_block block{ 0, std::vector<std::byte>(count) };
+  for (std::size_t i = 0; i < count; ++i) {
+    block.bytes_.at(i) = static_cast<std::byte>(i % dacoexec::detail::model::alphabet_size);
+  }
+  auto const *original = block.bytes_.data();
+  peak_allocations const worker;
+  auto const staged = codec::prepare_frame<Payload, decltype(options)>{ options }(std::move(block));
+  if (staged.diagnostic_ || staged.frame_.header_.kind_ != codec::native_kind::raw || staged.raw_.size() != count
+      || staged.raw_.data() != original || worker.attempts() == 0 || !worker.released()
+      || staged.frame_.candidate_.payload_.capacity() != 0) {
+    throw std::logic_error("Ordered RAW result retained a candidate or lost its input block");
+  }
+
+  codec::output_frame<Payload> sequential;
+  sequential.candidate_.configure(options);
+  if (!sequential.prepare(staged.raw_).has_value() || sequential.header_.kind_ != codec::native_kind::raw
+      || sequential.candidate_.payload_.capacity() == 0) {
+    throw std::logic_error("Sequential RAW fallback discarded its reusable buffer");
+  }
+  peak_allocations const reuse;
+  if (!sequential.prepare(staged.raw_).has_value() || reuse.attempts() != 0) {
+    throw std::logic_error("Sequential RAW fallback reallocated an identical candidate");
+  }
+}
+
 void check_huffman_worker_memory()
 {
   namespace codec = dacoexec::detail::codec;
@@ -818,6 +853,18 @@ auto main(int argc, char **argv) -> int
       check_trace_memory();
       check_rle_memory();
       check_huffman_worker_memory();
+      using ans_coder = dacoexec::ans::entropy_coder;
+      for (auto profile : { ans_coder::rans, ans_coder::rans4, ans_coder::tans }) {
+        check_raw_worker<dacoexec::detail::ans::packed_candidate>(dacoexec::ans::encode_options{ .coder_ = profile });
+      }
+      using arithmetic_coder = dacoexec::arithmetic::entropy_coder;
+      for (auto profile : { arithmetic_coder::static_range,
+             arithmetic_coder::adaptive_range,
+             arithmetic_coder::binary,
+             arithmetic_coder::context_binary }) {
+        check_raw_worker<dacoexec::detail::arithmetic::packed_candidate>(
+          dacoexec::arithmetic::encode_options{ .coder_ = profile });
+      }
       check_integer_memory();
       check_numeric_memory();
       check_packing_memory();

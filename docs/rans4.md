@@ -90,20 +90,32 @@ count only data frames.
 ## Cost
 
 With alphabet size A = 256, encoding takes O(N + A²) time including
-largest-remainder normalization. Decoding takes O(N + A + 2^p).
-For sequential streams with block bound B, peak logical encoder storage
-is B staged bytes plus a candidate of at most 16 + 2N bytes. Even at
-p = 16, shifting a state right twice leaves it below the smallest
-emission threshold. The stack is reversed in place. Allow for overlapping
-old and new capacities when the vector grows. Decoder storage is P
-staged bytes plus N output bytes and a lookup of 2^p bytes. Both paths
-also have fixed scratch for four u32 states, a bounded number of model
-copies (two A-entry u32 tables each), counters and framing. Encoder
-scratch includes A-entry u64 histogram and remainder arrays and up to
-771 serialized metadata bytes. No history is retained between frames.
-Budget these per-frame terms for each in-flight worker block in parallel.
-Caller source and sink storage are separate. Vector APIs retain the
-complete result, and archive views may keep a previous buffer's capacity.
+largest-remainder normalization. For block bound B the sequential writer
+stages up to B input bytes. It builds the candidate only if the model
+and four states can fit below the RAW cost. The payload buffer then
+holds at most N − (3 + 3K) bytes, including the 16 state bytes. The
+writer reverses emitted bytes in place and may reuse the buffer across
+frames. Budget for capacity retained from a larger frame, allocator
+overhead and overlapping allocations during growth. Fixed workspace
+includes the histogram and remainder arrays, normalized model, four
+u32 states and up to 771 bytes of serialized metadata.
+
+The [strict decoder](dan1.md#checked-reader) searches cumulative
+frequencies for each symbol in O(log A) time. Decoding a frame costs
+O(A + P + N log A). Both N and P must fit the configured frame limit B.
+Supply B bytes of caller scratch for plaintext. The decoder consumes
+input incrementally and keeps fixed state, including the two A-entry
+u32 frequency and cumulative tables, the four lanes and bounded model
+metadata. Its storage is independent of precision p. No history crosses
+a frame boundary.
+
+For ordered encoding, budget one source block and candidate per active
+worker. Each completed slot holds just the selected payload or the
+original RAW block, plus fixed framing and model storage. The ordered
+decoder owns each acquired frame body. For compressed frames this
+includes P payload bytes and 3 + 3K model bytes alongside N private
+output bytes during verification. RAW frames reuse the acquired bytes.
+Source and destination storage belong to the caller.
 
 The [fixture generator](../test/fixtures/rans4/README.md) records independent
 wire examples. The [trace test](../test/rans4_tests.cpp) compares every

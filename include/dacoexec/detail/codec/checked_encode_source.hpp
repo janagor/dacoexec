@@ -45,6 +45,9 @@ template<class Payload, class Options = default_profile> struct prepare_frame
     if (auto const *error = status.error_if()) {
       output.diagnostic_ = *error;
     } else if (output.frame_.header_.kind_ == native_kind::raw) {
+      // Each worker builds one frame. Drop the rejected buffer before the
+      // result waits in its slot. Only the sequential writer reuses it.
+      std::vector<std::byte>{}.swap(output.frame_.candidate_.payload_);
       output.raw_ = std::move(block.bytes_);
     }
     return output;
