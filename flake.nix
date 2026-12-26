@@ -68,6 +68,15 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # Brotli reference CLI and the pinned RFC 7932 dictionary data.
+          brotli-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              pkgs.brotli
+              (pkgs.python3.withPackages (python: [ python.brotli ]))
+            ];
+            BROTLI_SOURCE = "${pkgs.brotli.src}";
+          };
           # Python liblzma and independent 7-Zip LZMA decoding.
           lzma-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
             packages = modernTools ++ [

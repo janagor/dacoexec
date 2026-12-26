@@ -27,6 +27,7 @@ only during its callback.
 | [`zstd`](zstd.md) | `<dacoexec/zstd.hpp>` | 131072 | 131072 | `blocks_` and `frames_` |
 | [`lzma2`](xz.md) | `<dacoexec/lzma2.hpp>` | 65536 | 65536 | `blocks_` (chunks) and `frames_` |
 | [`xz`](xz.md) | `<dacoexec/xz.hpp>` | 1048576 | 1048576 | `blocks_` and `frames_` |
+| [`brotli`](brotli.md) | `<dacoexec/brotli.hpp>` | 65536 | 65536 | `blocks_` (including the end marker) and `frames_` |
 | [`lzma`](lzma.md) | `<dacoexec/lzma.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
 | `lz4` | `<dacoexec/lz4.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
 | `snappy` | `<dacoexec/snappy.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
@@ -86,7 +87,7 @@ accepted prefix is replayed. A count larger than the offered span gives
 `invalid_argument`. Unexpected callback exceptions and allocation failures
 propagate to the host. Native encoding can allocate.
 
-The native archive, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ and DEFLATE-family encoders accept a positive `block_size_`
+The native archive, LZ4, Snappy, Zstandard, LZMA, LZMA2, XZ, Brotli and DEFLATE-family encoders accept a positive `block_size_`
 within the table bounds. Invalid sizes fail before any callback. For these
 encoders, `max_input_bytes_` and `max_output_bytes_` default to `UINT64_MAX`.
 The output budget includes all framing. Exceeding either cap gives
@@ -108,6 +109,8 @@ block or trailer on the wire. Discard that output. LZMA counts input
 pages in `blocks_` and emits one continuous stream across all pages.
 LZMA2 and XZ also use one-byte lookahead. Both write one stream and
 count zero chunks or blocks on empty input.
+Brotli uses the same lookahead and includes its final empty meta-block
+in `blocks_`, even for empty input.
 
 Raw DEFLATE, zlib and gzip can also [report block choices](tracing.md#native-encoder-decisions)
 before writing each block. This optional callback can suppress later choices

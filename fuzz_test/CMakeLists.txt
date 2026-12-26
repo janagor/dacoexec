@@ -43,6 +43,7 @@ foreach(
         zstd_decoder
         lzma_decoder
         lzma2_decoder
+        brotli_decoder
         xz_decoder
         tar_decoder
         qoi_round_trip
@@ -50,6 +51,7 @@ foreach(
         zstd_round_trip
         lzma_round_trip
         lzma2_round_trip
+        brotli_round_trip
         xz_round_trip
         tar_round_trip
         png_round_trip
@@ -121,6 +123,7 @@ foreach(
      OR harness STREQUAL "zstd_round_trip"
      OR harness STREQUAL "lzma_round_trip"
      OR harness STREQUAL "lzma2_round_trip"
+     OR harness STREQUAL "brotli_round_trip"
      OR harness STREQUAL "xz_round_trip"
      OR harness STREQUAL "tar_round_trip"
      OR harness STREQUAL "models_round_trip"

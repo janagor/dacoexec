@@ -1,5 +1,6 @@
 #include "../src/decoder_driver.hpp"
 #include "../src/decoder_storage.hpp"
+#include "cmake/strict/brotli_cases.hpp"
 #include "cmake/strict/bzip2_cases.hpp"
 #include "cmake/strict/gif_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
@@ -24,6 +25,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/brotli.hpp>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/decoder.hpp>
@@ -680,7 +682,7 @@ void check_range_memory(auto options)
   }
 }
 
-template<class Decoder, class Options> void check_lzma_pages(typename Decoder::limits_type limits, Options options)
+template<class Decoder, class Options> void check_stream_pages(typename Decoder::limits_type limits, Options options)
 {
   constexpr std::size_t dictionary = 4096;
   std::vector<std::byte> scratch(Decoder::workspace_size(limits));
@@ -700,30 +702,32 @@ template<class Decoder, class Options> void check_lzma_pages(typename Decoder::l
       return { .accepted_ = bytes.size() };
     };
     auto const encoded = encode(read, write, options);
-    if (!encoded.has_value()) { throw std::logic_error("LZMA fixture encoding failed"); }
+    if (!encoded.has_value()) { throw std::logic_error("Stream fixture encoding failed"); }
     auto input = std::span<std::byte const>(file);
     std::ranges::fill(scratch, std::byte{ 0xcd });
     peak_allocations const counter;
-    if (!decoder.reset(limits, scratch).has_value()) { throw std::logic_error("LZMA reset failed"); }
+    if (!decoder.reset(limits, scratch).has_value()) { throw std::logic_error("Stream reset failed"); }
     while (!decoder.progress().complete_) {
       auto const step = decoder.step(input, true, page, 64);
-      if (!step.has_value()) { throw std::logic_error("LZMA memory probe decode failed"); }
+      if (!step.has_value()) { throw std::logic_error("Stream memory probe decode failed"); }
       input = input.subspan(decoder.progress().consumed_);
     }
     if (counter.attempts() != 0 || !input.empty() || decoder.progress().delivered_bytes_ != size) {
-      throw std::logic_error("LZMA allocation or history wrap failure");
+      throw std::logic_error("Stream allocation or history wrap failure");
     }
   }
 }
 
-void check_lzma_memory()
+void check_stream_memory()
 {
   constexpr unsigned size = 4096;
-  check_lzma_pages<dacoexec::lzma::decoder>({ .max_dictionary_bytes_ = size },
+  check_stream_pages<dacoexec::lzma::decoder>({ .max_dictionary_bytes_ = size },
     dacoexec::lzma::encode_options{ .block_size_ = size, .properties_ = { .dictionary_size_ = size } });
-  check_lzma_pages<dacoexec::lzma2::decoder>({ .dictionary_size_ = size },
+  check_stream_pages<dacoexec::brotli::decoder>({ .max_window_bits_ = 10, .max_trees_ = 1 },
+    dacoexec::brotli::encode_options{ .block_size_ = size, .window_bits_ = 10 });
+  check_stream_pages<dacoexec::lzma2::decoder>({ .dictionary_size_ = size },
     dacoexec::lzma2::encode_options{ .block_size_ = size, .properties_ = { .dictionary_size_ = size } });
-  check_lzma_pages<dacoexec::xz::decoder>({ .max_records_ = 32, .max_dictionary_bytes_ = size },
+  check_stream_pages<dacoexec::xz::decoder>({ .max_records_ = 32, .max_dictionary_bytes_ = size },
     dacoexec::xz::encode_options{ .block_size_ = size,
       .chunk_size_ = 257,
       .properties_ = { .dictionary_size_ = size },
@@ -950,6 +954,9 @@ auto main(int argc, char **argv) -> int
         if (dacoexec::test::zstd_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict Zstandard allocation or reuse failure");
         }
+        if (dacoexec::test::brotli_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict Brotli allocation or reuse failure");
+        }
         if (dacoexec::test::lzma_checks() != 0 || dacoexec::test::lzma2_checks() != 0
             || dacoexec::test::xz_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict LZMA allocation or reuse failure");
@@ -964,7 +971,7 @@ auto main(int argc, char **argv) -> int
           throw std::logic_error("Strict ZIP allocation or reuse failure");
         }
       }
-      check_lzma_memory();
+      check_stream_memory();
       check_trace_memory();
       check_rle_memory();
       check_huffman_worker_memory();

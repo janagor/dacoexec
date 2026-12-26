@@ -29,7 +29,7 @@
   },
   {
     "name": "DEFLATE length extra bit order",
-    "header": "detail/deflate/input_bits.hpp",
+    "header": "detail/codec/low_bits.hpp",
     "pattern": "auto const value = buffer_ \\& \\(\\(1U << width\\) \\- 1U\\);",
     "replacement": "auto value=buffer_ & ((1U<<width)-1U); if(operation==field::match_length && width==2){value=((value&1U)<<1U)|(value>>1U);}",
     "assertion": 32
@@ -732,5 +732,26 @@
     "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 122
+  },
+  {
+    "name": "Brotli workspace boundary",
+    "header": "brotli_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < size",
+    "replacement": "workspace.size() <= size",
+    "assertion": 123
+  },
+  {
+    "name": "Brotli zero alignment",
+    "header": "brotli_decoder.hpp",
+    "pattern": "if \\(source\\.bits_\\.alignment\\(\\) != 0\\)",
+    "replacement": "if (false)",
+    "assertion": 124
+  },
+  {
+    "name": "Brotli publication",
+    "header": "brotli_decoder.hpp",
+    "pattern": "progress_\\.frames_ = 1;",
+    "replacement": "progress_.frames_ = 0;",
+    "assertion": 125
   }
 ]

@@ -34,12 +34,12 @@ def main():
             (work / "plain.bin").write_bytes(bytes(range(256)) * copies)
             # The repeating byte sequence compresses below the limit with Zstandard and LZMA.
             (work / "noise.bin").write_bytes(random.Random(334).randbytes(256 * copies))
-            for algorithm in ("rle", "huffman", "zstd", "lzma", "lzma-raw", "lzma2", "xz"):
-                source = "noise.bin" if algorithm in ("zstd", "lzma", "lzma-raw", "lzma2", "xz") else "plain.bin"
+            for algorithm in ("rle", "huffman", "zstd", "lzma", "lzma-raw", "lzma2", "brotli", "xz"):
+                source = "noise.bin" if algorithm in ("zstd", "lzma", "lzma-raw", "lzma2", "brotli", "xz") else "plain.bin"
                 encode = ["compress", "--algorithm", algorithm, "--force", source]
                 subprocess.run([cli, *encode, "wire.bin"], cwd=work, check=True)
                 before = set(work.iterdir())
-                format_args = ["--format", algorithm] if algorithm in ("zstd", "lzma", "lzma-raw", "lzma2", "xz") else []
+                format_args = ["--format", algorithm] if algorithm in ("zstd", "lzma", "lzma-raw", "lzma2", "brotli", "xz") else []
                 for operation in (encode, ["decompress", *format_args, "--force", "wire.bin"]):
                     failure = subprocess.run(
                         [cli, *operation, destination.name],

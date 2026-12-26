@@ -14,6 +14,7 @@
 #include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/arithmetic_decoder.hpp>
+#include <dacoexec/brotli.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/bzip2.hpp>
@@ -256,6 +257,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   if (options.algorithm_ == "lzma" || options.algorithm_ == "lzma-raw") {
     return dacoexec::client::require_complete(dacoexec::lzma::encode(
       reader, output, { .block_size_ = options.block_size_, .raw_ = options.algorithm_ == "lzma-raw" }));
+  } else if (options.algorithm_ == "brotli") {
+    return dacoexec::client::require_complete(
+      dacoexec::brotli::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzma2") {
     return dacoexec::client::require_complete(
       dacoexec::lzma2::encode(reader, output, { .block_size_ = options.block_size_ }));
@@ -401,6 +405,7 @@ auto decompress_file(process_options const &options, file_bytes &source, dacoexe
   }
   if (options.format_ == "xz") { return decode_stream<dacoexec::xz::decoder>(source, output, limit); }
   if (options.format_ == "lzma2") { return decode_stream<dacoexec::lzma2::decoder>(source, output, limit); }
+  if (options.format_ == "brotli") { return decode_stream<dacoexec::brotli::decoder>(source, output, limit); }
   if (options.format_ == "zstd") { return decode_stream<dacoexec::zstd::decoder>(source, output, limit); }
   if (options.format_ == "lz4") { return decode_stream<dacoexec::lz4::decoder>(source, output, limit); }
   if (options.format_ == "snappy") { return decode_stream<dacoexec::snappy::decoder>(source, output, limit); }
@@ -424,6 +429,9 @@ auto configure_block_size(std::string_view algorithm, bool supplied, std::size_t
   if (algorithm == "lzma" || algorithm == "lzma-raw") {
     return bounded(dacoexec::lzma::encode_options{}.block_size_, "LZMA block size must be in [1, 65536]");
   }
+  if (algorithm == "brotli") {
+    return bounded(dacoexec::brotli::encode_options{}.block_size_, "Brotli block size must be in [1, 65536]");
+  }
   if (algorithm == "lzma2") {
     return bounded(dacoexec::lzma2::encode_options{}.block_size_, "LZMA2 chunk size must be in [1, 65536]");
   }
@@ -443,6 +451,26 @@ auto configure_block_size(std::string_view algorithm, bool supplied, std::size_t
   return {};
 }
 
+auto report_stream_failure(process_options const &options, dacoexec::failure const &error) -> int
+{
+  if (options.format_ == "brotli" && error.code_ == dacoexec::errc::unsupported_coder) {
+    return report(error, "Unsupported Brotli window extension");
+  }
+  if (options.format_ == "xz" && error.code_ == dacoexec::errc::unsupported_coder) {
+    return report(error, "Unsupported XZ check or filter chain");
+  }
+  if ((options.format_ == "xz" || options.algorithm_ == "xz") && error.code_ == dacoexec::errc::capacity_exceeded) {
+    return report(error, "XZ exceeds the CLI dictionary or block count limit");
+  }
+  if (options.format_ == "lzma" && error.code_ == dacoexec::errc::capacity_exceeded) {
+    return report(error, "LZMA exceeds the CLI dictionary or literal context limit");
+  }
+  if (options.format_ == "zstd" && error.code_ == dacoexec::errc::unsupported_coder) {
+    return report(error, "Zstandard external dictionaries are unsupported");
+  }
+  return report(error);
+}
+
 auto process(process_options const &options) -> int
 {
   auto const input_path = fs::absolute(options.input_name_);
@@ -459,21 +487,7 @@ auto process(process_options const &options) -> int
   file_bytes source(input);
   auto const status =
     options.compress_ ? compress_file(options, source, output) : decompress_file(options, source, output);
-  if (auto const *error = status.error_if()) {
-    if (options.format_ == "xz" && error->code_ == dacoexec::errc::unsupported_coder) {
-      return report(*error, "Unsupported XZ check or filter chain");
-    }
-    if ((options.format_ == "xz" || options.algorithm_ == "xz") && error->code_ == dacoexec::errc::capacity_exceeded) {
-      return report(*error, "XZ exceeds the CLI dictionary or block count limit");
-    }
-    if (options.format_ == "lzma" && error->code_ == dacoexec::errc::capacity_exceeded) {
-      return report(*error, "LZMA exceeds the CLI dictionary or literal context limit");
-    }
-    if (options.format_ == "zstd" && error->code_ == dacoexec::errc::unsupported_coder) {
-      return report(*error, "Zstandard external dictionaries are unsupported");
-    }
-    return report(*error);
-  }
+  if (auto const *error = status.error_if()) { return report_stream_failure(options, *error); }
   if (input.bad()) { return report({ dacoexec::errc::io_error, dacoexec::field::input }, "Input read failed"); }
   input.close();
   auto const publication = output.publish(output_path, options.force_);
@@ -549,6 +563,7 @@ try {
       "lzma",
       "lzma-raw",
       "lzma2",
+      "brotli",
       "xz",
       "lz4",
       "snappy" }));
@@ -563,7 +578,7 @@ try {
         block_size,
         "Source bytes per block (native 1-16777216, default 1048576, DEFLATE/zlib/gzip 1-65535, default 65535, LZ4 "
         "65536 (default), 262144, 1048576 or 4194304, Snappy 1-65536, default 65536, Zstandard 1-131072, default "
-        "131072), LZMA and LZMA2 1-65536 (default 65536), XZ 1-1048576 (default 1048576)")
+        "131072), LZMA, LZMA2 and Brotli 1-65536 (default 65536), XZ 1-1048576 (default 1048576)")
       ->check(CLI::Range(std::size_t{ 1 }, dacoexec::huffman::limits{}.max_frame_size_));
   compress->add_option("input", input)->required();
   compress->add_option("output", output)->required();
@@ -574,9 +589,10 @@ try {
       format,
       "Detect native archives by default. Select deflate for raw RFC 1951, zlib for RFC 1950, gzip for RFC 1952, lz4 "
       "for LZ4 frames, zstd for Zstandard, lzma for .lzma, lzma-raw for LZMA1 (8 MiB dictionary, lc=3 lp=0 pb=2), "
-      "lzma2 for raw LZMA2 (8 MiB dictionary), xz for XZ, bzip2 for BZh or snappy for framed Snappy")
+      "lzma2 for raw LZMA2 (8 MiB dictionary), xz for XZ, brotli for RFC 7932, bzip2 for BZh or snappy for framed "
+      "Snappy")
     ->check(CLI::IsMember(
-      { "deflate", "zlib", "gzip", "bzip2", "zstd", "lzma", "lzma-raw", "lzma2", "xz", "lz4", "snappy" }));
+      { "deflate", "zlib", "gzip", "bzip2", "zstd", "lzma", "lzma-raw", "lzma2", "brotli", "xz", "lz4", "snappy" }));
   decompress->add_option("--max-output-size", output_limit);
   decompress->add_option("input", input)->required();
   decompress->add_option("output", output)->required();

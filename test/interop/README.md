@@ -382,3 +382,67 @@ corpora with exceptions disabled.
 | `lzma2_round_trip` | 245634406 | 201,458 |
 | `xz_decoder` | 248458697 | 643,200 |
 | `xz_round_trip` | 249743326 | 115,754 |
+
+## Brotli
+
+CTest `interop.brotli` uses CPython 3.13.13 and the Google Brotli
+1.2.0 binding from the optional flake shell. Without that binding
+CTest reports a skip. The reference package supplies no runtime code
+to the core. The [data provenance](../../docs/brotli.md#data-provenance)
+covers the dictionary, context and transform tables. Their MIT notice
+travels with the generated header.
+
+```sh
+nix develop .#brotli-reference
+python3 -B test/interop/brotli_tables.py --check
+python3 -B test/interop/brotli_stream.py path/to/dacoexec
+```
+
+The Python test exchanges empty, text, mixed, incompressible and
+multi-block streams, covering all standard window sizes, quality
+settings 0–11 and explicit compressor flushes. Hand-packed distances
+exercise every postfix width with and without direct codes. For each of the 121
+transforms it constructs a singleton-tree reference to a 12-byte
+dictionary word. The reference decoder determines the transformed
+length and expected bytes. The strict 16-byte vector is produced by
+`brotli.compress(b"Hello" * 200, lgwin=10)`. The short malformed
+maps and distances in the native tests are hand-packed from RFC 7932.
+Redistribution terms for synthetic fixtures remain unconfirmed unless
+the project owner supplies them.
+
+Regenerate the seeds from the repository root in that shell with
+
+```sh
+python3 -B - <<'PY'
+import pathlib, runpy
+root = pathlib.Path("fuzz_test/corpus")
+for name, data in runpy.run_path("test/interop/brotli_stream.py")["seeds"]():
+    (root / "brotli_decoder" / name).write_bytes(data)
+(root / "brotli_round_trip/repeated").write_bytes(b"hello world" * 100)
+PY
+```
+
+Clang 22.1.5 ASan/UBSan ran the following 900-second campaigns with
+a 512 MiB RSS limit and leak detection disabled. The six existing
+readers exercise the shared low-bit reader. The Brotli reader compares
+whole and fragmented schedules up to 64 KiB of output with a 22-bit
+window cap. The writer compares fragmented and whole reads with
+257-byte blocks, then decodes and checks up to 4096 input bytes.
+
+| Target | Seed | Executions |
+| --- | ---: | ---: |
+| `deflate_primitives_decoder` | 2108164683 | 30,727,007 |
+| `inflate_decoder` | 2110071855 | 333,636 |
+| `zlib_decoder` | 2100083687 | 365,678 |
+| `gzip_decoder` | 2106826748 | 613,930 |
+| `png_decoder` | 2101287242 | 12,263,338 |
+| `zip_decoder` | 2107396419 | 11,337,341 |
+| `brotli_decoder` | 3845619881 | 314,829 |
+| `brotli_round_trip` | 3846216379 | 157,483 |
+
+The two Brotli targets ran an additional 1,000 inputs each after
+cleanup. GCC 16.2.0 and Clang 22.1.5 replayed the generated reader
+and writer corpora with exceptions disabled. The native tests also
+cover a 16,384-entry context map encoded by a singleton or a zero
+run. The CLI cross-reads 16-, 20- and 24-bit meta-block lengths and
+checks the exact decoded size limit and one byte less.

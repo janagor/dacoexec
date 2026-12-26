@@ -6,6 +6,7 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bit.hpp>
+#include <dacoexec/brotli.hpp>// IWYU pragma: export
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bzip2.hpp>// IWYU pragma: export

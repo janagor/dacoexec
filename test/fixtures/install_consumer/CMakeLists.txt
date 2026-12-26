@@ -127,6 +127,7 @@ add_executable(
   zstd_header.cpp
   lzma_header.cpp
   lzma2_header.cpp
+  brotli_header.cpp
   xz_header.cpp
   gif_header.cpp
   qoi_header.cpp
@@ -328,6 +329,7 @@ foreach(
         zstd
         lzma
         lzma2
+        brotli
         xz
         gif
         qoi
@@ -335,6 +337,7 @@ foreach(
         zstd_decoder
         lzma_decoder
         lzma2_decoder
+        brotli_decoder
         xz_decoder
         gif_decoder
         qoi_decoder

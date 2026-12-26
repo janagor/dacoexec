@@ -17,6 +17,7 @@ foreach(
         zstd_decoder
         lzma_decoder
         lzma2_decoder
+        brotli_decoder
         xz_decoder
         gif_decoder
         qoi_decoder
@@ -79,6 +80,7 @@ function(add_decoder_consumer name)
           zstd
           lzma
           lzma2
+          brotli
           xz
           gif
           qoi

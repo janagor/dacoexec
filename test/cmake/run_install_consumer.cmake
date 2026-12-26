@@ -60,6 +60,7 @@ foreach(
   zstd.hpp
   lzma.hpp
   lzma2.hpp
+  brotli.hpp
   xz.hpp
   gif.hpp
   qoi.hpp
@@ -67,6 +68,7 @@ foreach(
   zstd_decoder.hpp
   lzma_decoder.hpp
   lzma2_decoder.hpp
+  brotli_decoder.hpp
   xz_decoder.hpp
   gif_decoder.hpp
   qoi_decoder.hpp
