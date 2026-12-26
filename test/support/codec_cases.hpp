@@ -3,6 +3,7 @@
 #define DACOEXEC_TEST_CODEC_CASES_HPP
 #include "archive_cases.hpp"
 #include "encode_cases.hpp"
+#include "lz_cases.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,14 @@ template<class Decoder> struct archive_reader
 
   auto operator()(auto &wire, auto &sink, typename Decoder::limits_type limits) const -> result<archive_counts>
   { return read_archive<Decoder>(wire, sink, limits); }
+};
+
+template<class Decoder> struct lz_reader
+{
+  using stream_type = Decoder;
+
+  auto operator()(auto &wire, auto &sink, typename Decoder::limits_type limits) const -> result<stream_counts>
+  { return read_lz<Decoder>(wire, sink, limits); }
 };
 
 template<class Source, class WireSink, class Archive, class PlainSink> void for_each_codec(auto const &visit)
@@ -173,11 +182,7 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<gzip::encode_options, Source, WireSink>,
     read_stream<gzip::decoder, Archive &, PlainSink &>,
     gzip::encode_options{});
-  visit("lz4",
-    "",
-    lz4::compress_stream<Source &, WireSink &>,
-    lz4::decompress_stream<Archive &, PlainSink &>,
-    lz4::stream_options{});
+  visit("lz4", "", lz4::compress_stream<Source &, WireSink &>, lz_reader<lz4::decoder>{}, lz4::stream_options{});
   visit("snappy",
     "",
     snappy::compress_stream<Source &, WireSink &>,

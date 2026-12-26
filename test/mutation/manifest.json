@@ -332,5 +332,19 @@
     "replacement": "static_cast<std::byte>(literals+1)",
     "assertion": 124,
     "probe": "encoder"
+  },
+  {
+    "name": "LZ4 continuation",
+    "header": "detail/lz4/input_block.hpp",
+    "pattern": "value\\ ==\\ continuation",
+    "replacement": "false",
+    "assertion": 116
+  },
+  {
+    "name": "LZ4 header checksum",
+    "header": "detail/lz4/input_descriptor.hpp",
+    "pattern": "!=\\ header_check\\(bytes\\.first\\(size\\)\\)",
+    "replacement": "== header_check(bytes.first(size))",
+    "assertion": 117
   }
 ]

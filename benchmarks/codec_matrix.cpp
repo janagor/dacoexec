@@ -277,7 +277,9 @@ void register_matrix()
       add(
         "lz4",
         [](view data) -> bytes { return dacoexec::lz4::compress_block(data); },
-        [](view data) -> bytes { return dacoexec::lz4::decompress_block(data); });
+        [](view data) -> bytes {
+          return dacoexec::test::valid_lz<dacoexec::lz4::block_decoder>(data, { .max_output_bytes_ = block_size });
+        });
       add(
         "snappy",
         [](view data) -> bytes { return dacoexec::snappy::compress_block(data); },

@@ -292,6 +292,10 @@ void check_codec_memory(bool high_entropy)
       using decoder = typename decltype(decode)::decoder_type;
       scratch = storage.acquire(decoder::workspace_size(options.block_size_));
     }
+    if constexpr (requires { typename decltype(decode)::stream_type; }) {
+      using decoder = typename decltype(decode)::stream_type;
+      scratch = storage.acquire(decoder::workspace_size());
+    }
     // The function pointer arguments consume mutable single-pass sources and sinks.
     // NOLINTBEGIN(misc-const-correctness)
     auto const run = [&](std::uint64_t blocks) -> peaks {
@@ -318,13 +322,21 @@ void check_codec_memory(bool high_entropy)
           return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<decoder>(
             archive, restored, { options.block_size_, size }, scratch));
         } else {
-          return dacoexec::test::checked_stats(decode(archive, restored, {}));
+          if constexpr (requires { typename decltype(decode)::stream_type; }) {
+            using decoder = typename decltype(decode)::stream_type;
+            return dacoexec::test::checked_stats(dacoexec::test::read_archive_with_scratch<decoder>(
+              archive, restored, { .max_output_bytes_ = size }, scratch));
+          } else {
+            return dacoexec::test::checked_stats(decode(archive, restored, {}));
+          }
         }
       }();
       auto const decoding = reader.bytes();
-      if ((requires {
-            typename decltype(decode)::decoder_type;
-          } || name == "deflate" || name == "gzip" || name == "zlib") && reader.attempts() != 0) {
+      if ((
+            requires { typename decltype(decode)::decoder_type; }
+            || requires { typename decltype(decode)::stream_type; } || name == "deflate" || name == "gzip"
+            || name == "zlib")
+          && reader.attempts() != 0) {
         throw std::logic_error("Strict decoder allocated memory");
       }
       if (!reader.released() || decoded.input_bytes_ != compressed.count_ || decoded.output_bytes_ != size
@@ -499,6 +511,20 @@ auto check_block_memory(std::string_view name, Encoder encode, Decoder decode, s
   std::cout << name << " encode=" << encoding << " decode=" << reader.bytes() << '\n';
 }
 
+template<class Decoder> auto check_raw_decoder(auto const &encoded) -> std::array<std::byte, 8192>
+{
+  std::array<std::byte, 8192> output{}, scratch{};
+  peak_allocations const reader;
+  Decoder decoder;
+  if (!decoder.reset({ .max_output_bytes_ = output.size() }, scratch).has_value()
+      || !decoder.step(encoded, true, output, 4 * output.size()).has_value() || !decoder.progress().complete_
+      || !decoder.reset({ .max_output_bytes_ = 0 }, {}).has_value() || decoder.step({}, true, {}, 1).has_value()
+      || reader.attempts() != 0) {
+    throw std::logic_error("Strict raw decoder failed");
+  }
+  return output;
+}
+
 auto check_raw_memory() -> void
 {
   constexpr std::size_t count = 8192;
@@ -507,7 +533,7 @@ auto check_raw_memory() -> void
   check_block_memory(
     "lz4",
     [](auto const &data) -> auto { return dacoexec::lz4::compress_block(data); },
-    [](auto const &data) -> auto { return dacoexec::lz4::decompress_block(data); },
+    [](auto const &data) -> auto { return check_raw_decoder<dacoexec::lz4::block_decoder>(data); },
     (count * (1 + sizeof(std::size_t))) + overhead);
   check_block_memory(
     "snappy-raw",

@@ -312,6 +312,11 @@ auto decode_stream(file_bytes &source, dacoexec::cli::temporary_output &output, 
     auto const scratch = storage.acquire(Decoder::workspace_size(limits.max_frame_size_));
     Decoder decoder;
     return read(decoder, decoder.reset(limits, scratch));
+  } else if constexpr (requires { Decoder::workspace_size(); }) {
+    typename Decoder::limits_type const limits{ .max_output_bytes_ = limit };
+    dacoexec::client::decoder_storage storage;
+    Decoder decoder;
+    return read(decoder, decoder.reset(limits, storage.acquire(Decoder::workspace_size(limits))));
   } else {
     Decoder decoder;
     return read(decoder, decoder.reset({ .max_output_bytes_ = limit }));
@@ -379,7 +384,8 @@ auto process(process_options const &options) -> dacoexec::result<void>
     auto const status = compress_file(options, source, output);
     if (!status.has_value()) { return status; }
   } else if (options.format_ == "lz4") {
-    static_cast<void>(dacoexec::lz4::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));
+    auto const status = decode_stream<dacoexec::lz4::decoder>(source, output, options.output_limit_);
+    if (!status.has_value()) { return status; }
   } else if (options.format_ == "snappy") {
     static_cast<void>(
       dacoexec::snappy::decompress_stream(source, output, { .max_output_bytes_ = options.output_limit_ }));

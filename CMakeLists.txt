@@ -93,6 +93,7 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lz4.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz4_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/snappy.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzf.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/lzf_decoder.hpp"

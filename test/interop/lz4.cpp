@@ -1,6 +1,7 @@
+#include "../support/lz4_linked.hpp"
+#include "../support/lz_cases.hpp"
 #include <algorithm>
 #include <cstddef>
-#include <dacoexec/detail/lz4/decode.hpp>
 #include <dacoexec/lz4.hpp>
 #include <exception>
 #include <iostream>
@@ -31,7 +32,8 @@ auto cross_decode(bytes const &plain) -> bool
   auto const count = LZ4_compress_default(plain.empty() ? "" : plain.data(), wire.data(), length, bound);
   if (count <= 0) { return false; }
   auto const block = std::as_bytes(std::span(wire).first(static_cast<std::size_t>(count)));
-  return std::ranges::equal(dacoexec::lz4::decompress_block(block, { .max_output_bytes_ = plain.size() }), input);
+  return std::ranges::equal(
+    dacoexec::test::valid_lz<dacoexec::lz4::block_decoder>(block, { .max_output_bytes_ = plain.size() }), input);
 }
 
 auto linked_decode(std::mt19937 &engine) -> bool
@@ -53,8 +55,9 @@ auto linked_decode(std::mt19937 &engine) -> bool
     return false;
   }
   auto const block = std::as_bytes(std::span(wire).first(static_cast<std::size_t>(count)));
-  return std::ranges::equal(
-    dacoexec::detail::lz4::decode(block, length, std::as_bytes(std::span(history))), std::as_bytes(std::span(plain)));
+  return std::ranges::equal(dacoexec::test::valid_lz<dacoexec::test::linked_decoder>(
+                              block, { .max_output_bytes_ = length, .history_ = std::as_bytes(std::span(history)) }),
+    std::as_bytes(std::span(plain)));
 }
 }// namespace
 

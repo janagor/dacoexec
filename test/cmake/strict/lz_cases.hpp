@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/lz4_decoder.hpp>
 #include <dacoexec/lzf_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
@@ -42,6 +43,83 @@ inline auto lzf_checks() -> int
       || decoder.progress().verified_bytes_ != 0
       || !std::ranges::all_of(output, [](std::byte value) -> bool { return value == std::byte{ 'A' }; })) {
     return 115;
+  }
+  return 0;
+}
+
+inline auto lz4_checks() -> int
+{
+  static_assert(lz4::decoder_revision == 1 && lz4::block_decoder_revision == 1);
+  constexpr std::array<unsigned char, 27> frame{ 0x04,
+    0x22,
+    0x4d,
+    0x18,
+    0x60,
+    0x40,
+    0x82,
+    0x0c,
+    0,
+    0,
+    0,
+    0x1f,
+    0x41,
+    1,
+    0,
+    0xff,
+    0x14,
+    0x50,
+    0x41,
+    0x41,
+    0x41,
+    0x41,
+    0x41,
+    0,
+    0,
+    0,
+    0 };
+  auto const wire = std::as_bytes(std::span(frame));
+  auto const raw = wire.subspan(11, 12);
+  std::array<std::byte, 300> output{};
+  constexpr lz4::limits exact{ .max_output_bytes_ = 300, .max_block_size_ = 65536 };
+  std::array<std::byte, lz4::decoder::workspace_size(exact)> scratch{};
+  lz4::block_decoder block;
+  if (!block.reset({ .max_output_bytes_ = 300 }, scratch).has_value()) { return 116; }
+  auto const decoded = block.step(raw, true, output, 32);
+  if (!decoded.has_value() || *decoded.value_if() != step_status::done || block.progress().written_ != 300
+      || block.progress().verified_bytes_ != 0
+      || !std::ranges::all_of(output, [](std::byte value) -> bool { return value == std::byte{ 'A' }; })) {
+    return 116;
+  }
+  auto broken = frame;
+  broken.at(13) = 0;
+  if (!block.reset({ .max_output_bytes_ = 300 }, scratch).has_value()) { return 116; }
+  auto const bad = block.step(std::as_bytes(std::span(broken)).subspan(11, 12), true, output, 32);
+  if (!bad.error_if() || *bad.error_if() != failure{ errc::invalid_payload, field::match_distance, 16 }
+      || block.progress().written_ != 0) {
+    return 116;
+  }
+  lz4::decoder stream;
+  if (stream.reset(exact, std::span(scratch).first(scratch.size() - 1)).has_value()
+      || stream.step({}, true, {}, 1).has_value()) {
+    return 117;
+  }
+  if (!stream.reset(exact, scratch).has_value()) { return 117; }
+  auto const damaged = stream.step(std::as_bytes(std::span(broken)), true, output, 64);
+  if (!damaged.error_if() || *damaged.error_if() != failure{ errc::invalid_payload, field::match_distance, 104 }
+      || stream.progress().written_ != 0) {
+    return 117;
+  }
+  if (!stream.reset(exact, scratch).has_value()) { return 117; }
+  auto const ready = stream.step(wire, true, {}, 64);
+  if (!ready.has_value() || *ready.value_if() != step_status::need_output || stream.progress().blocks_ != 1
+      || !stream.cancel().has_value()) {
+    return 117;
+  }
+  if (!stream.reset(exact, scratch).has_value()) { return 117; }
+  auto const done = stream.step(wire, true, output, 64);
+  if (!done.has_value() || *done.value_if() != step_status::done || stream.progress().written_ != 300
+      || stream.progress().verified_bytes_ != 0 || stream.progress().frames_ != 1) {
+    return 117;
   }
   return 0;
 }

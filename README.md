@@ -34,8 +34,10 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/lz77_decoder.hpp>` | [Verified D771 decoding](docs/lz77.md) |
 | `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
 | `<dacoexec/lzss_decoder.hpp>` | [Verified DSS1 decoding](docs/lzss.md) |
+| `<dacoexec/lzf_decoder.hpp>` | [Strict raw LZF decoding](docs/lzf.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
 | `<dacoexec/snappy.hpp>` | [Snappy framed streams and raw blocks](docs/snappy.md) |
+| `<dacoexec/lz4_decoder.hpp>` | [Strict LZ4 decoding](docs/lz4.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
 | `<dacoexec/lz78.hpp>` | [D781 LZ78 archives](docs/lz78.md) |
 | `<dacoexec/lz78_decoder.hpp>` | [Verified D781 decoding](docs/lz78.md) |
@@ -380,11 +382,11 @@ blocks, including their unsigned length prefix.
 
 ## LZ4 frames
 
-Use [`<dacoexec/lz4.hpp>`](docs/lz4.md) for framed `compress`, `decompress`,
-`compress_stream` and `decompress_stream`. The writer produces independent
+Use [`<dacoexec/lz4.hpp>`](docs/lz4.md) for framed `compress` and
+`compress_stream` and `<dacoexec/lz4_decoder.hpp>` for `lz4::decoder`. The writer produces independent
 blocks and a content checksum. The reader accepts linked blocks,
 concatenated frames and skippable frames. Use `compress_block` and
-`decompress_block` for raw blocks with externally supplied boundaries.
+`lz4::block_decoder` for raw blocks with externally supplied boundaries.
 
 ## bzip2 members
 

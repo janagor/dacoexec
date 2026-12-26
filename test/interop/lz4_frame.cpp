@@ -1,3 +1,4 @@
+#include "../support/lz_cases.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <dacoexec/detail/lz4/descriptor.hpp>
@@ -49,7 +50,7 @@ auto upstream_writes(bytes const &plain, LZ4F_blockSizeID_t size_id) -> bool
       || (wire.at(descriptor_end + maximum + 8 + 3) & stored) != std::byte{}) {
     return false;
   }
-  return dacoexec::lz4::decompress(wire, { .max_output_bytes_ = plain.size() }) == plain;
+  return dacoexec::test::valid_lz<dacoexec::lz4::decoder>(wire, { .max_output_bytes_ = plain.size() }) == plain;
 }
 }// namespace
 

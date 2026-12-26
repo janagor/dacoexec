@@ -9,10 +9,10 @@
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/facade_sink.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
-#include <dacoexec/detail/lz4/decode.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/stream.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/lz4_decoder.hpp>// IWYU pragma: export
 #include <iterator>
 #include <limits>
 #include <ostream>
@@ -23,14 +23,6 @@
 #include <vector>
 
 namespace dacoexec::lz4 {
-inline constexpr std::size_t default_block_size = 16U << 20U;
-
-struct block_decode_options
-{
-  std::size_t max_input_bytes_ = 2 * default_block_size;
-  std::size_t max_output_bytes_ = default_block_size;
-};
-
 //! Emit one independent block, including a zero token for empty input.
 [[nodiscard]] inline auto compress_block(std::span<std::byte const> input,
   std::size_t max_input_bytes = default_block_size) -> std::vector<std::byte>
@@ -39,26 +31,10 @@ struct block_decode_options
   return detail::lz4::encode(input);
 }
 
-//! Decode the entire span. The result size gives the actual number of output bytes.
-[[nodiscard]] inline auto decompress_block(std::span<std::byte const> input, block_decode_options options = {})
-  -> std::vector<std::byte>
-{
-  if (input.size() > options.max_input_bytes_) {
-    throw exception(errc::capacity_exceeded, "LZ4 block exceeds input limit");
-  }
-  return detail::lz4::decode(input, options.max_output_bytes_);
-}
-
 //! Maximum plaintext bytes per independent block. Accepts 64, 256, 1024 or 4096 KiB.
 struct stream_options
 {
   std::size_t block_size_ = detail::lz4::maxima.front();
-};
-
-//! Total output permitted across all data frames.
-struct decode_options
-{
-  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
 };
 
 //! Wire counts include all headers, trailers and skippable frames.
@@ -95,31 +71,5 @@ template<std::ranges::viewable_range R>
   return result;
 }
 
-//! Decode concatenated LZ4 frames to an output iterator, ostream or byte sink.
-//! The sink may receive each decoded block before the final size and content checksum checks.
-//! Skippable frames are ignored. At least one data frame is required.
-template<std::ranges::viewable_range R, class Destination>
-  requires detail::byte_input_range<std::views::all_t<R>>
-           && (std::derived_from<std::remove_reference_t<Destination>, std::ostream>
-               || std::output_iterator<std::remove_cvref_t<Destination>, std::byte>
-               || detail::io::byte_output_sink<std::remove_reference_t<Destination>>)
-[[nodiscard]] auto decompress_stream(R &&source, Destination &&destination, decode_options options = {})
-  -> stream_statistics
-{
-  auto input = std::views::all(std::forward<R>(source));
-  auto const stats = detail::with_byte_sink(std::forward<Destination>(destination),
-    [&](auto &sink) -> auto { return detail::lz4::decode_frames(input, sink, options.max_output_bytes_); });
-  return { stats.input_bytes_, stats.output_bytes_, stats.frames_ };
-}
-
-//! Decode one complete stream. No vector is returned on failure.
-template<std::ranges::viewable_range R>
-  requires detail::byte_input_range<std::views::all_t<R>>
-[[nodiscard]] auto decompress(R &&source, decode_options options = {}) -> std::vector<std::byte>
-{
-  std::vector<std::byte> result;
-  static_cast<void>(decompress_stream(std::forward<R>(source), std::back_inserter(result), options));
-  return result;
-}
 }// namespace dacoexec::lz4
 #endif// DACOEXEC_LZ4_HPP

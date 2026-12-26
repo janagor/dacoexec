@@ -5,7 +5,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/lz4/decode.hpp>
+#include <dacoexec/detail/lz4/format.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
 #include <vector>

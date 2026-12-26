@@ -68,9 +68,15 @@ int main()
       return 1;
     }
   }
-  if (dacoexec::lz4::decompress(dacoexec::lz4::compress(input)) != input) { return 1; }
+  if (!decode_lz_fixture<dacoexec::lz4::decoder>(
+        dacoexec::lz4::compress(input), input, { .max_output_bytes_ = input.size() })) {
+    return 1;
+  }
   if (dacoexec::snappy::decompress(dacoexec::snappy::compress(input)) != input) { return 1; }
-  if (dacoexec::lz4::decompress_block(dacoexec::lz4::compress_block(input)) != input) { return 1; }
+  if (!decode_lz_fixture<dacoexec::lz4::block_decoder>(
+        dacoexec::lz4::compress_block(input), input, { .max_output_bytes_ = input.size() })) {
+    return 1;
+  }
   if (dacoexec::snappy::decompress_block(dacoexec::snappy::compress_block(input)) != input) { return 1; }
   {
     std::vector<std::byte> wire;

@@ -3,11 +3,10 @@
 ## Framed streams
 
 `dacoexec::lz4::compress` writes one standard [LZ4 frame](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/doc/lz4_Frame_format.md).
-`decompress` reads a whole sequence and returns its combined plaintext.
-Pass a byte range to either operation. The corresponding `compress_stream`
-and `decompress_stream` take a destination after the source, accepting a
-byte output iterator, ostream or sink with `write(std::span<std::byte const>)`.
-They report checked 64-bit `input_bytes_`, `output_bytes_` and `blocks_`.
+For decoding include `<dacoexec/lz4_decoder.hpp>` and use
+`dacoexec::lz4::decoder` with the [incremental protocol](strict-decoding.md).
+The decoder accepts a sequence of frames. Read `input_bytes_`,
+`delivered_bytes_`, `blocks_` and `frames_` from its progress snapshot.
 Counts include wire overhead and skipped bytes. Each data block counts
 once, even an empty one. Frame headers, skips and end marks do not count
 as blocks.
@@ -15,7 +14,7 @@ as blocks.
 The CLI uses `compress --algorithm lz4` and `decompress --format lz4`.
 `--block-size` and `stream_options::block_size_` specify the maximum
 plaintext bytes per block, one of 65536 (default), 262144, 1048576 or
-4194304. `--max-output-size` and `decode_options::max_output_bytes_`
+4194304. `--max-output-size` and `limits::max_output_bytes_`
 limit cumulative plaintext, defaulting to UINT64_MAX. Zero permits only
 empty output. Invalid block sizes fail with `invalid_argument` before I/O.
 
@@ -55,10 +54,16 @@ fields give `truncated_input`. Bad lengths, bad content size, malformed
 matches and unknown trailing magic give `invalid_payload`. Checksum failures
 give `checksum_mismatch`. Declared content size and decoded output are
 checked against the remaining cap (`output_limit_exceeded`). Counter overflow
-gives `numeric_overflow`. The decoder verifies any block checksum before
-decoding and publishes only complete blocks. A final size mismatch,
+gives `numeric_overflow`. The decoder checks wire bytes as it parses them.
+A malformed sequence can therefore fail before its wire checksum.
+The decoder withholds each block until its optional block checksum passes. A final size mismatch,
 bad content checksum or later frame error can follow published output.
-Client exceptions propagate. The vector APIs return no result on failure.
+The contiguous verified prefix advances after a block checksum or a
+complete frame content checksum. It cannot cross unchecked plaintext.
+One work unit handles a field or transition, or at most 4096 bytes of
+payload, history, hashing, skipping or output. Missing fields name the
+EOF position. Invalid lengths point to their token or field, invalid
+offsets to the low offset byte and checksum failures to the checksum.
 The CLI publishes a temporary file only after success.
 
 ### Cost
@@ -66,19 +71,19 @@ The CLI publishes a temporary file only after success.
 With P wire and N plaintext bytes, time is O(P + N). For a block maximum
 B the streaming encoder requests at most B bytes for staging, another
 B + floor(B/255) + 2 bytes for its candidate and up to 65536 × sizeof(size_t)
-bytes for the hash table. The decoder stages at most B wire bytes and B
-decoded bytes. Stored blocks reuse their wire storage. Linked frames
-add a history vector with capacity 2 × 65535 bytes to amortize compaction.
-Skipped data needs no heap. Descriptor, rolling hash and other scratch
-use constant stack space. These bounds exclude caller input, destination
-storage (including growing result vectors), allocator overhead and any
-extra vector capacity.
+bytes for the hash table. The decoder needs caller workspace of
+`decoder::workspace_size(limits)` bytes, equal to `limits.max_block_size_`
+plus 65535 bytes of linked history. The default allows every standard
+BD value. A configured workspace bound outside 1 through 4194304 is
+invalid. A larger declared BD value or short workspace fails with
+`capacity_exceeded`. The counters, rolling hashes and partial fields
+occupy fixed state. Decoding allocates no heap storage.
 
 ## Raw LZ4 blocks
 
 The caller supplies the exact extent of one independent
 [LZ4 block](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/doc/lz4_Block_format.md)
-and an output ceiling. The decoded vector's size is the actual length.
+and an output ceiling. Read the actual length from decoder progress.
 There is no header, checksum, end marker, frame or CLI selector.
 A different extent can describe another valid block, so the surrounding
 protocol must supply the boundary and any integrity checks.
@@ -91,11 +96,13 @@ int main()
 {
   std::vector<std::byte> input(300, std::byte{'A'});
   auto wire = dacoexec::lz4::compress_block(input);
-  auto plain = dacoexec::lz4::decompress_block(wire,
-    { .max_input_bytes_ = 512, .max_output_bytes_ = 4096 });
-  auto frame = dacoexec::lz4::compress(input, { .block_size_ = 65536 });
-  auto restored = dacoexec::lz4::decompress(frame, { .max_output_bytes_ = 300 });
-  return plain == input && restored == input ? 0 : 1;
+  dacoexec::lz4::block_decoder decoder;
+  dacoexec::lz4::block_limits limits{ .max_input_bytes_ = 512, .max_output_bytes_ = 300 };
+  std::vector<std::byte> scratch(decoder.workspace_size(limits)), plain(300);
+  if (!decoder.reset(limits, scratch).has_value()) { return 1; }
+  auto const done = decoder.step(wire, true, plain, 64);
+  return done.has_value() && *done.value_if() == dacoexec::step_status::done
+         && plain == input ? 0 : 1;
 }
 ```
 
@@ -123,15 +130,16 @@ from one literal, a seven-byte match at offset one and five more literals.
 ### Limits and failures
 
 The optional second argument of `compress_block` caps plaintext at
-16 MiB by default. Decoder `block_decode_options` defaults are 32 MiB for
-`max_input_bytes_` and 16 MiB for `max_output_bytes_`. Both entry points
-check the input cap first (`capacity_exceeded`). The decoder checks lengths
+16 MiB by default. Decoder `block_limits` defaults are 32 MiB for
+`max_input_bytes_` and 16 MiB for `max_output_bytes_`. Workspace is the smaller of the output
+cap and `max_block_size_` (16 MiB by default). Increase both limits to
+accept larger blocks. An excess wire byte gives `capacity_exceeded`. The decoder checks lengths
 against remaining output as it reads them (`output_limit_exceeded`),
 before copying or allocating. Missing tokens, extensions, literal bytes
 or partial offsets give `truncated_input`. Zero or unavailable offsets
 and invalid final literal counts or match positions give `invalid_payload`.
-Impossible vector sizes give `numeric_overflow`. Allocation failures
-propagate. A failed operation publishes no output.
+Impossible span sizes give `numeric_overflow`. Results stay in scratch
+until a structurally valid EOF. Raw data has no verified prefix.
 
 ### Cost
 
@@ -146,12 +154,8 @@ The sole scratch allocation is H × sizeof(size_t) for candidate positions.
 H is zero for N up to twelve, otherwise the smallest power of two at
 least min(N, 65536).
 
-Decoding takes O(P + N) time. A first pass validates and measures the
-block before the second fills an N-byte result. It never reserves the
-ceiling. Both operations borrow caller input directly, keep constant
-stack state and use no other staging or model. The dictionary, if any,
-is also borrowed. Heap counts exclude allocator overhead and any extra
-vector capacity.
+Decoding takes O(P + N) time in a single pass, using the supplied
+workspace as history with constant additional state.
 
 The [fixture instructions](../test/fixtures/lz4/README.md) describe
 offline checks and live comparisons with liblz4.
