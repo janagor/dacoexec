@@ -11,6 +11,7 @@
 #include <dacoexec/detail/bzip2/encode.hpp>
 #include <dacoexec/detail/bzip2/forward.hpp>
 #include <dacoexec/detail/bzip2/input_bits.hpp>
+#include <dacoexec/detail/bzip2/input_block.hpp>
 #include <dacoexec/detail/bzip2/input_map.hpp>
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
@@ -602,4 +603,35 @@ TEST_CASE("bzip2 selector ranks refer to the current table order", "[bzip2]")
   auto const bad = decode(0x38);// 111
   REQUIRE(bad.error_if());
   CHECK(*bad.error_if() == failure{ errc::invalid_payload, field::selector, 66 });
+}
+
+TEST_CASE("bzip2 checked block ends exactly at EOB before an unaligned marker", "[bzip2]")
+{
+  using namespace dacoexec;
+  auto const input = fixture("single");
+  bytes scratch(102001, std::byte{ 0xff });
+  for (std::size_t split = 14; split <= 27; ++split) {
+    detail::codec::session state;
+    state.reset();
+    REQUIRE(state.begin(split - 14, false, 1).has_value());
+    detail::codec::step_io pages{ .state_ = state, .input_ = std::span(input).subspan(14, split - 14), .output_ = {} };
+    impl::input_bits bits;
+    impl::input_block block;
+    block.begin(scratch, 100000);
+    for (unsigned i = 0; i < 100 && !block.complete(); ++i) {
+      auto const step = block.advance(bits, pages);
+      REQUIRE(step.value_if());
+      if (*step.value_if() == step_status::need_input) {
+        REQUIRE(pages.input_.empty());
+        pages.input_ = std::span(input).subspan(split);
+        REQUIRE(state.begin(pages.input_.size(), true, 1).has_value());
+      }
+    }
+    REQUIRE(block.complete());
+    CHECK(block.primary() == 0);
+    CHECK(block.body_bit() == 208 - 112);
+    CHECK(state.progress_.bit_offset_ == 211 - 112);
+    REQUIRE(block.column().size() == 1);
+    CHECK(block.column().front() == std::byte{ 'A' });
+  }
 }
