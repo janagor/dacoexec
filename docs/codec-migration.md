@@ -74,9 +74,17 @@ each used less than 6 MiB peak RSS. Nonzero scratch tests covered empty,
 RAW, compressed and mixed archives. The CLI also accepted expanded
 six-byte payloads with an exact one-byte output limit.
 
+The [frame lifetime test](../test/decoder_tests.cpp) counts constructions
+across successive RAW frames and both compressed tags. Clang 22 at
+`-O3` previously emitted 24576-byte FSE and 9244-byte context table
+clears for a RAW header. With the new inline optional state, the largest
+clear in the same RAW construction probe was 16 bytes. The decoder
+objects grew by eight bytes on this build. Caller scratch sizes stayed
+the same.
+
 The full fuzz label passed 110 checks. Each campaign below ran with
 `dacoexec_FUZZ_SECONDS=900`, Clang libFuzzer, ASan and UBSan. Both
-strict consumers replayed all 2883 generated inputs from the twelve
+strict consumers replayed all 2924 generated inputs from the twelve
 native archive decoders and the frame parser. Two runs of the
 [source mutations](../test/mutation/manifest.json)
 each detected 39 of 39 changes by their designated assertions. A
@@ -86,28 +94,29 @@ distinct range endpoints.
 
 | Harness | Seed | Executions | Peak RSS (MiB) |
 | --- | ---: | ---: | ---: |
-| `adaptive_huffman_decoder` | 2777207052 | 809928 | 258 |
+| `adaptive_huffman_decoder` | 3498234714 | 740241 | 258 |
 | `ans_decoder` | 3682299536 | 1624133 | 264 |
 | `arithmetic_decoder` | 1598756941 | 96018 | 258 |
 | `arithmetic_payload_round_trip` | 1586099808 | 780016 | 259 |
 | `bwt_inverse` | 1623035824 | 43347200 | 305 |
-| `bwt_rle_decoder` | 2781230898 | 1399357 | 258 |
+| `bwt_rle_decoder` | 3500994409 | 839919 | 259 |
 | `bwt_round_trip` | 1621415995 | 2465895 | 264 |
 | `bzip2_decoder` | 3679990456 | 1753733 | 194 |
 | `bzip2_round_trip` | 3681108660 | 414055 | 124 |
-| `context_range_decoder` | 2788253965 | 654667 | 259 |
-| `cross_codec_round_trip` | 3138745445 | 8795 | 259 |
-| `frame_parser` | 2775129280 | 2121132 | 260 |
-| `fse_decoder` | 2791441193 | 161429 | 253 |
-| `huffman_decoder` | 2773939590 | 1735182 | 257 |
-| `lz77_decoder` | 2775499173 | 4349088 | 259 |
-| `lz78_decoder` | 2779753583 | 2620513 | 261 |
-| `lzss_decoder` | 2776464155 | 4412452 | 259 |
-| `lzw_decoder` | 2780060721 | 3279801 | 265 |
-| `models_round_trip` | 597366171 | 75574 | 176 |
-| `ppm3_decoder` | 2783189527 | 80210 | 117 |
-| `ppm_decoder` | 2782262497 | 92719 | 142 |
-| `rle_decoder` | 2774299859 | 2778747 | 259 |
+| `context_range_decoder` | 3510415908 | 613972 | 258 |
+| `cross_codec_round_trip` | 3493746097 | 2854 | 273 |
+| `frame_parser` | 3493289893 | 1321825 | 257 |
+| `fse_decoder` | 3518855548 | 129225 | 213 |
+| `huffman_decoder` | 3491897646 | 1691496 | 258 |
+| `lz77_decoder` | 3496896515 | 3488830 | 261 |
+| `lz78_decoder` | 3499161955 | 2549447 | 259 |
+| `lzss_decoder` | 3497070668 | 3646806 | 261 |
+| `lzw_decoder` | 3500060464 | 1422433 | 259 |
+| `models_round_trip` | 3517277013 | 45146 | 174 |
+| `ppm3_decoder` | 3515279177 | 72050 | 122 |
+| `ppm_decoder` | 3510806552 | 92993 | 164 |
+| `rle_decoder` | 3494315017 | 2144031 | 258 |
+| `round_trip` | 3492532493 | 143897 | 257 |
 
 ## Remaining work
 
