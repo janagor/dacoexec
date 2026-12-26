@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <dacoexec/detail/codec/count.hpp>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/codec/step_decoder.hpp>
 #include <dacoexec/detail/lz/framing.hpp>
 #include <dacoexec/detail/snappy/format.hpp>
 #include <dacoexec/detail/snappy/frame_format.hpp>
@@ -25,7 +26,7 @@ struct limits
 class input_stream
 {
   using status = result<void>;
-  using outcome = lz::outcome;
+  using outcome = codec::step_result;
   enum class stage : std::uint8_t { header, signature, skip, checksum, body, verify, drain };
   static constexpr auto width = sizeof(std::uint32_t);
   stage next_ = stage::header;
@@ -177,6 +178,6 @@ public:
   }
 };
 
-using stream_decoder = lz::decoder<input_stream>;
+using stream_decoder = codec::step_decoder<input_stream>;
 }// namespace dacoexec::detail::snappy
 #endif

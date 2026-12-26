@@ -3,7 +3,7 @@
 #define DACOEXEC_TEST_LZ4_LINKED_HPP
 #include <algorithm>
 #include <cstddef>
-#include <dacoexec/detail/lz/decoder.hpp>
+#include <dacoexec/detail/codec/step_decoder.hpp>
 #include <dacoexec/detail/lz/raw_block.hpp>
 #include <dacoexec/detail/lz4/format.hpp>
 #include <dacoexec/detail/lz4/input_block.hpp>
@@ -29,6 +29,6 @@ struct linked_block : detail::lz::raw_block<detail::lz4::input_block, linked_lim
   }
 };
 
-using linked_decoder = detail::lz::decoder<linked_block>;
+using linked_decoder = detail::codec::step_decoder<linked_block>;
 }// namespace dacoexec::test
 #endif

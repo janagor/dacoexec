@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <dacoexec/detail/codec/step.hpp>
-#include <dacoexec/detail/lz/decoder.hpp>
 #include <dacoexec/detail/lz/expansion.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
@@ -59,32 +58,32 @@ template<class Parser, class Limits> struct raw_block
     return result<void>::success();
   }
 
-  auto advance(codec::step_io &pages) noexcept -> outcome
+  auto advance(codec::step_io &pages) noexcept -> codec::step_result
   {
     auto &progress = pages.state_.progress_;
     if (progress.blocks_ != 0) {
-      if (plain_.drained_ == plain_.produced_) { return outcome::success(step_status::done); }
+      if (plain_.drained_ == plain_.produced_) { return codec::step_result::success(step_status::done); }
       return plain_.drain(pages);
     }
     if (pages.input_.empty() && !plain_.copying()) {
-      if (!pages.state_.final_) { return outcome::success(step_status::need_input); }
+      if (!pages.state_.final_) { return codec::step_result::success(step_status::need_input); }
       auto const status = parser_.finish(plain_, progress.bit_offset_);
-      if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+      if (auto const *error = status.error_if()) { return codec::step_result::fail(*error); }
       ++progress.blocks_;
     } else {
       if (limit_ == 0 && !plain_.copying()) {
-        return outcome::fail({ errc::capacity_exceeded, field::input, progress.bit_offset_ });
+        return codec::step_result::fail({ errc::capacity_exceeded, field::input, progress.bit_offset_ });
       }
       auto const size = std::min(limit_, pages.input_.size());
       auto const offered = pages.input_;
       pages.input_ = pages.input_.first(size);
       auto const status = parser_.advance(pages, plain_);
-      if (auto const *error = status.error_if()) { return outcome::fail(*error); }
+      if (auto const *error = status.error_if()) { return codec::step_result::fail(*error); }
       auto const used = size - pages.input_.size();
       limit_ -= used;
       pages.input_ = offered.subspan(used);
     }
-    return outcome::success(step_status::yielded);
+    return codec::step_result::success(step_status::yielded);
   }
 };
 }// namespace dacoexec::detail::lz

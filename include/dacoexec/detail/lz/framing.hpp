@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/step.hpp>
-#include <dacoexec/detail/lz/decoder.hpp>
 #include <dacoexec/detail/lz/expansion.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
@@ -56,10 +55,10 @@ template<class Parser> struct payload
   { return stored_ ? result<void>::success() : parser_.finish(plain_, position); }
 };
 
-inline auto transition(result<void> status) noexcept -> outcome
+inline auto transition(result<void> status) noexcept -> codec::step_result
 {
-  if (auto const *error = status.error_if()) { return outcome::fail(*error); }
-  return outcome::success(step_status::yielded);
+  if (auto const *error = status.error_if()) { return codec::step_result::fail(*error); }
+  return codec::step_result::success(step_status::yielded);
 }
 }// namespace dacoexec::detail::lz
 #endif

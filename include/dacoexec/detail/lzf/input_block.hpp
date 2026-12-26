@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/codec/step_decoder.hpp>
 #include <dacoexec/detail/lz/expansion.hpp>
 #include <dacoexec/detail/lz/raw_block.hpp>
 #include <dacoexec/detail/lzf/format.hpp>
@@ -82,6 +83,6 @@ public:
   }
 };
 
-using input_decoder = lz::decoder<lz::raw_block<input_block, limits>>;
+using input_decoder = codec::step_decoder<lz::raw_block<input_block, limits>>;
 }// namespace dacoexec::detail::lzf
 #endif

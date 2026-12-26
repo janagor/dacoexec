@@ -1,28 +1,28 @@
-//! Shared incremental LZ block and stream protocol.
-#ifndef DACOEXEC_DETAIL_LZ_DECODER_HPP
-#define DACOEXEC_DETAIL_LZ_DECODER_HPP
+//! Shared incremental block and stream protocol.
+#ifndef DACOEXEC_DETAIL_CODEC_STEP_DECODER_HPP
+#define DACOEXEC_DETAIL_CODEC_STEP_DECODER_HPP
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
-namespace dacoexec::detail::lz {
-using outcome = codec::step_result;
+namespace dacoexec::detail::codec {
 
-template<class Engine> class decoder
+template<class Engine> class step_decoder
 {
-  codec::session state_{};
+  using outcome = step_result;
+  session state_{};
   Engine engine_{};
 
 public:
   using limits_type = Engine::limits_type;
-  decoder() = default;
-  decoder(decoder const &) = delete;
-  auto operator=(decoder const &) -> decoder & = delete;
-  decoder(decoder &&) = delete;
-  auto operator=(decoder &&) -> decoder & = delete;
-  ~decoder() = default;
+  step_decoder() = default;
+  step_decoder(step_decoder const &) = delete;
+  auto operator=(step_decoder const &) -> step_decoder & = delete;
+  step_decoder(step_decoder &&) = delete;
+  auto operator=(step_decoder &&) -> step_decoder & = delete;
+  ~step_decoder() = default;
 
   [[nodiscard]] static constexpr auto workspace_size(limits_type options = {}) noexcept -> std::size_t
   { return Engine::workspace_size(options); }
@@ -44,7 +44,7 @@ public:
       engine_ = {};
       return outcome::fail(*error);
     }
-    codec::step_io pages{ .state_ = state_, .input_ = input, .output_ = output };
+    step_io pages{ .state_ = state_, .input_ = input, .output_ = output };
     while (work-- != 0) {
       auto const status = engine_.advance(pages);
       if (auto const *value = status.value_if(); value != nullptr && *value == step_status::yielded) { continue; }
@@ -63,5 +63,5 @@ public:
     return state_.cancel();
   }
 };
-}// namespace dacoexec::detail::lz
+}// namespace dacoexec::detail::codec
 #endif
