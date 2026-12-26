@@ -94,3 +94,13 @@ return the byte count on success. Bounds for n words are ceil(nw / 8),
 as each group is produced. Reject widths above 64 and unrepresentable
 fields. Compare exact output and one-short buffers across all widths,
 frame boundaries and Simple-8b selectors.
+
+## Time-series input
+
+`timeseries::decode` takes a complete byte span, count, destination and
+limits. Recover timestamps, signed interval changes and exact XOR windows
+in constant scratch plus the caller's `sizeof(sample)` bytes per point.
+Reject nonminimal fields, invalid windows, overflow and bad padding. Use
+the independent 88-block fixture, every short truncation, bit splits and
+invalid time changes. Start with a shared MSB-first cursor for later integer
+and public bit operations. Invalid widths and overreads preserve position.
