@@ -1,5 +1,8 @@
 #include "archive_contract.hpp"
 #include "error_test_utils.hpp"
+#include "support/archive_cases.hpp"
+#include "support/archive_schedules.hpp"
+#include "support/native_body.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
@@ -7,6 +10,7 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adaptive_huffman/archive_format.hpp>
+#include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/adaptive_huffman/payload.hpp>
 #include <dacoexec/detail/adaptive_huffman/symbol_reader.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
@@ -290,4 +294,21 @@ TEST_CASE("FGK bit transitions follow the independent trace and reject repeated 
   auto const rejected = duplicate.next(0, 2 * fgk::literal_bits);
   REQUIRE(rejected.error_if());
   CHECK(rejected.error_if()->bit_offset_ == fgk::literal_bits + 1);
+}
+
+TEST_CASE("DAH1 checked driver agrees with independent archives across fragmented input", "[adaptive-huffman]")
+{
+  using decoder = fgk::input_decoder;
+  for (auto const *name : { "empty.dah", "raw.dah", "repeat.dah", "mixed.dah", "tie.dah" }) {
+    auto const wire = fixture(name);
+    CHECK(dacoexec::test::valid_archive<decoder>(wire, { contract::default_block }) == adaptive::decompress(wire));
+    REQUIRE(dacoexec::test::check_archive_input<decoder>(wire));
+  }
+  for (auto const *name : { "padding.dah", "duplicate.dah" }) {
+    auto const wire = fixture(name);
+    CHECK(dacoexec::test::archive_error<decoder>(wire, { contract::default_block }) == dacoexec::errc::invalid_payload);
+    REQUIRE(dacoexec::test::check_archive_input<decoder>(wire));
+  }
+  CHECK(dacoexec::test::valid_body<fgk::packed_body>(bytes{ letter, std::byte{ 0xf8 } }, sample_size)
+        == bytes(sample_size, letter));
 }

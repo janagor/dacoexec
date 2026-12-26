@@ -1,0 +1,58 @@
+//! Test one bounded body without adding an archive header or checksum.
+#ifndef DACOEXEC_TEST_NATIVE_BODY_HPP
+#define DACOEXEC_TEST_NATIVE_BODY_HPP
+#include <cstddef>
+#include <cstdint>
+#include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/input_frame.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/support/byte.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
+namespace dacoexec::test {
+template<class Payload> auto unpack_body(std::span<std::byte const> input, std::span<std::byte> plain) -> result<void>
+{
+  namespace codec = detail::codec;
+  if (input.size() > codec::native_max_frame || plain.size() > codec::native_max_frame) {
+    return result<void>::fail({ errc::invalid_payload, field::payload_size });
+  }
+  constexpr auto offset = codec::frame_header_size * detail::support::bits_per_byte;
+  codec::input_frame<Payload> frame{ .header_ = { .kind_ = codec::native_kind::compressed,
+                                       .uncompressed_size_ = static_cast<std::uint32_t>(plain.size()),
+                                       .payload_size_ = static_cast<std::uint32_t>(input.size()) },
+    .body_start_ = offset };
+  codec::session state{};
+  state.final_bytes_ = input.size();
+  state.progress_.bit_offset_ = offset;
+  codec::step_io pages{ .state_ = state, .input_ = input, .output_ = {} };
+  while (!pages.input_.empty()) {
+    auto const before = pages.input_.size();
+    auto const status = frame.expand(pages, plain);
+    if (!status.has_value()) { return status; }
+    if (pages.input_.size() == before) { throw std::logic_error("Decoder did not consume the next field"); }
+  }
+  if (frame.produced_ != plain.size()) { return result<void>::fail({ errc::invalid_payload, field::plain_size }); }
+  return result<void>::success();
+}
+
+template<class Payload> auto valid_body(std::span<std::byte const> input, std::size_t count) -> std::vector<std::byte>
+{
+  std::vector<std::byte> output(count);
+  if (!unpack_body<Payload>(input, output).has_value()) { throw std::logic_error("Expected a complete frame body"); }
+  return output;
+}
+
+template<class Payload> auto invalid_body(std::span<std::byte const> input, std::size_t count) -> bool
+{
+  if (count > detail::codec::native_max_frame) { return false; }
+  std::vector<std::byte> output(count);
+  auto const status = unpack_body<Payload>(input, output);
+  return status.error_if() != nullptr && status.error_if()->code_ == errc::invalid_payload;
+}
+}// namespace dacoexec::test
+#endif
