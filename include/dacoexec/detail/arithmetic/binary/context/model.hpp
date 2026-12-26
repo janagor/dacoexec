@@ -3,7 +3,7 @@
 #ifndef DACOEXEC_ARITHMETIC_BINARY_CONTEXT_MODEL_HPP
 #define DACOEXEC_ARITHMETIC_BINARY_CONTEXT_MODEL_HPP
 
-#include <dacoexec/detail/arithmetic/binary/model.hpp>
+#include <dacoexec/detail/arithmetic/binary/parameters.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 
 #include <array>
@@ -26,13 +26,13 @@ public:
 
   //! Use these probabilities BEFORE calling update with the coded/decoded bit.
   //! Fixed-model encode_byte/decode_byte helpers cannot update this per-bit policy.
-  [[nodiscard]] auto probabilities() const -> binary_model const & { return contexts_.at(context_index()); }
+  [[nodiscard]] auto probabilities() const noexcept -> binary_model const & { return contexts_.at(context_index()); }
 
   [[nodiscard]] auto contexts() const noexcept -> table_type const & { return contexts_; }
 
   //! Update only the selected context, then advance history and byte position.
   //! Rescale strictly above the threshold, rounding positive counts upward.
-  void update(bool bit)
+  void update(bool bit) noexcept
   {
     auto &current = contexts_.at(context_index());
     if (bit) {

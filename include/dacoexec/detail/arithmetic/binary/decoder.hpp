@@ -5,7 +5,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/arithmetic/binary/common.hpp>
+#include <dacoexec/detail/arithmetic/binary/code.hpp>
+#include <dacoexec/detail/arithmetic/binary/model.hpp>
 #include <span>
 
 namespace dacoexec::detail::arithmetic {
@@ -15,39 +16,16 @@ public:
   //! Borrow the payload and initialize the code from exactly 32 MSB-first bits.
   explicit binary_arithmetic_decoder(std::span<std::byte const> payload) : payload_(payload)
   {
-    for (unsigned index = 0; index < binary_state_bits; ++index) { code_ = (code_ << 1U) | read_bit(); }
+    while (code_.needs_bit()) { code_.feed(read_bit() != 0); }
   }
 
   [[nodiscard]] auto decode(binary_model const &probabilities) -> bool
   {
     require_active();
-    auto const split = binary_split(low_, high_, probabilities);
-    if (code_ < low_ || code_ > high_) { invalid_payload(); }
-    auto const bit = code_ >= split;
-    if (bit) {
-      low_ = split;
-    } else {
-      high_ = split - 1;
-    }
-    for (;;) {
-      if (high_ < binary_half) {
-        // E1: no offset to subtract.
-      } else if (low_ >= binary_half) {
-        low_ -= binary_half;
-        high_ -= binary_half;
-        code_ -= binary_half;
-      } else if (low_ >= binary_quarter && high_ < binary_three_quarters) {
-        low_ -= binary_quarter;
-        high_ -= binary_quarter;
-        code_ -= binary_quarter;
-      } else {
-        break;
-      }
-      low_ <<= 1U;
-      high_ = (high_ << 1U) | 1U;
-      code_ = (code_ << 1U) | read_bit();
-    }
-    return bit;
+    auto const bit = code_.select(probabilities, 0);
+    if (auto const *error = bit.error_if()) { throw ::dacoexec::exception(error->code_, "Invalid binary interval"); }
+    while (code_.needs_bit()) { code_.feed(read_bit() != 0); }
+    return *bit.value_if();
   }
 
   [[nodiscard]] auto decode_byte(binary_model const &probabilities) -> std::byte
@@ -64,8 +42,7 @@ public:
   void finish()
   {
     require_active();
-    auto const terminal = low_ < binary_quarter ? binary_quarter : binary_half;
-    if (code_ != terminal || position_ != payload_.size() - (used_bits_ != 0 ? 1U : 0U)) { invalid_payload(); }
+    if (!code_.terminal() || position_ != payload_.size() - (used_bits_ != 0 ? 1U : 0U)) { invalid_payload(); }
     while (used_bits_ != 0) {
       if (read_bit() != 0) { invalid_payload(); }
     }
@@ -97,9 +74,7 @@ private:
   std::span<std::byte const> payload_;
   std::size_t position_ = 0;
   unsigned used_bits_ = 0;
-  std::uint32_t low_ = 0;
-  std::uint32_t high_ = binary_initial_high;
-  std::uint32_t code_ = 0;
+  binary_code code_{};
   bool finished_ = false;
 };
 }// namespace dacoexec::detail::arithmetic

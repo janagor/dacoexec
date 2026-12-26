@@ -7,6 +7,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/arithmetic/binary/parameters.hpp>
 #include <dacoexec/detail/concepts.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
 #include <dacoexec/detail/support/byte.hpp>
@@ -15,23 +16,12 @@
 #include <ranges>
 
 namespace dacoexec::detail::arithmetic {
-inline constexpr std::uint32_t binary_max_total = 1U << 16U;
-
-struct binary_model
+inline void require_model(binary_model const &probabilities)
 {
-  std::uint32_t zero_frequency_ = 1;
-  std::uint32_t one_frequency_ = 1;
-
-  //! Both outcomes must have positive width. Check before adding to avoid overflow.
-  [[nodiscard]] auto total() const -> std::uint32_t
-  {
-    if (zero_frequency_ == 0 || one_frequency_ == 0 || zero_frequency_ >= binary_max_total
-        || one_frequency_ > binary_max_total - zero_frequency_) {
-      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid binary probability model");
-    }
-    return zero_frequency_ + one_frequency_;
+  if (!probabilities.valid()) {
+    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid binary probability model");
   }
-};
+}
 
 //! Count all bits once, add one pseudocount to each outcome, then reuse the
 //! shared integer normalization (default total 4096). Empty input is uniform.

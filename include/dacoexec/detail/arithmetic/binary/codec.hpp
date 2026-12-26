@@ -18,7 +18,7 @@ inline constexpr std::size_t binary_min_payload_size = binary_state_bits / suppo
 [[nodiscard]] inline auto serialize_binary_model(binary_model const &probabilities)
   -> std::array<std::byte, binary_model_metadata_size>
 {
-  static_cast<void>(probabilities.total());
+  require_model(probabilities);
   auto const zero = support::write_u16_le(static_cast<std::uint16_t>(probabilities.zero_frequency_ - 1));
   auto const one = support::write_u16_le(static_cast<std::uint16_t>(probabilities.one_frequency_ - 1));
   return { zero[0], zero[1], one[0], one[1] };
@@ -38,7 +38,7 @@ inline constexpr std::size_t binary_min_payload_size = binary_state_bits / suppo
 template<byte_input_range R>
 [[nodiscard]] auto encode_binary_block(R &&source, binary_model const &probabilities) -> std::vector<std::byte>
 {
-  static_cast<void>(probabilities.total());
+  require_model(probabilities);
   binary_arithmetic_encoder encoder;
   for (auto &&value : source) {
     using source_value = std::ranges::range_value_t<R>;
@@ -55,7 +55,7 @@ template<byte_input_range R>
   if (count > limit) {
     throw ::dacoexec::exception(::dacoexec::errc::output_limit_exceeded, "Binary arithmetic output exceeds limit");
   }
-  static_cast<void>(probabilities.total());
+  require_model(probabilities);
   binary_arithmetic_decoder decoder(payload);
   std::vector<std::byte> result;
   result.reserve(count);
