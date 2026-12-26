@@ -2,6 +2,7 @@
 #include "cmake/strict/native_probes.hpp"
 #include "support/archive_cases.hpp"
 #include "support/archive_schedules.hpp"
+#include "support/host_io.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -11,10 +12,13 @@
 #include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/bit.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
+#include <dacoexec/detail/adaptive_huffman/pack.hpp>
 #include <dacoexec/detail/adaptive_huffman/payload.hpp>
 #include <dacoexec/detail/adaptive_huffman/symbol_reader.hpp>
 #include <dacoexec/detail/adaptive_huffman/tree.hpp>
+#include <dacoexec/detail/codec/output_frame.hpp>
 #include <dacoexec/detail/codec/packed_output.hpp>
+#include <dacoexec/huffman.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -310,5 +314,22 @@ TEST_CASE("Bounded MSB fields respect the final bit and leave no stale padding",
     CHECK(output.at(1) == static_cast<std::byte>((value << 4U) | (value >> 8U)));
     CHECK(output.back() == static_cast<std::byte>(value));
     CHECK_FALSE(writer.bit(false));
+  }
+}
+
+TEST_CASE("DAH1 bounded candidate and serializer match the independent FGK archives", "[adaptive-huffman]")
+{
+  using namespace dacoexec::test;
+  for (auto const *name : { "empty.dah", "raw.dah", "repeat.dah", "mixed.dah", "tie.dah" }) {
+    auto const expected = fixture(name);
+    auto const plain = valid_archive<adaptive::decoder>(expected, { contract::default_block });
+    page_source source{ .remaining_ = plain };
+    bytes output(expected.size());
+    bounded_sink sink{ .storage_ = output };
+    auto const status = dacoexec::detail::codec::encode_archive<fgk::candidate, fgk::signature>(
+      source, sink, dacoexec::huffman::encode_options{ .block_size_ = contract::default_block }, {});
+    REQUIRE(status.has_value());
+    CHECK(status.value_if()->output_bytes_ == output.size());
+    CHECK(output == expected);
   }
 }
