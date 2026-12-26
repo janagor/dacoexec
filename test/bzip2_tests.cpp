@@ -9,6 +9,7 @@
 #include <dacoexec/detail/bzip2/block.hpp>
 #include <dacoexec/detail/bzip2/decode.hpp>
 #include <dacoexec/detail/bzip2/encode.hpp>
+#include <dacoexec/detail/bzip2/forward.hpp>
 #include <dacoexec/detail/bzip2/input_bits.hpp>
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
@@ -535,4 +536,35 @@ TEST_CASE("bzip2 RUNA and RUNB expand within a block in bounded slices", "[bzip2
   auto const extra = reader.accept(1, table, column, 14);
   REQUIRE(extra.error_if());
   CHECK(extra.error_if()->bit_offset_ == 14);
+}
+
+TEST_CASE("bzip2 builds the forward permutation in unaligned slices and replays bounded runs", "[bzip2]")
+{
+  auto const check = [](std::string const &column, std::string const &plain) {
+    bytes workspace(4 * column.size() + 1, std::byte{ 0xff });
+    impl::forward_walk walk;
+    walk.begin(std::as_bytes(std::span(column)), std::span(workspace).subspan(1));
+    std::size_t calls = 1;
+    while (!walk.prepare()) { ++calls; }
+    CHECK(calls == 2 * ((column.size() + 4095) / 4096));
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      walk.rewind(0);
+      bytes output;
+      while (!walk.empty()) {
+        auto const record = walk.next(17);
+        if (plain.empty()) {
+          REQUIRE(record.error_if());
+          CHECK(*record.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::body, 17 });
+          return;
+        }
+        REQUIRE(record.value_if());
+        output.insert(output.end(), record.value_if()->count_, record.value_if()->value_);
+      }
+      CHECK(std::ranges::equal(output, std::as_bytes(std::span(plain))));
+    }
+  };
+  check("BAB", "ABA");
+  check("AAAA", "");
+  check(std::string(5, '\xff'), std::string(259, '\xff'));
+  check(std::string(5000, 'A'), std::string(69000, 'A'));
 }
