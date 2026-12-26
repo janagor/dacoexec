@@ -19,7 +19,6 @@
 #include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/fse.hpp>
-#include <dacoexec/ppm.hpp>
 #include <limits>
 
 namespace dacoexec::views {
@@ -83,14 +82,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_ }
-    };
-  }
-
-  //! Produces a DPP1 archive with an independent PPM model per frame.
-  [[nodiscard]] inline auto ppm(::dacoexec::ppm::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::ppm::stream_format>{
-      { .block_size_ = options.block_size_ }
     };
   }
 

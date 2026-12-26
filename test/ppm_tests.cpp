@@ -1,17 +1,19 @@
 #include "archive_contract.hpp"
+#include "support/encode_cases.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/common.hpp>
+#include <dacoexec/detail/arithmetic/range/input_frame.hpp>
+#include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/ppm/distribution.hpp>
 #include <dacoexec/detail/ppm/input_frame.hpp>
-#include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm/pack.hpp>
-#include <dacoexec/detail/ppm/payload.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm_decoder.hpp>
@@ -69,14 +71,18 @@ TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible esc
   payload::context root;
   for (std::size_t i = 0; i < payload::alphabet; ++i) { root.observe(static_cast<std::uint8_t>(i)); }
   std::array const suffixes{ &pair, &single, &root };
-  unsigned steps = 0;
-  auto const found = payload::walk(suffixes, [&](auto const &values) -> auto {
-    ++steps;
-    return values.for_symbol('B').symbol_;
-  });
-  CHECK(found == 'B');
-  CHECK(steps == 2);
   payload::suffix_cursor cursor;
+  auto const find_b = [&] {
+    return cursor.advance(suffixes, payload::method::c, 0, [](auto const &values) {
+      return dacoexec::result<std::optional<std::uint8_t>>::success(values.for_symbol('B').symbol_);
+    });
+  };
+  auto const escaped = find_b();
+  REQUIRE(escaped.value_if());
+  CHECK_FALSE(*escaped.value_if());
+  auto const found = find_b();
+  REQUIRE(found.value_if());
+  CHECK(*found.value_if() == 'B');
   constexpr std::uint64_t position = 128;
   auto const descend = [&] {
     return cursor.advance(suffixes, payload::method::c, position, [](auto const &values) {
@@ -97,6 +103,15 @@ TEST_CASE("DPP1 skips suffixes with no eligible bytes and rejects impossible esc
 namespace {
 using bytes = std::vector<std::byte>;
 constexpr std::byte byte_a{ 'A' };
+
+auto full_candidate(std::span<std::byte const> plain) -> bytes
+{
+  payload::candidate encoded;
+  constexpr auto maximum_shifts = 8U;
+  REQUIRE(
+    encoded.pack(plain, maximum_shifts * plain.size() + dacoexec::detail::arithmetic::range_flush_bytes).has_value());
+  return std::move(encoded.payload_);
+}
 }// namespace
 
 TEST_CASE("DPP1 rescales after crossing 32768 and rounds each count up", "[ppm]")
@@ -112,14 +127,14 @@ TEST_CASE("DPP1 rescales after crossing 32768 and rounds each count up", "[ppm]"
 
   bytes plain(payload::threshold + 4, byte_a);
   plain.push_back(std::byte{ 'B' });
-  CHECK(dacoexec::test::valid_body<payload::packed_body>(payload::encode_payload(plain), plain.size()) == plain);
+  CHECK(dacoexec::test::valid_body<payload::packed_body>(full_candidate(plain), plain.size()) == plain);
 }
 
 TEST_CASE("DPP1 consumes a complete range stream without model bytes", "[ppm]")
 {
   bytes plain;
   for (std::size_t i = 0; i < payload::alphabet; ++i) { plain.push_back(static_cast<std::byte>(i)); }
-  auto wire = payload::encode_payload(plain);
+  auto wire = full_candidate(plain);
   payload::candidate candidate;
   REQUIRE(candidate.pack(plain, wire.size() + 1).has_value());
   CHECK(candidate.payload_ == wire);
@@ -178,10 +193,11 @@ struct trace
     CHECK(total == total_);
   }
 
-  void encode(std::uint32_t start, std::uint32_t count, std::uint32_t total)
+  auto encode(std::uint32_t start, std::uint32_t count, std::uint32_t total) -> dacoexec::result<void>
   {
     static_cast<void>(cumulative(total));
     decode(start, count, total);
+    return dacoexec::result<void>::success();
   }
 };
 }// namespace
@@ -192,17 +208,31 @@ TEST_CASE("DPP1 matches the independent map model at every interval and escape d
   constexpr std::string_view plain = "ABXCBYABZABYABXABZABXCBYABZABYABXABZABXCBYABZABYABXABZ";
   trace forward;
   trace inverse;
-  payload::probabilities encoder;
-  payload::probabilities decoder;
+  payload::suffix_output<payload::pair_history> encoder;
+  payload::suffix_model<payload::pair_history> decoder;
+  bytes working(encoder.bytes(plain.size()));
+  bytes reading(decoder.bytes(plain.size()));
+  constexpr auto kind = dacoexec::detail::codec::native_kind::compressed;
   for (auto value : plain) {
     auto const symbol = static_cast<std::uint8_t>(value);
-    encoder.encode(symbol, forward);
-    REQUIRE(decoder.decode(inverse) == symbol);
+    REQUIRE(encoder.encode(symbol, forward, working, plain.size(), kind).has_value());
+    for (;;) {
+      auto const step = decoder.advance(reading, plain.size(), kind, 0, [&](payload::distribution const &values) {
+        auto const interval = values.for_slot(inverse.cumulative(values.total()));
+        inverse.decode(interval.cumulative_, interval.frequency_, interval.total_);
+        return dacoexec::detail::arithmetic::interval_result::success(interval.symbol_);
+      });
+      REQUIRE(step.value_if());
+      if (*step.value_if()) {
+        CHECK(*step.value_if() == symbol);
+        break;
+      }
+    }
   }
   CHECK((forward.input_ >> std::ws).eof());
   CHECK((inverse.input_ >> std::ws).eof());
   auto const archive = fixture("escape.dpp");
-  CHECK(ppm::compress(plain) == archive);
+  CHECK(dacoexec::test::encode_bytes<ppm::encode_options>(plain) == archive);
   CHECK(std::ranges::equal(dacoexec::test::valid_archive<ppm::decoder>(archive), std::as_bytes(std::span(plain))));
 }
 
@@ -210,8 +240,8 @@ TEST_CASE("DPP1 selects RAW on ties and accepts expanded compressed frames", "[p
 {
   constexpr std::size_t tie_size = 6;
   bytes const tie(tie_size, byte_a);
-  CHECK(payload::encode_payload(tie).size() == tie.size());
-  CHECK(ppm::compress(tie) == fixture("tie.dpp"));
+  CHECK(full_candidate(tie).size() == tie.size());
+  CHECK(dacoexec::test::encode_bytes<ppm::encode_options>(tie) == fixture("tie.dpp"));
   auto const expanded = fixture("expanded.dpp");
   CHECK(dacoexec::test::valid_archive<ppm::decoder>(expanded, { .max_frame_size_ = tie_size }) == bytes{ byte_a });
   auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
@@ -244,7 +274,7 @@ TEST_CASE("DPP1 follows the archive contract", "[ppm][archive]")
     .compressed_ = fixture("repeat.dpp"),
     .plain_ = bytes(sample_size, byte_a) };
   dacoexec::test::check_native_contract<ppm::decoder>(known);
-  CHECK(ppm::compress(known.plain_) == known.compressed_);
+  dacoexec::test::check_native_writer<ppm::decoder, ppm::encode_options>(known);
 }
 
 TEST_CASE("DPP1 resets the model at full block boundaries", "[ppm][archive]")
@@ -252,7 +282,7 @@ TEST_CASE("DPP1 resets the model at full block boundaries", "[ppm][archive]")
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, byte_a);
     contract::span_sink encoded;
-    auto const stats = dacoexec::ppm::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, ppm::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());

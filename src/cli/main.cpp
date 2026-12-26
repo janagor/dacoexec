@@ -212,7 +212,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(
       dacoexec::bwt_rle::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "ppm") {
-    static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::ppm::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "range1") {
     dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::context_range::encode(reader,

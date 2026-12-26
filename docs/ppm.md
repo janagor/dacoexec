@@ -10,6 +10,8 @@ dacoexec compress --algorithm ppm --block-size 65536 input.bin output.dpp
 dacoexec decompress --max-output-size 1048576 output.dpp restored.bin
 ```
 
+Use [native encoding](encoding.md) with `ppm::encode` and
+`ppm::encode_options` from `<dacoexec/ppm.hpp>`.
 For [verified incremental decoding](strict-decoding.md), include
 `<dacoexec/ppm_decoder.hpp>` and use `ppm::decoder`. Supply END and
 exact EOF to complete the archive.
@@ -78,9 +80,8 @@ DPC1 shares these counts, exclusions and suffix rules.
 
 ## Encoder workspace
 
-The current vector, stream and view writers build a complete unbounded
-range candidate after staging one block. The checked writer can stop at
-the RAW tie and carry only one pending byte and a count. Add up to B
+The writer stops building the candidate at the RAW tie. Its carry
+state consists of one pending byte and a count. Add up to B
 bytes of candidate storage to the decoder budget, replacing plaintext
 scratch with the staged input. Four intervals per symbol and at most
 two normalization shifts per interval bound the complete candidate at

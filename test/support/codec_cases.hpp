@@ -124,8 +124,11 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     encode_checked<bwt_rle::encode_options, Source, WireSink>,
     archive_reader<bwt_rle::decoder>{},
     bwt_rle::encode_options{});
-  visit(
-    "ppm", "DPP1", ppm::compress_stream<Source &, WireSink &>, archive_reader<ppm::decoder>{}, ppm::stream_options{});
+  visit("ppm",
+    "DPP1",
+    encode_checked<ppm::encode_options, Source, WireSink>,
+    archive_reader<ppm::decoder>{},
+    ppm::encode_options{});
   visit("ppm-d",
     "DPC1",
     ppm3::compress_stream<Source &, WireSink &>,

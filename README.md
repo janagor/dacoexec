@@ -129,7 +129,7 @@ last column. Nine ASCII A bytes give `00 00 00 00 00 41 85 00` in hex.
 Each frame uses RAW on ties and checks the original bytes with CRC32.
 DBR1 requires a matching reader and uses the same block limits as DRL1.
 
-For prediction by partial matching use `dacoexec::ppm::compress` and
+For prediction by partial matching use `dacoexec::ppm::encode` and
 `dacoexec::ppm::decoder`. [DPP1](docs/ppm.md) stores one complete range
 stream per compressed frame. Sixteen ASCII A bytes give `00 40 ff ff bf 00`.
 The order-two model resets per frame. This project-specific variant uses
@@ -302,7 +302,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 
 The `views::encode` and `views::decode` namespaces both offer
 `ans(options)`, `arithmetic(options)`,
-`ppm(options)` and `fse(options)`. They accept the
+and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.
 

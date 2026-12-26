@@ -105,7 +105,13 @@ int main()
       return 1;
     }
   }
-  if (!decode_fixture<dacoexec::ppm::decoder>(dacoexec::ppm::compress(input), input)) { return 1; }
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::ppm::encode_options{}).has_value()
+        || !decode_fixture<dacoexec::ppm::decoder>(wire, input)) {
+      return 1;
+    }
+  }
   if (dacoexec::fse::decompress(dacoexec::fse::compress(input)) != input) { return 1; }
   {
     std::vector<std::byte> plain(input.size());

@@ -19,7 +19,7 @@
 #include <dacoexec/detail/lzw/pack.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/detail/model/frequency_model.hpp>
-#include <dacoexec/detail/ppm/payload.hpp>
+#include <dacoexec/detail/ppm/pack.hpp>
 #include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/fse.hpp>
@@ -174,7 +174,9 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     1U);
   check(
     input,
-    [=](auto source) { return dacoexec::ppm::compress(source, { .block_size_ = block_size }); },
+    [=](auto source) {
+      return dacoexec::test::encode_schedules(source, dacoexec::ppm::encode_options{ .block_size_ = block_size });
+    },
     [&](auto const &archive) { return strict.template operator()<dacoexec::ppm::decoder>(archive); },
     1U);
   check(
@@ -218,7 +220,11 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
       std::abort();
     }
   }
-  auto const range = dacoexec::detail::ppm::encode_payload(input);
+  dacoexec::detail::ppm::candidate ppm_candidate;
+  constexpr auto max_shifts = 8U;
+  constexpr auto flush_bytes = 5U;
+  if (!ppm_candidate.pack(input, max_shifts * input.size() + flush_bytes).has_value()) { std::abort(); }
+  auto const &range = ppm_candidate.payload_;
   if (!std::ranges::equal(input, dacoexec::test::valid_body<dacoexec::detail::ppm::packed_body>(range, input.size()))) {
     std::abort();
   }

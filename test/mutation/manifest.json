@@ -249,5 +249,13 @@
     "pattern": "row\\->observe\\(\\*symbol\\);",
     "replacement": "row->observe(*symbol ^ 1U);",
     "assertion": 107
+  },
+  {
+    "name": "DPP1 symbol",
+    "header": "detail/ppm/pack.hpp",
+    "pattern": "values\\.for_symbol\\(symbol\\)",
+    "replacement": "values.for_symbol(symbol ^ 1U)",
+    "assertion": 117,
+    "probe": "encoder"
   }
 ]
