@@ -85,3 +85,12 @@ padding. The caller supplies 8 bytes per output word. Validation may use the
 output as scratch, with only constant scalar state beyond it. Accept the output
 only on success. Compare with the bit-at-a-time oracle, 128-word frame
 boundaries and the sixteen InfluxDB selector fixtures.
+
+## Packing output
+
+`pack`, `encode_for` and `encode_simple8b` write disjoint caller spans and
+return the byte count on success. Bounds for n words are ceil(nw / 8),
+8n + 9 ceil(n / 128) and 8n bytes respectively. Check the real destination
+as each group is produced. Reject widths above 64 and unrepresentable
+fields. Compare exact output and one-short buffers across all widths,
+frame boundaries and Simple-8b selectors.
