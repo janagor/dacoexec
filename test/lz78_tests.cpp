@@ -10,6 +10,7 @@
 #include <dacoexec/detail/lz78/dictionary.hpp>
 #include <dacoexec/detail/lz78/input_dictionary.hpp>
 #include <dacoexec/detail/lz78/input_frame.hpp>
+#include <dacoexec/detail/lz78/pack.hpp>
 #include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz78.hpp>
@@ -338,4 +339,19 @@ TEST_CASE("D781 indexes complete plaintext slices and rejects duplicates and ill
   CHECK_FALSE(table.prepare(index, std::nullopt, plain, 1, position).has_value());
   CHECK_FALSE(table.prepare(index + 1, std::nullopt, plain, 2, position).has_value());
   CHECK_FALSE(table.prepare(0, std::nullopt, plain, 1, position).has_value());
+}
+
+TEST_CASE("lz78 packs exact and undersized candidate buffers against independent byte layouts", "[lz78]")
+{
+  constexpr std::size_t trials = 65;
+  for (std::size_t i = 1; i < trials; ++i) {
+    bytes plain(i);
+    for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
+    auto const expected = dacoexec::detail::lz78::encode_pairs(plain);
+    bytes actual(expected.size(), std::byte{ 0xff });
+    REQUIRE(dacoexec::detail::lz78::pack(plain, actual) == expected.size());
+    REQUIRE(actual == expected);
+    CHECK(dacoexec::test::valid_body<dacoexec::detail::lz78::packed_body>(actual, plain.size()) == plain);
+    REQUIRE(dacoexec::detail::lz78::pack(plain, std::span(actual).first(actual.size() - 1)) == 0);
+  }
 }
