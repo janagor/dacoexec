@@ -27,7 +27,7 @@ struct limits
 {
   std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t max_input_bytes_ = std::numeric_limits<std::uint64_t>::max();
-  std::size_t max_dictionary_bytes_ = 8U << 20U;
+  std::size_t max_dictionary_bytes_ = properties{}.dictionary_size_;
   unsigned max_context_bits_ = 4;
   std::optional<raw_stream> raw_ = std::nullopt;
   end_marker marker_ = end_marker::automatic;
@@ -199,6 +199,21 @@ struct command
   unsigned length_ = 1;
   std::uint32_t distance_{};
   bool marker_{};
+
+  // The caller supplies a nonempty prefix of the remaining command.
+  auto emit(model &state, std::span<std::byte> part) noexcept -> status
+  {
+    if (distance_ == 0) {
+      part.front() = literal_;
+      state.push(literal_);
+    } else {
+      auto const copied = state.history_.copy(distance_, part);
+      if (!copied.has_value()) { return copied; }
+      state.position_ += static_cast<unsigned>(part.size());
+    }
+    length_ -= static_cast<unsigned>(part.size());
+    return status::success();
+  }
 };
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

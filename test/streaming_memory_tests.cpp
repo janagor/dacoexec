@@ -4,6 +4,7 @@
 #include "cmake/strict/gif_cases.hpp"
 #include "cmake/strict/huffman_cases.hpp"
 #include "cmake/strict/lz_cases.hpp"
+#include "cmake/strict/lzma2_cases.hpp"
 #include "cmake/strict/lzma_cases.hpp"
 #include "cmake/strict/native_probes.hpp"
 #include "cmake/strict/png_cases.hpp"
@@ -13,6 +14,7 @@
 #include "cmake/strict/tar_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
 #include "cmake/strict/utility_cases.hpp"
+#include "cmake/strict/xz_cases.hpp"
 #include "cmake/strict/zip_cases.hpp"
 #include "cmake/strict/zstd_cases.hpp"
 #include "support/archive_cases.hpp"
@@ -47,6 +49,7 @@
 #include <dacoexec/lz4.hpp>
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/lzma.hpp>
+#include <dacoexec/lzma2.hpp>
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
 #include <dacoexec/ppm.hpp>
@@ -58,6 +61,7 @@
 #include <dacoexec/timeseries.hpp>
 #include <dacoexec/trace.hpp>
 #include <dacoexec/views.hpp>
+#include <dacoexec/xz.hpp>
 #include <dacoexec/zlib.hpp>
 
 #include <algorithm>
@@ -676,14 +680,12 @@ void check_range_memory(auto options)
   }
 }
 
-void check_lzma_memory()
+template<class Decoder, class Options> void check_lzma_pages(typename Decoder::limits_type limits, Options options)
 {
-  namespace lzma = dacoexec::lzma;
   constexpr std::size_t dictionary = 4096;
-  constexpr lzma::limits limits{ .max_dictionary_bytes_ = dictionary };
-  std::array<std::byte, lzma::decoder::workspace_size(limits)> scratch{};
+  std::vector<std::byte> scratch(Decoder::workspace_size(limits));
   std::array<std::byte, 97> page{};
-  lzma::decoder decoder;
+  Decoder decoder;
   for (auto size : { dictionary, 32 * dictionary }) {
     auto remaining = size;
     auto read = [&](std::span<std::byte> input) -> dacoexec::read_result {
@@ -697,11 +699,10 @@ void check_lzma_memory()
       file.insert(file.end(), bytes.begin(), bytes.end());
       return { .accepted_ = bytes.size() };
     };
-    auto const encoded =
-      lzma::encode(read, write, { .block_size_ = dictionary, .properties_ = { .dictionary_size_ = dictionary } });
+    auto const encoded = encode(read, write, options);
     if (!encoded.has_value()) { throw std::logic_error("LZMA fixture encoding failed"); }
     auto input = std::span<std::byte const>(file);
-    scratch.fill(std::byte{ 0xcd });
+    std::ranges::fill(scratch, std::byte{ 0xcd });
     peak_allocations const counter;
     if (!decoder.reset(limits, scratch).has_value()) { throw std::logic_error("LZMA reset failed"); }
     while (!decoder.progress().complete_) {
@@ -713,6 +714,20 @@ void check_lzma_memory()
       throw std::logic_error("LZMA allocation or history wrap failure");
     }
   }
+}
+
+void check_lzma_memory()
+{
+  constexpr unsigned size = 4096;
+  check_lzma_pages<dacoexec::lzma::decoder>({ .max_dictionary_bytes_ = size },
+    dacoexec::lzma::encode_options{ .block_size_ = size, .properties_ = { .dictionary_size_ = size } });
+  check_lzma_pages<dacoexec::lzma2::decoder>({ .dictionary_size_ = size },
+    dacoexec::lzma2::encode_options{ .block_size_ = size, .properties_ = { .dictionary_size_ = size } });
+  check_lzma_pages<dacoexec::xz::decoder>({ .max_records_ = 32, .max_dictionary_bytes_ = size },
+    dacoexec::xz::encode_options{ .block_size_ = size,
+      .chunk_size_ = 257,
+      .properties_ = { .dictionary_size_ = size },
+      .filters_ = { .branch_ = dacoexec::xz::bcj::arm, .delta_distance_ = 2 } });
 }
 
 void check_trace_memory()
@@ -935,7 +950,8 @@ auto main(int argc, char **argv) -> int
         if (dacoexec::test::zstd_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict Zstandard allocation or reuse failure");
         }
-        if (dacoexec::test::lzma_checks() != 0 || counter.attempts() != 0) {
+        if (dacoexec::test::lzma_checks() != 0 || dacoexec::test::lzma2_checks() != 0
+            || dacoexec::test::xz_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict LZMA allocation or reuse failure");
         }
         if (dacoexec::test::gif_checks() != 0 || counter.attempts() != 0) {

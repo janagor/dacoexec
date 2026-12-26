@@ -59,11 +59,15 @@ foreach(
   tar.hpp
   zstd.hpp
   lzma.hpp
+  lzma2.hpp
+  xz.hpp
   gif.hpp
   qoi.hpp
   tar_decoder.hpp
   zstd_decoder.hpp
   lzma_decoder.hpp
+  lzma2_decoder.hpp
+  xz_decoder.hpp
   gif_decoder.hpp
   qoi_decoder.hpp
   zlib_decoder.hpp

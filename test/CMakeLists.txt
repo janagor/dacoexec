@@ -81,6 +81,7 @@ add_executable(
   tar_tests.cpp
   zstd_tests.cpp
   lzma_tests.cpp
+  xz_tests.cpp
   gif_tests.cpp
   qoi_tests.cpp
   gzip_tests.cpp
@@ -272,6 +273,11 @@ if(dacoexec_BUILD_CLI)
                                        $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.lzma COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/lzma_stream.py"
                                        $<TARGET_FILE:dacoexec_cli>)
+    add_executable(dacoexec_xz_interop interop/xz_filters.cpp)
+    target_link_libraries(dacoexec_xz_interop PRIVATE dacoexec::dacoexec dacoexec_warnings)
+    dacoexec_configure_linker(dacoexec_xz_interop)
+    add_test(NAME interop.xz COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/xz_stream.py"
+                                       $<TARGET_FILE:dacoexec_cli> $<TARGET_FILE:dacoexec_xz_interop>)
     add_test(NAME interop.gif COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/gif_image.py"
                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.qoi COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/qoi_image.py"

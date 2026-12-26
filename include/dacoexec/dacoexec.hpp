@@ -27,6 +27,7 @@
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lzf.hpp>
 #include <dacoexec/lzma.hpp>// IWYU pragma: export
+#include <dacoexec/lzma2.hpp>// IWYU pragma: export
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/mtf.hpp>
@@ -42,6 +43,7 @@
 #include <dacoexec/tar.hpp>// IWYU pragma: export
 #include <dacoexec/timeseries.hpp>// IWYU pragma: export
 #include <dacoexec/views.hpp>
+#include <dacoexec/xz.hpp>// IWYU pragma: export
 #include <dacoexec/zip.hpp>// IWYU pragma: export
 #include <dacoexec/zlib.hpp>// IWYU pragma: export
 #include <dacoexec/zlib_decoder.hpp>// IWYU pragma: export

@@ -330,3 +330,55 @@ replayed each generated corpus with exceptions disabled.
 | --- | ---: | ---: |
 | `lzma_decoder` | 2974184114 | 461,323 |
 | `lzma_round_trip` | 421434594 | 299,581 |
+
+## LZMA2 and XZ
+
+CTest `interop.xz` exchanges raw LZMA2 and XZ streams with Python
+3.13.13's `lzma` module and XZ Utils 5.8.3. The second executable
+writes nondefault reset policies, checks, ARM and PowerPC branch
+filters and Delta at distance 256. Build both `dacoexec_cli` and
+`dacoexec_xz_interop`, then run
+
+```sh
+nix develop .#lzma-reference --command python3 test/interop/xz_stream.py \
+    path/to/dacoexec path/to/dacoexec_xz_interop
+```
+
+All inputs are synthetic. Redistribution terms remain unconfirmed
+unless the project owner supplies them. In that shell regenerate the
+decoder and writer seeds with
+
+```sh
+python3 -B - <<'PY'
+import pathlib, runpy
+root = pathlib.Path("fuzz_test/corpus")
+for profile, name, plain, data in runpy.run_path("test/interop/xz_stream.py")["seeds"]():
+    (root / (profile + "_decoder") / name).write_bytes(data)
+for profile in ("lzma2", "xz"):
+    (root / (profile + "_round_trip") / "repeated").write_bytes(b"Hello" * 200)
+PY
+```
+
+The Python-generated compressed raw seed begins with E0, 03E7,
+0010 and 5D. It carries 17 range-coded bytes representing 1000 bytes,
+then a zero control. The hand-assembled `preserved` seed inserts 16
+stored As between compressed chunks. The third chunk reuses the model
+from the first. The XZ `stored` seed is 60 bytes. The block starts
+at byte 12 and contains seven LZMA2 bytes at offset 24. One padding
+byte precedes the CRC64 at 32. The index at 40 records one block,
+27 unpadded bytes and three plaintext bytes. The footer begins at 48.
+
+The shared LZMA1 and new LZMA2 and XZ targets ran for 900 seconds
+each under Clang 22.1.5 ASan/UBSan, with a 512 MiB RSS limit and leak
+detection disabled. Each ran another 1,000 inputs after cleanup. Both
+GCC 16.2.0 and Clang 22.1.5 replayed the generated reader and writer
+corpora with exceptions disabled.
+
+| Target | Seed | Executions |
+| --- | ---: | ---: |
+| `lzma_decoder` | 4139846183 | 363,091 |
+| `lzma_round_trip` | 4138646086 | 198,602 |
+| `lzma2_decoder` | 247263621 | 712,460 |
+| `lzma2_round_trip` | 245634406 | 201,458 |
+| `xz_decoder` | 248458697 | 643,200 |
+| `xz_round_trip` | 249743326 | 115,754 |

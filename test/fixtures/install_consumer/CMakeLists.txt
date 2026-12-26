@@ -126,6 +126,8 @@ add_executable(
   tar_header.cpp
   zstd_header.cpp
   lzma_header.cpp
+  lzma2_header.cpp
+  xz_header.cpp
   gif_header.cpp
   qoi_header.cpp
   zip_header.cpp
@@ -325,11 +327,15 @@ foreach(
         tar
         zstd
         lzma
+        lzma2
+        xz
         gif
         qoi
         tar_decoder
         zstd_decoder
         lzma_decoder
+        lzma2_decoder
+        xz_decoder
         gif_decoder
         qoi_decoder
         result

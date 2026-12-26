@@ -690,5 +690,47 @@
     "pattern": "progress_\\.frames_ = 1;",
     "replacement": "progress_.frames_ = 0;",
     "assertion": 116
+  },
+  {
+    "name": "LZMA2 workspace boundary",
+    "header": "lzma2_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < size",
+    "replacement": "workspace.size() <= size",
+    "assertion": 117
+  },
+  {
+    "name": "LZMA2 terminal range invariant",
+    "header": "lzma2_decoder.hpp",
+    "pattern": "if \\(!stored \\&\\& !range_\\.finished\\(\\)\\)",
+    "replacement": "if (false)",
+    "assertion": 118
+  },
+  {
+    "name": "LZMA2 publication",
+    "header": "lzma2_decoder.hpp",
+    "pattern": "progress_\\.frames_ = 1;",
+    "replacement": "progress_.frames_ = 0;",
+    "assertion": 119
+  },
+  {
+    "name": "XZ workspace boundary",
+    "header": "xz_decoder.hpp",
+    "pattern": "workspace\\.size\\(\\) < size",
+    "replacement": "workspace.size() <= size",
+    "assertion": 120
+  },
+  {
+    "name": "XZ block checksum",
+    "header": "xz_decoder.hpp",
+    "pattern": "if \\(!std::ranges::equal\\(data\\.subspan\\(pad\\), bytes\\(checksum\\)\\.first\\(length\\)\\)\\)",
+    "replacement": "if (false)",
+    "assertion": 121
+  },
+  {
+    "name": "XZ publication",
+    "header": "xz_decoder.hpp",
+    "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
+    "replacement": "progress.verified_bytes_ = 0;",
+    "assertion": 122
   }
 ]

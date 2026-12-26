@@ -142,20 +142,13 @@ class input_stream
     constexpr std::size_t slice = 64;
     auto const count = std::min<std::size_t>({ pending_.length_, pages.output_.size(), slice });
     auto const part = pages.output_.first(count);
-    if (pending_.distance_ == 0) {
-      part.front() = pending_.literal_;
-      model_.push(pending_.literal_);
-    } else {
-      auto const copied = model_.history_.copy(pending_.distance_, part);
-      if (!copied.has_value()) { return lz::transition(copied); }
-      model_.position_ += static_cast<unsigned>(count);
-    }
+    auto const copied = pending_.emit(model_, part);
+    if (!copied.has_value()) { return lz::transition(copied); }
     auto &progress = pages.state_.progress_;
     progress.decoded_bytes_ += count;
     progress.delivered_bytes_ += count;
     progress.written_ += count;
     pages.output_ = pages.output_.subspan(count);
-    pending_.length_ -= static_cast<unsigned>(count);
     if (pending_.length_ == 0) { next_ = stage::symbol; }
     return outcome::success(step_status::yielded);
   }

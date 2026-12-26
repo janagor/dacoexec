@@ -107,18 +107,15 @@ public:
   }
 };
 
-template<class Output> class writer
+// A range coder covers one LZMA1 stream or one compressed LZMA2 chunk.
+// A new coder can retain the parse history, probabilities and repeat state.
+template<class Output> class greedy
 {
-  raw_stream settings_;
-  bool raw_;
-  bool marker_;
-  Output output_;
   range_encoder<Output> range_;
   model model_{};
   std::vector<std::byte> ring_;
   std::vector<std::byte> table_;
   std::vector<std::byte> previous_;
-  std::uint64_t count_{};
 
   void code(command item)
   {
@@ -150,19 +147,67 @@ template<class Output> class writer
   }
 
 public:
+  explicit greedy(Output output) : range_(output) {}
+
+  void reset_dictionary(properties props)
+  {
+    ring_.resize(std::min<std::size_t>(props.dictionary_size_, search_window));
+    model_.reset_dictionary(ring_);
+    previous_.clear();
+  }
+
+  void reset_state(properties props)
+  {
+    table_.resize(probability_bytes(props.lc_ + props.lp_));
+    model_.reset_state(props, table_);
+    model_.probabilities_.initialize(0, table_.size());
+  }
+
+  void restart(Output output) { range_ = range_encoder<Output>{ output }; }
+
+  auto write(bytes input, bool final) -> status
+  {
+    range_.table_ = model_.probabilities_;
+    lz77::bounded_matcher<search_window, max_length> matcher(input, previous_);
+    auto remaining = input;
+    matcher.parse([&](lz77::token token) -> auto {
+      encode_token(token, remaining.first(token.length_));
+      remaining = remaining.subspan(token.length_);
+    });
+    if (!final) {
+      auto const prefix = input.last(std::min(input.size(), ring_.size()));
+      previous_.assign(prefix.begin(), prefix.end());
+    }
+    range_.flush();
+    return range_.result();
+  }
+
+  auto finish(bool marker) -> status
+  {
+    if (marker) { code({ .length_ = 2, .marker_ = true }); }
+    return range_.finish();
+  }
+};
+
+template<class Output> class writer
+{
+  raw_stream settings_;
+  bool raw_;
+  bool marker_;
+  Output output_;
+  greedy<Output> encoder_;
+  std::uint64_t count_{};
+
+public:
   writer(Output output, raw_stream settings, bool raw, bool marker)
-    : settings_(settings), raw_(raw), marker_(marker), output_(output), range_(output)
+    : settings_(settings), raw_(raw), marker_(marker), output_(output), encoder_(output)
   {}
 
   auto start() -> status
   {
     auto const props = settings_.properties_;
-    ring_.resize(std::min<std::size_t>(props.dictionary_size_, search_window));
-    table_.resize(probability_bytes(props.lc_ + props.lp_));
-    model_.reset_dictionary(ring_);
-    model_.reset_state(props, table_);
-    model_.probabilities_.initialize(0, table_.size());
-    range_.table_ = model_.probabilities_;
+    encoder_.reset_dictionary(props);
+    encoder_.reset_state(props);
     if (raw_) { return status::success(); }
     std::array<std::byte, header_size> header{};
     header.front() = pack(props);
@@ -179,24 +224,12 @@ public:
     if (settings_.size_ && (count_ > *settings_.size_ || (final && count_ != *settings_.size_))) {
       return status::fail({ errc::invalid_argument, field::plain_size });
     }
-    lz77::bounded_matcher<search_window, max_length> matcher(input, previous_);
-    auto remaining = input;
-    matcher.parse([&](lz77::token token) -> auto {
-      encode_token(token, remaining.first(token.length_));
-      remaining = remaining.subspan(token.length_);
-    });
-    if (!final) {
-      auto const prefix = input.last(std::min(input.size(), ring_.size()));
-      previous_.assign(prefix.begin(), prefix.end());
-    }
-    range_.flush();
-    return range_.result();
+    return encoder_.write(input, final);
   }
 
   auto finish(encode_statistics &stats) -> status
   {
-    if (marker_) { code({ .length_ = 2, .marker_ = true }); }
-    auto const finished = range_.finish();
+    auto const finished = encoder_.finish(marker_);
     if (finished.has_value()) { stats.frames_ = 1; }
     return finished;
   }

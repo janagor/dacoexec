@@ -3,8 +3,8 @@
 This profile follows the [7-Zip LZMA specification](https://www.7-zip.org/sdk.html)
 and the [legacy .lzma format](https://github.com/tukaani-project/xz/blob/master/doc/lzma-file-format.txt).
 It reads and writes one stream, either a 13-byte .lzma header followed by
-LZMA1 data or raw LZMA1 with properties supplied by the caller. LZMA2,
-XZ and 7z have separate framing.
+LZMA1 data or raw LZMA1 with properties supplied by the caller. [LZMA2,
+XZ](xz.md) and 7z have separate framing.
 
 | Feature | Decoder | Encoder |
 | --- | --- | --- |
