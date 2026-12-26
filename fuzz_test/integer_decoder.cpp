@@ -2,9 +2,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/bit.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/integer.hpp>
-#include <functional>
+#include <initializer_list>
 #include <span>
 
 // NOLINTNEXTLINE(readability-identifier-naming) Entry point required by libFuzzer.
@@ -19,23 +19,28 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   auto const order = input.front() % orders;
   auto const payload = std::as_bytes(input.subspan(1));
   auto const valid = (payload.size() * bits) - (payload.empty() ? 0U : input.back() % bits);
-  auto const check = [&](auto decode, bool leb = false) -> void {
-    dacoexec::bit_reader reader(payload, valid);
-    try {
-      (void)std::invoke(decode, std::ref(reader));
+  auto const check = [&](auto decode) -> void {
+    dacoexec::bit_reader reader;
+    if (!reader.reset(payload, valid).has_value()) { std::abort(); }
+    auto const status = decode(reader);
+    if (status.has_value()) {
       if (reader.remaining_bits() >= valid) { std::abort(); }
-    } catch (dacoexec::exception const &error) {
-      if (error.code() != dacoexec::errc::truncated_input && error.code() != dacoexec::errc::numeric_overflow
-          && !(leb && error.code() == dacoexec::errc::invalid_payload)) {
-        throw;
-      }
+      return;
+    }
+    auto const code = status.error_if()->code_;
+    if (code != dacoexec::errc::truncated_input && code != dacoexec::errc::numeric_overflow
+        && code != dacoexec::errc::invalid_payload && code != dacoexec::errc::codeword_limit_exceeded) {
+      std::abort();
     }
   };
-  check(codes::read_varint, true);
-  check(codes::read_sleb128, true);
-  check(codes::read_zigzag_uleb128, true);
-  check(codes::read_fibonacci);
-  check(codes::read_omega);
-  check([order](dacoexec::bit_reader &reader) -> std::uint64_t { return codes::read_exp_golomb(reader, order); });
+  for (auto decode :
+    { codes::read_varint, codes::read_fibonacci, codes::read_omega, codes::read_delta, codes::read_gamma }) {
+    check(decode);
+  }
+  check(codes::read_sleb128);
+  check(codes::read_zigzag_uleb128);
+  check([order](auto &reader) { return codes::read_exp_golomb(reader, order); });
+  check([order](auto &reader) { return codes::read_golomb(reader, order + 1, { orders }); });
+  check([order](auto &reader) { return codes::read_rice(reader, order, { orders }); });
   return 0;
 }

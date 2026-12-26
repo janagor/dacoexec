@@ -33,25 +33,6 @@ template<bit_output Writer> constexpr auto write_exp_golomb(Writer &out, std::ui
   write_value(out, { .value_ = value, .bit_count_ = order });
 }
 
-[[nodiscard]] constexpr auto read_exp_golomb(bit_reader &reader, unsigned order) -> std::uint64_t
-{
-  validate_order(order);
-  auto const maximum = integer_bits - order;
-  unsigned zeros = 0;
-  while (!reader.read_bit()) {
-    if (zeros == maximum) { throw exception(errc::numeric_overflow, "Exp-Golomb prefix exceeds domain"); }
-    ++zeros;
-  }
-  auto const suffix = reader.read_bits(zeros);
-  // At maximum width, gamma can represent only the power of two itself.
-  // Subtract one before assembling the quotient to avoid a shift by 64.
-  if (zeros == maximum && suffix != 0) {
-    throw exception(errc::numeric_overflow, "Exp-Golomb quotient exceeds domain");
-  }
-  auto const quotient = zeros == maximum ? UINT64_MAX >> order : ((std::uint64_t{ 1 } << zeros) | suffix) - 1;
-  return (quotient << order) | reader.read_bits(order);
-}
-
 template<bit_output Writer, unsigned_integer_range R>
 constexpr auto write_exp_golomb_sequence(Writer &out, R &&input, unsigned order) -> void
 {
@@ -61,13 +42,5 @@ constexpr auto write_exp_golomb_sequence(Writer &out, R &&input, unsigned order)
   });
 }
 
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto read_exp_golomb_sequence(bit_reader &reader, std::size_t count, Out out, unsigned order) -> Out
-{
-  validate_order(order);
-  return read_sequence(reader, count, std::move(out), [order](bit_reader &source) -> std::uint64_t {
-    return read_exp_golomb(source, order);
-  });
-}
 }// namespace dacoexec::detail::integer_coding
 #endif

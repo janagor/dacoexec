@@ -258,7 +258,7 @@ N bytes for output.
 
 namespace dv = dacoexec::views;
 std::array<std::uint64_t, 3> values{1, 2, 13};
-auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
+auto restored = values | dv::decode::zigzag() | dv::encode::zigzag();
 ```
 
 ### Byte and block views
@@ -277,47 +277,21 @@ block API to restore BWT columns before applying a byte adaptor.
 
 ### Integer and bit views
 
-Integer adaptors include `encode::gamma()`, `encode::delta()`,
-`encode::golomb(divisor)`, and `encode::rice(shift)`. Decoders take a count:
-`decode::gamma(count)`, `decode::delta(count)`, `decode::golomb(divisor, count)`,
-and `decode::rice(shift, count)`. Golomb/Rice decoders optionally accept
-`views::decode_limits{ .max_unary_bits_ = limit }`; the limit excludes the
-terminating zero. Gamma/Delta accept positive unsigned integers; Golomb/Rice
-accept zero as well. Divisors must be positive and shifts less than 64.
-Integer adaptors stage one integer at a time and yield bool bits or uint64 values;
-iterator copies share a pass. They carry no archive framing or integer count.
+For integer streams, use the [integer readers](docs/integer.md) on a bounded
+`bit_reader`. Gamma and Delta decode positive words. Golomb and Rice accept
+zero as well. Limit unary prefixes with `integer::decode_limits`.
 
 Signed input can be mapped lazily with `encode::zigzag()` and restored with
 `decode::zigzag()`. These accept signed and unsigned integers respectively,
-up to 64 bits, and yield `uint64_t` and `int64_t`. For Gamma/Delta, use
-`encode::positive()` to add one and `decode::positive()` to subtract one:
-
-```cpp
-std::vector<int> values{ -2, -1, 0, 1, 2 };
-auto restored = values
-    | dv::encode::zigzag()
-    | dv::encode::positive()
-    | dv::encode::gamma()
-    | dv::decode::gamma(values.size())
-    | dv::decode::positive()
-    | dv::decode::zigzag();
-```
-
-Mapping adaptors use `std::views::transform`: they compute on dereference
-without caching and preserve the source's traversal capabilities. Both call
-and pipe syntax are supported. Unsigned mappings reject signed input; all
-mappings reject bool and floating-point input. Positive encoding rejects
-`UINT64_MAX` with `errc::numeric_overflow`; positive decoding rejects zero with
-`errc::invalid_argument`. Errors occur on dereference. Consequently, ZigZag of
-`INT64_MIN` works with Rice/Golomb but cannot be shifted into Gamma/Delta's
-positive domain.
+up to 64 bits, and yield `uint64_t` and `int64_t`. Both use transform
+semantics. The inverse positive-domain mapping `integer::from_positive`
+subtracts one and rejects zero.
 
 `views::bits()` unpacks byte input as MSB-first bool bits. `<dacoexec/bit.hpp>`
 provides `bit_reader`, `bit_sequence`, `bit_writer`, and `bit_output_iterator`.
-The reader borrows a byte span with an explicit valid-bit count. The writer
+Call `reader.reset(bytes, valid_bits)` to borrow storage with an explicit bit count. The writer
 accepts an output iterator; call `finish()` to flush it and obtain the padding
-bit count. Retain that count when packing integer-encoded bits. Integer primitive
-functions and scalar integer mapping helpers are private.
+bit count. Retain that count when packing integer-encoded bits.
 
 ## Parallel execution
 

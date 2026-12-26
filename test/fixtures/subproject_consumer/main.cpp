@@ -219,8 +219,10 @@ int main()
   }
 
   constexpr unsigned byte_bits = 8;
-  dacoexec::bit_reader reader(input, byte_bits);
-  if (dacoexec::integer::read_varint(reader) != 'A') { return 1; }
+  dacoexec::bit_reader reader;
+  if (!reader.reset(input, byte_bits).has_value()) { return 1; }
+  auto const number = dacoexec::integer::read_varint(reader);
+  if (!number.has_value() || *number.value_if() != 'A') { return 1; }
 
   std::vector<std::byte> column(input.size());
   auto const row = dacoexec::bwt::transform(input, column);

@@ -6,6 +6,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/integer.hpp>
 #include <dacoexec/views.hpp>
 
 #include <algorithm>
@@ -89,7 +90,7 @@ TEST_CASE("Public codecs handle empty input and validate options before sink wri
   CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(empty) == dacoexec::errc::truncated_archive);
 }
 
-TEST_CASE("Public integer adaptors and bit iterators compose without integer primitives", "[facade]")
+TEST_CASE("Public integer operations compose on a shared bit cursor", "[facade]")
 {
   std::array<std::uint64_t, 4> values{ 0, 1, sample_integer, long_unary_integer };
   auto encoded = values | dacoexec::views::encode::rice(3);
@@ -97,9 +98,11 @@ TEST_CASE("Public integer adaptors and bit iterators compose without integer pri
   dacoexec::bit_writer writer{ std::back_inserter(bytes) };
   std::ranges::copy(encoded, dacoexec::bit_output_iterator{ writer });
   auto padding = writer.finish();
-  auto bits = bytes | dacoexec::views::bits() | std::views::take((bytes.size() * byte_bits) - padding);
-  auto decoded = std::move(bits) | dacoexec::views::decode::rice(3, values.size(), { .max_unary_bits_ = unary_limit });
-  CHECK(std::ranges::equal(decoded, values));
-  dacoexec::bit_reader const reader(bytes, (bytes.size() * byte_bits) - padding);
-  CHECK(reader.remaining_bits() > 0);
+  dacoexec::bit_reader reader;
+  REQUIRE(reader.reset(bytes, (bytes.size() * byte_bits) - padding).has_value());
+  decltype(values) decoded{};
+  REQUIRE(dacoexec::integer::read_rice_sequence(reader, values.size(), decoded, 3, { .max_unary_bits_ = unary_limit })
+      .has_value());
+  CHECK(decoded == values);
+  CHECK(reader.remaining_bits() == 0);
 }

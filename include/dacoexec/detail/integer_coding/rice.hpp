@@ -35,18 +35,6 @@ template<bit_output Writer> constexpr auto write_rice(Writer &out, std::uint64_t
   ::dacoexec::detail::integer_coding::write_value(out, { .value_ = value, .bit_count_ = shift });
 }
 
-template<bit_input Reader>
-constexpr auto read_rice(Reader &reader, unsigned shift, decode_limits limits = {}) -> std::uint64_t
-{
-  ::dacoexec::detail::integer_coding::validate_rice(shift);
-  auto const quotient =
-    ::dacoexec::detail::integer_coding::read_unary(reader, limits, std::numeric_limits<std::uint64_t>::max() >> shift);
-  return (quotient << shift) | reader.read_bits(shift);
-}
-
-constexpr auto read_rice(bit_reader &reader, unsigned shift, decode_limits limits = {}) -> std::uint64_t
-{ return read_rice<bit_reader>(reader, shift, limits); }
-
 }// namespace dacoexec::detail::integer_coding
 
 #endif// DACOEXEC_INTEGER_CODING_RICE_HPP

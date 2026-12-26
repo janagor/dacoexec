@@ -463,10 +463,14 @@ auto check_integer_memory() -> void
   codes::write_omega(writer, UINT64_MAX);
   codes::write_exp_golomb(writer, UINT64_MAX, 0);
   (void)writer.finish();
-  dacoexec::bit_reader reader(buffer, capacity * byte_bits);
-  if (codes::read_varint(reader) != UINT64_MAX || codes::read_sleb128(reader) != INT64_MIN
-      || codes::read_zigzag_uleb128(reader) != INT64_MIN || codes::read_fibonacci(reader) != UINT64_MAX
-      || codes::read_omega(reader) != UINT64_MAX || codes::read_exp_golomb(reader, 0) != UINT64_MAX) {
+  auto const matches = [](auto status, auto expected) -> bool {
+    return status.has_value() && *status.value_if() == expected;
+  };
+  dacoexec::bit_reader reader;
+  if (!reader.reset(buffer, capacity * byte_bits).has_value() || !matches(codes::read_varint(reader), UINT64_MAX)
+      || !matches(codes::read_sleb128(reader), INT64_MIN) || !matches(codes::read_zigzag_uleb128(reader), INT64_MIN)
+      || !matches(codes::read_fibonacci(reader), UINT64_MAX) || !matches(codes::read_omega(reader), UINT64_MAX)
+      || !matches(codes::read_exp_golomb(reader, 0), UINT64_MAX)) {
     throw std::logic_error("Integer memory check round trip failed");
   }
   std::atomic_signal_fence(std::memory_order_seq_cst);

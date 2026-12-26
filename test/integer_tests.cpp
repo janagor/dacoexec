@@ -1,4 +1,5 @@
 #include "error_test_utils.hpp"
+#include "support/integer_assertions.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -19,6 +20,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+using dacoexec::test::valid_integer;
+using dacoexec::test::reject_integer;
 
 namespace {
 namespace codes = dacoexec::integer;
@@ -51,42 +55,47 @@ TEST_CASE("Canonical LEB128 examples and distinct ZigZag", "[integer]")
           std::byte{ 0x59 },
           std::byte{ 1 },
           std::byte{ 0x7f } });
-  dacoexec::bit_reader reader(data, data.size() * byte_bits);
-  CHECK(codes::read_uleb128(reader) == example);
-  CHECK(codes::read_sleb128(reader) == -example);
-  CHECK(codes::read_zigzag_uleb128(reader) == -1);
-  CHECK(codes::read_sleb128(reader) == -1);
+  dacoexec::bit_reader reader;
+  REQUIRE(reader.reset(data, data.size() * byte_bits).has_value());
+  CHECK(valid_integer(codes::read_uleb128(reader)) == example);
+  CHECK(valid_integer(codes::read_sleb128(reader)) == -example);
+  CHECK(valid_integer(codes::read_zigzag_uleb128(reader)) == -1);
+  CHECK(valid_integer(codes::read_sleb128(reader)) == -1);
   CHECK(reader.remaining_bits() == 0);
 }
 
 TEST_CASE("LEB128 rejects redundant groups, impossible signs and continuation past ten octets", "[integer]")
 {
-  auto const invalid = error_is(errc::invalid_payload);
-  auto const overflow = error_is(errc::numeric_overflow);
-  auto const truncated = error_is(errc::truncated_input);
   for (auto byte : { std::byte{ 0x80 }, std::byte{ 0xff } }) {
     bytes data(max_bytes + 1, byte);
     for (unsigned length = 0; length < max_bytes * byte_bits; ++length) {
-      dacoexec::bit_reader reader(data, length);
-      CHECK_THROWS_MATCHES(codes::read_sleb128(reader), exception, truncated);
-      dacoexec::bit_reader other(data, length);
-      CHECK_THROWS_MATCHES(codes::read_varint(other), exception, truncated);
+      dacoexec::bit_reader reader;
+      REQUIRE(reader.reset(data, length).has_value());
+      reject_integer(codes::read_sleb128(reader), errc::truncated_input);
+      dacoexec::bit_reader other;
+      REQUIRE(other.reset(data, length).has_value());
+      reject_integer(codes::read_varint(other), errc::truncated_input);
     }
-    dacoexec::bit_reader too_long(data, data.size() * byte_bits);
-    CHECK_THROWS_MATCHES(codes::read_varint(too_long), exception, overflow);
+    dacoexec::bit_reader too_long;
+    REQUIRE(too_long.reset(data, data.size() * byte_bits).has_value());
+    reject_integer(codes::read_varint(too_long), errc::numeric_overflow);
     CHECK(too_long.remaining_bits() == 8);
     data.at(max_bytes - 1) = std::byte{ 2 };
-    dacoexec::bit_reader bad_high(data, data.size() * byte_bits);
-    CHECK_THROWS_MATCHES(codes::read_uleb128(bad_high), exception, overflow);
+    dacoexec::bit_reader bad_high;
+    REQUIRE(bad_high.reset(data, data.size() * byte_bits).has_value());
+    reject_integer(codes::read_uleb128(bad_high), errc::numeric_overflow);
     data.at(max_bytes - 1) = std::byte{ 1 };
-    dacoexec::bit_reader bad_sign(data, data.size() * byte_bits);
-    CHECK_THROWS_MATCHES(codes::read_sleb128(bad_sign), exception, overflow);
+    dacoexec::bit_reader bad_sign;
+    REQUIRE(bad_sign.reset(data, data.size() * byte_bits).has_value());
+    reject_integer(codes::read_sleb128(bad_sign), errc::numeric_overflow);
     data.at(max_bytes - 1) = std::byte{ 0 };
-    dacoexec::bit_reader overlong(data, data.size() * byte_bits);
-    CHECK_THROWS_MATCHES(codes::read_zigzag_uleb128(overlong), exception, invalid);
+    dacoexec::bit_reader overlong;
+    REQUIRE(overlong.reset(data, data.size() * byte_bits).has_value());
+    reject_integer(codes::read_zigzag_uleb128(overlong), errc::invalid_payload);
     data.at(max_bytes - 1) = byte & payload;
-    dacoexec::bit_reader redundant(data, data.size() * byte_bits);
-    CHECK_THROWS_MATCHES(codes::read_sleb128(redundant), exception, invalid);
+    dacoexec::bit_reader redundant;
+    REQUIRE(redundant.reset(data, data.size() * byte_bits).has_value());
+    reject_integer(codes::read_sleb128(redundant), errc::invalid_payload);
   }
 }
 
@@ -104,11 +113,12 @@ TEST_CASE("LEB128 signed and unsigned boundaries concatenate at any bit offset",
         codes::write_sleb128(out, signed_value);
         codes::write_zigzag_uleb128(out, signed_value);
         auto const padding = out.finish();
-        dacoexec::bit_reader reader(data, (data.size() * byte_bits) - padding);
-        CHECK(reader.read_bits(offset) == 0);
-        CHECK(codes::read_varint(reader) == value);
-        CHECK(codes::read_sleb128(reader) == signed_value);
-        CHECK(codes::read_zigzag_uleb128(reader) == signed_value);
+        dacoexec::bit_reader reader;
+        REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
+        CHECK(valid_integer(reader.read_bits(offset)) == 0);
+        CHECK(valid_integer(codes::read_varint(reader)) == value);
+        CHECK(valid_integer(codes::read_sleb128(reader)) == signed_value);
+        CHECK(valid_integer(codes::read_zigzag_uleb128(reader)) == signed_value);
         CHECK(reader.remaining_bits() == 0);
       }
     }
@@ -126,16 +136,17 @@ TEST_CASE("Fibonacci and omega have exact low-weight and nested prefix order", "
   auto const padding = out.finish();
   CHECK(padding == 3);
   CHECK(data == bytes{ std::byte{ 0xd9 }, std::byte{ 0xd8 }, std::byte{ 0xd3 }, std::byte{ 0x51 }, std::byte{ 0x50 } });
-  dacoexec::bit_reader reader(data, (data.size() * byte_bits) - padding);
+  dacoexec::bit_reader reader;
+  REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
   std::array<std::uint64_t, 1> first{};
-  CHECK(codes::read_fibonacci_sequence(reader, 1, first.begin()) == first.end());
+  CHECK(codes::read_fibonacci_sequence(reader, 1, first).has_value());
   CHECK(first.front() == 1);
-  std::vector<std::uint64_t> output{ first.front() };
-  codes::read_fibonacci_sequence(reader, input.size() - 1, std::back_inserter(output));
-  CHECK(std::ranges::equal(output, input));
-  output.clear();
-  codes::read_omega_sequence(reader, input.size(), std::back_inserter(output));
-  CHECK(std::ranges::equal(output, input));
+  std::array<std::uint64_t, input.size()> output{};
+  output.front() = first.front();
+  REQUIRE(codes::read_fibonacci_sequence(reader, input.size() - 1, std::span(output).subspan(1)).has_value());
+  CHECK(output == input);
+  REQUIRE(codes::read_omega_sequence(reader, input.size(), output).has_value());
+  CHECK(output == input);
   CHECK(reader.remaining_bits() == 0);
 }
 
@@ -149,15 +160,15 @@ TEST_CASE("Universal codes check positive domains, truncation and overflow", "[i
   CHECK(out.finish() == 0);
   CHECK(data.empty());
   constexpr unsigned capacity = 12;
-  auto const overflow = error_is(errc::numeric_overflow);
-  auto const truncated = error_is(errc::truncated_input);
   data.assign(capacity, ~std::byte{});
-  dacoexec::bit_reader omega(data, data.size() * byte_bits);
-  CHECK_THROWS_MATCHES(codes::read_omega(omega), exception, overflow);
+  dacoexec::bit_reader omega;
+  REQUIRE(omega.reset(data, data.size() * byte_bits).has_value());
+  reject_integer(codes::read_omega(omega), errc::numeric_overflow);
   for (auto digit : { std::byte{ 0 }, std::byte{ 0x55 } }) {
     data.assign(capacity, digit);
-    dacoexec::bit_reader fib(data, data.size() * byte_bits);
-    CHECK_THROWS_MATCHES(codes::read_fibonacci(fib), exception, overflow);
+    dacoexec::bit_reader fib;
+    REQUIRE(fib.reset(data, data.size() * byte_bits).has_value());
+    reject_integer(codes::read_fibonacci(fib), errc::numeric_overflow);
   }
   for (auto decode : { codes::read_fibonacci, codes::read_omega }) {
     data.clear();
@@ -170,11 +181,13 @@ TEST_CASE("Universal codes check positive domains, truncation and overflow", "[i
     auto const padding = writer.finish();
     auto const bits = (data.size() * byte_bits) - padding;
     for (std::size_t cut = 0; cut < bits; ++cut) {
-      dacoexec::bit_reader reader(data, cut);
-      CHECK_THROWS_MATCHES(decode(reader), exception, truncated);
+      dacoexec::bit_reader reader;
+      REQUIRE(reader.reset(data, cut).has_value());
+      reject_integer(decode(reader), errc::truncated_input);
     }
-    dacoexec::bit_reader full(data, bits);
-    CHECK(decode(full) == UINT64_MAX);
+    dacoexec::bit_reader full;
+    REQUIRE(full.reset(data, bits).has_value());
+    CHECK(valid_integer(decode(full)) == UINT64_MAX);
     CHECK(full.remaining_bits() == 0);
   }
 }
@@ -192,15 +205,16 @@ TEST_CASE("Exp-Golomb handles all orders and the 129-bit maximum without touchin
       codes::write_fibonacci(writer, UINT64_MAX);
       writer.write_bit(true);
       auto const padding = writer.finish();
-      dacoexec::bit_reader reader(data, (data.size() * byte_bits) - padding);
-      CHECK(reader.read_bits(offset) == 0);
+      dacoexec::bit_reader reader;
+      REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
+      CHECK(valid_integer(reader.read_bits(offset)) == 0);
       std::array<std::uint64_t, values.size()> decoded{};
-      CHECK(codes::read_exp_golomb_sequence(reader, values.size(), decoded.begin(), order) == decoded.end());
+      CHECK(codes::read_exp_golomb_sequence(reader, values.size(), decoded, order).has_value());
       CHECK(decoded == values);
-      CHECK(codes::read_omega(reader) == UINT64_MAX);
-      CHECK(codes::read_fibonacci(reader) == UINT64_MAX);
+      CHECK(valid_integer(codes::read_omega(reader)) == UINT64_MAX);
+      CHECK(valid_integer(codes::read_fibonacci(reader)) == UINT64_MAX);
       CHECK(reader.remaining_bits() == 1);
-      CHECK(reader.read_bit());
+      CHECK(valid_integer(reader.read_bit()));
     }
   }
 }
@@ -209,14 +223,14 @@ TEST_CASE("Exp-Golomb validates order before I/O, even on empty sequences", "[in
 {
   bytes data;
   dacoexec::bit_writer writer(std::back_inserter(data));
-  dacoexec::bit_reader reader(data, 0);
+  dacoexec::bit_reader reader;
+  REQUIRE(reader.reset(data, 0).has_value());
   std::vector<std::uint64_t> output;
   auto const invalid = error_is(errc::invalid_argument);
   CHECK_THROWS_MATCHES(codes::write_exp_golomb(writer, 0, word_bits), exception, invalid);
   CHECK_THROWS_MATCHES(codes::write_exp_golomb_sequence(writer, output, word_bits), exception, invalid);
-  CHECK_THROWS_MATCHES(codes::read_exp_golomb(reader, word_bits), exception, invalid);
-  CHECK_THROWS_MATCHES(
-    codes::read_exp_golomb_sequence(reader, 0, std::back_inserter(output), word_bits), exception, invalid);
+  reject_integer(codes::read_exp_golomb(reader, word_bits), errc::invalid_argument);
+  reject_integer(codes::read_exp_golomb_sequence(reader, 0, output, word_bits), errc::invalid_argument);
   CHECK(writer.finish() == 0);
   CHECK(data.empty());
   CHECK(output.empty());
@@ -224,8 +238,6 @@ TEST_CASE("Exp-Golomb validates order before I/O, even on empty sequences", "[in
 
 TEST_CASE("Exp-Golomb reports overflow before missing low bits and detects every short maximum", "[integer]")
 {
-  auto const overflow = error_is(errc::numeric_overflow);
-  auto const truncated = error_is(errc::truncated_input);
   for (unsigned order = 0; order < word_bits; ++order) {
     auto const zeros = word_bits - order;
     bytes data;
@@ -235,17 +247,20 @@ TEST_CASE("Exp-Golomb reports overflow before missing low bits and detects every
     auto const bits = (data.size() * byte_bits) - padding;
     CHECK(bits == 1 + zeros + word_bits);
     for (std::size_t cut = 0; cut < bits; ++cut) {
-      dacoexec::bit_reader reader(data, cut);
-      CHECK_THROWS_MATCHES(codes::read_exp_golomb(reader, order), exception, truncated);
+      dacoexec::bit_reader reader;
+      REQUIRE(reader.reset(data, cut).has_value());
+      reject_integer(codes::read_exp_golomb(reader, order), errc::truncated_input);
     }
     // Set the final gamma suffix bit. The quotient alone no longer fits.
     auto const last = zeros * 2;
     data.at(last / byte_bits) |= ~payload >> (last % byte_bits);
-    dacoexec::bit_reader bad_suffix(data, last + 1);
-    CHECK_THROWS_MATCHES(codes::read_exp_golomb(bad_suffix, order), exception, overflow);
+    dacoexec::bit_reader bad_suffix;
+    REQUIRE(bad_suffix.reset(data, last + 1).has_value());
+    reject_integer(codes::read_exp_golomb(bad_suffix, order), errc::numeric_overflow);
     std::ranges::fill(data, std::byte{});
-    dacoexec::bit_reader bad_width(data, zeros + 1);
-    CHECK_THROWS_MATCHES(codes::read_exp_golomb(bad_width, order), exception, overflow);
+    dacoexec::bit_reader bad_width;
+    REQUIRE(bad_width.reset(data, zeros + 1).has_value());
+    reject_integer(codes::read_exp_golomb(bad_width, order), errc::numeric_overflow);
   }
 }
 
@@ -256,13 +271,14 @@ TEST_CASE("Counted sequences retain complete values on truncation and propagate 
   std::istringstream input("1 2 3");
   codes::write_fibonacci_sequence(writer, std::ranges::istream_view<std::uint64_t>(input));
   auto const padding = writer.finish();
-  dacoexec::bit_reader reader(data, (data.size() * byte_bits) - padding);
+  dacoexec::bit_reader reader;
+  REQUIRE(reader.reset(data, (data.size() * byte_bits) - padding).has_value());
   std::vector<std::uint64_t> output;
-  codes::read_fibonacci_sequence(reader, 0, std::back_inserter(output));
+  REQUIRE(codes::read_fibonacci_sequence(reader, 0, output).has_value());
   CHECK(output.empty());
-  CHECK_THROWS_MATCHES(
-    codes::read_fibonacci_sequence(reader, 4, std::back_inserter(output)), exception, error_is(errc::truncated_input));
-  CHECK(output == std::vector<std::uint64_t>{ 1, 2, 3 });
+  output.resize(4);
+  reject_integer(codes::read_fibonacci_sequence(reader, 4, output), errc::truncated_input);
+  CHECK(output == std::vector<std::uint64_t>{ 1, 2, 3, 0 });
 
   struct failure : std::exception
   {
@@ -313,13 +329,14 @@ TEST_CASE("Mixed integer streams match the pinned arbitrary-precision fixtures o
     auto const padding = writer.finish();
     CHECK((data.size() * byte_bits) - padding == bits);
     CHECK(std::ranges::equal(data, expected));
-    dacoexec::bit_reader reader(expected, bits);
-    CHECK(codes::read_varint(reader) == value);
-    CHECK(codes::read_sleb128(reader) == signed_value);
-    CHECK(codes::read_zigzag_uleb128(reader) == signed_value);
-    CHECK(codes::read_fibonacci(reader) == positive);
-    CHECK(codes::read_omega(reader) == positive);
-    CHECK(codes::read_exp_golomb(reader, order) == value);
+    dacoexec::bit_reader reader;
+    REQUIRE(reader.reset(expected, bits).has_value());
+    CHECK(valid_integer(codes::read_varint(reader)) == value);
+    CHECK(valid_integer(codes::read_sleb128(reader)) == signed_value);
+    CHECK(valid_integer(codes::read_zigzag_uleb128(reader)) == signed_value);
+    CHECK(valid_integer(codes::read_fibonacci(reader)) == positive);
+    CHECK(valid_integer(codes::read_omega(reader)) == positive);
+    CHECK(valid_integer(codes::read_exp_golomb(reader, order)) == value);
     CHECK(reader.remaining_bits() == 0);
   }
 }

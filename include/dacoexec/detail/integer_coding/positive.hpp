@@ -19,14 +19,5 @@ namespace dacoexec::detail::integer_coding {
   return value + 1U;
 }
 
-[[nodiscard]] constexpr auto from_positive(std::uint64_t value) -> std::uint64_t
-{
-  if (value == 0U) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument,
-      "dacoexec::detail::integer_coding positive mapping requires a positive value");
-  }
-  return value - 1U;
-}
-
 }// namespace dacoexec::detail::integer_coding
 #endif// DACOEXEC_INTEGER_CODING_POSITIVE_HPP

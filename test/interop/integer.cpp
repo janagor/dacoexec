@@ -29,11 +29,15 @@ try {
     codes::write_exp_golomb(writer, value, order);
     auto const padding = writer.finish();
     auto const length = (bytes.size() * bits) - padding;
-    dacoexec::bit_reader reader(bytes, length);
-    if (codes::read_uleb128(reader) != value || codes::read_sleb128(reader) != signed_value
-        || codes::read_zigzag_uleb128(reader) != signed_value || codes::read_fibonacci(reader) != positive
-        || codes::read_omega(reader) != positive || codes::read_exp_golomb(reader, order) != value
-        || reader.remaining_bits() != 0) {
+    auto const matches = [](auto status, auto expected) -> bool {
+      return status.has_value() && *status.value_if() == expected;
+    };
+    dacoexec::bit_reader reader;
+    if (!reader.reset(bytes, length).has_value() || !matches(codes::read_uleb128(reader), value)
+        || !matches(codes::read_sleb128(reader), signed_value)
+        || !matches(codes::read_zigzag_uleb128(reader), signed_value)
+        || !matches(codes::read_fibonacci(reader), positive) || !matches(codes::read_omega(reader), positive)
+        || !matches(codes::read_exp_golomb(reader, order), value) || reader.remaining_bits() != 0) {
       return 1;
     }
     std::cout << std::dec << length << ' ' << std::hex << std::setfill('0');

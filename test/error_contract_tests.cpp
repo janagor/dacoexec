@@ -11,6 +11,7 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/integer.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
 
@@ -182,9 +183,14 @@ TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[
   writer.write_bit(true);
   static_cast<void>(writer.finish());
   check_error(errc::invalid_state, [&] { writer.write_bit(false); });
-  dacoexec::bit_reader reader(output, 1);
-  CHECK(reader.read_bit());
-  check_error(errc::truncated_input, [&] { static_cast<void>(reader.read_bit()); });
+  dacoexec::bit_reader reader;
+  REQUIRE(reader.reset(output, 1).has_value());
+  auto const one = reader.read_bit();
+  REQUIRE(one.value_if());
+  CHECK(*one.value_if());
+  auto const exhausted = reader.read_bit();
+  REQUIRE(exhausted.error_if());
+  CHECK(*exhausted.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::input, 1 });
   auto counter = std::numeric_limits<std::uint64_t>::max();
   auto const overflow = dacoexec::detail::codec::advance_count(counter, 1, dacoexec::field::output);
   REQUIRE(overflow.error_if());
@@ -235,17 +241,22 @@ TEST_CASE("Archive metadata validators translate internal argument errors", "[er
   }
 }
 
-TEST_CASE("Integer primitives and public views expose structured errors", "[error]")
+TEST_CASE("Public integer primitives expose structured errors", "[error]")
 {
   namespace integers = dacoexec::detail::integer_coding;
   check_error(errc::invalid_argument, [] { static_cast<void>(integers::gamma_bit_length(0)); });
   check_error(errc::invalid_argument, [] { static_cast<void>(integers::golomb_bit_length(1, 0)); });
   check_error(errc::numeric_overflow,
     [] { static_cast<void>(integers::golomb_bit_length(std::numeric_limits<std::uint64_t>::max(), 1)); });
-  std::array<bool, 1> const bits{ false };
-  auto truncated = bits | dacoexec::views::decode::gamma(1);
-  check_error(errc::truncated_input, [&] { static_cast<void>(truncated.begin()); });
-  check_error(errc::invalid_argument, [] { static_cast<void>(dacoexec::views::decode::golomb(0, 1)); });
+  dacoexec::bit_reader reader;
+  std::array<std::byte, 1> wire{};
+  REQUIRE(reader.reset(wire, 1).has_value());
+  auto const invalid = dacoexec::integer::read_golomb(reader, 0);
+  REQUIRE(invalid.error_if());
+  CHECK(invalid.error_if()->code_ == errc::invalid_argument);
+  auto const missing = dacoexec::integer::read_gamma(reader);
+  REQUIRE(missing.error_if());
+  CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::input, 1 });
 }
 
 TEST_CASE("tANS payload bit count overflow is independent of output limits", "[error][tans]")

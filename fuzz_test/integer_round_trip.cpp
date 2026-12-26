@@ -39,11 +39,15 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
     codes::write_omega(writer, positive);
     codes::write_exp_golomb(writer, value, order);
     (void)writer.finish();
-    dacoexec::bit_reader reader(buffer, capacity * bits);
-    if (reader.read_bits(offset) != 0 || codes::read_uleb128(reader) != value
-        || codes::read_sleb128(reader) != signed_value || codes::read_zigzag_uleb128(reader) != signed_value
-        || codes::read_fibonacci(reader) != positive || codes::read_omega(reader) != positive
-        || codes::read_exp_golomb(reader, order) != value) {
+    auto const matches = [](auto status, auto expected) -> bool {
+      return status.has_value() && *status.value_if() == expected;
+    };
+    dacoexec::bit_reader reader;
+    if (!reader.reset(buffer, capacity * bits).has_value() || !matches(reader.read_bits(offset), std::uint64_t{ 0 })
+        || !matches(codes::read_uleb128(reader), value) || !matches(codes::read_sleb128(reader), signed_value)
+        || !matches(codes::read_zigzag_uleb128(reader), signed_value)
+        || !matches(codes::read_fibonacci(reader), positive) || !matches(codes::read_omega(reader), positive)
+        || !matches(codes::read_exp_golomb(reader, order), value)) {
       std::abort();
     }
   }

@@ -49,38 +49,12 @@ constexpr auto write_sequence(Writer &out, R &&input, Encode encode) -> void
   }
 }
 
-/**
- * Decodes exactly count integers into out and returns the advanced output cursor.
- * Does not require end-of-input: callers can append sequences to one bitstream.
- * Destination must have space and preserve uint64_t values. Reader, decoder and
- * sink exceptions propagate, retaining earlier output and any consumed input.
- */
-template<std::output_iterator<std::uint64_t> Out, class Decode>
-  requires std::invocable<Decode &, bit_reader &>
-           && std::same_as<std::invoke_result_t<Decode &, bit_reader &>, std::uint64_t>
-constexpr auto read_sequence(bit_reader &reader, std::size_t count, Out out, Decode decode) -> Out
-{
-  for (std::size_t index = 0; index < count; ++index) {
-    auto const value = std::invoke(decode, reader);
-    *out = value;
-    std::ranges::advance(out, 1);
-  }
-  return out;
-}
-
 /** Writes positive integers using Gamma coding without finalizing out. */
 template<bit_output Writer, unsigned_integer_range R>
 constexpr auto write_gamma_sequence(Writer &out, R &&input) -> void
 {
   write_sequence(
     out, std::forward<R>(input), [](auto &writer, std::uint64_t value) -> void { write_gamma(writer, value); });
-}
-
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto read_gamma_sequence(bit_reader &reader, std::size_t count, Out out) -> Out
-{
-  return read_sequence(
-    reader, count, std::move(out), [](bit_reader &input_reader) -> std::uint64_t { return read_gamma(input_reader); });
 }
 
 /** Writes positive integers using Delta coding without finalizing out. */
@@ -91,13 +65,6 @@ constexpr auto write_delta_sequence(Writer &out, R &&input) -> void
     out, std::forward<R>(input), [](auto &writer, std::uint64_t value) -> void { write_delta(writer, value); });
 }
 
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto read_delta_sequence(bit_reader &reader, std::size_t count, Out out) -> Out
-{
-  return read_sequence(
-    reader, count, std::move(out), [](bit_reader &input_reader) -> std::uint64_t { return read_delta(input_reader); });
-}
-
 /** Writes positive integers using Fibonacci coding without finalizing out. */
 template<bit_output Writer, unsigned_integer_range R>
 constexpr auto write_fibonacci_sequence(Writer &out, R &&input) -> void
@@ -106,10 +73,6 @@ constexpr auto write_fibonacci_sequence(Writer &out, R &&input) -> void
     out, std::forward<R>(input), [](auto &writer, std::uint64_t value) -> void { write_fibonacci(writer, value); });
 }
 
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto read_fibonacci_sequence(bit_reader &reader, std::size_t count, Out out) -> Out
-{ return read_sequence(reader, count, std::move(out), read_fibonacci); }
-
 /** Writes positive integers using Omega coding without finalizing out. */
 template<bit_output Writer, unsigned_integer_range R>
 constexpr auto write_omega_sequence(Writer &out, R &&input) -> void
@@ -117,10 +80,6 @@ constexpr auto write_omega_sequence(Writer &out, R &&input) -> void
   write_sequence(
     out, std::forward<R>(input), [](auto &writer, std::uint64_t value) -> void { write_omega(writer, value); });
 }
-
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto read_omega_sequence(bit_reader &reader, std::size_t count, Out out) -> Out
-{ return read_sequence(reader, count, std::move(out), read_omega); }
 
 /** Writes a golomb sequence; parameters are validated even for empty input. */
 template<bit_output Writer, unsigned_integer_range R>
@@ -132,17 +91,6 @@ constexpr auto write_golomb_sequence(Writer &out, R &&input, std::uint32_t divis
   });
 }
 
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto
-  read_golomb_sequence(bit_reader &reader, std::size_t count, Out out, std::uint32_t divisor, decode_limits limits = {})
-    -> Out
-{
-  ::dacoexec::detail::integer_coding::validate_golomb(divisor);
-  return read_sequence(reader, count, std::move(out), [divisor, limits](bit_reader &input_reader) -> std::uint64_t {
-    return read_golomb(input_reader, divisor, limits);
-  });
-}
-
 /** Writes a rice sequence; parameters are validated even for empty input. */
 template<bit_output Writer, unsigned_integer_range R>
 constexpr auto write_rice_sequence(Writer &out, R &&input, unsigned shift) -> void
@@ -150,16 +98,6 @@ constexpr auto write_rice_sequence(Writer &out, R &&input, unsigned shift) -> vo
   ::dacoexec::detail::integer_coding::validate_rice(shift);
   write_sequence(out, std::forward<R>(input), [shift](auto &writer, std::uint64_t value) -> void {
     write_rice(writer, value, shift);
-  });
-}
-
-template<std::output_iterator<std::uint64_t> Out>
-constexpr auto
-  read_rice_sequence(bit_reader &reader, std::size_t count, Out out, unsigned shift, decode_limits limits = {}) -> Out
-{
-  ::dacoexec::detail::integer_coding::validate_rice(shift);
-  return read_sequence(reader, count, std::move(out), [shift, limits](bit_reader &input_reader) -> std::uint64_t {
-    return read_rice(input_reader, shift, limits);
   });
 }
 

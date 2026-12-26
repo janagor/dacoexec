@@ -24,10 +24,14 @@ int main()
   std::vector<std::uint64_t> const values{0, 7, UINT64_MAX};
   code::write_exp_golomb_sequence(out, values, 0);
   auto const pad = out.finish();
-  dacoexec::bit_reader in(bytes, bytes.size() * 8 - pad);
-  if (code::read_omega(in) != 1 || code::read_sleb128(in) != -624485) { return 1; }
-  std::vector<std::uint64_t> result;
-  code::read_exp_golomb_sequence(in, values.size(), std::back_inserter(result), 0);
+  dacoexec::bit_reader in;
+  if (!in.reset(bytes, bytes.size() * 8 - pad).has_value()) { return 1; }
+  auto const first = code::read_omega(in);
+  auto const second = code::read_sleb128(in);
+  if (!first.has_value() || *first.value_if() != 1
+      || !second.has_value() || *second.value_if() != -624485) { return 1; }
+  std::vector<std::uint64_t> result(values.size());
+  if (!code::read_exp_golomb_sequence(in, values.size(), result, 0).has_value()) { return 1; }
   return result == values && in.remaining_bits() == 0 ? 0 : 1;
 }
 ```
@@ -36,11 +40,18 @@ Only the owner calls `finish()`, which returns the number of zero padding
 bits at the end. Supply the valid bit length to the reader. For
 `fibonacci`, `omega` and `exp_golomb`, `write_NAME_sequence(out, range)`
 takes a single-pass range of unsigned integers up to 64 bits, excluding
-bool. `read_NAME_sequence(in, count, destination)` returns the advanced
-output iterator after exactly count values. The destination must have room
-for count uint64 values. The same final order argument applies to both
-Exp-Golomb sequence operations. A zero count consumes nothing. For LEB128
-and its variants, loop over scalar calls for the desired count.
+bool. Scalar reads return a checked integer. `read_NAME_sequence(in, count,
+destination)` returns `result<void>`. Supply a span of at least count uint64
+values. A short destination gives `capacity_exceeded` before reading any bits.
+The same final order argument applies to both Exp-Golomb sequence operations.
+A zero count consumes nothing. For LEB128 and its variants, loop over scalar
+calls for the desired count.
+
+Gamma, Delta, Rice and Golomb reads also support counted sequences. Supply
+the Rice shift (0 through 63) or positive 32-bit Golomb divisor after the
+destination. Optional `decode_limits` bound the unary run of ones, excluding
+the terminating zero. A run above `max_unary_bits_` gives
+`codeword_limit_exceeded`. The default limit is UINT64_MAX.
 
 ## Wire rules
 
@@ -65,7 +76,8 @@ For order zero and UINT64_MAX, gamma of 2^64 is 64 zeros, one, then
 
 ## Errors and cost
 
-These checks throw `dacoexec::exception` with the following `errc` values.
+Read failures carry `errc`, a field and the offending bit or first missing bit when known.
+Writer errors still throw `dacoexec::exception`.
 
 1. Invalid order, including for an empty sequence, fails with
    `invalid_argument` before any I/O. A zero positive-domain value fails
@@ -87,7 +99,7 @@ earlier values. Source and sink exceptions propagate without rollback.
 A failed or finalized bit writer reports `invalid_state` on a subsequent
 valid write. Full bytes may already have reached the sink.
 
-With fixed 64-bit domains, work is bounded per value and linear in count.
+Work is linear in encoded bits and value count, including unary prefixes.
 No heap storage is needed for successful coding beyond caller storage.
 Peak live storage is the caller's input, output and cursors plus constant
 scalar state and one scratch array at most. Fibonacci encoding uses

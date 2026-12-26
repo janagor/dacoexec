@@ -143,8 +143,15 @@ void scalar(benchmark::State &state, bool inverse, auto const &plain, auto encod
   auto const backward = [&]() -> void {
     // The supplied scalar decoders advance the bit reader.
     // NOLINTNEXTLINE(misc-const-correctness)
-    dacoexec::bit_reader reader(wire, (wire.size() * byte_bits) - padding);
-    for (auto &item : restored) { item = decode(reader); }
+    dacoexec::bit_reader reader;
+    if (!reader.reset(wire, (wire.size() * byte_bits) - padding).has_value()) {
+      throw std::logic_error("Invalid bit count");
+    }
+    for (auto &item : restored) {
+      auto const value = decode(reader);
+      if (!value.has_value()) { throw std::logic_error("Invalid integer"); }
+      item = *value.value_if();
+    }
     if (reader.remaining_bits() != 0) { throw std::logic_error("Trailing bits"); }
   };
   constexpr auto size = count * sizeof(std::uint64_t);

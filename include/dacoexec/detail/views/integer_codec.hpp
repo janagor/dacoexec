@@ -65,9 +65,6 @@ struct gamma_codec
     word.append(value, width);
     return word;
   }
-
-  template<integer_coding::bit_input Reader> [[nodiscard]] auto decode(Reader &reader) const -> std::uint64_t
-  { return integer_coding::read_gamma(reader); }
 };
 
 struct delta_codec
@@ -80,9 +77,6 @@ struct delta_codec
     word.append(value, width - 1U);
     return word;
   }
-
-  template<integer_coding::bit_input Reader> [[nodiscard]] auto decode(Reader &reader) const -> std::uint64_t
-  { return integer_coding::read_delta(reader); }
 };
 
 // NOLINTEND(readability-convert-member-functions-to-static)
@@ -105,11 +99,7 @@ struct golomb_codec
     return word;
   }
 
-  template<integer_coding::bit_input Reader> [[nodiscard]] auto decode(Reader &reader) const -> std::uint64_t
-  { return integer_coding::read_golomb(reader, divisor_, limits_); }
-
   std::uint32_t divisor_ = 1;
-  integer_coding::decode_limits limits_{};
 };
 
 struct rice_codec
@@ -123,11 +113,7 @@ struct rice_codec
     return word;
   }
 
-  template<integer_coding::bit_input Reader> [[nodiscard]] auto decode(Reader &reader) const -> std::uint64_t
-  { return integer_coding::read_rice(reader, shift_, limits_); }
-
   unsigned shift_ = 0;
-  integer_coding::decode_limits limits_{};
 };
 
 }// namespace dacoexec::detail::views

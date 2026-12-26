@@ -31,25 +31,6 @@ template<bit_output Writer> constexpr auto write_fibonacci(Writer &out, std::uin
   out.write_bit(true);
 }
 
-[[nodiscard]] constexpr auto read_fibonacci(bit_reader &reader) -> std::uint64_t
-{
-  std::uint64_t value = 0;
-  bool previous = false;
-  for (auto const weight : weights) {
-    auto const digit = reader.read_bit();
-    if (digit && previous) { return value; }
-    if (digit) {
-      if (weight > std::numeric_limits<std::uint64_t>::max() - value) {
-        throw exception(errc::numeric_overflow, "Fibonacci sum exceeds 64 bits");
-      }
-      value += weight;
-    }
-    previous = digit;
-  }
-  if (previous && reader.read_bit()) { return value; }
-  throw exception(errc::numeric_overflow, "Fibonacci weight exceeds 64 bits");
-}
-
 template<bit_output Writer> constexpr auto write_omega(Writer &out, std::uint64_t value) -> void
 {
   if (value == 0) { throw exception(errc::invalid_argument, "Omega requires a positive integer"); }
@@ -63,16 +44,6 @@ template<bit_output Writer> constexpr auto write_omega(Writer &out, std::uint64_
   }
   while (count != 0) { write_value(out, chain.at(--count)); }
   out.write_bit(false);
-}
-
-[[nodiscard]] constexpr auto read_omega(bit_reader &reader) -> std::uint64_t
-{
-  std::uint64_t width = 1;
-  while (reader.read_bit()) {
-    if (width >= integer_bits) { throw exception(errc::numeric_overflow, "Omega width exceeds 64 bits"); }
-    width = (std::uint64_t{ 1 } << width) | reader.read_bits(static_cast<unsigned>(width));
-  }
-  return width;
 }
 
 }// namespace dacoexec::detail::integer_coding

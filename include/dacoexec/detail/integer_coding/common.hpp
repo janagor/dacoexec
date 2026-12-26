@@ -17,12 +17,6 @@
 
 namespace dacoexec::detail::integer_coding {
 
-template<class Reader>
-concept bit_input = requires(Reader &reader, unsigned count) {
-  { reader.read_bit() } -> std::same_as<bool>;
-  { reader.read_bits(count) } -> std::same_as<std::uint64_t>;
-};
-
 template<class Writer>
 concept bit_output = requires(Writer &out, bit_sequence bits, bool bit) {
   { out.write_bits(bits) } -> std::same_as<void>;
@@ -78,24 +72,6 @@ template<bit_output Writer> constexpr auto write_unary(Writer &out, std::uint64_
     quotient -= chunk;
   }
   out.write_bit(false);
-}
-
-template<bit_input Reader>
-constexpr auto read_unary(Reader &reader, decode_limits limits, std::uint64_t maximum) -> std::uint64_t
-{
-  std::uint64_t quotient = 0;
-  while (reader.read_bit()) {
-    if (quotient == maximum) {
-      throw ::dacoexec::exception(
-        ::dacoexec::errc::numeric_overflow, "dacoexec::detail::integer_coding unary overflow");
-    }
-    if (quotient == limits.max_unary_bits_) {
-      throw ::dacoexec::exception(
-        ::dacoexec::errc::codeword_limit_exceeded, "dacoexec::detail::integer_coding unary limit exceeded");
-    }
-    ++quotient;
-  }
-  return quotient;
 }
 
 constexpr auto validate_rice(unsigned shift) -> void

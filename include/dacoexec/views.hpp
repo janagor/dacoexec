@@ -7,7 +7,6 @@
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
-#include <dacoexec/detail/views/integer_decode.hpp>
 #include <dacoexec/detail/views/integer_encode.hpp>
 #include <dacoexec/detail/views/mtf.hpp>
 #include <dacoexec/detail/views/positive.hpp>
@@ -25,13 +24,6 @@ namespace dacoexec::views {
 
 //! Lazily yields MSB-first bool bits from byte input.
 [[nodiscard]] constexpr auto bits() { return ::dacoexec::detail::views::bits(); }
-
-//! Maximum unary prefix per decoded integer, excluding its terminating zero.
-//! Exceeding this bound reports errc::codeword_limit_exceeded.
-struct decode_limits
-{
-  std::uint64_t max_unary_bits_ = std::numeric_limits<std::uint64_t>::max();
-};
 
 namespace encode {
   //! Map bytes to ranks with one move-to-front list per pass.
@@ -65,19 +57,6 @@ namespace decode {
   //! Reverses ZigZag mapping of unsigned integers, yielding int64_t.
   [[nodiscard]] constexpr auto zigzag() { return ::dacoexec::detail::views::decode::zigzag(); }
 
-  //! Subtracts one from positive unsigned integers, yielding uint64_t.
-  //! Zero throws errc::invalid_argument on dereference.
-  [[nodiscard]] constexpr auto positive() { return ::dacoexec::detail::views::decode::positive(); }
-
-  [[nodiscard]] constexpr auto gamma(std::uint64_t count) { return ::dacoexec::detail::views::decode::gamma(count); }
-
-  [[nodiscard]] constexpr auto delta(std::uint64_t count) { return ::dacoexec::detail::views::decode::delta(count); }
-
-  [[nodiscard]] constexpr auto golomb(std::uint32_t divisor, std::uint64_t count, decode_limits limits = {})
-  { return ::dacoexec::detail::views::decode::golomb(divisor, count, { .max_unary_bits_ = limits.max_unary_bits_ }); }
-
-  [[nodiscard]] constexpr auto rice(unsigned shift, std::uint64_t count, decode_limits limits = {})
-  { return ::dacoexec::detail::views::decode::rice(shift, count, { .max_unary_bits_ = limits.max_unary_bits_ }); }
 }// namespace decode
 
 }// namespace dacoexec::views
