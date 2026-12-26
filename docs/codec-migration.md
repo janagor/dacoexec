@@ -240,3 +240,17 @@ rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src te
   need a final audit. Keep host exceptions distinct from codec failures.
   Remove the type in `error.hpp` only with the last actual user and retain
   `errc`, category and standard error-code formatting.
+
+## LZF decoder inventory
+
+One externally sized block is the publication unit. Its expected plaintext
+size N bounds scratch exactly. The decoder can read overlapping matches
+from that scratch, removing the 8192-byte ring and result allocation.
+The defaults allow N up to 16 MiB and 32 MiB of compressed input.
+Missing literals, extensions and low offset bytes fail at EOF. Invalid
+distances and lengths identify the control byte, and a short expansion
+at a packet boundary identifies EOF. LZF has no integrity field.
+Test the liblzf block, all control widths, 8192-byte distance, 264-byte
+length and empty input. Migrate the matrix, allocation probe, installed
+and subproject clients, liblzf comparison and both fuzz harnesses.
+There is no CLI or execution sender for this codec.
