@@ -89,3 +89,14 @@ indexes, the NYT and current node, one unfinished literal and bit positions.
 No compressed-body allocation or history across frames is needed. A single
 packed byte requires at most eight path steps and eight updates. Each update
 can visit at most 257 nodes in the fixed tree.
+
+## Encoder migration inventory
+
+Before the encoder cutover, the range and stream facades delegated to the
+throwing native envelope and bit writer. The frame limit bounds all FGK
+weights, path indices and candidate costs. Reuse the checked callback loop,
+RAW decision, frame serializer and deterministic FGK model. Keep a single
+input block B and a reusable candidate of at most B bytes. Stop packing as
+soon as a whole-byte tie makes compression unprofitable. No history or
+payload needs to survive across frame boundaries. Validate RAW ties,
+independent mixed paths, short I/O, cancellation and cumulative counts.
