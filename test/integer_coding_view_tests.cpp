@@ -286,3 +286,14 @@ TEST_CASE("Checked Omega emission matches exact bits and stops at capacity", "[i
 {
   check_integer_encoding("1111010", [](auto &writer) { return ic::write_omega(writer, 13); });
 }
+
+TEST_CASE("Checked ULEB128 emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding(
+    "111001011000111000100110", [](auto &writer) { return ic::write_leb128<false>(writer, 624485); });
+}
+
+TEST_CASE("Checked SLEB128 emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("01111111", [](auto &writer) { return ic::write_leb128<true>(writer, UINT64_MAX); });
+}

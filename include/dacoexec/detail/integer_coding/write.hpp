@@ -169,5 +169,18 @@ template<bit_output Writer> constexpr auto write_omega(Writer &out, std::uint64_
   return out.write_bit(false);
 }
 
+template<bool signed_code, bit_output Writer>
+constexpr auto write_leb128(Writer &out, std::uint64_t value) -> result<void>
+{
+  auto const extension = signed_code && (value >> last_shift) != 0 ? ones << (integer_bits - group_bits) : 0U;
+  for (;;) {
+    auto const group = static_cast<std::uint32_t>(value & group_mask);
+    value = (value >> group_bits) | extension;
+    auto const done = value == (signed_code && (group & group_sign) != 0 ? ones : 0U);
+    auto const status = out.write_bits({ done ? group : group | continuation, octet_bits });
+    if (done || !status.has_value()) { return status; }
+  }
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
