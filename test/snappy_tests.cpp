@@ -55,6 +55,9 @@ TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
     for (auto &byte : plain) { byte = static_cast<std::byte>(engine() % 256); }
     expected.insert(expected.end(), plain.begin(), plain.end());
     CHECK(raw::encode(plain) == expected);
+    bytes candidate(1);
+    REQUIRE(raw::pack(plain, candidate).has_value());
+    CHECK(candidate == expected);
     CHECK(decode_raw(expected, count) == plain);
   };
   exact(60, wire({ 60, 236 }));

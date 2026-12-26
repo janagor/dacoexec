@@ -11,6 +11,7 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
 #include <vector>
@@ -68,21 +69,23 @@ inline auto emit_copy(buffer &output, copy match) -> void
   }
 }
 
-[[nodiscard]] inline auto encode(block input) -> buffer
+[[nodiscard]] inline auto pack(block input, std::vector<std::byte> &output) -> result<void>
 {
-  buffer output;
+  output.clear();
   constexpr auto max_size = std::numeric_limits<std::uint32_t>::max();
-  if (input.size() > max_size) { throw exception(errc::capacity_exceeded, "Snappy length exceeds u32"); }
+  if (input.size() > max_size) { return result<void>::fail({ errc::capacity_exceeded, field::plain_size }); }
   // Allow for literal headers between matches and the prefix.
   constexpr auto margin = 32U;
   constexpr auto divisor = 6U;
   auto const extra = (input.size() / divisor) + margin;
-  if (input.size() > output.max_size() - extra) { throw exception(errc::numeric_overflow, "Snappy block too large"); }
+  if (input.size() > output.max_size() - extra) {
+    return result<void>::fail({ errc::numeric_overflow, field::payload_size });
+  }
   output.reserve(input.size() + extra);
   write_size(output, static_cast<std::uint32_t>(input.size()));
   if (input.size() <= min_match) {
     literal(output, input);
-    return output;
+    return result<void>::success();
   }
   constexpr std::uint32_t multiplier = 2654435761U;
   constexpr unsigned shift = 16;
@@ -116,7 +119,15 @@ inline auto emit_copy(buffer &output, copy match) -> void
     start = pos;
   }
   literal(output, input.subspan(start));
-  return output;
+  return result<void>::success();
+}
+
+[[nodiscard]] inline auto encode(block input) -> std::vector<std::byte>
+{
+  std::vector<std::byte> bytes;
+  auto const status = pack(input, bytes);
+  if (auto const *error = status.error_if()) { throw exception(error->code_); }
+  return bytes;
 }
 }// namespace dacoexec::detail::snappy
 #endif
