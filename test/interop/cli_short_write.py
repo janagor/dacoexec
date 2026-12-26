@@ -63,14 +63,16 @@ def main():
                     raise AssertionError(failure)
         (work / "pixels").write_bytes(random.Random(42).randbytes(1536))
         options = ["--width", "512", "--height", "1", "--force"]
-        subprocess.run([cli, "png-create", "pixels", "image.png", *options], cwd=work, check=True)
-        before = set(work.iterdir())
-        for operation in (["png-create", "pixels", destination.name, *options],
-                          ["png-read", "image.png", destination.name, "--force"]):
-            failure = subprocess.run([cli, *operation], cwd=work, capture_output=True, preexec_fn=limit_output)
-            if (failure.returncode != 1 or b"I/O error" not in failure.stderr
-                    or destination.read_bytes() != b"previous" or set(work.iterdir()) != before):
-                raise AssertionError(failure)
+        for codec in ("png", "qoi"):
+            image = f"image.{codec}"
+            subprocess.run([cli, f"{codec}-create", "pixels", image, *options], cwd=work, check=True)
+            before = set(work.iterdir())
+            for operation in ([f"{codec}-create", "pixels", destination.name, *options],
+                              [f"{codec}-read", image, destination.name, "--force"]):
+                failure = subprocess.run([cli, *operation], cwd=work, capture_output=True, preexec_fn=limit_output)
+                if (failure.returncode != 1 or b"I/O error" not in failure.stderr
+                        or destination.read_bytes() != b"previous" or set(work.iterdir()) != before):
+                    raise AssertionError(failure)
     return 0
 
 

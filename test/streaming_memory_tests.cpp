@@ -5,6 +5,7 @@
 #include "cmake/strict/lz_cases.hpp"
 #include "cmake/strict/native_probes.hpp"
 #include "cmake/strict/png_cases.hpp"
+#include "cmake/strict/qoi_cases.hpp"
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
@@ -876,6 +877,9 @@ auto main(int argc, char **argv) -> int
         peak_allocations const counter;
         if (dacoexec::test::png_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict PNG allocation or reuse failure");
+        }
+        if (dacoexec::test::qoi_checks() != 0 || counter.attempts() != 0) {
+          throw std::logic_error("Strict QOI allocation or reuse failure");
         }
         if (dacoexec::test::zip_checks() != 0 || counter.attempts() != 0) {
           throw std::logic_error("Strict ZIP allocation or reuse failure");

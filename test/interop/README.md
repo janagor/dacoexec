@@ -85,3 +85,47 @@ decoder harness compares one-unit split input with a bulk schedule.
 The writer harness varies RGB8 dimensions, filter, interlace and IDAT
 size and checks the decoded sample count and CRC32. The generated inputs
 were replayed with exceptions disabled on GCC 16.2.0 and Clang 22.1.5.
+
+## QOI
+
+Run `python3 test/interop/qoi_image.py path/to/dacoexec` or CTest
+`interop.qoi` for hand-checked packets, malformed files, conversion,
+determinism and publication checks. To enable the upstream cross-reader
+and writer, run from the project root
+
+```sh
+nix develop .#qoi-reference --command python3 test/interop/qoi_image.py path/to/dacoexec
+```
+
+This optional shell supplies the pinned Nixpkgs `qoi` development header
+(version 0-unstable-2026-04-21) and sets `QOI_INCLUDE_DIR`. The test
+compiles [a small adapter](qoi_reference.c) in a temporary directory.
+It compares the reference decoder's sample bytes and the reference
+writer's dimensions, channel count, colorspace and decoded samples.
+The reference header is MIT-licensed by Dominic Szablewski and stays
+outside the installed library. The test data are original vectors
+redistributable with this project. The random sample seed is 0x67BD0D8A.
+
+Regenerate the seeds with
+
+```sh
+python3 -B - <<'PY'
+import pathlib, runpy
+for name, data in runpy.run_path("test/interop/qoi_image.py")["seeds"]().items():
+    pathlib.Path(f"fuzz_test/corpus/qoi_decoder/{name}.qoi").write_bytes(data)
+PY
+printf 'rows and 64 cache slots' >fuzz_test/corpus/qoi_round_trip/text
+```
+
+The 38-byte RGBA seed contains nine pixels. Byte 14 starts a one-pixel
+run. RGB, DIFF and LUMA produce (1,2,3), (2,3,4) and (3,4,5) with
+opaque alpha. The last replaces black at slot 53. Byte 22 sets all four
+components, followed by two repeats and indices 53 and 0. Byte 30
+begins the marker. The same vector exercises the allocation and
+exception-disabled consumers.
+
+Both Clang 22.1.5 ASan/UBSan campaigns ran for 900 seconds with leak
+detection disabled. `qoi_decoder` used seed 3552410354 and a 65,536-byte
+cap for 14,051,939 executions. `qoi_round_trip` used seed 2416578847 and
+a 4,096-byte cap for 10,174,083 executions. The generated inputs were
+replayed without exceptions on GCC 16.2.0 and Clang 22.1.5.

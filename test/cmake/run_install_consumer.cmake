@@ -56,6 +56,8 @@ foreach(
   image.hpp
   png.hpp
   png_decoder.hpp
+  qoi.hpp
+  qoi_decoder.hpp
   zlib_decoder.hpp
   gzip_decoder.hpp
   detail/adt/huffman_tree.hpp

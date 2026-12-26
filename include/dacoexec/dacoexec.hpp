@@ -33,6 +33,7 @@
 #include <dacoexec/png.hpp>// IWYU pragma: export
 #include <dacoexec/ppm.hpp>
 #include <dacoexec/ppm3.hpp>
+#include <dacoexec/qoi.hpp>// IWYU pragma: export
 #include <dacoexec/rle.hpp>
 #include <dacoexec/rle_decoder.hpp>// IWYU pragma: export
 #include <dacoexec/snappy.hpp>

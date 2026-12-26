@@ -54,12 +54,13 @@ and `<dacoexec/execution.hpp>` with stdexec for these six operations.
 
 | Name | Read | Write | Integrity |
 | --- | --- | --- | --- |
+| [QOI](qoi.md) | RGB8 and RGBA8, all six opcodes, explicit output order | RGB8 or RGBA8 in either colorspace | Exact pixels, end marker and EOF. No checksum |
 | [PNG](png.md) | Static, all legal color types and depths, tRNS, Adam7 | Same, with selectable filter and IDAT capacity | CRC32 per chunk, zlib Adler-32, exact rows and EOF |
 
 ### Strict profile
 
 Use `dacoexec::dacoexec` and C++20 with extensions disabled. The
-[consumer](../test/cmake/strict/CMakeLists.txt) compiles 36 public headers
+[consumer](../test/cmake/strict/CMakeLists.txt) compiles 37 public headers
 individually with exceptions disabled and exercises these operations.
 The [memory test](../test/streaming_memory_tests.cpp) counts allocation
 attempts with the decoder, scratch and destination already supplied by
@@ -68,6 +69,7 @@ the caller. Header inclusion alone gives no resource guarantee.
 | Headers under `dacoexec/` | Tested without exceptions |
 | --- | --- |
 | `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
+| [`qoi_decoder.hpp`](qoi.md) | Header inspection and incremental QOI decoding in fixed storage, including RGB and RGBA output |
 | `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
 | `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
 | [21 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 21 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |

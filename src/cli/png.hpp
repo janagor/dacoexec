@@ -1,6 +1,5 @@
 #ifndef DACOEXEC_CLI_PNG_HPP
 #define DACOEXEC_CLI_PNG_HPP
-#include "../decoder_driver.hpp"
 #include "../encoder_driver.hpp"
 #include "image_io.hpp"
 #include <CLI/CLI.hpp>
@@ -65,10 +64,7 @@ class png_command
     png::decoder decoder;
     auto const reset = decoder.reset(limits, memory);
     if (!reset.has_value()) { return reset; }
-    auto const status = client::drive(decoder, source, output);
-    if (auto const *error = status.error_if()) { return result<void>::fail(*error); }
-    if (*status.value_if() != step_status::done) { return result<void>::fail({ errc::invalid_state, field::session }); }
-    return result<void>::success();
+    return decode_image(decoder, source, output);
   }
 
 public:

@@ -78,6 +78,7 @@ add_executable(
   deflate_tests.cpp
   zip_tests.cpp
   png_tests.cpp
+  qoi_tests.cpp
   gzip_tests.cpp
   zlib_tests.cpp
   inflate_tests.cpp
@@ -260,6 +261,8 @@ if(dacoexec_BUILD_CLI)
     target_link_libraries(dacoexec_zip_interop PRIVATE dacoexec::dacoexec dacoexec_warnings)
     dacoexec_configure_linker(dacoexec_zip_interop)
     add_test(NAME interop.png COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/png_image.py"
+                                      $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.qoi COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/qoi_image.py"
                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.zip COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/zip_archive.py"
                                       $<TARGET_FILE:dacoexec_cli> $<TARGET_FILE:dacoexec_zip_interop>)

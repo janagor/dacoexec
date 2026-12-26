@@ -1,8 +1,10 @@
 #ifndef DACOEXEC_CLI_IMAGE_IO_HPP
 #define DACOEXEC_CLI_IMAGE_IO_HPP
 
+#include "../decoder_driver.hpp"
 #include "archive_io.hpp"
 #include "temporary_output.hpp"
+#include <dacoexec/decoder.hpp>
 #include <dacoexec/image.hpp>
 #include <dacoexec/result.hpp>
 #include <filesystem>
@@ -52,6 +54,14 @@ inline auto
   if (source.read(std::span(&extra, 1)) != 0) {
     return result<void>::fail({ errc::invalid_argument, field::plain_size });
   }
+  return result<void>::success();
+}
+
+inline auto decode_image(auto &decoder, image_source &source, temporary_output &output) -> result<void>
+{
+  auto const status = client::drive(decoder, source, output);
+  if (auto const *error = status.error_if()) { return result<void>::fail(*error); }
+  if (*status.value_if() != step_status::done) { return result<void>::fail({ errc::invalid_state, field::session }); }
   return result<void>::success();
 }
 

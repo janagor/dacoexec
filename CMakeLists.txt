@@ -80,6 +80,8 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/image.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/png_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/png.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/qoi_decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/qoi.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/archive.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/zip_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/zip.hpp"

@@ -2,6 +2,7 @@
 #include "../decoder_storage.hpp"
 #include "../encoder_driver.hpp"
 #include "png.hpp"
+#include "qoi.hpp"
 #include "temporary_output.hpp"
 #include "zip.hpp"
 #include <CLI/CLI.hpp>
@@ -413,6 +414,16 @@ auto process(process_options const &options) -> int
   if (auto const *error = publication.error_if()) { return report(*error); }
   return 0;
 }
+
+auto report_command(dacoexec::result<void> const &status, std::string_view format, std::string_view unsupported = {})
+  -> int
+{
+  if (auto const *error = status.error_if()) {
+    auto const specific = error->code_ == dacoexec::errc::unsupported_coder && !unsupported.empty();
+    return report(*error, specific ? unsupported : format);
+  }
+  return 0;
+}
 }// namespace
 
 auto main(int argc, char **argv) -> int
@@ -426,6 +437,7 @@ try {
   app.require_subcommand(1);
   dacoexec::cli::zip_command const zip(app);
   dacoexec::cli::png_command const png(app);
+  dacoexec::cli::qoi_command const qoi(app);
   std::string input;
   std::string output;
   std::string algorithm;
@@ -494,24 +506,13 @@ try {
   decompress->add_option("output", output)->required();
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
+  if (qoi.parsed()) { return report_command(qoi.run(), "QOI"); }
   if (png.parsed()) {
-    auto const status = png.run();
-    if (auto const *error = status.error_if()) {
-      return report(*error,
-        error->code_ == dacoexec::errc::unsupported_coder ? "PNG requires a static image with supported critical chunks"
-                                                          : "PNG");
-    }
-    return 0;
+    return report_command(png.run(), "PNG", "PNG requires a static image with supported critical chunks");
   }
   if (zip.parsed()) {
-    auto const status = zip.run();
-    if (auto const *error = status.error_if()) {
-      return report(*error,
-        error->code_ == dacoexec::errc::unsupported_coder
-          ? "ZIP requires single-disk unencrypted Store or Deflate files and directories"
-          : "ZIP");
-    }
-    return 0;
+    return report_command(
+      zip.run(), "ZIP", "ZIP requires single-disk unencrypted Store or Deflate files and directories");
   }
   if (level_option->count() != 0 && algorithm != "bzip2") {
     return invalid_argument("--level requires --algorithm bzip2");

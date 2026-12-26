@@ -13,6 +13,7 @@ foreach(
         zip_decoder
         image
         png_decoder
+        qoi_decoder
         bwt
         mtf
         numeric
@@ -68,6 +69,7 @@ function(add_decoder_consumer name)
     ITEMS rle
           zip
           png
+          qoi
           huffman
           packing
           timeseries

@@ -68,6 +68,15 @@
           default = clangShell;
           clang = clangShell;
           gcc = gccShell;
+          # Optional upstream QOI reference for the host interoperability test.
+          qoi-reference = pkgs.mkShell.override { stdenv = llvmStdenv; } {
+            packages = modernTools ++ [
+              llvm.bintools
+              pkgs.python3
+              pkgs.qoi.dev
+            ];
+            QOI_INCLUDE_DIR = "${pkgs.qoi.dev}/include";
+          };
           clang16 = clang16Shell;
           gcc12 = gcc12Shell;
         };

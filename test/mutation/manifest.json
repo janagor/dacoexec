@@ -585,5 +585,26 @@
     "pattern": "state_\\.progress_\\.verified_bytes_ = info_\\.pixel_bytes_;",
     "replacement": "state_.progress_.verified_bytes_ = 0;",
     "assertion": 120
+  },
+  {
+    "name": "QOI exact output limit",
+    "header": "detail/qoi/wire.hpp",
+    "pattern": "count > policy\\.max_output_bytes_",
+    "replacement": "count >= policy.max_output_bytes_",
+    "assertion": 88
+  },
+  {
+    "name": "QOI end marker validation",
+    "header": "qoi_decoder.hpp",
+    "pattern": "!std::ranges::equal\\(bytes\\(fixed_\\)\\.first\\(marker\\.size\\(\\)\\), marker\\)",
+    "replacement": "false",
+    "assertion": 87
+  },
+  {
+    "name": "QOI transparent cache reset",
+    "header": "qoi_decoder.hpp",
+    "pattern": "cache_\\.fill\\(pixel\\{ \\.alpha_ = 0 \\}\\);",
+    "replacement": "cache_.fill(pixel{});",
+    "assertion": 89
   }
 ]
