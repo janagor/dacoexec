@@ -59,9 +59,15 @@ including in the recovery and cancellation probes.
 | `ppm-c`, `ppm-d` | 9263121 | 9254929 |
 | `fse` | 16384 | 16384 |
 
+The five DCR1, DPP1 and DPC1 profiles made no additional allocations
+going from one frame to 128 frames with 1, 6, 7 and 32-byte blocks.
+The first two block sizes also stayed within the 256-byte RAW budget
+in the allocation probe. Independent interval models reproduced all
+385 archive encodings per compiler across seven block sizes.
+
 The full fuzz label passed 110 checks. Each campaign below ran with
 `dacoexec_FUZZ_SECONDS=900`, Clang libFuzzer, ASan and UBSan. Both
-strict consumers replayed the 1146 generated inputs from the five new
+strict consumers replayed the 1154 generated inputs from the five new
 decoder campaigns. Two runs of the [source mutations](../test/mutation/manifest.json)
 each detected 39 of 39 changes by their designated assertions. A
 repeated-byte example could not distinguish the two DPC1 escape
@@ -79,17 +85,17 @@ distinct range endpoints.
 | `bwt_round_trip` | 1621415995 | 2465895 | 264 |
 | `bzip2_decoder` | 3679990456 | 1753733 | 194 |
 | `bzip2_round_trip` | 3681108660 | 414055 | 124 |
-| `context_range_decoder` | 1155541255 | 726253 | 258 |
-| `cross_codec_round_trip` | 1925065347 | 7948 | 345 |
+| `context_range_decoder` | 3149521378 | 1419828 | 258 |
+| `cross_codec_round_trip` | 3138745445 | 8795 | 259 |
 | `fse_decoder` | 1123816678 | 171679 | 257 |
 | `huffman_decoder` | 1363497103 | 1686649 | 262 |
 | `lz77_decoder` | 1365125825 | 5182627 | 260 |
 | `lz78_decoder` | 4251446888 | 13635181 | 271 |
 | `lzss_decoder` | 1366966362 | 5116913 | 262 |
 | `lzw_decoder` | 3352228195 | 4060391 | 258 |
-| `models_round_trip` | 1929155659 | 79091 | 358 |
-| `ppm3_decoder` | 1165700038 | 146190 | 242 |
-| `ppm_decoder` | 1155429168 | 140343 | 222 |
+| `models_round_trip` | 3140810336 | 101767 | 308 |
+| `ppm3_decoder` | 3150872087 | 230827 | 258 |
+| `ppm_decoder` | 3153679114 | 299697 | 258 |
 | `rle_decoder` | 1363166933 | 4317352 | 263 |
 
 ## Remaining work
