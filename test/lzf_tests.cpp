@@ -1,11 +1,9 @@
-#include "error_test_utils.hpp"
+#include "support/encode_cases.hpp"
 #include "support/lz_cases.hpp"
 #include "support/lz_schedules.hpp"
+#include "support/lz_writer.hpp"
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
-#include <dacoexec/detail/lz/encode_block.hpp>
-#include <dacoexec/detail/lzf/block.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzf.hpp>
@@ -24,7 +22,6 @@ namespace {
 namespace lzf = dacoexec::lzf;
 using bytes = std::vector<std::byte>;
 using dacoexec::errc;
-using dacoexec::test::error_is;
 constexpr std::byte letter{ 'A' };
 constexpr std::byte zero{};
 constexpr std::byte full{ 0xff };
@@ -36,7 +33,7 @@ constexpr std::byte extended{ 0xe0 };
 TEST_CASE("LZF control bytes encode literal and match boundaries", "[lzf]")
 {
   auto const exact = [](bytes const &plain, bytes const &body) -> void {
-    CHECK(lzf::compress(plain) == body);
+    CHECK(dacoexec::test::encode_bytes<lzf::encode_options>(plain) == body);
     CHECK(dacoexec::test::valid_lz<lzf::decoder>(body, { .expected_size_ = plain.size() }) == plain);
     for (std::size_t cut = 0; cut < body.size(); ++cut) {
       CHECK(dacoexec::test::lzf_error(
@@ -66,7 +63,7 @@ TEST_CASE("LZF emits maximum distance and puts the extension before the offset",
   plain.front() = letter;
   plain.push_back(letter);
   plain.insert(plain.end(), 9, zero);
-  auto const body = lzf::compress(plain);
+  auto const body = dacoexec::test::encode_bytes<lzf::encode_options>(plain);
   REQUIRE(body.size() > 3);
   CHECK(body.at(body.size() - 3) == full);
   CHECK(body.at(body.size() - 2) == std::byte{ 1 });
@@ -88,7 +85,6 @@ TEST_CASE("LZF distinguishes truncation, invalid expansion and limits", "[lzf]")
   rejects({ zero, letter }, 2, errc::invalid_payload);
   rejects({}, 1, errc::invalid_payload);
   bytes const body{ zero, letter };
-  CHECK_THROWS_MATCHES(lzf::compress(body, 1), dacoexec::exception, error_is(errc::capacity_exceeded));
   using dacoexec::test::lz_error;
   using dacoexec::test::valid_lz;
   CHECK(lz_error<lzf::decoder>(body, { .expected_size_ = 1, .max_input_bytes_ = 1 }) == errc::capacity_exceeded);
@@ -125,7 +121,7 @@ TEST_CASE("LZF round trips independent block inputs without liblzf", "[lzf]")
   constexpr std::size_t count = 8193;
   bytes plain(count);
   auto const check = [&]() -> void {
-    auto const encoded = lzf::compress(plain, plain.size());
+    auto const encoded = dacoexec::test::encode_bytes(plain, lzf::encode_options{ .max_input_bytes_ = plain.size() });
     CHECK(dacoexec::test::valid_lz<lzf::decoder>(encoded,
             { .expected_size_ = plain.size(), .max_input_bytes_ = encoded.size(), .max_output_bytes_ = plain.size() })
           == plain);
@@ -187,7 +183,7 @@ TEST_CASE("LZF callback writer accepts a separate EOF at the exact limit", "[lzf
 {
   constexpr std::size_t count = 8193;
   bytes const plain(count, letter);
-  auto const expected = lzf::compress(plain);
+  auto const expected = dacoexec::test::encode_bytes<lzf::encode_options>(plain);
   auto remaining = std::span(plain);
   auto read = [&](std::span<std::byte> page) -> dacoexec::read_result {
     if (remaining.empty()) { return { .final_ = true }; }
@@ -200,11 +196,8 @@ TEST_CASE("LZF callback writer accepts a separate EOF at the exact limit", "[lzf
     actual.insert(actual.end(), page.begin(), page.end());
     return { .accepted_ = page.size() };
   };
-  auto const encoded = dacoexec::detail::lz::encode_block(read,
-    write,
-    lzf::limits{ .max_input_bytes_ = count, .max_output_bytes_ = expected.size() },
-    {},
-    dacoexec::detail::lzf::pack);
+  dacoexec::test::check_lz_writer<lzf::encode_options>(plain, expected);
+  auto const encoded = lzf::encode(read, write, { .max_input_bytes_ = count, .max_output_bytes_ = expected.size() });
   REQUIRE(encoded.has_value());
   CHECK(encoded.value_if()->blocks_ == 1);
   CHECK(actual == expected);

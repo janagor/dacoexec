@@ -1,25 +1,27 @@
-//! \file
-//! Bounded raw LZF blocks. The caller supplies both block boundaries and the decoded size.
+//! Native encoding and strict decoding of raw LZF blocks.
 #ifndef DACOEXEC_LZF_HPP
 #define DACOEXEC_LZF_HPP
-#include <cstddef>
+#include <cstdint>
+#include <dacoexec/detail/lz/encode_block.hpp>
 #include <dacoexec/detail/lzf/block.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/encoder.hpp>// IWYU pragma: export
 #include <dacoexec/lzf_decoder.hpp>// IWYU pragma: export
-#include <span>
-#include <vector>
+#include <dacoexec/result.hpp>
+#include <limits>
+#include <stop_token>
 
 namespace dacoexec::lzf {
-//! Empty input encodes as an empty block.
-[[nodiscard]] inline auto compress(std::span<std::byte const> input, std::size_t max_input_bytes = default_block_size)
-  -> std::vector<std::byte>
+struct encode_options
 {
-  if (input.size() > max_input_bytes) { throw exception(errc::capacity_exceeded, "LZF plaintext exceeds input limit"); }
-  std::vector<std::byte> output;
-  auto const status = detail::lzf::pack(input, output);
-  if (auto const *error = status.error_if()) { throw exception(error->code_); }
-  return output;
-}
+  std::uint64_t max_input_bytes_ = default_block_size;
+  std::uint64_t max_output_bytes_ = std::numeric_limits<std::uint64_t>::max();
+};
 
+//! Encode one raw block. Empty input produces no wire bytes.
+template<encode_source Source, encode_sink Sink>
+// NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward) Borrow even temporary callbacks as lvalues.
+[[nodiscard]] auto encode(Source &&source, Sink &&sink, encode_options options = {}, std::stop_token const &stop = {})
+  -> result<encode_statistics>
+{ return detail::lz::encode_block(source, sink, options, stop, detail::lzf::pack); }
 }// namespace dacoexec::lzf
 #endif

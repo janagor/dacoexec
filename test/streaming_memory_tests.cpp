@@ -456,7 +456,7 @@ auto check_lzf_memory() -> void
   std::array<std::byte, count> input{};
   for (std::size_t i = 0; i < count; ++i) { input.at(i) = source_byte(i, true); }
   peak_allocations const writer;
-  auto const encoded = dacoexec::lzf::compress(input);
+  auto const encoded = dacoexec::test::encode_bytes<dacoexec::lzf::encode_options>(input);
   std::atomic_signal_fence(std::memory_order_seq_cst);
   auto const encoding = writer.bytes();
   peak_allocations const reader;

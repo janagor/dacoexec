@@ -1,3 +1,4 @@
+#include "../test/support/encode_cases.hpp"
 #include "../test/support/lz_cases.hpp"
 // One complete 1 MiB stream per sample. Verification and fixture construction
 // happen outside the measured loop. Use a single thread for the heap probe.
@@ -269,7 +270,7 @@ void register_matrix()
       };
       add(
         "lzf",
-        [](view data) -> bytes { return dacoexec::lzf::compress(data); },
+        [](view data) -> bytes { return dacoexec::test::encode_bytes<dacoexec::lzf::encode_options>(data); },
         [](view data) -> bytes {
           return dacoexec::test::valid_lz<dacoexec::lzf::decoder>(data, { .expected_size_ = block_size });
         });

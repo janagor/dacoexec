@@ -61,9 +61,12 @@ int main()
       return 1;
     }
   }
-  if (!decode_lz_fixture<dacoexec::lzf::decoder>(
-        dacoexec::lzf::compress(input), input, { .expected_size_ = input.size() })) {
-    return 1;
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::lzf::encode_options{}).has_value()
+        || !decode_lz_fixture<dacoexec::lzf::decoder>(wire, input, { .expected_size_ = input.size() })) {
+      return 1;
+    }
   }
   if (dacoexec::lz4::decompress(dacoexec::lz4::compress(input)) != input) { return 1; }
   if (dacoexec::snappy::decompress(dacoexec::snappy::compress(input)) != input) { return 1; }

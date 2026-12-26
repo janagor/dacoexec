@@ -8,12 +8,29 @@ empty span and back with expected size zero. For nonempty blocks see the
 
 ```cpp
 #include <dacoexec/lzf.hpp>
+#include <algorithm>
+#include <span>
 #include <vector>
 
 int main()
 {
   std::vector<std::byte> input(265, std::byte{'A'});
-  auto block = dacoexec::lzf::compress(input);
+  auto remaining = std::span(input);
+  auto read = [&](std::span<std::byte> page) -> dacoexec::read_result {
+    auto part = remaining.first(std::min(page.size(), remaining.size()));
+    std::ranges::copy(part, page.begin());
+    remaining = remaining.subspan(part.size());
+    return { .count_ = part.size(), .final_ = remaining.empty() };
+  };
+  std::vector<std::byte> block;
+  auto write = [&](std::span<std::byte const> bytes) -> dacoexec::write_result {
+    block.insert(block.end(), bytes.begin(), bytes.end());
+    return { .accepted_ = bytes.size() };
+  };
+  auto const encoded = dacoexec::lzf::encode(read, write);
+  if (!encoded.has_value() || encoded.value_if()->status_ != dacoexec::encode_status::complete) {
+    return 1;
+  }
   dacoexec::lzf::decoder decoder;
   std::vector<std::byte> scratch(input.size()), output(input.size());
   if (!decoder.reset({ .expected_size_ = input.size(), .max_input_bytes_ = 512,
@@ -36,8 +53,13 @@ from the given distance behind the current output, allowing overlap and
 requiring actual preceding bytes. For example `00 41 e0 ff 00` expands
 to 265 copies of A.
 
-Consume every byte of the input. The compressor accepts an optional
-plaintext byte limit (default 16 MiB). Decoder defaults are 32 MiB for
+The [native encoder](encoding.md) consumes one block through EOF. Set
+`encode_options.max_input_bytes_` (16 MiB by default) and
+`max_output_bytes_` to limit plain and wire bytes respectively. Even
+an empty block counts once in `blocks_`. Input and output limit failures
+return `input_limit_exceeded` and `output_limit_exceeded`. A successful
+source is fully consumed before the single nonempty write, if any.
+Decoder defaults are 32 MiB for
 `max_input_bytes_` and 16 MiB for `max_output_bytes_`. The wire cap
 allows even one literal per packet. Adjust limits explicitly for larger
 blocks.
@@ -59,10 +81,11 @@ a checksum, `verified_bytes_` stays zero.
 For plaintext size N and H = min(N, 8192), encoding takes
 O(N log(H+1) + N × 64 × 264) time. Search the newest 64 matching
 three-byte prefixes and prefer the nearest longest match. Peak heap
-storage is N + ceil(N/32) + H × (sizeof(size_t) + M) + O(1) bytes,
+storage is N for source staging plus N + ceil(N/32) + H × (sizeof(size_t) + M) + O(1) bytes,
 where M is the ordered map node size. Each match saves at least one byte,
 covering a possible extra literal control. The encoder emits directly
 into the candidate while retaining prefix nodes and predecessor positions.
+Counts exclude spare vector capacity, host sinks and allocator overhead.
 Decoding P bytes takes O(P + N) time with exactly N bytes of caller
 scratch and fixed decoder state. Scratch holds all history. Decoding
 performs no allocation.

@@ -7,6 +7,7 @@
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
+#include <dacoexec/lzf.hpp>
 #include <dacoexec/lzss.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
@@ -38,6 +39,8 @@ auto matches(auto options, auto const &expected) -> bool
 
 auto main() -> int
 try {
+  constexpr std::array<unsigned char, 2> lzf{ 0, 0x41 };
+  if (!matches(dacoexec::lzf::encode_options{}, lzf)) { return 124; }
   constexpr int exact_limit_failure = 61;
   constexpr int raw_failure = 62;
   constexpr int adler_failure = 63;

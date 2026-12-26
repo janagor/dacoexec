@@ -1,3 +1,4 @@
+#include "../support/encode_cases.hpp"
 #include "../support/lz_cases.hpp"
 #include <cstddef>
 #include <dacoexec/lzf.hpp>
@@ -16,7 +17,7 @@ using bytes = std::vector<std::byte>;
 auto cross_decode(bytes const &plain) -> bool
 {
   auto const length = static_cast<unsigned>(plain.size());
-  auto const encoded = dacoexec::lzf::compress(plain);
+  auto const encoded = dacoexec::test::encode_bytes<dacoexec::lzf::encode_options>(plain);
   bytes restored(length);
   if (lzf_decompress(encoded.data(), static_cast<unsigned>(encoded.size()), restored.data(), length) != length
       || restored != plain) {

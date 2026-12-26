@@ -324,5 +324,13 @@
     "pattern": "length_\\ \\+=\\ value;",
     "replacement": "length_ += 0;",
     "assertion": 115
+  },
+  {
+    "name": "LZF literal control stores length minus one",
+    "header": "detail/lzf/block.hpp",
+    "pattern": "static_cast<std::byte>\\(literals\\)",
+    "replacement": "static_cast<std::byte>(literals+1)",
+    "assertion": 124,
+    "probe": "encoder"
   }
 ]
