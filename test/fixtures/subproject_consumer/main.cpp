@@ -89,11 +89,10 @@ int main()
   if (ts::decode(ts::encode(points), points.size()) != points) { return 1; }
   constexpr std::size_t block_size = 128;
   std::vector<std::byte> const block_input(block_size);
-  try {
-    auto const four = dacoexec::ans::compress(block_input, { .coder_ = dacoexec::ans::entropy_coder::rans4 });
-    if (!decode_fixture<dacoexec::ans::decoder>(four, block_input)) { return 1; }
-  } catch (dacoexec::exception const &error) {
-    std::cerr << error.what() << '\n';
+  std::vector<std::byte> four;
+  if (!encode_fixture(block_input, four, dacoexec::ans::encode_options{ .coder_ = dacoexec::ans::entropy_coder::rans4 })
+        .has_value()
+      || !decode_fixture<dacoexec::ans::decoder>(four, block_input)) {
     return 1;
   }
   // NOLINTEND(misc-include-cleaner)

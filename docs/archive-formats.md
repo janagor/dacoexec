@@ -100,7 +100,7 @@ configured limits.
 
 [DRL1](rle.md), [DHF1](dhf1.md), [DAH1](adaptive_huffman.md),
 [D771](lz77.md), [DSS1](lzss.md), [D781](lz78.md), [DLW1](lzw.md), [DBR1](bwt_rle.md),
-[DAC1](dac1.md), [DCR1](context_range.md), [DPP1](ppm.md), [DPC1](ppm3.md) and [DFE1](fse.md)
+[DAC1](dac1.md), [DAN1](dan1.md), [DCR1](context_range.md), [DPP1](ppm.md), [DPC1](ppm3.md) and [DFE1](fse.md)
 use the [strict decoder](strict-decoding.md) and
 [native encoder](encoding.md). The decoder reports failures and progress
 through the step API. It checks both sizes and the remaining output budget
@@ -108,9 +108,7 @@ before reading any body bytes. The encoder reports declared I/O failures
 and byte limits through its result. Require `encode_status::complete`
 before publishing an archive.
 
-[DAN1](dan1.md) also uses the strict decoder. Its encoder reports
-[structured errors](../include/dacoexec/error.hpp) through
-`dacoexec::exception`. Host callbacks and allocating operations can
+Host callbacks and allocating operations can
 propagate exceptions.
 
 | Condition | `dacoexec::errc` |
@@ -135,14 +133,11 @@ For the strict decoders listed above, budget one fixed
 scratch of `decoder::workspace_size(max_frame_size_)` bytes. DBR1 requires
 six times the frame limit. DCR1, DPP1 and DPC1 add context rows and
 index storage to their plaintext. DFE1 reserves twice the frame limit
-for staging the reverse bitstream and private output. The other seven require only the frame
-limit. Choose this limit to cover
+for staging the reverse bitstream and private output. All other native archive decoders require only the frame limit. Choose this limit to cover
 both N and P in every frame, including expanded compressed bodies where
 P exceeds N. The decoder consumes the body incrementally and verifies
 plaintext in that same scratch. DFE1 stages its entire compressed body
 there before initializing its two states.
-For the remaining native readers budget **P + N + W** plus fixed framing
-storage.
 
 For encoding budget **B + C + T + W** plus fixed framing storage. B is
 the staged input block limit, C the candidate payload buffer before RAW
@@ -167,9 +162,9 @@ allocations during vector growth.
 | [FSE](fse.md) | N bytes, T = 0 | Fixed 1024 encoder states, up to 4096 decoder rows and one spread byte per row, plus bounded symbol tables |
 | Huffman | Packed candidate only if it saves space, T = 0 | Histogram, tree, 256 lengths, canonical codes and a fixed prefix tree on decode |
 | Adaptive Huffman | N − 1 bytes, T = 0 | 513 nodes, 256 symbol indexes and a 256-edge encoder path |
-| rANS | 4-byte state plus renormalization bytes, T = 0 | Byte histogram and normalized model. Decoding uses cumulative search |
-| [rANS4](rans4.md) | 16 bytes plus at most 2N renormalization bytes, T = 0 | Same model and search as scalar rANS, four states |
-| tANS | 8-byte prefix plus packed bits, T = packed bits in reverse order | Model, 2 KiB transforms and 6 × 2^table_log bytes of transition tables |
+| rANS | At most N bytes including model and state, T = 0 | Byte histogram and normalized model. Decoding uses cumulative search |
+| [rANS4](rans4.md) | At most N bytes including model and states, T = 0 | Same model and search as scalar rANS, four states |
+| tANS | At most N bytes including model, prefix and packed bits, T = 0 | Model, 2 KiB transforms and 24 KiB of transition tables. Only the 16 KiB forward table is needed for decoding. |
 | Static range | Range bytes including flush, T = 0 | Byte histogram and fixed frequency and cumulative tables |
 | Adaptive range | Range bytes including flush, T = 0 | Two 256-entry tables and total |
 | Binary | Packed arithmetic bits including termination, T = 0 | Two outcome counts and a fixed binary model |

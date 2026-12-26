@@ -48,7 +48,6 @@ add_executable(
   trace_tests.cpp
   error_category_identity.cpp
   facade_tests.cpp
-  archive_view_tests.cpp
   transform_view_tests.cpp
   ans_tests.cpp
   rans4_tests.cpp
@@ -94,7 +93,6 @@ add_executable(
   arithmetic_facade_tests.cpp
   model_tests.cpp
   tans_tests.cpp
-  codec_base_tests.cpp
   codec_infrastructure_tests.cpp
   ranges_tests.cpp
   bit_tests.cpp

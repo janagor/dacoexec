@@ -4,9 +4,7 @@
 #define DACOEXEC_VIEWS_HPP
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/ans.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
-#include <dacoexec/detail/views/archive_encode.hpp>
 #include <dacoexec/detail/views/bits.hpp>
 #include <dacoexec/detail/views/bwt.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
@@ -36,18 +34,6 @@ struct decode_limits
   std::uint64_t max_unary_bits_ = std::numeric_limits<std::uint64_t>::max();
 };
 
-//! Archive adaptors yield std::byte values in a move-only single-pass view.
-//! Construction validates options without iterating the source. begin() returns
-//! a cursor without processing input or output. Iterator copies
-//! share a pass; repeated begin() resumes it. Moving a view preserves iterators;
-//! destroying its state invalidates them. Lvalue containers are borrowed and
-//! rvalue containers owned according to views::all. Borrowed storage must survive
-//! iteration. Default and moved-from views are empty; const iteration is unsupported.
-//! Any processing exception ends the pass permanently. Destruction never drains it.
-//! Additional working memory is bounded by frame size and codec workspace,
-//! excluding source-owned storage. Initially and at chunk boundaries, loading is
-//! deferred until dereference, increment, or end comparison; these operations can
-//! throw. std::views::take(0) performs no producer work, even on invalid archives.
 namespace encode {
   //! Map bytes to ranks with one move-to-front list per pass.
   [[nodiscard]] constexpr auto mtf()
@@ -65,14 +51,6 @@ namespace encode {
   //! Adds one to unsigned integers for Gamma/Delta coding. UINT64_MAX throws
   //! errc::numeric_overflow on dereference. Yields uint64_t.
   [[nodiscard]] constexpr auto positive() { return ::dacoexec::detail::views::encode::positive(); }
-
-  //! Produces a complete DAN1 archive, using rANS by default or the selected coder.
-  [[nodiscard]] inline auto ans(::dacoexec::ans::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::ans::stream_format>{
-      { .block_size_ = options.block_size_, .coder_ = options.coder_, .table_log_ = options.table_log_ }
-    };
-  }
 
   [[nodiscard]] constexpr auto gamma() { return ::dacoexec::detail::views::encode::gamma(); }
 

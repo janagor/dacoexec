@@ -185,8 +185,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   -> dacoexec::result<void>
 {
   if (auto const selected = ans_coder(options.algorithm_)) {
-    static_cast<void>(dacoexec::ans::compress_stream(
-      source, output, { .block_size_ = options.block_size_, .coder_ = *selected, .table_log_ = options.table_log_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(dacoexec::ans::encode(
+      reader, output, { .block_size_ = options.block_size_, .coder_ = *selected, .table_log_ = options.table_log_ }));
   } else if (options.algorithm_ == "rle") {
     dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
@@ -421,7 +422,7 @@ try {
   std::string format;
   bool force = false;
   auto level = dacoexec::bzip2::stream_options{}.level_;
-  auto table_log = dacoexec::ans::stream_options{}.table_log_;
+  auto table_log = dacoexec::ans::encode_options{}.table_log_;
   auto block_size = dacoexec::huffman::encode_options{}.block_size_;
   auto output_limit = std::numeric_limits<std::uint64_t>::max();
   auto *compress = app.add_subcommand("compress",

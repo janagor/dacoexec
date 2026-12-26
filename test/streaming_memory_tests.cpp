@@ -357,7 +357,8 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
   file_sink compressed{ .file_ = file.get() };
   auto const encoded = [&]() -> auto {
     if constexpr (use_ans) {
-      return dacoexec::ans::compress_stream(source, compressed, { .block_size_ = memory_block_size });
+      return dacoexec::test::encode_checked(
+        source, compressed, dacoexec::ans::encode_options{ .block_size_ = memory_block_size });
     } else {
       return dacoexec::test::encode_checked(
         source, compressed, huffman::encode_options{ .block_size_ = memory_block_size });

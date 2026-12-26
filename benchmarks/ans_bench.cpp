@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/ans.hpp>
-#include <dacoexec/detail/ans/format.hpp>
+#include <dacoexec/detail/ans/tans/codec.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -91,8 +91,9 @@ void archive(benchmark::State &state)
   std::vector<std::byte> encoded;
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto output = coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
-                             : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
+    auto output =
+      coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
+                 : dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .coder_ = ans_coder(coder) });
     benchmark::DoNotOptimize(output.data());
     encoded = std::move(output);
   }
@@ -120,8 +121,9 @@ void archive_decode(benchmark::State &state)
 {
   auto input = corpus(static_cast<std::size_t>(state.range(0)), 17);
   auto const coder = state.range(1);
-  auto encoded = coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
-                            : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
+  auto encoded = coder == 2
+                   ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
+                   : dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .coder_ = ans_coder(coder) });
   for (auto iteration : state) {
     static_cast<void>(iteration);
     auto decoded = coder == 2 ? dacoexec::test::valid_archive<dacoexec::huffman::decoder>(
@@ -204,8 +206,9 @@ void file_archive(benchmark::State &state, bool decoding)
   auto const input = std::as_bytes(std::span{ chars });
   auto const coder = state.range(0);
   auto encode = [&] {
-    return coder == 2 ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
-                      : dacoexec::ans::compress(input, { .coder_ = ans_coder(coder) });
+    return coder == 2
+             ? dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input)
+             : dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .coder_ = ans_coder(coder) });
   };
   std::vector<std::byte> encoded;
   if (decoding) { encoded = encode(); }

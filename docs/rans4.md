@@ -60,25 +60,9 @@ rANS variants. Scalar rANS remains the default. Older readers reject
 the new tag `03`. Each data frame starts fresh, so archives may mix
 RAW, scalar rANS (`01`), tANS (`02`) and rANS4 (`03`).
 
-```cpp
-#include <dacoexec/ans.hpp>
-#include <cstddef>
-#include <vector>
-
-int main()
-{
-  namespace ans = dacoexec::ans;
-  std::vector<std::byte> input(4096, std::byte{'A'});
-  auto wire = ans::compress(input, {.coder_ = ans::entropy_coder::rans4});
-  ans::decoder decoder;
-  std::vector<std::byte> scratch(input.size());
-  std::vector<std::byte> output(input.size());
-  if (!decoder.reset({input.size(), input.size()}, scratch).has_value()) { return 1; }
-  auto const result = decoder.step(wire, true, output, 65536);
-  return wire.at(8) == std::byte{3} && result.has_value() && decoder.progress().complete_
-         && output == input ? 0 : 1;
-}
-```
+Use `ans::encode(reader, sink, {.coder_ = ans::entropy_coder::rans4})`
+with the [native callbacks](encoding.md). Require a complete result before
+using the wire bytes. For decoding use [the DAN1 reader](dan1.md).
 
 Follow the [native archive contract](archive-formats.md) for magic,
 little-endian frame headers, frame sizes, IEEE CRC32 over plaintext,

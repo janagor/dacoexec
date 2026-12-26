@@ -7,7 +7,6 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/codec/stream.hpp>
 
 #include <array>
 #include <cstddef>
@@ -43,8 +42,8 @@ auto main(int argc, char **argv) -> int
     save(root / "huffman_decoder" / name, dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input));
     save(root / "round_trip" / name, input);
     for (unsigned table_log = 8; table_log <= 12; ++table_log) {
-      auto archive =
-        dacoexec::ans::compress(input, { .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = table_log });
+      auto archive = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
+        input, { .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = table_log });
       save(root / "ans_decoder" / (name + "-tans-log-" + std::to_string(table_log) + ".dan"), archive);
     }
 

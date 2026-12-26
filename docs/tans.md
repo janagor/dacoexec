@@ -1,6 +1,6 @@
 # tANS
 
-Select `dacoexec::ans::entropy_coder::tans` in `stream_options::coder_`
+Select `dacoexec::ans::entropy_coder::tans` in `encode_options::coder_`
 (or `parallel_options::coder_` with the optional execution target). The CLI
 accepts `compress --algorithm tans --table-log 10`. Decompression detects each frame's coder.
 rANS remains the default and its encoding is unchanged.
@@ -8,8 +8,8 @@ rANS remains the default and its encoding is unchanged.
 `tANS` accepts table logs 8 through 12, with default 10. The setting is ignored
 for rANS in the C++ API. The CLI rejects an explicit `--table-log` unless
 `--algorithm tans` is selected. Invalid tANS table logs are rejected before writing the archive header.
-Invalid table logs throw `dacoexec::exception` with `errc::invalid_argument`.
-Unsupported `entropy_coder` values throw it with `errc::unsupported_coder` before writing.
+Invalid table logs return `errc::invalid_argument`.
+Unsupported `entropy_coder` values return `errc::unsupported_coder` before writing.
 RAW fallback includes model and payload costs.
 
 DAN1 tag 2 extends the existing format; older readers reject this tag. Tags 0,
@@ -26,7 +26,7 @@ for the FSE transition background. This codec does not use the Zstandard wire fo
 Payload layout is two little-endian uint32 fields (decoder state and exact bit
 count), then MSB-first packed bits. Encoding starts at state zero and processes
 symbols in reverse order. Each transition emits low bits least significant first
-into a temporary packed stack. The entire bit sequence is reversed for storage.
+into the candidate payload buffer. The entire bit sequence is reversed for storage.
 Unused low bits of the last byte are zero. Decoding must consume all valid bits
 and end at state zero after exactly the declared symbol count. Empty standalone
 blocks contain state zero, bit count zero, and no bit bytes. Empty archives have
@@ -37,7 +37,7 @@ then reverses bytes with a shift for the final partial byte. Decoding reads grou
 through an accumulator. The wire format is identical to the initial bitwise
 implementation; tests compare against a slow specification packer and fixed vectors.
 Decoder entries occupy four bytes and encoder slots two bytes, for 24 KiB of
-transition tables at log 12 (excluding the model and vector metadata).
+transition tables at log 12 (excluding the model and symbol transforms).
 
 The encoder precomputes an eight-byte transform for each symbol (2 KiB total).
 Its `delta_nb_bits` bias selects the emitted bit count with one fixed shift;
@@ -57,7 +57,7 @@ comparison or establish an advantage over rANS or Huffman.
 
 The decoder maintains `bytes_read * 8 == position + buffered` at transition
 boundaries. Validated payload length and transition bit demand imply that a
-refill byte exists; debug builds also assert this immediately before reading it.
+refill byte exists. The driver suspends if it needs another input page.
 
 Table construction benchmarks vary table log (8–12), alphabet size (1, 2, 17,
 256), and uniform versus skewed counts. Both archive directions include Huffman,

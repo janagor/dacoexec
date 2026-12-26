@@ -8,13 +8,9 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/ans_decoder.hpp>
-#include <dacoexec/detail/ans/archive_format.hpp>
-#include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/parallel_execution.hpp>
-#include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/byte_block.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/codec/parallel_execution.hpp>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
 #include <dacoexec/detail/huffman/input_frame.hpp>
@@ -1038,7 +1034,8 @@ TEST_CASE("Parallel ANS archives match sequential encoding", "[ans][execution]")
   bytes input((ans_block_size * ans_capacity) + 1, std::byte{ 'A' });
   bytes sequential;
   dacoexec::detail::io::iterator_sink sequential_sink{ std::back_inserter(sequential) };
-  static_cast<void>(ans::compress_stream(input, sequential_sink, { ans_block_size }));
+  static_cast<void>(
+    dacoexec::test::encode_checked(input, sequential_sink, dacoexec::ans::encode_options{ ans_block_size }));
   exec::static_thread_pool pool{ ans_capacity };
   bytes parallel;
   dacoexec::detail::io::iterator_sink parallel_sink{ std::back_inserter(parallel) };
@@ -1065,7 +1062,7 @@ TEST_CASE("Parallel ANS preserves mixed frame kinds and short final blocks", "[a
   }
   input.insert(input.end(), final_size, std::byte{ 'Z' });
   vector_sink sequential;
-  static_cast<void>(ans::compress_stream(input, sequential, { ans_block_size }));
+  static_cast<void>(dacoexec::test::encode_checked(input, sequential, dacoexec::ans::encode_options{ ans_block_size }));
   std::vector<dacoexec::detail::codec::native_kind> kinds;
   for (auto const &frame : dacoexec::test::dan_headers(sequential.bytes_)) { kinds.push_back(frame.kind_); }
   REQUIRE(kinds
@@ -1124,10 +1121,10 @@ TEST_CASE("ANS cancellation drains in-flight frames without committing", "[ans][
   std::latch entered(capacity);
   std::latch release(1);
   std::atomic<std::size_t> finished{ 0 };
-  auto encode = [&](dacoexec::detail::byte_block block) -> ans::encoded_frame {
+  auto encode = [&](dacoexec::detail::byte_block block) -> source_type::result_type {
     entered.count_down();
     release.wait();
-    auto frame = ans::encode_frame(std::move(block));
+    auto frame = ans::prepare_worker{}(std::move(block));
     finished.fetch_add(1);
     return frame;
   };
@@ -1145,7 +1142,7 @@ TEST_CASE("ANS cancellation drains in-flight frames without committing", "[ans][
   release.count_down();
   REQUIRE(future.get() == stopped_completion);
   REQUIRE(finished.load() == capacity);
-  REQUIRE(sink.bytes_.size() == ans::archive_header_size);
+  REQUIRE(sink.bytes_.size() == dacoexec::detail::codec::native_archive_size);
 }
 
 TEST_CASE("ANS cancellation before start leaves source and sink untouched", "[ans][execution]")
@@ -1274,7 +1271,8 @@ template<bool use_ans> auto check_public_owned_lifetimes() -> void
     REQUIRE(blocked);
     REQUIRE(retained);
     if constexpr (use_ans) {
-      REQUIRE(output == dacoexec::ans::compress(input, { .block_size_ = block_size }));
+      REQUIRE(
+        output == dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .block_size_ = block_size }));
     } else {
       REQUIRE(output
               == dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size }));
@@ -1394,7 +1392,8 @@ TEST_CASE("Parallel tANS and rANS4 match sequential archives", "[ans][tans][rans
   bytes input(input_size, std::byte{ 'A' });
   for (auto coder : { ans::entropy_coder::tans, ans::entropy_coder::rans4 }) {
     vector_sink sequential;
-    auto const stats = ans::compress_stream(input, sequential, { .block_size_ = ans_block_size, .coder_ = coder });
+    auto const stats = dacoexec::test::encode_checked(
+      input, sequential, dacoexec::ans::encode_options{ .block_size_ = ans_block_size, .coder_ = coder });
     exec::static_thread_pool pool{ 2 };
     vector_sink parallel;
     auto result = stdexec::sync_wait(ans::encode_parallel_on(
@@ -1415,15 +1414,28 @@ TEST_CASE("Parallel ANS rejects unknown coders before writing", "[ans][tans][exe
 {
   bytes input;
   bytes output;
-  auto sender = dacoexec::ans::compress_parallel_on(stdexec::inline_scheduler{},
-    input,
-    std::back_inserter(output),
-    // Deliberately pass an unsupported enumerator.
-    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
-    { .coder_ = static_cast<dacoexec::ans::entropy_coder>(std::numeric_limits<std::uint8_t>::max()) });
-  REQUIRE_THROWS_MATCHES(
-    stdexec::sync_wait(sender), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::unsupported_coder));
-  REQUIRE(output.empty());
+  auto reject = [&](dacoexec::ans::parallel_options options, dacoexec::errc expected) {
+    auto sender =
+      dacoexec::ans::compress_parallel_on(stdexec::inline_scheduler{}, input, std::back_inserter(output), options);
+    std::optional<dacoexec::failure> seen;
+    auto handle = [&seen](auto const &reason) -> dacoexec::ans::stream_statistics {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+        seen = reason;
+      } else {
+        std::rethrow_exception(reason);
+      }
+      return {};
+    };
+    REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
+    REQUIRE(seen);
+    CHECK(seen->code_ == expected);
+    CHECK(output.empty());
+  };
+  using coder = dacoexec::ans::entropy_coder;
+  reject({ .coder_ = static_cast<coder>(255) }, dacoexec::errc::unsupported_coder);
+  reject({ .coder_ = coder::tans, .table_log_ = 7 }, dacoexec::errc::invalid_argument);
+  reject({ .max_in_flight_ = 0 }, dacoexec::errc::invalid_argument);
+  reject({ .block_size_ = 0 }, dacoexec::errc::invalid_argument);
 }
 
 TEST_CASE("Structured worker errors survive exception pointer completion", "[execution][error]")
@@ -1459,7 +1471,8 @@ TEST_CASE("Parallel decompression cancellation drains verified workers without w
       static_cast<void>(
         dacoexec::test::encode_checked(input, archive, dacoexec::huffman::encode_options{ .block_size_ = block_size }));
     } else {
-      static_cast<void>(dacoexec::detail::ans::compress_stream(input, archive, { .block_size_ = block_size }));
+      static_cast<void>(
+        dacoexec::test::encode_checked(input, archive, dacoexec::ans::encode_options{ .block_size_ = block_size }));
     }
     auto source = std::views::all(archive.bytes_);
     using source_type = dacoexec::detail::codec::checked_decode_source<decltype(source), vector_sink, Format>;

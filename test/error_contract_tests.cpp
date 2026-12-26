@@ -4,7 +4,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/bit.hpp>
-#include <dacoexec/detail/ans/block.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/stream_statistics.hpp>
@@ -111,7 +110,7 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
 {
   bytes const input{ std::byte{ 42 }, std::byte{ 43 } };
   for (bool ans : { false, true }) {
-    auto archive = ans ? dacoexec::ans::compress(input, { .block_size_ = 1 })
+    auto archive = ans ? dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .block_size_ = 1 })
                        : dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = 1 });
     auto expect = [&](errc expected, bytes const &data, bytes &output, std::uint64_t limit = 100) -> void {
       auto sink = std::back_inserter(output);
@@ -129,8 +128,7 @@ TEST_CASE("Archive errors distinguish framing checksum truncation and limits", "
     damaged.resize(1);
     expect(errc::truncated_archive, damaged, output);
     CHECK(output.empty());
-    auto const archive_header =
-      ans ? dacoexec::detail::ans::archive_header_size : dacoexec::detail::codec::native_archive_size;
+    auto const archive_header = dacoexec::detail::codec::native_archive_size;
     constexpr auto frame_header = dacoexec::detail::codec::frame_header_size;
     damaged = archive;
     damaged[archive_header] = std::byte{ 255 };
@@ -162,15 +160,16 @@ TEST_CASE("Invalid options fail before publishing archive headers", "[error]")
   REQUIRE(rejected.error_if());
   CHECK(rejected.error_if()->code_ == errc::invalid_argument);
   CHECK(output.empty());
-  check_error(errc::unsupported_coder, [&] {
-    static_cast<void>(dacoexec::ans::compress_stream(
-      input, std::back_inserter(output), { .coder_ = static_cast<dacoexec::ans::entropy_coder>(255) }));
-  });
-  CHECK(output.empty());
-  check_error(errc::invalid_argument, [&] {
-    static_cast<void>(dacoexec::ans::compress_stream(
-      input, std::back_inserter(output), { .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 0 }));
-  });
+  auto const unknown = dacoexec::test::write_stream(input,
+    std::back_inserter(output),
+    dacoexec::ans::encode_options{ .coder_ = static_cast<dacoexec::ans::entropy_coder>(255) });
+  REQUIRE(unknown.error_if());
+  CHECK(unknown.error_if()->code_ == errc::unsupported_coder);
+  auto const bad_log = dacoexec::test::write_stream(input,
+    std::back_inserter(output),
+    dacoexec::ans::encode_options{ .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 0 });
+  REQUIRE(bad_log.error_if());
+  CHECK(bad_log.error_if()->code_ == errc::invalid_argument);
   CHECK(output.empty());
 }
 
@@ -205,12 +204,13 @@ TEST_CASE("Client exceptions pass through library boundaries unchanged", "[error
     auto write(std::span<std::byte const>) -> void { throw foreign_error{}; }
   } destination;
 
-  CHECK_THROWS_AS(dacoexec::ans::compress_stream(input, destination), foreign_error);
+  CHECK_THROWS_AS(dacoexec::test::write_stream(input, destination, dacoexec::ans::encode_options{}), foreign_error);
   // Even a client exception in the dacoexec category must retain its own code.
   auto library_error_source = input | std::views::transform([](auto) -> std::byte {
     throw dacoexec::exception(errc::numeric_overflow, "client error");
   });
-  check_error(errc::numeric_overflow, [&] { static_cast<void>(dacoexec::ans::compress(library_error_source)); });
+  check_error(errc::numeric_overflow,
+    [&] { static_cast<void>(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(library_error_source)); });
 }
 
 TEST_CASE("Archive metadata validators translate internal argument errors", "[error]")
@@ -224,8 +224,9 @@ TEST_CASE("Archive metadata validators translate internal argument errors", "[er
   huffman.at(metadata + symbol_index) = std::byte{ 2 };
   CHECK(dacoexec::test::archive_error<dacoexec::huffman::decoder>(huffman) == errc::invalid_frame);
   for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
-    auto ans = dacoexec::ans::compress(input, { .coder_ = coder });
-    constexpr auto ans_metadata = dacoexec::detail::ans::archive_header_size + dacoexec::detail::ans::frame_header_size;
+    auto ans = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .coder_ = coder });
+    constexpr auto ans_metadata =
+      dacoexec::detail::codec::native_archive_size + dacoexec::detail::codec::frame_header_size;
     ans.at(ans_metadata) = std::byte{ 0 };// Invalid model precision.
     CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(ans) == errc::invalid_frame);
   }
@@ -248,10 +249,10 @@ TEST_CASE("tANS payload bit count overflow is independent of output limits", "[e
 {
   namespace tans = dacoexec::detail::ans::tans;
   constexpr auto maximum = std::numeric_limits<std::uint32_t>::max();
-  static_assert(tans::checked_payload_bit_count(maximum, 0) == maximum);
-  static_assert(tans::checked_payload_bit_count(maximum - 1, 1) == maximum);
-  check_error(errc::numeric_overflow, [&] { static_cast<void>(tans::checked_payload_bit_count(maximum, 1)); });
-  check_error(errc::numeric_overflow, [&] { static_cast<void>(tans::checked_payload_bit_count(maximum - 1, 2)); });
+  static_assert(*tans::bit_count(maximum, 0).value_if() == maximum);
+  static_assert(*tans::bit_count(maximum - 1, 1).value_if() == maximum);
+  CHECK(tans::bit_count(maximum, 1).error_if()->code_ == errc::numeric_overflow);
+  CHECK(tans::bit_count(maximum - 1, 2).error_if()->code_ == errc::numeric_overflow);
 }
 
 TEST_CASE("Fuzz rejection policies admit only expected input failures", "[error][fuzz]")

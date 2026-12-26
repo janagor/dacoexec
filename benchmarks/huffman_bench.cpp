@@ -3,16 +3,12 @@
 #include "fixtures.hpp"
 #include <dacoexec/ans.hpp>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/detail/ans/metadata.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
 #include <limits>
 
 #include <benchmark/benchmark.h>
-#include <dacoexec/detail/ans/block.hpp>
-#include <dacoexec/detail/ans/encoded_block.hpp>
 #include <dacoexec/detail/ans/parallel_execution.hpp>
-#include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/execution/ordered_parallel.hpp>
 #include <dacoexec/detail/huffman/parallel_execution.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
@@ -152,14 +148,14 @@ auto bm_ans_normalize(benchmark::State &state) -> void
 auto bm_ans_compress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto validation = dacoexec::ans::compress(input, { .block_size_ = input.size() });
+  auto validation = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .block_size_ = input.size() });
   if (dacoexec::test::valid_archive<dacoexec::ans::decoder>(validation, { input.size() }) != input) {
     state.SkipWithError("Block round trip differs");
     return;
   }
   for (auto iteration : state) {
     static_cast<void>(iteration);
-    auto encoded = dacoexec::ans::compress(input, { .block_size_ = input.size() });
+    auto encoded = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .block_size_ = input.size() });
     benchmark::DoNotOptimize(encoded.data());
   }
   metrics(state, input.size(), validation.size());
@@ -168,7 +164,8 @@ auto bm_ans_compress_block(benchmark::State &state) -> void
 auto bm_ans_decompress_block(benchmark::State &state) -> void
 {
   auto const input = fixture(state, static_cast<std::size_t>(state.range(block_parameter)));
-  auto const encoded = dacoexec::ans::compress(input, { .block_size_ = input.size() });
+  auto const encoded =
+    dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .block_size_ = input.size() });
   bytes scratch(input.size());
   bytes output(input.size());
   for (auto iteration : state) {
@@ -191,11 +188,11 @@ auto bm_ans_compress_stream(benchmark::State &state) -> void
   auto const input = fixture(state, fixtures::stream_size);
   auto const block_size = static_cast<std::size_t>(state.range(block_parameter));
   counting_sink reference;
-  static_cast<void>(ans::compress_stream(input, reference, { block_size }));
+  static_cast<void>(dacoexec::test::encode_checked<dacoexec::ans::encode_options>(input, reference, { block_size }));
   for (auto iteration : state) {
     static_cast<void>(iteration);
     counting_sink sink;
-    auto statistics = ans::compress_stream(input, sink, { block_size });
+    auto statistics = dacoexec::test::encode_checked<dacoexec::ans::encode_options>(input, sink, { block_size });
     benchmark::DoNotOptimize(statistics.output_bytes_);
   }
   metrics(state, input.size(), reference.size_);
@@ -206,8 +203,8 @@ auto bm_ans_decompress_stream(benchmark::State &state) -> void
   auto const input = fixture(state, fixtures::stream_size);
   bytes archive;
   dacoexec::detail::io::iterator_sink destination{ std::back_inserter(archive) };
-  static_cast<void>(
-    ans::compress_stream(input, destination, { static_cast<std::size_t>(state.range(block_parameter)) }));
+  static_cast<void>(dacoexec::test::encode_checked<dacoexec::ans::encode_options>(
+    input, destination, { static_cast<std::size_t>(state.range(block_parameter)) }));
   for (auto iteration : state) {
     static_cast<void>(iteration);
     counting_sink sink;
@@ -273,7 +270,8 @@ auto bm_ans_compress_parallel(benchmark::State &state) -> void
     // Preflight is outside timing and releases all collected buffers before measurement.
     bytes reference;
     dacoexec::detail::io::iterator_sink sequential{ std::back_inserter(reference) };
-    static_cast<void>(ans::compress_stream(input, sequential, { .block_size_ = block_size }));
+    static_cast<void>(
+      dacoexec::test::encode_checked<dacoexec::ans::encode_options>(input, sequential, { .block_size_ = block_size }));
     bytes parallel;
     dacoexec::detail::io::iterator_sink output{ std::back_inserter(parallel) };
     auto result = stdexec::sync_wait(ans::encode_parallel_on(pool.get_scheduler(),

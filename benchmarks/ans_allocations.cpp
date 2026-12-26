@@ -6,8 +6,6 @@
 #include "fixtures.hpp"
 #include <cstddef>
 #include <cstdlib>
-#include <dacoexec/detail/ans/block.hpp>
-#include <dacoexec/detail/ans/encoded_block.hpp>
 #include <dacoexec/detail/views/blocks.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -92,7 +90,7 @@ try {
       allocation_statistics statistics;
       {
         measurement const guard{ statistics };
-        ans_encoded = dacoexec::ans::compress(input, { .block_size_ = size });
+        ans_encoded = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .block_size_ = size });
       }
       report("rans", "encode", statistics);
       statistics = {};

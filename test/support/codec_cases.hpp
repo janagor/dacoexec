@@ -65,19 +65,19 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     huffman::encode_options{});
   visit("rans",
     "DAN1",
-    ans::compress_stream<Source &, WireSink &>,
+    encode_checked<ans::encode_options, Source, WireSink>,
     archive_reader<ans::decoder>{},
-    ans::stream_options{ .coder_ = ans::entropy_coder::rans });
+    ans::encode_options{ .coder_ = ans::entropy_coder::rans });
   visit("rans4",
     "DAN1",
-    ans::compress_stream<Source &, WireSink &>,
+    encode_checked<ans::encode_options, Source, WireSink>,
     archive_reader<ans::decoder>{},
-    ans::stream_options{ .coder_ = ans::entropy_coder::rans4 });
+    ans::encode_options{ .coder_ = ans::entropy_coder::rans4 });
   visit("tans",
     "DAN1",
-    ans::compress_stream<Source &, WireSink &>,
+    encode_checked<ans::encode_options, Source, WireSink>,
     archive_reader<ans::decoder>{},
-    ans::stream_options{ .coder_ = ans::entropy_coder::tans });
+    ans::encode_options{ .coder_ = ans::entropy_coder::tans });
   visit("arithmetic",
     "DAC1",
     encode_checked<arithmetic::encode_options, Source, WireSink>,

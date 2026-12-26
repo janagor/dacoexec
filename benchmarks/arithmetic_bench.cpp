@@ -48,7 +48,7 @@ auto compress(bytes const &input, codec coder, std::size_t block_size) -> bytes
     return dacoexec::test::encode_bytes<dacoexec::huffman::encode_options>(input, { .block_size_ = block_size });
   case codec::rans:
   case codec::tans:
-    return dacoexec::ans::compress(input,
+    return dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input,
       { .block_size_ = block_size,
         .coder_ = coder == codec::rans ? dacoexec::ans::entropy_coder::rans : dacoexec::ans::entropy_coder::tans });
   }

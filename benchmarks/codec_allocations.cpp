@@ -117,7 +117,10 @@ try {
       for (auto coder : { dacoexec::ans::entropy_coder::rans, dacoexec::ans::entropy_coder::tans }) {
         probe(
           coder == dacoexec::ans::entropy_coder::rans ? "rans" : "tans",
-          [&] { return dacoexec::ans::compress(input, { .block_size_ = size, .coder_ = coder }); },
+          [&] {
+            return dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
+              input, { .block_size_ = size, .coder_ = coder });
+          },
           [](auto const &archive) { return dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive); });
       }
       probe(

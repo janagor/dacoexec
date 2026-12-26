@@ -54,7 +54,8 @@ foreach(
   gzip_decoder.hpp
   detail/adt/huffman_tree.hpp
   detail/huffman/tree.hpp
-  detail/ans/format.hpp)
+  ans_decoder.hpp
+  detail/ans/payload.hpp)
   if(NOT EXISTS "${prefix_a}/include/dacoexec/${header}")
     message(FATAL_ERROR "Installed facade or implementation dependency is missing: ${header}")
   endif()

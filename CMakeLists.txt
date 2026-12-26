@@ -142,7 +142,6 @@ set(DACOEXEC_EXECUTION_DETAIL_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/arithmetic/parallel_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/ans/parallel_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/model/parallel_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/codec/parallel_execution.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/execution/ordered_parallel.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/execution/ordered_sender.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/detail/huffman/parallel_execution.hpp"

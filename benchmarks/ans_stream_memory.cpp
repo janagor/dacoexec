@@ -1,6 +1,5 @@
 #include "fixtures.hpp"
 
-#include <dacoexec/detail/ans/format.hpp>
 #include <dacoexec/detail/ans/parallel_execution.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
@@ -53,9 +52,9 @@ auto main(int argc, char **argv) -> int
     auto const &[statistics] = *result;
     if (statistics.input_bytes_ != size) { throw std::runtime_error("Incomplete memory probe"); }
     if (uniform) {
-      auto const raw_archive_size = size + (statistics.frames_ * dacoexec::detail::ans::frame_header_size)
-                                    + dacoexec::detail::ans::archive_header_size
-                                    + dacoexec::detail::ans::frame_header_size;
+      auto const raw_archive_size = size + (statistics.frames_ * dacoexec::detail::codec::frame_header_size)
+                                    + dacoexec::detail::codec::native_archive_size
+                                    + dacoexec::detail::codec::frame_header_size;
       if (sink.size_ != raw_archive_size) {
         throw std::runtime_error("Uniform memory probe did not use RAW throughout");
       }

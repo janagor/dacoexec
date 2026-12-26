@@ -1,14 +1,12 @@
 #include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
+#include "support/encode_cases.hpp"
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/ans_decoder.hpp>
-#include <dacoexec/detail/ans/encoder.hpp>
-#include <dacoexec/detail/ans/format.hpp>
-#include <dacoexec/detail/ans/stream.hpp>
 #include <dacoexec/detail/ans/tans/codec.hpp>
 #include <dacoexec/detail/ans/tans/inverse.hpp>
 #include <dacoexec/detail/ans/tans/table.hpp>
@@ -86,7 +84,7 @@ TEST_CASE("tANS standalone and archive round trips", "[ans][tans]")
       REQUIRE_THROWS_MATCHES(ans::tans::decode_block(payload, model, input.size()),
         dacoexec::exception,
         dacoexec::test::error_is(dacoexec::errc::invalid_payload));
-      auto archive = dacoexec::ans::compress(
+      auto archive = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
         input, { .block_size_ = 1024, .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = precision });
       REQUIRE(dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive) == input);
     }
@@ -96,13 +94,17 @@ TEST_CASE("tANS standalone and archive round trips", "[ans][tans]")
   counts.at(0) = 1;
   auto byte_model = dacoexec::detail::model::make_model(counts, 10);
   REQUIRE(ans::tans::decode_block(ans::tans::encode_block(empty, byte_model), byte_model, 0).empty());
-  REQUIRE(dacoexec::test::valid_archive<dacoexec::ans::decoder>(
-    dacoexec::ans::compress(empty, { .coder_ = dacoexec::ans::entropy_coder::tans }))
+  REQUIRE(
+    dacoexec::test::valid_archive<dacoexec::ans::decoder>(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
+                                                            empty, { .coder_ = dacoexec::ans::entropy_coder::tans }))
       .empty());
-  REQUIRE_THROWS_MATCHES(
-    dacoexec::ans::compress(empty, { .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 7 }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_argument));
+  std::vector<std::byte> target;
+  auto const rejected = dacoexec::test::write_stream(empty,
+    std::back_inserter(target),
+    dacoexec::ans::encode_options{ .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 7 });
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->code_ == dacoexec::errc::invalid_argument);
+  CHECK(target.empty());
 }
 
 TEST_CASE("tANS canonical payload and malformed state", "[ans][tans]")
@@ -119,11 +121,11 @@ TEST_CASE("tANS canonical payload and malformed state", "[ans][tans]")
     dacoexec::exception,
     dacoexec::test::error_is(dacoexec::errc::invalid_payload));
   std::vector<std::byte> archive;
-  REQUIRE_THROWS_MATCHES(
-    dacoexec::ans::compress_stream(
-      input, std::back_inserter(archive), { .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 13 }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::invalid_argument));
+  auto const rejected = dacoexec::test::write_stream(input,
+    std::back_inserter(archive),
+    dacoexec::ans::encode_options{ .coder_ = dacoexec::ans::entropy_coder::tans, .table_log_ = 13 });
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->code_ == dacoexec::errc::invalid_argument);
   REQUIRE(archive.empty());
 }
 
@@ -145,11 +147,13 @@ TEST_CASE("tANS frames verify checksum padding and output bounds", "[ans][tans]"
   REQUIRE_THROWS_MATCHES(ans::tans::decode_block(payload, model, input.size(), 1),
     dacoexec::exception,
     dacoexec::test::error_is(dacoexec::errc::output_limit_exceeded));
-  auto archive = dacoexec::ans::compress(input, { .coder_ = dacoexec::ans::entropy_coder::tans });
-  REQUIRE(archive.at(ans::archive_header_size) == std::byte{ 2 });
+  auto archive = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
+    input, { .coder_ = dacoexec::ans::entropy_coder::tans });
+  REQUIRE(archive.at(dacoexec::detail::codec::native_archive_size) == std::byte{ 2 });
   REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive, { .max_output_bytes_ = 1 })
           == dacoexec::errc::output_limit_exceeded);
-  archive.at(ans::archive_header_size + ans::crc_field_offset) ^= std::byte{ 1 };
+  archive.at(dacoexec::detail::codec::native_archive_size + dacoexec::detail::codec::crc_field_offset) ^=
+    std::byte{ 1 };
   REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive) == dacoexec::errc::checksum_mismatch);
 }
 
@@ -283,34 +287,28 @@ TEST_CASE("Unknown ANS coders fail before writing even an empty archive", "[ans]
   // Deliberately exercise an enum value outside the supported enumerators.
   // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
   auto invalid = static_cast<dacoexec::ans::entropy_coder>(99);
-  REQUIRE_THROWS_MATCHES(dacoexec::ans::compress_stream(empty, std::back_inserter(destination), { .coder_ = invalid }),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::unsupported_coder));
-  REQUIRE(destination.empty());
-  REQUIRE_THROWS_MATCHES(dacoexec::detail::ans::encoder(invalid),
-    dacoexec::exception,
-    dacoexec::test::error_is(dacoexec::errc::unsupported_coder));
-  REQUIRE_NOTHROW(dacoexec::ans::compress(empty, { .table_log_ = 0 }));
+  auto const rejected = dacoexec::test::write_stream(
+    empty, std::back_inserter(destination), dacoexec::ans::encode_options{ .coder_ = invalid });
+  REQUIRE(rejected.error_if());
+  CHECK(rejected.error_if()->code_ == dacoexec::errc::unsupported_coder);
+  CHECK(destination.empty());
+  REQUIRE_NOTHROW(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(empty, { .table_log_ = 0 }));
 }
 
 TEST_CASE("One DAN1 archive mixes RAW rANS and tANS", "[ans][tans]")
 {
   namespace ans = dacoexec::detail::ans;
   std::vector<std::byte> archive;
-  dacoexec::detail::io::iterator_sink sink{ std::back_inserter(archive) };
-  ans::write_archive_header(sink);
   std::vector<std::byte> expected;
   for (auto coder : { ans::entropy_coder::rans, ans::entropy_coder::rans, ans::entropy_coder::tans }) {
     bool const raw = expected.empty();
     std::vector<std::byte> input(raw ? 1 : 4096, std::byte{ 42 });
-    auto frame = ans::encode_frame({ 0, input }, coder);
-    auto expected_kind = ans::frame_kind::raw;
-    if (!raw) { expected_kind = coder == ans::entropy_coder::rans ? ans::frame_kind::rans : ans::frame_kind::tans; }
-    REQUIRE(frame.header_.kind_ == expected_kind);
-    ans::write_frame(sink, frame);
+    auto const wire = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .coder_ = coder });
+    CHECK(wire.at(8) == static_cast<std::byte>(raw ? 0 : (coder == ans::entropy_coder::rans ? 1 : 2)));
+    if (!archive.empty()) { archive.resize(archive.size() - 13); }
+    archive.insert(archive.end(), wire.begin() + (archive.empty() ? 0 : 8), wire.end());
     expected.insert(expected.end(), input.begin(), input.end());
   }
-  ans::write_frame_header(sink, {});
   REQUIRE(dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive) == expected);
   archive.push_back(std::byte{ 0 });
   REQUIRE(dacoexec::test::archive_error<dacoexec::ans::decoder>(archive) == dacoexec::errc::invalid_archive);
@@ -320,8 +318,9 @@ TEST_CASE("tANS archive metadata rejects invalid precision counts and frequencie
 {
   namespace ans = dacoexec::detail::ans;
   std::vector<std::byte> input(4096, std::byte{ 42 });
-  auto archive = dacoexec::ans::compress(input, { .coder_ = dacoexec::ans::entropy_coder::tans });
-  auto const model_offset = ans::archive_header_size + ans::frame_header_size;
+  auto archive = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
+    input, { .coder_ = dacoexec::ans::entropy_coder::tans });
+  auto const model_offset = dacoexec::detail::codec::native_archive_size + dacoexec::detail::codec::frame_header_size;
   for (auto offset : { model_offset, model_offset + 1, model_offset + 4 }) {
     auto damaged = archive;
     damaged.at(offset) = std::byte{ 0 };

@@ -92,7 +92,8 @@ TEST_CASE("Codecs select their expected archive tags for zero input", "[codec][a
   for (auto const &[coder, tag] :
     { std::pair{ ans::rans, 0x01U }, std::pair{ ans::tans, 0x02U }, std::pair{ ans::rans4, 0x03U } }) {
     CAPTURE(coder);
-    check(dacoexec::ans::compress(input, { .block_size_ = block_size, .coder_ = coder }),
+    check(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(
+            input, { .block_size_ = block_size, .coder_ = coder }),
       tag,
       [](auto const &archive) -> auto { return dacoexec::test::valid_archive<dacoexec::ans::decoder>(archive); });
   }
@@ -206,12 +207,15 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
       damaged.at(damaged.size() - contract::frame_header - 1) ^= std::byte{ 1 };
       CHECK(dacoexec::test::archive_error<ans::decoder>(damaged) == dacoexec::errc::invalid_payload);
       for (auto size : { tie, tie + 1 }) {
-        CHECK(ans::compress(bytes(size), { .coder_ = coder }).at(contract::archive_header)
+        CHECK(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(bytes(size), { .coder_ = coder })
+                .at(contract::archive_header)
               == (size == tie ? std::byte{} : known.compressed_.at(contract::archive_header)));
       }
-      CHECK(ans::compress(bytes{}, { .coder_ = coder }) == known.empty_);
-      CHECK(ans::compress(bytes{ std::byte{ 'A' } }, { .coder_ = coder }) == known.raw_);
-      CHECK(ans::compress(known.plain_, { .coder_ = coder }) == known.compressed_);
+      CHECK(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(bytes{}, { .coder_ = coder }) == known.empty_);
+      CHECK(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(bytes{ std::byte{ 'A' } }, { .coder_ = coder })
+            == known.raw_);
+      CHECK(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(known.plain_, { .coder_ = coder })
+            == known.compressed_);
     }
   }
   SECTION("DAC1")
@@ -330,7 +334,8 @@ TEST_CASE("DAN1 interleaves rANS4 with legacy coders and rejects a bad lane befo
   std::string input;
   constexpr unsigned repetitions = 16;
   for (unsigned i = 0; i < repetitions; ++i) { input += "ABBAABAB"; }
-  REQUIRE(ans::compress(input, { .coder_ = ans::entropy_coder::rans4 }) == four);
+  REQUIRE(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(input, { .coder_ = ans::entropy_coder::rans4 })
+          == four);
   for (std::size_t length = 0; length < four.size(); ++length) {
     CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(std::span(four).first(length))
           == dacoexec::errc::truncated_archive);
@@ -342,8 +347,9 @@ TEST_CASE("DAN1 interleaves rANS4 with legacy coders and rejects a bad lane befo
   CHECK(dacoexec::test::archive_error<dacoexec::ans::decoder>(short_header) == dacoexec::errc::invalid_frame);
   std::string const first(input.size(), 'X');
   std::string const last(input.size(), 'Z');
-  auto mixed = ans::compress(first);
-  auto const table = ans::compress(last, { .coder_ = ans::entropy_coder::tans });
+  auto mixed = dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(first);
+  auto const table =
+    dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(last, { .coder_ = ans::entropy_coder::tans });
   REQUIRE(mixed.at(contract::archive_header) == std::byte{ 1 });
   REQUIRE(table.at(contract::archive_header) == std::byte{ 2 });
   auto const append = [&](bytes const &frame) -> void {

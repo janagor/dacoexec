@@ -17,6 +17,7 @@ only during its callback.
 | `ppm` | `<dacoexec/ppm.hpp>` | 1048576 | 16777216 | `frames_` |
 | `ppm3` | `<dacoexec/ppm3.hpp>` | 1048576 | 16777216 | `frames_` |
 | `fse` | `<dacoexec/fse.hpp>` | 1048576 | 16777216 | `frames_` |
+| `ans` | `<dacoexec/ans.hpp>` | 1048576 | 16777216 | `frames_` |
 | `arithmetic` | `<dacoexec/arithmetic.hpp>` | 1048576 | 16777216 | `frames_` |
 | `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
 | `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |

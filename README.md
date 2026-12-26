@@ -137,7 +137,7 @@ single-pass ranges. As with standard C++20 adaptors, move a move-only
 view when transferring ownership. Convenience
 operations return `std::vector<std::byte>` and materialize the complete result.
 
-For DHF1, DAH1, DAC1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
+For DHF1, DAH1, DAC1, DAN1, DRL1, D771, DSS1, D781, DLW1, DBR1, DCR1, DPP1, DPC1, DFE1,
 raw DEFLATE, zlib and gzip,
 use the [native encoder](docs/encoding.md) with source and sink callbacks.
 Check both the result and `encode_status::complete` before using its
@@ -167,8 +167,8 @@ counter overflow, and reported I/O failures use `invalid_state`,
 A configured unary-prefix bound uses `codeword_limit_exceeded`, independently
 of decoded-output limits.
 Allocation failures, stream exceptions enabled by the caller, and exceptions from client ranges, iterators, and sinks propagate
-unchanged. Parallel errors retain their codes through `std::exception_ptr`;
-cancellation remains a stopped completion.
+unchanged. Parallel codecs report `dacoexec::failure`, host exceptions use
+`std::exception_ptr` and cancellation produces a stopped completion.
 
 This replaces the former `format_error`, `stream_error`, codec `decode_error`,
 and library-generated standard validation exceptions. Update handlers for those
@@ -359,11 +359,11 @@ verified concurrently. Output limits are reserved before decoding. Each batch
 is written only after all its frames verify; parsing or worker errors discard
 that batch. END and exact EOF are required. A sink error may leave partial output.
 
-Both DHF1 senders report codec diagnostics via `set_error(dacoexec::failure)`.
+DHF1, DAC1 and DAN1 senders report codec diagnostics via `set_error(dacoexec::failure)`.
 Host exceptions arrive as `std::exception_ptr`, and cancellation completes
 stopped. Use `stdexec::upon_error` to inspect a failure before `sync_wait`.
 
-The ANS namespace offers the same operations, including rANS and tANS decoding.
+ANS and arithmetic decoding dispatch on each frame tag.
 Each lazy, single-use sender completes with the codec's public
 `stream_statistics`. Writes stay in source
 order; outstanding work drains on failure or cancellation. Earlier writes remain.
@@ -589,11 +589,11 @@ The existing presets `unixlike-clang-debug`, `unixlike-clang-release`, `unixlike
 * [Docker](README_docker.md)
 
 For [four interleaved rANS states](docs/rans4.md), select
-`dacoexec::ans::entropy_coder::rans4` in `stream_options::coder_` or
+`dacoexec::ans::entropy_coder::rans4` in `encode_options::coder_` or
 `--algorithm rans4` in the CLI. Older DAN1 readers reject tag `03`.
 
 The ANS facade also supports `dacoexec::ans::entropy_coder::tans` through
-`stream_options::coder_`; the CLI accepts `--algorithm tans`. rANS remains the
+`encode_options::coder_`; the CLI accepts `--algorithm tans`. rANS remains the
 default. See [tANS format and options](docs/tans.md) for table-log limits,
 bitstream details, and compatibility with older DAN1 readers.
 

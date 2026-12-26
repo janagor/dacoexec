@@ -11,7 +11,7 @@
 #include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bwt_rle_decoder.hpp>
-#include <dacoexec/detail/ans/rans/codec.hpp>
+#include <dacoexec/detail/ans/payload.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
 #include <dacoexec/detail/fse/count_reader.hpp>
@@ -80,19 +80,37 @@ void check_ans(std::span<std::byte const> input, std::size_t block_size)
     check(
       input,
       [=](auto source) -> auto {
-        return dacoexec::ans::compress(source, { .block_size_ = block_size, .coder_ = selected });
+        return dacoexec::test::encode_schedules(
+          source, dacoexec::ans::encode_options{ .block_size_ = block_size, .coder_ = selected });
       },
       [](auto const &archive) -> auto { return strict.template operator()<dacoexec::ans::decoder>(archive); },
       tag);
   }
   // Also force a private payload when RAW wins.
   if (input.empty()) { return; }
-  namespace rans = dacoexec::detail::ans::rans;
+  namespace impl = dacoexec::detail::ans;
   namespace model = dacoexec::detail::model;
-  auto const frequencies = model::make_model(model::count_frequencies(input));
-  auto const encoded = rans::encode_block<4>(input, frequencies);
-  if (!std::ranges::equal(input, rans::decode_block<4>(encoded, frequencies, input.size(), input.size()))) {
-    std::abort();
+  model::entropy_table table;
+  for (auto selected : { coder::rans, coder::rans4, coder::tans }) {
+    impl::packed_candidate candidate;
+    candidate.coder_ = selected;
+    candidate.table_log_ =
+      impl::tans::min_table_log
+      + std::to_integer<unsigned>(input.front()) % (impl::tans::max_table_log - impl::tans::min_table_log + 1);
+    auto const precision = selected == coder::tans ? candidate.table_log_ : model::wire_precision;
+    if (!model::normalized_table(input, table, precision).has_value()) { std::abort(); }
+    auto const encoded = candidate.pack(input, table, 2 * input.size() + 17);
+    if (!encoded.has_value() || !*encoded.value_if()) { std::abort(); }
+    model::entropy_output metadata;
+    metadata.sparse(table);
+    std::vector<std::byte> body(metadata.bytes().begin(), metadata.bytes().end());
+    body.insert(body.end(), candidate.payload_.begin(), candidate.payload_.end());
+    std::vector<std::byte> plain(input.size());
+    auto const kind = static_cast<impl::native_kind>(static_cast<unsigned>(selected) + 1U);
+    if (!dacoexec::test::unpack_body<impl::packed_body>(body, plain, kind, metadata.bytes().size()).has_value()
+        || !std::ranges::equal(input, plain)) {
+      std::abort();
+    }
   }
 }
 

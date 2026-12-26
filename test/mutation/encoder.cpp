@@ -1,4 +1,5 @@
 #include <dacoexec/adaptive_huffman.hpp>
+#include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/context_range.hpp>
@@ -288,6 +289,61 @@ try {
           .has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_dac;
+    }
+  }
+  {
+    // Independent four-lane fixture from test/fixtures/rans4.
+    constexpr int incorrect_dan = 123;
+    std::vector<std::byte> plain(4096, std::byte{ 'A' });
+    std::vector<std::byte> wire;
+    constexpr std::array<unsigned char, 56> expected{ 0x44,
+      0x41,
+      0x4e,
+      0x31,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x03,
+      0x00,
+      0x10,
+      0x00,
+      0x00,
+      0x10,
+      0x00,
+      0x00,
+      0x00,
+      0x40,
+      0x34,
+      0xa6,
+      0xfe,
+      0x0c,
+      0x01,
+      0x00,
+      0x41,
+      0xff,
+      0x0f,
+      0x00,
+      0x00,
+      0x80,
+      0x00,
+      0x00,
+      0x00,
+      0x80,
+      0x00,
+      0x00,
+      0x00,
+      0x80,
+      0x00,
+      0x00,
+      0x00,
+      0x80,
+      0x00,
+      0xff };
+    if (!encode_fixture(plain, wire, dacoexec::ans::encode_options{ .coder_ = dacoexec::ans::entropy_coder::rans4 })
+          .has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_dan;
     }
   }
   return 0;

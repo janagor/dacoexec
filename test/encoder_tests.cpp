@@ -6,6 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/ans.hpp>
+#include <dacoexec/arithmetic.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate.hpp>
 #include <dacoexec/deflate_decoder.hpp>
@@ -396,6 +398,8 @@ template<class Options> void check_native_contract(Options settings)
 TEST_CASE("Public native calls stop on short writes, cancellation and framing limits", "[encoder]")
 {
   check_native_contract(dacoexec::rle::encode_options{});
+  check_native_contract(dacoexec::ans::encode_options{});
+  check_native_contract(dacoexec::arithmetic::encode_options{});
   check_native_contract(dacoexec::deflate::encode_options{});
   check_native_contract(dacoexec::zlib::encode_options{});
   check_native_contract(dacoexec::gzip::encode_options{});
