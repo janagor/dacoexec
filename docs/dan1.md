@@ -48,3 +48,22 @@ current logical cursor, and nonzero low padding names the first padding bit.
 No failed frame reaches the caller. The ordered decoder reports codec
 failures through `set_error(failure)`, host exceptions through
 `set_error(std::exception_ptr)` and cancellation through `set_stopped()`.
+
+## Encoding
+
+The former `ans::compress`, `compress_stream`, block views and ordered
+writer own each frame to encode in reverse. They validate the selector on
+empty input as well. Scalar and interleaved rANS use precision 12, ignoring
+the tANS setting. Only tANS requires a checked table log in 8 through 12,
+default 10. A common frame candidate can share sparse metadata and
+normalization with DAC1, selecting RAW on equality or expansion.
+
+The sequential writer needs one plaintext block of at most B bytes, one
+candidate limited to B bytes including model and prefix and a fixed amount
+of table storage. At log 12 tANS needs 16 KiB for forward transitions, 8 KiB
+for inverse slots and 2 KiB for symbol transforms. Reverse bit emission
+can use the same buffer as the final payload. The ordered writer stages
+one candidate or owned RAW block per in-flight slot. Invalid options, source,
+sink and input-limit failures use the [encoding contract](encoding.md).
+Test every selector and table log against independent vectors and captured
+pre-migration archive checksums, including ties and empty input.
