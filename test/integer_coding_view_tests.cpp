@@ -252,3 +252,8 @@ TEST_CASE("Checked Gamma emission matches exact bits and stops at capacity", "[i
 {
   check_integer_encoding("0001101", [](auto &writer) { return ic::write_gamma(writer, 13); });
 }
+
+TEST_CASE("Checked Delta emission matches exact bits and stops at capacity", "[integer]")
+{
+  check_integer_encoding("00100101", [](auto &writer) { return ic::write_delta(writer, 13); });
+}

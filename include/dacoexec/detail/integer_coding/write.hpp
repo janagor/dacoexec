@@ -33,5 +33,22 @@ template<bit_output Writer> constexpr auto write_gamma(Writer &out, std::uint64_
   if (!zeros.has_value()) { return zeros; }
   return bit::write_low(out, value, width);
 }
+
+[[nodiscard]] constexpr auto delta_bit_length(std::uint64_t value) noexcept -> result<unsigned>
+{
+  auto const width = static_cast<unsigned>(std::bit_width(value));
+  auto const prefix_bits = gamma_bit_length(width);
+  if (!prefix_bits.has_value()) { return prefix_bits; }
+  return result<unsigned>::success(*prefix_bits.value_if() + width - 1U);
+}
+
+template<bit_output Writer> constexpr auto write_delta(Writer &out, std::uint64_t value) -> result<void>
+{
+  auto const width = static_cast<unsigned>(std::bit_width(value));
+  auto const length = write_gamma(out, width);
+  if (!length.has_value()) { return length; }
+  return bit::write_low(out, value, width - 1U);
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif
