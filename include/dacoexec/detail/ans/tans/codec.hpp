@@ -4,6 +4,7 @@
 #ifndef DACOEXEC_ANS_TANS_CODEC_HPP
 #define DACOEXEC_ANS_TANS_CODEC_HPP
 #include <cassert>
+#include <dacoexec/detail/ans/tans/reader.hpp>
 #include <dacoexec/detail/ans/tans/table.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
@@ -14,7 +15,6 @@
 namespace dacoexec::detail::ans::tans {
 inline constexpr unsigned packed_byte_bits = 8;
 inline constexpr unsigned packed_byte_mask = 0xFF;
-inline constexpr std::size_t payload_prefix_size = 2 * sizeof(std::uint32_t);
 
 // The serialized payload bit count is uint32_t, independently of output limits.
 [[nodiscard]] constexpr auto checked_payload_bit_count(std::uint32_t count, unsigned added) -> std::uint32_t

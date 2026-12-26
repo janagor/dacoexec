@@ -229,6 +229,26 @@ TEST_CASE("tANS randomized models and packing match the specification", "[ans][t
           auto payload = ans::tans::encode_block(input, model);
           REQUIRE(payload == reference_payload(input, model));
           REQUIRE(ans::tans::decode_block(payload, model, input.size()) == input);
+          ans::tans::transitions decode;
+          REQUIRE(decode.build({ model.frequencies(), model.cumulative(), precision }, 0).has_value());
+          ans::tans::reader decoder;
+          auto packed = std::span<std::byte const>(payload);
+          REQUIRE(decoder.start(packed.first<8>(), packed.size() - 8, model.total(), 0).has_value());
+          packed = packed.subspan(8);
+          std::uint64_t offset = 64;
+          for (auto value : input) {
+            while (decoder.needs_byte(decode)) {
+              REQUIRE_FALSE(packed.empty());
+              decoder.feed(packed.front());
+              packed = packed.subspan(1);
+            }
+            auto const symbol = decoder.select(decode, offset);
+            REQUIRE(symbol.value_if());
+            CHECK(*symbol.value_if() == value);
+          }
+          REQUIRE(decoder.finish(0, offset).has_value());
+          CHECK(packed.empty());
+          CHECK(offset == 8 * payload.size());
         }
       }
     }
