@@ -48,6 +48,9 @@ TEST_CASE("Packed fields cross bytes and words at every width", "[packing]")
     words values{ 0, mask };
     for (int i = 0; i < 127; ++i) { values.push_back(random() & mask); }
     auto const expected = reference_pack(values, width);
+    words restored(values.size());
+    REQUIRE(dacoexec::detail::packing::read_block(expected, restored, width).has_value());
+    CHECK(restored == values);
     CHECK(packing::pack(values, width) == expected);
     CHECK(packing::unpack(expected, width, values.size()) == values);
     if (width < 64) {
@@ -65,6 +68,13 @@ TEST_CASE("Packed fields cross bytes and words at every width", "[packing]")
 TEST_CASE("Packed fields require exact extents and bounded counts even without bytes", "[packing]")
 {
   bytes const block{ std::byte{ 7 } };
+  words restored(1);
+  auto const nonzero = dacoexec::detail::packing::read_block(block, restored, 2);
+  REQUIRE(nonzero.error_if());
+  CHECK(*nonzero.error_if() == dacoexec::failure{ errc::invalid_payload, dacoexec::field::padding, 2 });
+  auto const missing = dacoexec::detail::packing::read_block(block, restored, 9);
+  REQUIRE(missing.error_if());
+  CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::body, 8 });
   CHECK_THROWS_MATCHES(packing::pack({}, 65), exception, error_is(errc::invalid_argument));
   CHECK_THROWS_MATCHES(packing::unpack({}, 65, 0), exception, error_is(errc::invalid_argument));
   CHECK_THROWS_MATCHES(packing::unpack(block, 2, 1), exception, error_is(errc::invalid_payload));
