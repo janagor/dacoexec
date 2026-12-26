@@ -213,11 +213,13 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
   } else if (options.algorithm_ == "ppm") {
     static_cast<void>(dacoexec::ppm::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "range1") {
-    static_cast<void>(dacoexec::context_range::compress_stream(source,
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(dacoexec::context_range::encode(reader,
       output,
       { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range1 }));
   } else if (options.algorithm_ == "range2") {
-    static_cast<void>(dacoexec::context_range::compress_stream(source,
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(dacoexec::context_range::encode(reader,
       output,
       { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range2 }));
   } else if (options.algorithm_ == "ppm-c") {

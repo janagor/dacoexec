@@ -8,13 +8,14 @@
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/candidate.hpp>
 #include <dacoexec/detail/arithmetic/range/model_payload.hpp>
+#include <dacoexec/detail/arithmetic/range/writer.hpp>
 #include <dacoexec/detail/context_range/input_frame.hpp>
-#include <dacoexec/detail/context_range/model.hpp>
 #include <dacoexec/detail/context_range/pack.hpp>
 #include <dacoexec/detail/model/contexts.hpp>
 #include <dacoexec/detail/ppm/model.hpp>
 #include <dacoexec/detail/ppm3/model.hpp>
 #include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 #include <map>
 #include <random>
 #include <set>
@@ -57,6 +58,15 @@ struct trace
 
   void decode(std::uint32_t low, std::uint32_t weight, std::uint32_t total)
   { REQUIRE(parts_.at(cursor_++) == interval{ low, weight, total }); }
+};
+
+struct checked_trace : trace
+{
+  auto encode(std::uint32_t low, std::uint32_t weight, std::uint32_t total) -> dacoexec::result<void>
+  {
+    trace::encode(low, weight, total);
+    return dacoexec::result<void>::success();
+  }
 };
 
 template<class Model> void check_trace(history const &input, trace const &expected)
@@ -110,23 +120,29 @@ TEST_CASE("DCR1 matches independent context intervals at startup and rescaling",
   history input{ 0, 1, 2, 1, 0, 1, 2, 2, 1, 2, 0, alphabet - 1 };
   for (unsigned i = 0; i < run_length; ++i) { input.push_back(3); }
   for (unsigned i = 0; i < alphabet; ++i) { input.push_back(static_cast<symbol>(i)); }
-  check_trace<context::probabilities<1>>(input, range_reference(input, 1));
-  check_trace<context::probabilities<2>>(input, range_reference(input, 2));
   auto const plain = std::as_bytes(std::span(input));
   auto const check = [&]<unsigned order>() {
-    auto payload = engine::encode_model<context::probabilities<order>>(plain);
     using tag = dacoexec::detail::codec::native_kind;
-    engine::range_candidate<context::output_model, order == 1 ? tag::compressed : tag::alternate> candidate;
+    constexpr auto kind = order == 1 ? tag::compressed : tag::alternate;
+    context::output_model model;
+    std::vector<std::byte> workspace(model.output_bytes(input.size(), kind));
+    checked_trace recorded;
+    for (auto value : input) { REQUIRE(model.encode(value, recorded, workspace, input.size(), kind).has_value()); }
+    auto const expected = range_reference(input, order);
+    REQUIRE(recorded.parts_ == expected.parts_);
+    engine::range_writer reference;
+    for (auto const &part : expected.parts_) {
+      REQUIRE(reference.encode(part.low_, part.weight_, part.total_).has_value());
+    }
+    std::vector<std::byte> payload;
+    REQUIRE(reference.finish(payload).has_value());
+    engine::range_candidate<context::output_model, kind> candidate;
     REQUIRE(candidate.pack(plain, payload.size() + 1).has_value());
     CHECK(candidate.payload_ == payload);
     REQUIRE(candidate.pack(plain, payload.size() - 1).has_value());
     CHECK(std::ranges::equal(candidate.payload_, std::span(payload).first(payload.size() - 1)));
     std::vector<std::byte> restored(plain.size());
-    auto const decode = [&] {
-      using kind = dacoexec::detail::codec::native_kind;
-      return dacoexec::test::unpack_body<context::packed_body>(
-        payload, restored, order == 1 ? kind::compressed : kind::alternate);
-    };
+    auto const decode = [&] { return dacoexec::test::unpack_body<context::packed_body>(payload, restored, kind); };
     REQUIRE(decode().has_value());
     CHECK(std::ranges::equal(plain, restored));
     payload.push_back(std::byte{});

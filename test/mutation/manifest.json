@@ -234,5 +234,13 @@
     "pattern": "\\+\\+counts_\\.at\\(symbol\\);",
     "replacement": "counts_.at(symbol)+=2;",
     "assertion": 106
+  },
+  {
+    "name": "DCR1 lower endpoint",
+    "header": "detail/context_range/pack.hpp",
+    "pattern": "lower\\ \\+=\\ active\\.counts_\\.at\\(index\\);",
+    "replacement": "lower += active.counts_.at(index) - 1;",
+    "assertion": 116,
+    "probe": "encoder"
   }
 ]

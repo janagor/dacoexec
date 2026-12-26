@@ -4,6 +4,8 @@ Use `range1` for one byte of history and `range2` for two bytes.
 Both use the [integer range engine](range-coding.md). Existing
 [DAC1](dac1.md) archives keep their original models and magic.
 
+Use [native encoding](encoding.md) with `context_range::encode` and
+`context_range::encode_options` from `<dacoexec/context_range.hpp>`.
 For [verified incremental decoding](strict-decoding.md), include
 `<dacoexec/context_range_decoder.hpp>` and use `context_range::decoder`.
 The frame tag selects its history order, including for mixed streams.
@@ -32,8 +34,7 @@ and mixed tags. END (ff with three zero fields) requires immediate EOF.
 
 ## Limits and publication
 
-The default block is 1 MiB. Both block size and
-frame limit accept 1 byte through 16 MiB. The latter defaults to 16 MiB
+The default block is 1 MiB. Both block size and frame limit accept 1 byte through 16 MiB. The latter defaults to 16 MiB
 and bounds N and P before interpreting any body. The cumulative `max_output_bytes_`
 defaults to UINT64_MAX. Decode checks the budget before expanding each
 frame and publishes only CRC-verified frames. Earlier writes remain on
@@ -59,9 +60,8 @@ cursor at the failed transition. See the [independent fixtures](../test/fixtures
 
 ## Encoder workspace
 
-The current stream writer selects order one or two before reading and
-uses a throwing profile check. Move that check before the first callback.
-The checked model can reserve only the rows for the selected order.
+The writer checks the selected profile before the first callback.
+The model reserves only the rows for the selected order.
 With input block limit B, budget two B-byte buffers for staged data and
 the candidate. Once B or the actual frame length is reached, equal cost
 already selects RAW. The carry cache needs one byte and a pending count.

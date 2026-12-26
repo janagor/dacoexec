@@ -60,7 +60,13 @@ int main()
   if (dacoexec::lz4::decompress_block(dacoexec::lz4::compress_block(input)) != input) { return 1; }
   if (dacoexec::snappy::decompress_block(dacoexec::snappy::compress_block(input)) != input) { return 1; }
   if (dacoexec::ppm3::decompress(dacoexec::ppm3::compress(input)) != input) { return 1; }
-  if (!decode_fixture<dacoexec::context_range::decoder>(dacoexec::context_range::compress(input), input)) { return 1; }
+  {
+    std::vector<std::byte> wire;
+    if (!encode_fixture(input, wire, dacoexec::context_range::encode_options{}).has_value()
+        || !decode_fixture<dacoexec::context_range::decoder>(wire, input)) {
+      return 1;
+    }
+  }
   std::vector<std::uint64_t> const words{ 1, 2, 3 };
   if (dacoexec::packing::decode_for(dacoexec::packing::encode_for(words), words.size()) != words) { return 1; }
   namespace ts = dacoexec::timeseries;

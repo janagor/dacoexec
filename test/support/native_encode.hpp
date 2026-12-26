@@ -14,7 +14,8 @@
 #include <stop_token>
 
 namespace dacoexec::test {
-template<class Decoder, class Options> void check_native_writer(archive::known_archives const &known)
+template<class Decoder, class Options>
+void check_native_writer(archive::known_archives const &known, Options configured = {})
 {
   using archive::bytes;
   constexpr std::size_t small = 257;
@@ -25,12 +26,15 @@ template<class Decoder, class Options> void check_native_writer(archive::known_a
   std::ranges::generate(random, [&]() -> std::byte { return static_cast<std::byte>(engine() % alphabet_size); });
   bytes alphabet;
   for (unsigned index = 0; index != alphabet_size; ++index) { alphabet.push_back(static_cast<std::byte>(index)); }
-  CHECK(encode_bytes<Options>(bytes{}) == known.empty_);
-  CHECK(encode_bytes<Options>(bytes{ known.raw_.at(archive::archive_header + archive::frame_header) }) == known.raw_);
-  CHECK(encode_bytes<Options>(known.plain_) == known.compressed_);
+  CHECK(encode_bytes<Options>(bytes{}, configured) == known.empty_);
+  CHECK(encode_bytes<Options>(bytes{ known.raw_.at(archive::archive_header + archive::frame_header) }, configured)
+        == known.raw_);
+  CHECK(encode_bytes<Options>(known.plain_, configured) == known.compressed_);
   for (auto size : { std::size_t{ 1 }, small, archive::default_block, archive::max_block }) {
     for (auto const *input : { &random, &alphabet }) {
-      auto const wire = encode_bytes<Options>(*input, { .block_size_ = size });
+      auto options = configured;
+      options.block_size_ = size;
+      auto const wire = encode_bytes<Options>(*input, options);
       CHECK(valid_archive<Decoder>(wire, { input->size(), input->size() }) == *input);
     }
   }
@@ -49,11 +53,15 @@ template<class Decoder, class Options> void check_native_writer(archive::known_a
   };
   auto const count = known.plain_.size();
   auto const size = known.compressed_.size();
-  auto const exact = Options{ .block_size_ = count, .max_input_bytes_ = count, .max_output_bytes_ = size };
+  auto exact = configured;
+  exact.block_size_ = count;
+  exact.max_input_bytes_ = count;
+  exact.max_output_bytes_ = size;
   auto const complete = run(exact, size);
   REQUIRE(complete.has_value());
   CHECK(complete.value_if()->status_ == encode_status::complete);
   auto const check_error = [&](Options options, std::size_t cap, errc expected) {
+    if constexpr (requires { options.coder_; }) { options.coder_ = configured.coder_; }
     auto const status = run(options, cap);
     REQUIRE(status.error_if());
     CHECK(status.error_if()->code_ == expected);

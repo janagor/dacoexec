@@ -1,5 +1,6 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/bwt_rle.hpp>
+#include <dacoexec/context_range.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
 #include <dacoexec/lz78.hpp>
@@ -181,6 +182,25 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::bwt_rle::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_bwt_rle;
+    }
+  }
+  {
+    // Independent DCR1 32-A frame, including a zero-filled END.
+    constexpr int incorrect_context_range = 116;
+    // clang-format off
+    constexpr std::array<unsigned char, 57> expected{
+      0x44, 0x43, 0x52, 0x31, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x00,
+      0x00, 0x17, 0x00, 0x00, 0x00, 0x1e, 0x6f, 0x31, 0xad, 0x00, 0x41, 0x41,
+      0x40, 0xff, 0xff, 0xc5, 0xce, 0x2c, 0x96, 0xf2, 0x60, 0x99, 0xff, 0x4b,
+      0x7f, 0x73, 0xd6, 0xa9, 0xe1, 0x7b, 0xff, 0x00, 0xff
+    };
+    // clang-format on
+    std::array<std::byte, 32> plain{};
+    plain.fill(repeat);
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::context_range::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_context_range;
     }
   }
   return 0;
