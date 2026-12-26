@@ -33,7 +33,6 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -174,12 +173,13 @@ struct file_sink
   std::FILE *file_;
   std::uint64_t count_ = 0;
 
-  auto write(std::span<std::byte const> bytes) -> void
+  auto write(std::span<std::byte const> bytes) -> dacoexec::result<void>
   {
     if (std::fwrite(bytes.data(), 1, bytes.size(), file_) != bytes.size()) {
-      throw dacoexec::exception(dacoexec::errc::io_error, "Temporary archive write failed");
+      return dacoexec::result<void>::fail({ dacoexec::errc::io_error, dacoexec::field::output });
     }
     count_ += bytes.size();
+    return dacoexec::result<void>::success();
   }
 };
 
@@ -382,7 +382,7 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
   static_assert(!std::ranges::forward_range<decltype(source)>);
 
   std::unique_ptr<std::FILE, decltype(close_file)> file(std::tmpfile(), close_file);
-  if (!file) { throw dacoexec::exception(dacoexec::errc::io_error, "Cannot create temporary archive"); }
+  if (!file) { throw std::runtime_error("Cannot create temporary archive"); }
   file_sink compressed{ .file_ = file.get() };
   auto const encoded = [&]() -> auto {
     if constexpr (use_ans) {
@@ -408,12 +408,10 @@ template<bool use_ans> auto exercise(std::uint64_t size, bool high_entropy = fal
       throw std::logic_error("High-entropy fixture did not select RAW frames");
     }
   }
-  if (std::fseek(file.get(), 0, SEEK_SET) != 0) {
-    throw dacoexec::exception(dacoexec::errc::io_error, "Cannot rewind temporary archive");
-  }
+  if (std::fseek(file.get(), 0, SEEK_SET) != 0) { throw std::runtime_error("Cannot rewind temporary archive"); }
   generated_bytes archive(compressed.count_, [&file](std::uint64_t) -> std::byte {
     auto const value = std::fgetc(file.get());
-    if (value == EOF) { throw dacoexec::exception(dacoexec::errc::io_error, "Temporary archive read failed"); }
+    if (value == EOF) { throw std::runtime_error("Temporary archive read failed"); }
     return static_cast<std::byte>(static_cast<unsigned char>(value));
   });
   checking_sink<decltype(generate)> decoded{ .expected_ = generate };

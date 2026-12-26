@@ -66,14 +66,6 @@ namespace dacoexec {
 [[nodiscard]] inline auto make_error_code(failure const &diagnostic) noexcept -> std::error_code
 { return make_error_code(diagnostic.code_); }
 
-class exception : public std::system_error
-{
-public:
-  explicit exception(errc code) : std::system_error(make_error_code(code)) {}
-
-  exception(errc code, std::string const &context) : std::system_error(make_error_code(code), context) {}
-};
-
 }// namespace dacoexec
 
 namespace std {

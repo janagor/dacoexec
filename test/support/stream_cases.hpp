@@ -2,10 +2,10 @@
 #ifndef DACOEXEC_TEST_STREAM_CASES_HPP
 #define DACOEXEC_TEST_STREAM_CASES_HPP
 #include "../../src/decoder_driver.hpp"
+#include "sink.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/deflate_decoder.hpp>
-#include <dacoexec/detail/facade_sink.hpp>
 #include <dacoexec/result.hpp>
 #include <iterator>
 #include <stdexcept>
@@ -30,15 +30,13 @@ auto read_stream(Source &&source, Destination &&destination, deflate::limits lim
   auto const ready = decoder.reset(limits);
   if (auto const *error = ready.error_if()) { return outcome::fail(*error); }
   client::range_reader pages(source);
-  auto const step = detail::with_byte_sink(
+  auto const step = with_byte_sink(
     std::forward<Destination>(destination), [&](auto &sink) -> auto { return client::drive(decoder, pages, sink); });
   if (auto const *error = step.error_if()) { return outcome::fail(*error); }
   auto const progress = decoder.progress();
   if (!progress.complete_) { throw std::logic_error("Unexpected cancellation"); }
   return outcome::success({ progress.input_bytes_, progress.delivered_bytes_, progress.blocks_, progress.members_ });
 }
-
-template<class Stats> auto checked_stats(Stats const &stats) -> Stats { return stats; }
 
 template<class Stats> auto checked_stats(result<Stats> const &decoded) -> Stats
 {

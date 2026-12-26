@@ -1,5 +1,5 @@
-#include "../fuzz_test/error_policy.hpp"
 #include "support/archive_cases.hpp"
+#include "support/archive_schedules.hpp"
 #include "support/encode_cases.hpp"
 #include "support/integer_assertions.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -9,6 +9,7 @@
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/integer_coding/write.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
@@ -19,6 +20,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <ios>
 #include <iterator>
 #include <limits>
 #include <ranges>
@@ -27,7 +29,6 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
-#include <utility>
 #include <vector>
 
 auto error_category_from_other_translation_unit() noexcept -> std::error_category const &;
@@ -35,17 +36,6 @@ auto error_category_from_other_translation_unit() noexcept -> std::error_categor
 namespace {
 using dacoexec::errc;
 using bytes = std::vector<std::byte>;
-
-template<class Function> auto check_error(errc expected, Function &&operation) -> void
-{
-  try {
-    std::forward<Function>(operation)();
-    FAIL("Expected a dacoexec error");
-  } catch (dacoexec::exception const &error) {
-    CHECK(error.code() == expected);
-    CHECK(&error.code().category() == &dacoexec::category());
-  }
-}
 
 struct foreign_error : std::runtime_error
 {
@@ -88,21 +78,17 @@ TEST_CASE("Structured error values and messages are stable", "[error]")
   CHECK(std::string(dacoexec::category().name()) == "dacoexec");
   CHECK(&dacoexec::category() == &error_category_from_other_translation_unit());
   for (std::size_t index = 0; index < codes.size(); ++index) {
-    std::error_code const code = codes[index];
+    std::error_code const code = codes.at(index);
     CHECK(code.value() == static_cast<int>(index + 1));
-    CHECK(code == codes[index]);
-    CHECK(codes[index] == code);
-    CHECK(code.message() == messages[index]);
+    CHECK(code == codes.at(index));
+    CHECK(codes.at(index) == code);
+    CHECK(code.message() == messages.at(index));
     CHECK(code != std::make_error_code(std::errc::invalid_argument));
-    dacoexec::exception const plain(codes[index]);
-    CHECK(plain.code() == code);
-    CHECK(std::string(plain.what()).find(messages[index]) != std::string::npos);
-    try {
-      throw dacoexec::exception(codes[index], "context");
-    } catch (std::system_error const &error) {
-      CHECK(error.code() == code);
-      CHECK(std::string(error.what()).find("context") != std::string::npos);
-    }
+    dacoexec::failure const diagnostic{ codes.at(index), dacoexec::field::session };
+    auto const rejected = dacoexec::result<void>::fail(diagnostic);
+    REQUIRE(rejected.error_if());
+    CHECK(dacoexec::make_error_code(*rejected.error_if()) == code);
+    CHECK(dacoexec::make_error_code(*rejected.error_if()).message() == messages.at(index));
   }
   CHECK(dacoexec::category().message(0) == "Unknown dacoexec error");
   CHECK(dacoexec::category().message(-1) == "Unknown dacoexec error");
@@ -201,8 +187,9 @@ TEST_CASE("Bit states limits overflow and stream failures carry error codes", "[
   CHECK(counter == std::numeric_limits<std::uint64_t>::max());
   std::ostringstream stream;
   stream.setstate(std::ios::badbit);
-  check_error(errc::io_error,
-    [&] { static_cast<void>(dacoexec::test::write_stream(output, stream, dacoexec::huffman::encode_options{})); });
+  auto const status = dacoexec::test::write_stream(output, stream, dacoexec::huffman::encode_options{});
+  REQUIRE(status.error_if());
+  CHECK(*status.error_if() == dacoexec::failure{ errc::io_error, dacoexec::field::output });
 }
 
 TEST_CASE("Client exceptions pass through library boundaries unchanged", "[error]")
@@ -219,10 +206,15 @@ TEST_CASE("Client exceptions pass through library boundaries unchanged", "[error
   CHECK_THROWS_AS(dacoexec::test::write_stream(input, destination, dacoexec::ans::encode_options{}), foreign_error);
   // Even a client exception in the dacoexec category must retain its own code.
   auto library_error_source = input | std::views::transform([](auto) -> std::byte {
-    throw dacoexec::exception(errc::numeric_overflow, "client error");
+    throw std::system_error(dacoexec::make_error_code(errc::numeric_overflow), "client error");
   });
-  check_error(errc::numeric_overflow,
-    [&] { static_cast<void>(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(library_error_source)); });
+  try {
+    static_cast<void>(dacoexec::test::encode_bytes<dacoexec::ans::encode_options>(library_error_source));
+    FAIL("Expected the client's system error");
+  } catch (std::system_error const &error) {
+    CHECK(error.code() == errc::numeric_overflow);
+    CHECK(std::string(error.what()).find("client error") != std::string::npos);
+  }
 }
 
 TEST_CASE("Archive metadata validators translate internal argument errors", "[error]")
@@ -273,19 +265,14 @@ TEST_CASE("tANS payload bit count overflow is independent of output limits", "[e
 
 TEST_CASE("Fuzz rejection policies admit only expected input failures", "[error][fuzz]")
 {
-  using namespace dacoexec::fuzz;
-  for (int value = 1; value <= static_cast<int>(errc::codeword_limit_exceeded); ++value) {
+  for (int value = 1; value <= static_cast<int>(errc::input_limit_exceeded); ++value) {
     auto const code = static_cast<errc>(value);
     bool const payload = code == errc::invalid_payload;
     bool const limit = code == errc::output_limit_exceeded;
     bool const framing = code == errc::invalid_archive || code == errc::truncated_archive || code == errc::invalid_frame
                          || code == errc::checksum_mismatch;
-    CHECK(expected_archive_error(code) == (framing || payload || limit));
-    CHECK(expected_ans_block_error(code) == payload);
+    CHECK(dacoexec::test::expected_archive_failure(code) == (framing || payload || limit));
   }
-  std::error_code const foreign(6, std::generic_category());
-  CHECK_FALSE(expected_archive_error(foreign));
-  CHECK_FALSE(expected_ans_block_error(foreign));
 }
 
 TEST_CASE("Result diagnostics use the native error category", "[error]")

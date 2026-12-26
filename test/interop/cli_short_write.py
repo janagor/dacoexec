@@ -1,4 +1,4 @@
-"""Verify that the CLI discards a partially written native archive."""
+"""Verify CLI publication on short writes and buffered output errors."""
 
 from pathlib import Path
 import signal
@@ -25,35 +25,32 @@ def main():
     cli = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        # No adjacent runs. The raw frame payload exceeds both stdio buffering and the limit.
-        (work / "plain.bin").write_bytes(bytes(range(256)) * 1024)
-        destination = work / "keep.drl"
+        destination = work / "keep.bin"
         destination.write_bytes(b"previous")
-        before = set(work.iterdir())
-        for algorithm in ("rle", "huffman"):
-            failure = subprocess.run(
-                [
-                    cli,
-                    "compress",
-                    "--algorithm",
-                    algorithm,
-                    "--force",
-                    "plain.bin",
-                    "keep.drl",
-                ],
-                cwd=work,
-                capture_output=True,
-                preexec_fn=limit_output,
-            )
-            if destination.read_bytes() != b"previous":
-                raise AssertionError("CLI replaced the destination after a short write")
-            if set(work.iterdir()) != before:
-                raise AssertionError("CLI left a temporary file after a short write")
-            if (
-                failure.returncode != 1
-                or failure.stderr.strip() != b"dacoexec [dacoexec:10]: I/O error"
-            ):
-                raise AssertionError(failure)
+        # No adjacent runs. A small write can stay buffered until flush.
+        # The larger RAW payload exceeds both stdio buffering and the limit.
+        for copies in (8, 1024):
+            (work / "plain.bin").write_bytes(bytes(range(256)) * copies)
+            for algorithm in ("rle", "huffman"):
+                encode = ["compress", "--algorithm", algorithm, "--force", "plain.bin"]
+                subprocess.run([cli, *encode, "wire.bin"], cwd=work, check=True)
+                before = set(work.iterdir())
+                for operation in (encode, ["decompress", "--force", "wire.bin"]):
+                    failure = subprocess.run(
+                        [cli, *operation, destination.name],
+                        cwd=work,
+                        capture_output=True,
+                        preexec_fn=limit_output,
+                    )
+                    if destination.read_bytes() != b"previous":
+                        raise AssertionError("CLI replaced the destination after a short write")
+                    if set(work.iterdir()) != before:
+                        raise AssertionError("CLI left a temporary file after a short write")
+                    if (
+                        failure.returncode != 1
+                        or failure.stderr.strip() != b"dacoexec [dacoexec:10]: I/O error"
+                    ):
+                        raise AssertionError(failure)
     return 0
 
 

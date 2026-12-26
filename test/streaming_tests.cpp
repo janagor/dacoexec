@@ -1,4 +1,3 @@
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
 #include "support/huffman_frames.hpp"
@@ -13,9 +12,10 @@
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/result.hpp>
 
 #include <algorithm>
 #include <array>
@@ -28,6 +28,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <ostream>
 #include <ranges>
 #include <span>
 #include <sstream>
@@ -342,7 +343,17 @@ TEST_CASE("DHF1 ostream sink reports stream errors", "[streaming]")
   dacoexec::detail::io::ostream_sink sink(stream);
   stream.setstate(std::ios::badbit);
   std::array const data{ std::byte{ 0 } };
-  REQUIRE_THROWS_AS(sink.write(data), dacoexec::exception);
+  auto const status = sink.write(data);
+  REQUIRE(status.error_if());
+  CHECK(*status.error_if() == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
+  auto const wire = compress(bytes(test_block_size, std::byte{ 7 }));
+  auto const read = dacoexec::test::read_archive<dhf_decoder>(wire, stream, { .max_frame_size_ = test_block_size });
+  REQUIRE(read.error_if());
+  CHECK(*read.error_if() == *status.error_if());
+  std::ostream broken(nullptr);
+  REQUIRE_THROWS_AS(broken.exceptions(std::ios::badbit), std::ios_base::failure);
+  dacoexec::detail::io::ostream_sink throwing(broken);
+  REQUIRE_THROWS_AS(throwing.write(data), std::ios_base::failure);
 }
 
 TEST_CASE("DHF1 enforces configured limits before publishing frames", "[streaming]")

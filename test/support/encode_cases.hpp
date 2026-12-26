@@ -3,8 +3,8 @@
 #define DACOEXEC_TEST_ENCODE_CASES_HPP
 
 #include "../../src/encoder_driver.hpp"
+#include "sink.hpp"
 #include <cstddef>
-#include <dacoexec/detail/facade_sink.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/result.hpp>
 #include <iterator>
@@ -19,10 +19,10 @@ template<class Options, class Source, class Destination>
 auto write_stream(Source &&source, Destination &&destination, Options options) -> result<encode_statistics>
 {
   client::encode_reader reader(source);
-  return detail::with_byte_sink(std::forward<Destination>(destination), [&](auto &sink) -> result<encode_statistics> {
+  return with_byte_sink(std::forward<Destination>(destination), [&](auto &sink) -> result<encode_statistics> {
     auto output = [&](std::span<std::byte const> bytes) -> write_result {
       auto const offered = bytes.size();
-      sink.write(bytes);
+      if (!detail::io::write_bytes(sink, bytes).has_value()) { return write_result{ .failed_ = true }; }
       return write_result{ .accepted_ = offered };
     };
     if constexpr (requires { encode_block(reader, output, options); }) {

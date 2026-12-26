@@ -4,7 +4,7 @@
 #ifndef DACOEXEC_IO_OUTPUT_SINK_HPP
 #define DACOEXEC_IO_OUTPUT_SINK_HPP
 
-#include <dacoexec/error.hpp>
+#include <dacoexec/result.hpp>
 
 #include <algorithm>
 #include <array>
@@ -18,18 +18,26 @@
 
 namespace dacoexec::detail::io {
 /**
- * A sink accepting a span of bytes through write() returning void.
+ * A byte sink reports status or forwards failures from a host callback.
  *
  * Writes are incremental: failure may leave a written prefix. Consumers propagate
  * failures without retry or rollback. The concept checks syntax, not atomicity.
  */
 template<class S>
 concept byte_output_sink = requires(S &sink, std::span<std::byte const> bytes) {
-  { sink.write(bytes) } -> std::same_as<void>;
+  requires std::same_as<decltype(sink.write(bytes)), void> || std::same_as<decltype(sink.write(bytes)), result<void>>;
 };
 
 // Pass a named span to support sinks that advance their cursor by reference.
-template<byte_output_sink S> void write_bytes(S &sink, std::span<std::byte const> bytes) { sink.write(bytes); }
+template<byte_output_sink S> auto write_bytes(S &sink, std::span<std::byte const> bytes) -> result<void>
+{
+  if constexpr (std::same_as<decltype(sink.write(bytes)), void>) {
+    sink.write(bytes);
+    return result<void>::success();
+  } else {
+    return sink.write(bytes);
+  }
+}
 
 /**
  * Non-owning adapter for a std::ostream, which must outlive the adapter.
@@ -47,10 +55,10 @@ public:
   /**
    * Writes bytes in bounded chunks and checks the stream after each chunk.
    *
-   * @throws dacoexec::exception (errc::io_error) If the stream reports failure.
+   * @returns errc::io_error if the stream reports failure.
    * Stream exceptions propagate. An accepted prefix is not rolled back.
    */
-  auto write(std::span<std::byte const> bytes) -> void
+  auto write(std::span<std::byte const> bytes) -> result<void>
   {
     constexpr std::size_t buffer_size = 4096;
     std::array<char, buffer_size> buffer{};
@@ -61,9 +69,10 @@ public:
         return static_cast<char>(std::to_integer<unsigned char>(byte));
       });
       stream_.get().write(buffer.data(), static_cast<std::streamsize>(count));
-      if (!stream_.get()) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Output stream write failed"); }
+      if (!stream_.get()) { return result<void>::fail({ errc::io_error, field::output }); }
       bytes = bytes.subspan(count);
     }
+    return result<void>::success();
   }
 
 private:

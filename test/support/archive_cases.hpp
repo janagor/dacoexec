@@ -3,10 +3,10 @@
 #define DACOEXEC_TEST_ARCHIVE_CASES_HPP
 #include "../../src/decoder_driver.hpp"
 #include "../../src/decoder_storage.hpp"
+#include "sink.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/facade_sink.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <iterator>
@@ -35,8 +35,7 @@ auto read_archive_with_scratch(Archive &wire,
   auto const reset = decoder.reset(limits, scratch);
   if (auto const *error = reset.error_if()) { return outcome::fail(*error); }
   client::range_reader pages(wire);
-  auto const status =
-    detail::with_byte_sink(sink, [&](auto &target) -> auto { return client::drive(decoder, pages, target); });
+  auto const status = with_byte_sink(sink, [&](auto &target) -> auto { return client::drive(decoder, pages, target); });
   if (auto const *error = status.error_if()) { return outcome::fail(*error); }
   auto const progress = decoder.progress();
   if (!progress.complete_) { throw std::logic_error("Unexpected cancellation"); }

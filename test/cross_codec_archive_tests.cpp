@@ -1,5 +1,4 @@
 #include "archive_contract.hpp"
-#include "error_test_utils.hpp"
 #include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
@@ -7,7 +6,6 @@
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/adaptive_huffman_decoder.hpp>
@@ -18,7 +16,7 @@
 #include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/context_range_decoder.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/fse.hpp>
 #include <dacoexec/fse_decoder.hpp>
 #include <dacoexec/huffman.hpp>
@@ -256,7 +254,6 @@ TEST_CASE("Legacy archives preserve complete wire bytes and rejection codes", "[
 TEST_CASE("Native readers reject every foreign magic before publishing bytes", "[codec][archive][matrix]")
 {
   using dacoexec::test::for_each_codec;
-  using dacoexec::test::error_is;
   using sink = dacoexec::test::archive::span_sink;
 
   struct sample
@@ -303,15 +300,9 @@ TEST_CASE("Native readers reject every foreign magic before publishing bytes", "
           }
           expected.insert(expected.end(), plain.begin(), plain.end());
         } else {
-          if constexpr (requires { decode(wire, output, {}).error_if(); }) {
-            auto const status = decode(wire, output, {});
-            REQUIRE(status.error_if());
-            CHECK(status.error_if()->code_ == dacoexec::errc::invalid_archive);
-          } else {
-            CHECK_THROWS_MATCHES(static_cast<void>(decode(wire, output, {})),
-              dacoexec::exception,
-              error_is(dacoexec::errc::invalid_archive));
-          }
+          auto const status = decode(wire, output, {});
+          REQUIRE(status.error_if());
+          CHECK(status.error_if()->code_ == dacoexec::errc::invalid_archive);
           CHECK(output.data_.empty());
         }
       }

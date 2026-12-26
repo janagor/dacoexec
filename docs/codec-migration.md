@@ -498,24 +498,17 @@ mixed member and free range endpoints.
 | `integer_round_trip` | 2330100767 | 2015264 | 258 |
 | `integer_decoder` | 1922235026 | 190048629 | 269 |
 
-## Remaining work
+## Host error handling
 
-The codec and utility operations now return diagnostics directly. Remove
-the remaining host-side uses of `dacoexec::exception` with its declaration.
-Keep the error category and standard error-code formatting. This search
-finds two library headers, two CLI files and seven test files. There are
-no direct references in benchmarks or fuzz sources.
+All codec and utility failures use returned diagnostics. The CLI formats
+them at the boundary with the category and message from
+`<dacoexec/error.hpp>`. The same header supports `std::error_code` conversion
+from `errc` or `failure`. The latter retains its field and location only in
+the original diagnostic.
 
-```sh
-rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src test fuzz_test benchmarks
-```
-
-* `error.hpp` declares the type. The stream adapter in
-  `detail/io/output_sink.hpp` raises it when an output stream reports a
-  write failure. Preserve host error reporting in the six ordered senders.
-* The CLI reports file, temporary output and option errors at its host
-  boundary. Keep temporary-file cleanup and failure exit codes covered.
-* Update the category, installed, stream, CLI and execution tests, the
-  temporary-file memory probe and the obsolete exception branch in the
-  cross-archive test. Check the remaining exception matchers for unused
-  code and keep the host exception cases.
+The CLI stages data in an exclusive temporary file and publishes after
+processing, flush and close succeed. A short write fails the operation.
+Native hosts still handle file, allocation and callback exceptions. Ordered
+senders distinguish a stream reporting a failed write from an exception
+raised by a stream or another user callback. See the [completion
+contract](execution-lifetimes.md).

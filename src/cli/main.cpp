@@ -30,6 +30,7 @@
 #include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm3/input_frame.hpp>
 #include <dacoexec/detail/rle/encode.hpp>
+#include <dacoexec/detail/snappy/frame_format.hpp>
 #include <dacoexec/detail/snappy/output_stream.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
@@ -67,6 +68,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -138,7 +140,7 @@ private:
       if (!stream_->eof()) {
         stream_->read(buffer_.data(), static_cast<std::streamsize>(buffer_.size()));
         if (stream_->bad() || (stream_->fail() && !stream_->eof())) {
-          throw ::dacoexec::exception(::dacoexec::errc::io_error, "Input read failed");
+          throw std::ios_base::failure("Input read failed");
         }
         size_ = static_cast<std::size_t>(stream_->gcount());
       }
@@ -184,109 +186,90 @@ auto ans_coder(std::string_view algorithm) -> std::optional<dacoexec::ans::entro
 auto compress_file(process_options const &options, file_bytes &source, dacoexec::cli::temporary_output &output)
   -> dacoexec::result<void>
 {
+  dacoexec::client::encode_reader reader(source);
   if (auto const selected = ans_coder(options.algorithm_)) {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::ans::encode(
       reader, output, { .block_size_ = options.block_size_, .coder_ = *selected, .table_log_ = options.table_log_ }));
   } else if (options.algorithm_ == "rle") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::rle::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz77") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::lz77::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzss") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::lzss::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "adaptive-huffman") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::adaptive_huffman::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz78") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::lz78::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzw") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::lzw::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "bwt-rle") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::bwt_rle::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "ppm") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::ppm::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "range1") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::context_range::encode(reader,
       output,
       { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range1 }));
   } else if (options.algorithm_ == "range2") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::context_range::encode(reader,
       output,
       { .block_size_ = options.block_size_, .coder_ = dacoexec::context_range::entropy_coder::range2 }));
   } else if (options.algorithm_ == "ppm-c") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::ppm3::encode(
       reader, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_c }));
   } else if (options.algorithm_ == "ppm-d") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::ppm3::encode(
       reader, output, { .block_size_ = options.block_size_, .coder_ = dacoexec::ppm3::entropy_coder::ppm_d }));
   } else if (options.algorithm_ == "fse") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::fse::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz4") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::lz4::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "snappy") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::snappy::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "bzip2") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(dacoexec::bzip2::encode(reader, output, { .level_ = options.level_ }));
   } else if (options.algorithm_ == "gzip") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::gzip::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "zlib") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::zlib::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "deflate") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::deflate::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "arithmetic") {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::arithmetic::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else {
-    dacoexec::client::encode_reader reader(source);
     return dacoexec::client::require_complete(
       dacoexec::huffman::encode(reader, output, { .block_size_ = options.block_size_ }));
   }
-  return dacoexec::result<void>::success();
 }
 
-auto validate_destination(fs::path const &input_path, fs::path const &output_path, bool force) -> void
+auto report(dacoexec::failure const &error, std::string_view context = {}) -> int
 {
-  if (!fs::exists(output_path)) { return; }
-  if (fs::equivalent(input_path, output_path)) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Input and output refer to the same file");
-  }
-  if (!force) {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Output exists; use --force to replace it");
-  }
+  auto const code = dacoexec::make_error_code(error);
+  std::cerr << "dacoexec [" << code.category().name() << ':' << code.value() << "]: ";
+  if (!context.empty()) { std::cerr << context << ": "; }
+  std::cerr << code.message();
+  if (error.has_offset_) { std::cerr << " at bit " << error.bit_offset_; }
+  std::cerr << '\n';
+  return 1;
 }
+
+auto invalid_argument(std::string_view context) -> int
+{ return report({ dacoexec::errc::invalid_argument, dacoexec::field::limits }, context); }
 
 auto read_magic(file_bytes &source) -> auto
 {
@@ -387,25 +370,45 @@ auto decompress_file(process_options const &options, file_bytes &source, dacoexe
   return decode_native(source, output, limit);
 }
 
-auto process(process_options const &options) -> dacoexec::result<void>
+auto configure_block_size(std::string_view algorithm, bool supplied, std::size_t &block_size) -> std::string_view
+{
+  if (algorithm == "snappy") {
+    if (!supplied) { block_size = dacoexec::snappy::encode_options{}.block_size_; }
+    if (block_size == 0 || block_size > dacoexec::detail::snappy::chunk_limit) { return "Invalid Snappy chunk size"; }
+  }
+  if (algorithm == "lz4") {
+    if (!supplied) { block_size = dacoexec::lz4::encode_options{}.block_size_; }
+    if (!dacoexec::detail::lz4::checked_id(block_size).has_value()) { return "Invalid LZ4 frame block maximum"; }
+  }
+  if (algorithm == "deflate" || algorithm == "zlib" || algorithm == "gzip") {
+    if (!supplied) { block_size = dacoexec::deflate::encode_options{}.block_size_; }
+    if (block_size > dacoexec::detail::deflate::max_block_size) { return "DEFLATE block size must be in [1, 65535]"; }
+  }
+  return {};
+}
+
+auto process(process_options const &options) -> int
 {
   auto const input_path = fs::absolute(options.input_name_);
   auto const output_path = fs::absolute(options.output_name_);
-  validate_destination(input_path, output_path, options.force_);
+  if (fs::exists(output_path)) {
+    if (fs::equivalent(input_path, output_path)) { return invalid_argument("Input and output refer to the same file"); }
+    if (!options.force_) { return invalid_argument("Output exists; use --force to replace it"); }
+  }
   std::ifstream input(input_path, std::ios::binary);
-  if (!input) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot open input file"); }
+  if (!input) { return report({ dacoexec::errc::io_error, dacoexec::field::input }, "Cannot open input file"); }
   // badbit distinguishes underlying read failures from ordinary EOF.
   input.exceptions(std::ios::badbit);
   dacoexec::cli::temporary_output output(output_path);
   file_bytes source(input);
   auto const status =
     options.compress_ ? compress_file(options, source, output) : decompress_file(options, source, output);
-  if (!status.has_value()) { return status; }
-  if (input.bad()) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Input read failed"); }
-  output.close();
+  if (auto const *error = status.error_if()) { return report(*error); }
+  if (input.bad()) { return report({ dacoexec::errc::io_error, dacoexec::field::input }, "Input read failed"); }
   input.close();
-  output.publish(output_path, options.force_);
-  return dacoexec::result<void>::success();
+  auto const publication = output.publish(output_path, options.force_);
+  if (auto const *error = publication.error_if()) { return report(*error); }
+  return 0;
 }
 }// namespace
 
@@ -487,33 +490,17 @@ try {
   decompress->add_flag("--force", force);
   CLI11_PARSE(app, argc, argv);
   if (level_option->count() != 0 && algorithm != "bzip2") {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--level requires --algorithm bzip2");
+    return invalid_argument("--level requires --algorithm bzip2");
   }
   if (block_size_option->count() != 0 && algorithm == "bzip2") {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "bzip2 uses --level instead of --block-size");
+    return invalid_argument("bzip2 uses --level instead of --block-size");
   }
   if (table_log_option->count() != 0 && algorithm != "tans") {
-    throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "--table-log requires --algorithm tans");
+    return invalid_argument("--table-log requires --algorithm tans");
   }
-  if (algorithm == "snappy") {
-    if (block_size_option->count() == 0) { block_size = dacoexec::snappy::encode_options{}.block_size_; }
-    if (block_size == 0 || block_size > dacoexec::detail::snappy::chunk_limit) {
-      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid Snappy chunk size");
-    }
-  }
-  if (algorithm == "lz4") {
-    if (block_size_option->count() == 0) { block_size = dacoexec::lz4::encode_options{}.block_size_; }
-    if (!dacoexec::detail::lz4::checked_id(block_size).has_value()) {
-      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "Invalid LZ4 frame block maximum");
-    }
-  }
-  if (algorithm == "deflate" || algorithm == "zlib" || algorithm == "gzip") {
-    if (block_size_option->count() == 0) { block_size = dacoexec::deflate::encode_options{}.block_size_; }
-    if (block_size > dacoexec::detail::deflate::max_block_size) {
-      throw ::dacoexec::exception(::dacoexec::errc::invalid_argument, "DEFLATE block size must be in [1, 65535]");
-    }
-  }
-  auto const status = process({ .input_name_ = input,
+  auto const reason = configure_block_size(algorithm, block_size_option->count() != 0, block_size);
+  if (!reason.empty()) { return invalid_argument(reason); }
+  return process({ .input_name_ = input,
     .output_name_ = output,
     .force_ = force,
     .compress_ = compress->parsed(),
@@ -523,18 +510,8 @@ try {
     .level_ = level,
     .output_limit_ = output_limit,
     .table_log_ = table_log });
-  if (auto const *error = status.error_if()) {
-    auto const code = dacoexec::make_error_code(*error);
-    std::cerr << "dacoexec [" << code.category().name() << ':' << code.value() << "]: " << code.message();
-    if (error->has_offset_) { std::cerr << " at bit " << error->bit_offset_; }
-    std::cerr << '\n';
-    return 1;
-  }
-  return 0;
-} catch (dacoexec::exception const &error) {
-  std::cerr << "dacoexec [" << error.code().category().name() << ':' << error.code().value() << "]: " << error.what()
-            << '\n';
-  return 1;
+} catch (std::ios_base::failure const &error) {
+  return report({ dacoexec::errc::io_error, dacoexec::field::session }, error.what());
 } catch (std::exception const &error) {
   std::cerr << "dacoexec: " << error.what() << '\n';
   return 1;

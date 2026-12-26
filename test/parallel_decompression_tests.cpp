@@ -1,13 +1,15 @@
-#include "error_test_utils.hpp"
 #include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/execution.hpp>
 #include <dacoexec/result.hpp>
 #include <exception>
 #include <exec/static_thread_pool.hpp>
 #include <optional>
+#include <ostream>
 #include <stdexec/execution.hpp>
 #include <type_traits>
 
@@ -126,14 +128,7 @@ template<codec_family family> auto check_failures() -> void
   bytes const input(frame_size * 5, std::byte{ 'A' });
   auto const archive = codec<family>::compress(input);
   observed_sink output;
-  auto expect_error = [&](auto source,
-                        dacoexec::errc error,
-                        std::size_t capacity = 2,
-                        std::uint64_t output_limit = std::numeric_limits<std::uint64_t>::max(),
-                        std::size_t limit = frame_size) -> void {
-    output.bytes_.clear();
-    auto sender = codec<family>::decode(pool.get_scheduler(), std::move(source), output, capacity, output_limit, limit);
-
+  auto rejection = [](auto sender) -> dacoexec::failure {
     std::optional<dacoexec::failure> seen;
     auto handle = [&seen](auto const &reason) -> std::conditional_t<family == codec_family::huffman,
                                                 dacoexec::huffman::stream_statistics,
@@ -147,9 +142,23 @@ template<codec_family family> auto check_failures() -> void
       }
       return {};
     };
-    REQUIRE(stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle)).has_value());
+    auto const completion = stdexec::sync_wait(stdexec::upon_error(std::move(sender), handle));
+    REQUIRE(completion.has_value());
     REQUIRE(seen);
-    CHECK(seen->code_ == error);
+    return *seen;
+  };
+  std::ostream broken(nullptr);
+  auto const failed = rejection(codec<family>::decode(pool.get_scheduler(), archive, broken, 2));
+  CHECK(failed == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
+  auto expect_error = [&](auto source,
+                        dacoexec::errc error,
+                        std::size_t capacity = 2,
+                        std::uint64_t output_limit = std::numeric_limits<std::uint64_t>::max(),
+                        std::size_t limit = frame_size) -> void {
+    output.bytes_.clear();
+    auto const diagnostic =
+      rejection(codec<family>::decode(pool.get_scheduler(), std::move(source), output, capacity, output_limit, limit));
+    CHECK(diagnostic.code_ == error);
   };
   expect_error(archive, dacoexec::errc::invalid_argument, 0);
   CHECK(output.bytes_.empty());

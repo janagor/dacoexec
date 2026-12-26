@@ -2,10 +2,10 @@
 #define DACOEXEC_TEST_LZ_CASES_HPP
 #include "../../src/decoder_driver.hpp"
 #include "archive_schedules.hpp"
+#include "sink.hpp"
 #include "stream_cases.hpp"
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/detail/facade_sink.hpp>
 #include <dacoexec/result.hpp>
 #include <iterator>
 #include <limits>
@@ -24,7 +24,7 @@ auto read_lz(auto &&wire, auto &&sink, typename Decoder::limits_type limits = {}
   auto const status = decoder.reset(limits, workspace);
   if (!status.has_value()) { return result<stream_counts>::fail(*status.error_if()); }
   client::range_reader pages(wire);
-  auto const step = detail::with_byte_sink(std::forward<decltype(sink)>(sink),
+  auto const step = with_byte_sink(std::forward<decltype(sink)>(sink),
     [&](auto &target) -> result<step_status> { return client::drive(decoder, pages, target); });
   if (auto const *error = step.error_if()) { return result<stream_counts>::fail(*error); }
   auto const progress = decoder.progress();

@@ -63,7 +63,7 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
 | `<dacoexec/views.hpp>` | Byte normalization, checked blocks, bit unpacking, move-to-front and ZigZag adaptors |
 | `<dacoexec/bit.hpp>` | MSB-first bit reader over a byte span. The writer targets a mutable byte span or host output iterator. |
-| `<dacoexec/error.hpp>` | Error category, standard error codes and host exceptions |
+| `<dacoexec/error.hpp>` | Error category and standard error-code conversion for host reporting |
 | `<dacoexec/execution.hpp>` | Optional parallel compression and decompression with stdexec |
 
 Everything under `dacoexec/detail/` is unsupported implementation, including
@@ -76,7 +76,7 @@ and low-level namespaces have been removed; there are no compatibility wrappers.
 ## Codecs
 
 See the [native operation inventory](docs/codec-migration.md) for checked
-operations and the remaining throwing interfaces.
+operations and [host error handling](docs/codec-migration.md#host-error-handling).
 
 For ANS use [DAN1](docs/dan1.md). Every frame selects its own coder and
 starts with fresh model state. The writer estimates probabilities automatically.
@@ -175,8 +175,8 @@ unchanged. Parallel codecs report `dacoexec::failure`, host exceptions use
 
 For checked operations, call `error_if()` and inspect the diagnostic's
 `code_` and `field_`. Read `bit_offset_` when `has_offset_` is true.
-The [remaining exceptions](docs/codec-migration.md#remaining-work)
-come from host file, stream and CLI adapters. Check the category before
+Include `<dacoexec/error.hpp>` and use `dacoexec::make_error_code(*error)`
+to format a diagnostic at the host boundary. Check the category before
 switching on the numeric value of a system error.
 
 The header-only category has one identity across translation units within a

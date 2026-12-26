@@ -1,10 +1,10 @@
 #include "../src/cli/temporary_output.hpp"
-#include "error_test_utils.hpp"
 #include "support/host_io.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/rle.hpp>
 
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 
 #include <array>
 #include <cstddef>
@@ -80,10 +80,10 @@ TEST_CASE("CLI publication preserves a destination created during processing", "
     dacoexec::cli::temporary_output output(destination);
     temporary_path = output.path();
     std::array const bytes{ std::byte{ 'n' }, std::byte{ 'e' }, std::byte{ 'w' } };
-    output.write(bytes);
+    REQUIRE(output.write(bytes).has_value());
     // Deterministically interleave another writer after the existence check.
     write_file(destination, original);
-    REQUIRE_THROWS_AS(output.publish(destination, false), fs::filesystem_error);
+    REQUIRE_THROWS_AS(static_cast<void>(output.publish(destination, false)), fs::filesystem_error);
     REQUIRE(read_file(destination) == original);
   }
   REQUIRE_FALSE(fs::exists(temporary_path));
@@ -99,16 +99,17 @@ TEST_CASE("CLI temporary output closes before publication and cleans up failures
   {
     dacoexec::cli::temporary_output output(destination);
     temporary_path = output.path();
-    output.write(bytes);
-    output.publish(destination, false);
+    REQUIRE(output.write(bytes).has_value());
+    REQUIRE(output.publish(destination, false).has_value());
     REQUIRE(read_file(destination) == "x");
-    REQUIRE_THROWS_MATCHES(
-      output.write(bytes), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_state));
+    auto const rejected = output.write(bytes);
+    REQUIRE(rejected.error_if());
+    CHECK(*rejected.error_if() == dacoexec::failure{ dacoexec::errc::invalid_state, dacoexec::field::output });
   }
   REQUIRE_FALSE(fs::exists(temporary_path));
   {
     dacoexec::cli::temporary_output output(destination);
-    output.write(bytes);
+    REQUIRE(output.write(bytes).has_value());
     temporary_path = output.path();
     // Model an exception that abandons processing before close/publication.
   }
@@ -116,10 +117,11 @@ TEST_CASE("CLI temporary output closes before publication and cleans up failures
   {
     dacoexec::cli::temporary_output output(destination);
     temporary_path = output.path();
-    output.close();
-    REQUIRE_THROWS_MATCHES(
-      output.write(bytes), dacoexec::exception, dacoexec::test::error_is(dacoexec::errc::invalid_state));
-    REQUIRE_NOTHROW(output.close());
+    REQUIRE(output.close().has_value());
+    auto const rejected = output.write(bytes);
+    REQUIRE(rejected.error_if());
+    CHECK(*rejected.error_if() == dacoexec::failure{ dacoexec::errc::invalid_state, dacoexec::field::output });
+    REQUIRE(output.close().has_value());
   }
   REQUIRE_FALSE(fs::exists(temporary_path));
   REQUIRE(read_file(destination) == "x");
@@ -137,8 +139,8 @@ TEST_CASE("CLI writes retain the exclusive handle after temporary-path replaceme
     REQUIRE(fs::remove(output.path()));
     fs::create_symlink(victim, output.path());
     std::array const bytes{ std::byte{ 'x' } };
-    output.write(bytes);
-    output.close();
+    REQUIRE(output.write(bytes).has_value());
+    REQUIRE(output.close().has_value());
     REQUIRE(read_file(victim) == "preserve me");
   }
   REQUIRE(read_file(victim) == "preserve me");
@@ -154,7 +156,7 @@ TEST_CASE("A closed CLI sink rejects native encoding before the first read", "[c
   {
     dacoexec::cli::temporary_output output(destination);
     temporary = output.path();
-    output.close();
+    REQUIRE(output.close().has_value());
     dacoexec::test::page_source source{};
     auto const result = dacoexec::rle::encode(source, output);
     REQUIRE(result.error_if());

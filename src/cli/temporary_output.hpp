@@ -2,11 +2,13 @@
 #define DACOEXEC_CLI_TEMPORARY_OUTPUT_HPP
 
 #include <dacoexec/encoder.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
+#include <dacoexec/result.hpp>
 
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
+#include <ios>
 #include <memory>
 #include <random>
 #include <span>
@@ -51,7 +53,7 @@ public:
 #endif
       if (file_ != nullptr) { return; }
     }
-    throw ::dacoexec::exception(::dacoexec::errc::io_error, "Cannot create temporary output file");
+    throw std::ios_base::failure("Cannot create temporary output file");
   }
 
   temporary_output(temporary_output const &) = delete;
@@ -68,38 +70,42 @@ public:
 
   auto operator()(std::span<std::byte const> bytes) -> write_result
   {
-    if (file_ == nullptr) { return { .failed_ = true }; }
+    if (file_ == nullptr || failed_) { return { .failed_ = true }; }
     if (bytes.empty()) { return {}; }
     auto const accepted = std::fwrite(bytes.data(), sizeof(std::byte), bytes.size(), file_.get());
-    return { .accepted_ = accepted, .failed_ = accepted != bytes.size() || std::ferror(file_.get()) != 0 };
+    failed_ = accepted != bytes.size() || std::ferror(file_.get()) != 0;
+    return { .accepted_ = accepted, .failed_ = failed_ };
   }
 
-  auto write(std::span<std::byte const> bytes) -> void
+  auto write(std::span<std::byte const> bytes) -> result<void>
   {
-    if (file_ == nullptr) {
-      throw ::dacoexec::exception(::dacoexec::errc::invalid_state, "Temporary output is closed");
-    }
-    if ((*this)(bytes).failed_) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Output file write failed"); }
+    if (file_ == nullptr) { return result<void>::fail({ errc::invalid_state, field::output }); }
+    if ((*this)(bytes).failed_) { return result<void>::fail({ errc::io_error, field::output }); }
+    return result<void>::success();
   }
 
-  auto close() -> void
+  // Keep write and close failures sticky. A second close must never make
+  // an incomplete temporary file eligible for publication.
+  [[nodiscard]] auto close() noexcept -> result<void>
   {
-    if (file_ == nullptr) { return; }
-    if (std::fflush(file_.get()) != 0) {
-      throw ::dacoexec::exception(::dacoexec::errc::io_error, "Output file flush failed");
+    if (file_ != nullptr) {
+      if (!failed_ && std::fflush(file_.get()) != 0) { failed_ = true; }
+      auto *file = file_.release();
+      // Ownership is released solely to check the final C close result.
+      // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+      if (std::fclose(file) != 0) { failed_ = true; }
     }
-    auto *file = file_.release();
-    // Ownership is released solely to check the final C close result.
-    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    if (std::fclose(file) != 0) { throw ::dacoexec::exception(::dacoexec::errc::io_error, "Output file close failed"); }
+    if (failed_) { return result<void>::fail({ errc::io_error, field::output }); }
+    return result<void>::success();
   }
 
   // Requires a trusted directory: publication uses the temporary pathname,
   // which must not be replaced by another process. Holding the write handle
   // does not provide identity guarantees for a later pathname operation.
-  auto publish(std::filesystem::path const &destination, bool force) -> void
+  [[nodiscard]] auto publish(std::filesystem::path const &destination, bool force) -> result<void>
   {
-    close();
+    auto const closed = close();
+    if (!closed.has_value()) { return closed; }
     if (!force) {
       // Exclusive publication also protects a destination created during encoding.
       std::filesystem::create_hard_link(path_, destination);
@@ -112,6 +118,7 @@ public:
       std::filesystem::rename(path_, destination);
 #endif
     }
+    return result<void>::success();
   }
 
   [[nodiscard]] auto path() const -> std::filesystem::path const & { return path_; }
@@ -119,6 +126,7 @@ public:
 private:
   std::filesystem::path path_;
   std::unique_ptr<std::FILE, file_closer> file_;
+  bool failed_ = false;
 };
 }// namespace dacoexec::cli
 #endif// DACOEXEC_CLI_TEMPORARY_OUTPUT_HPP

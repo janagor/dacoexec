@@ -1,5 +1,4 @@
 #include "cmake/strict/huffman_cases.hpp"
-#include "error_test_utils.hpp"
 #include "support/ans_frames.hpp"
 #include "support/archive_cases.hpp"
 #include "support/encode_cases.hpp"
@@ -1378,9 +1377,20 @@ template<bool use_ans> auto check_public_failures() -> void
   REQUIRE(output == scheduler_sink.bytes_);// No retry or subsequent frame output.
 
   std::ostream broken_stream(nullptr);
-  REQUIRE_THROWS_AS(
-    stdexec::sync_wait(public_parallel<use_ans>(pool.get_scheduler(), bytes(block_size), broken_stream)),
-    dacoexec::exception);
+  auto broken = public_parallel<use_ans>(pool.get_scheduler(), bytes(block_size), broken_stream);
+  std::optional<dacoexec::failure> seen;
+  auto handle = [&seen](auto const &reason)
+    -> std::conditional_t<use_ans, dacoexec::ans::stream_statistics, dacoexec::huffman::stream_statistics> {
+    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(reason)>, dacoexec::failure>) {
+      seen = reason;
+    } else {
+      std::rethrow_exception(reason);
+    }
+    return {};
+  };
+  auto const completion = stdexec::sync_wait(stdexec::upon_error(std::move(broken), handle));
+  REQUIRE(completion.has_value());
+  CHECK(seen == dacoexec::failure{ dacoexec::errc::io_error, dacoexec::field::output });
 }
 }// namespace
 

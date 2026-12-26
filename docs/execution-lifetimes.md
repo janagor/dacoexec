@@ -67,7 +67,10 @@ receiver environment to the batch operation, including its cancellation token.
 DHF1, DAC1 and DAN1 use one completion contract for both directions.
 Each source and worker result carries an optional codec diagnostic.
 A diagnostic reaches `set_error(failure)` with its original field and
-position. Host exceptions use `set_error(std::exception_ptr)`.
+position. When the stream adapter detects a failed write it reports
+`errc::io_error` and `field::output` through this same channel. A stream
+configured to throw, a user callback or an allocation can raise a host
+exception. These use `set_error(std::exception_ptr)`.
 Cancellation uses `set_stopped()`.
 
 Internal failure skips indices that have not begun processing and drains

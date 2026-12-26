@@ -74,8 +74,8 @@ struct checked_encode_source
   auto write(std::span<std::byte const> bytes) -> result<void>
   {
     auto const moved = advance_count(stats_.output_bytes_, bytes.size(), field::output);
-    if (moved.has_value() && !bytes.empty()) { sink_->write(bytes); }
-    return moved;
+    if (!moved.has_value() || bytes.empty()) { return moved; }
+    return io::write_bytes(*sink_, bytes);
   }
 
   void initialize()

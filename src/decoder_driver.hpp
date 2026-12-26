@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
+#include <dacoexec/detail/io/output_sink.hpp>
 #include <dacoexec/result.hpp>
 #include <ranges>
 #include <span>
@@ -31,8 +32,11 @@ auto drive(auto &decoder, auto &source, auto &sink) -> result<step_status>
       auto const progress = decoder.progress();
       bytes = bytes.subspan(progress.consumed_);
       if (progress.written_ != 0) {
-        auto part = std::span<std::byte const>(output).first(progress.written_);
-        sink.write(part);
+        auto const written = detail::io::write_bytes(sink, std::span(output).first(progress.written_));
+        if (auto const *error = written.error_if()) {
+          static_cast<void>(decoder.cancel());
+          return result<step_status>::fail(*error);
+        }
       }
       if (!step.has_value()) { return step; }
       status = *step.value_if();

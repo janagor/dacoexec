@@ -289,7 +289,7 @@ at all four widths. It keeps whole elements from up to 4096 input bytes
 and caps each typed predictor block at 1024 words. Its seeds are the
 wraparound example and bytes 0 through 71. `numeric_layout` consumes a
 one-byte width and up to 65535 bytes of arbitrary input. Only invalid
-widths and partial elements may throw `invalid_argument`. Its seeds use
+widths and partial elements may return `invalid_argument`. Its seeds use
 the [nine-element fixture](../test/fixtures/numeric/) with width 2,
 a one-byte truncation, width 3, and an empty block with width 0.
 
