@@ -90,3 +90,19 @@ also retains the entire result.
 
 [Independent fixtures and update traces](../test/fixtures/adaptive_huffman/README.md)
 exercise this exact profile.
+
+## Decoder migration inventory
+
+The `1a9b958` range and stream readers used a throwing native parser,
+compressed-body staging, an MSB bit reader and a vector of verified output.
+The [independent FGK trace and seven fixtures](../test/fixtures/adaptive_huffman/README.md)
+cover new and known symbols, padding and repeated introductions. Reject an
+incomplete path or literal, an exhausted NYT, a repeated literal, nonzero
+padding or any trailing whole byte. A CRC failure withholds the entire frame.
+
+Use the common incremental envelope and CRC driver with one caller-owned
+plaintext frame of 1 through 16 MiB. Keep a fixed 513-node tree, 256 symbol
+indexes, the NYT and current node, one unfinished literal and bit positions.
+No compressed-body allocation or history across frames is needed. A single
+packed byte requires at most eight path steps and eight updates. Each update
+can visit at most 257 nodes in the fixed tree.
