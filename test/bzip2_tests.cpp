@@ -21,6 +21,7 @@
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
 #include <dacoexec/detail/bzip2/output_bits.hpp>
+#include <dacoexec/detail/bzip2/output_block.hpp>
 #include <dacoexec/detail/bzip2/records.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
@@ -812,4 +813,25 @@ TEST_CASE("bzip2 MSB output spans pages and never retries a failed write", "[bzi
   auto const short_write = run(7251, true);
   REQUIRE(short_write.error_if());
   CHECK(short_write.error_if()->code_ == errc::io_error);
+}
+
+TEST_CASE("bzip2 block fields reproduce the unaligned singleton reference", "[bzip2]")
+{
+  using namespace dacoexec;
+  std::uint64_t written = 0;
+  bytes wire;
+  auto sink = [&](std::span<std::byte const> data) -> write_result {
+    wire.insert(wire.end(), data.begin(), data.end());
+    return { .accepted_ = data.size() };
+  };
+  impl::output_bits out(detail::codec::encode_output{ sink, 37, written });
+  out.write(0x425a6831, 32);
+  auto const empty = impl::write_block(out, {}, 0);
+  REQUIRE(empty.error_if());
+  CHECK(empty.error_if()->code_ == errc::invalid_argument);
+  REQUIRE(impl::write_block(out, bytes{ std::byte{ 'A' } }, 0x81b02d8bU).has_value());
+  out.write(0x177245385090ULL, 48);
+  out.write(0x81b02d8bU, 32);
+  REQUIRE(out.finish().has_value());
+  CHECK(wire == fixture("single"));
 }
