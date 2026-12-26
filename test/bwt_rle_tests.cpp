@@ -39,7 +39,8 @@ auto check_stages(std::span<std::byte const> plain) -> void
   bytes column(plain.size());
   auto const row = dacoexec::bwt::transform(plain, column);
   REQUIRE(row.value_if());
-  auto const ranks = dacoexec::mtf::encode(column);
+  bytes ranks(column.size());
+  REQUIRE(dacoexec::mtf::encode(column, ranks).has_value());
   payload::candidate candidate;
   auto const selected = candidate.build(plain);
   REQUIRE(selected.value_if());

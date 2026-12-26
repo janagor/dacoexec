@@ -32,10 +32,18 @@ inline auto mtf_checks() noexcept -> bool
          && ranks == std::array{ std::byte{ 2 }, std::byte{ 2 }, std::byte{ 1 }, std::byte{ 2 } };
 }
 
+inline auto mtf_forward_checks() noexcept -> bool
+{
+  std::array input{ std::byte{ 2 }, std::byte{ 2 }, std::byte{ 1 }, std::byte{ 2 } };
+  return mtf::encode(input, input).has_value()
+         && input == std::array{ std::byte{ 2 }, std::byte{}, std::byte{ 2 }, std::byte{ 1 } };
+}
+
 inline auto utility_checks() noexcept -> int
 {
   if (!bwt_checks()) { return 101; }
   if (!mtf_checks()) { return 103; }
+  if (!mtf_forward_checks()) { return 104; }
   return 0;
 }
 

@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <dacoexec/detail/mtf/block.hpp>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/mtf.hpp>
 #include <dacoexec/result.hpp>
@@ -14,6 +13,13 @@
 namespace {
 using std::byte;
 using bytes = std::vector<byte>;
+
+auto ranks_for(bytes const &input) -> bytes
+{
+  bytes output(input.size());
+  REQUIRE(dacoexec::mtf::encode(input, output).has_value());
+  return output;
+}
 
 auto unrank(bytes const &ranks) -> bytes
 {
@@ -49,12 +55,12 @@ TEST_CASE("MTF maintains the same permutation as a linked list after each select
 
 TEST_CASE("MTF resets to ascending byte order for each block", "[mtf]")
 {
-  CHECK(dacoexec::mtf::encode({}).empty());
+  CHECK(ranks_for({}).empty());
   CHECK(unrank({}).empty());
   bytes const input{ byte{ 2 }, byte{ 2 }, byte{ 1 }, byte{ 2 } };
   bytes const ranks{ byte{ 2 }, byte{ 0 }, byte{ 2 }, byte{ 1 } };
-  CHECK(dacoexec::mtf::encode(input) == ranks);
-  CHECK(dacoexec::mtf::encode(input) == ranks);
+  CHECK(ranks_for(input) == ranks);
+  CHECK(ranks_for(input) == ranks);
   CHECK(unrank(ranks) == input);
   CHECK(unrank(ranks) == input);
 }
@@ -63,17 +69,17 @@ TEST_CASE("MTF handles every rank and repeated selections at both ends", "[mtf]"
 {
   bytes alphabet;
   for (std::size_t i = 0; i < alphabet_size; ++i) { alphabet.push_back(static_cast<byte>(i)); }
-  CHECK(dacoexec::mtf::encode(alphabet) == alphabet);
+  CHECK(ranks_for(alphabet) == alphabet);
   CHECK(unrank(alphabet) == alphabet);
 
   bytes const repeated(alphabet_size, last_rank);
   bytes front(alphabet_size, byte{ 0 });
   front.front() = last_rank;
-  CHECK(dacoexec::mtf::encode(repeated) == front);
+  CHECK(ranks_for(repeated) == front);
   CHECK(unrank(front) == repeated);
 
   std::ranges::reverse(alphabet);
-  CHECK(dacoexec::mtf::encode(alphabet) == repeated);
+  CHECK(ranks_for(alphabet) == repeated);
   CHECK(unrank(repeated) == alphabet);
 }
 
@@ -91,14 +97,13 @@ TEST_CASE("MTF preflights output and permits decoding in place", "[mtf]")
 
 TEST_CASE("MTF forward writes only the checked destination prefix", "[mtf]")
 {
-  namespace impl = dacoexec::detail::mtf;
   bytes input;
   for (std::size_t i = 0; i < alphabet_size; ++i) { input.push_back(static_cast<byte>(i)); }
   std::ranges::reverse(input);
-  auto const expected = dacoexec::mtf::encode(input);
-  auto const short_buffer = impl::map_block<&impl::list::encode>(input, std::span(input).subspan(1));
+  bytes const expected(alphabet_size, last_rank);
+  auto const short_buffer = dacoexec::mtf::encode(input, std::span(input).subspan(1));
   REQUIRE(short_buffer.error_if());
   CHECK(*short_buffer.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
-  REQUIRE(impl::map_block<&impl::list::encode>(input, input).has_value());
+  REQUIRE(dacoexec::mtf::encode(input, input).has_value());
   CHECK(input == expected);
 }

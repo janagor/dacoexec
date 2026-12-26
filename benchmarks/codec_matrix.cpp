@@ -231,7 +231,9 @@ void transform(benchmark::State &state, view plain, bool bwt, bool inverse)
         rows.at(i) = *row.value_if();
         encoded.write(column);
       } else {
-        encoded.write(dacoexec::mtf::encode(block));
+        std::vector<std::byte> output(block.size());
+        if (!dacoexec::mtf::encode(block, output).has_value()) { throw std::logic_error("Invalid symbol count"); }
+        encoded.write(output);
       }
     }
   };

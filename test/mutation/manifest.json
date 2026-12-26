@@ -451,5 +451,12 @@
     "pattern": "output.size\\(\\) < input.size\\(\\)",
     "replacement": "output.size() <= input.size()",
     "assertion": 103
+  },
+  {
+    "name": "MTF symbol to rank",
+    "header": "mtf.hpp",
+    "pattern": "&detail::mtf::list::encode",
+    "replacement": "&detail::mtf::list::decode",
+    "assertion": 104
   }
 ]

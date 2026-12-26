@@ -85,7 +85,9 @@ TEST_CASE("Byte normalization and MTF accept explicitly convertible proxy refere
   auto source = std::ranges::subrange(proxy_iterator{}, std::default_sentinel);
   bytes const expected{ std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 } };
   CHECK(collect(source | dv::bytes()) == expected);
-  CHECK(collect(source | dv::encode::mtf()) == dacoexec::mtf::encode(expected));
+  bytes ranks(expected.size());
+  REQUIRE(dacoexec::mtf::encode(expected, ranks).has_value());
+  CHECK(collect(source | dv::encode::mtf()) == ranks);
   bytes symbols(expected.size());
   REQUIRE(dacoexec::mtf::decode(expected, symbols).has_value());
   CHECK(collect(source | dv::decode::mtf()) == symbols);
@@ -140,7 +142,9 @@ TEST_CASE("MTF advances its permutation exactly once per demanded symbol", "[tra
   CHECK(collect(owner) == bytes{ std::byte{ 0 }, std::byte{ 2 }, std::byte{ 1 } });
   CHECK(reads == input.size());
   auto const normalized = collect(input | dv::bytes());
-  CHECK(collect(dv::encode::mtf()(input)) == dacoexec::mtf::encode(normalized));
+  bytes ranks(normalized.size());
+  REQUIRE(dacoexec::mtf::encode(normalized, ranks).has_value());
+  CHECK(collect(dv::encode::mtf()(input)) == ranks);
   CHECK(collect(input | dv::encode::mtf() | dv::decode::mtf()) == normalized);
   CHECK(collect(bytes{} | dv::decode::mtf()).empty());
 }
