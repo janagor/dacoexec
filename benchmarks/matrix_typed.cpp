@@ -239,15 +239,29 @@ void add_words(std::string const &name)
   predict(
     "difference",
     [](auto data) -> words { return numeric::differences(data); },
-    [](auto data) -> words { return numeric::inverse_differences(data); });
+    [](auto data) -> words {
+      words out(data.size());
+      if (!numeric::inverse_differences(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
+      return out;
+    });
   predict(
     "second",
     [](auto data) -> words { return numeric::second_differences(data); },
-    [](auto data) -> words { return numeric::inverse_second_differences(data); });
+    [](auto data) -> words {
+      words out(data.size());
+      if (!numeric::inverse_second_differences(data, out).has_value()) {
+        throw std::logic_error("Invalid numeric size");
+      }
+      return out;
+    });
   predict(
     "xor",
     [](auto data) -> words { return numeric::xor_previous(data); },
-    [](auto data) -> words { return numeric::inverse_xor_previous(data); });
+    [](auto data) -> words {
+      words out(data.size());
+      if (!numeric::inverse_xor_previous(data, out).has_value()) { throw std::logic_error("Invalid numeric size"); }
+      return out;
+    });
   auto const shuffle = [name](std::string const &label, auto encode, auto decode) -> void {
     add("numeric/" + label + "/" + name, [=](benchmark::State &state, bool inverse) -> void {
       owned(
@@ -255,7 +269,11 @@ void add_words(std::string const &name)
         inverse,
         serialize(integers(name)),
         [=](view data) -> bytes { return encode(data, sizeof(std::uint64_t)); },
-        [=](view data) -> bytes { return decode(data, sizeof(std::uint64_t)); },
+        [=](view data) -> bytes {
+          bytes out(data.size());
+          if (!decode(data, sizeof(std::uint64_t), out).has_value()) { throw std::logic_error("Invalid plane size"); }
+          return out;
+        },
         true);
     });
   };

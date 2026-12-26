@@ -17,12 +17,15 @@ template<class Word> auto check_words(std::span<std::byte const> input) -> void
   auto bytes = std::as_writable_bytes(std::span(words));
   std::ranges::copy(input.first(bytes.size()), bytes.begin());
   auto const values = std::span(words);
+  std::vector<Word> restored(words.size());
   auto const first = numeric::differences(values);
-  if (numeric::inverse_differences(std::span(first)) != words) { std::abort(); }
+  if (!numeric::inverse_differences(std::span(first), restored).has_value() || restored != words) { std::abort(); }
   auto const second = numeric::second_differences(values);
-  if (numeric::inverse_second_differences(std::span(second)) != words) { std::abort(); }
+  if (!numeric::inverse_second_differences(std::span(second), restored).has_value() || restored != words) {
+    std::abort();
+  }
   auto const residuals = numeric::xor_previous(values);
-  if (numeric::inverse_xor_previous(std::span(residuals)) != words) { std::abort(); }
+  if (!numeric::inverse_xor_previous(std::span(residuals), restored).has_value() || restored != words) { std::abort(); }
 }
 }// namespace
 
@@ -36,10 +39,15 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   check_words<std::uint64_t>(input);
   for (std::size_t width = 1; width <= sizeof(std::uint64_t); width *= 2) {
     auto const block = input.first(input.size() - (input.size() % width));
+    std::vector<std::byte> output(block.size());
     auto const bytes = numeric::byte_shuffle(block, width);
-    if (!std::ranges::equal(block, numeric::byte_unshuffle(bytes, width))) { std::abort(); }
+    if (!numeric::byte_unshuffle(bytes, width, output).has_value() || !std::ranges::equal(block, output)) {
+      std::abort();
+    }
     auto const bits = numeric::bit_shuffle(block, width);
-    if (!std::ranges::equal(block, numeric::bit_unshuffle(bits, width))) { std::abort(); }
+    if (!numeric::bit_unshuffle(bits, width, output).has_value() || !std::ranges::equal(block, output)) {
+      std::abort();
+    }
   }
   return 0;
 }

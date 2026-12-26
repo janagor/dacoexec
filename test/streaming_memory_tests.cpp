@@ -629,6 +629,19 @@ auto check_numeric_memory() -> void
   std::array<std::uint64_t, count> const input{};
   auto const words = std::span(input);
   auto const bytes = std::as_bytes(words);
+  std::array<std::uint64_t, count> output{};
+  auto buffer = std::as_writable_bytes(std::span(output));
+  {
+    peak_allocations const reader;
+    if (!numeric::inverse_differences(words, output).has_value()
+        || !numeric::inverse_second_differences(words, output).has_value()
+        || !numeric::inverse_xor_previous(words, output).has_value()
+        || !numeric::byte_unshuffle(bytes, sizeof(std::uint64_t), buffer).has_value()
+        || !numeric::bit_unshuffle(bytes, sizeof(std::uint64_t), buffer).has_value() || output != input
+        || reader.attempts() != 0) {
+      throw std::logic_error("Numeric reconstruction allocated or failed");
+    }
+  }
   auto const check = [&bytes](auto transform) -> void {
     // Account for implementation-specific vector metadata (e.g. checked iterators).
     constexpr std::size_t overhead = 256;
@@ -646,13 +659,9 @@ auto check_numeric_memory() -> void
     if (!storage.released()) { throw std::logic_error("Numeric transform retained storage"); }
   };
   check([&]() -> std::vector<std::uint64_t> { return numeric::differences(words); });
-  check([&]() -> std::vector<std::uint64_t> { return numeric::inverse_differences(words); });
   check([&]() -> std::vector<std::uint64_t> { return numeric::second_differences(words); });
-  check([&]() -> std::vector<std::uint64_t> { return numeric::inverse_second_differences(words); });
   check([&]() -> std::vector<std::uint64_t> { return numeric::xor_previous(words); });
-  check([&]() -> std::vector<std::uint64_t> { return numeric::inverse_xor_previous(words); });
-  for (auto transform :
-    { numeric::byte_shuffle, numeric::byte_unshuffle, numeric::bit_shuffle, numeric::bit_unshuffle }) {
+  for (auto transform : { numeric::byte_shuffle, numeric::bit_shuffle }) {
     check([&]() -> std::vector<std::byte> { return transform(bytes, sizeof(std::uint64_t)); });
   }
 }

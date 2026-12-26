@@ -39,21 +39,35 @@ template<class Word> auto check_predictors() -> void
     second.resize(count);
     exclusive_or.resize(count);
     CHECK(numeric::differences(std::span(input)) == first);
-    CHECK(numeric::inverse_differences(std::span(first)) == input);
+    {
+      auto actual = input;
+      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      REQUIRE(numeric::inverse_differences(std::span(first), actual).has_value());
+      CHECK(actual == input);
+    }
     CHECK(numeric::second_differences(std::span(input)) == second);
-    CHECK(numeric::inverse_second_differences(std::span(second)) == input);
+    {
+      auto actual = input;
+      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      REQUIRE(numeric::inverse_second_differences(std::span(second), actual).has_value());
+      CHECK(actual == input);
+    }
     CHECK(numeric::xor_previous(std::span(input)) == exclusive_or);
-    CHECK(numeric::inverse_xor_previous(std::span(exclusive_or)) == input);
-    namespace impl = dacoexec::detail::numeric;
+    {
+      auto actual = input;
+      std::ranges::fill(actual, typename decltype(actual)::value_type{});
+      REQUIRE(numeric::inverse_xor_previous(std::span(exclusive_or), actual).has_value());
+      CHECK(actual == input);
+    }
     auto restored = second;
-    REQUIRE(impl::restore<impl::predictor::second>(std::span(restored), restored).has_value());
+    REQUIRE(numeric::inverse_second_differences(std::span(restored), restored).has_value());
     CHECK(restored == input);
-    REQUIRE(impl::restore<impl::predictor::first>(std::span(first), restored).has_value());
+    REQUIRE(numeric::inverse_differences(std::span(first), restored).has_value());
     CHECK(restored == input);
-    REQUIRE(impl::restore<impl::predictor::exclusive_or>(std::span(exclusive_or), restored).has_value());
+    REQUIRE(numeric::inverse_xor_previous(std::span(exclusive_or), restored).has_value());
     CHECK(restored == input);
     if (count != 0) {
-      auto const small = impl::restore<impl::predictor::first>(std::span(first), std::span(restored).subspan(1));
+      auto const small = numeric::inverse_differences(std::span(first), std::span(restored).subspan(1));
       REQUIRE(small.error_if());
       CHECK(*small.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
       CHECK(restored == input);
@@ -90,9 +104,17 @@ auto reject_layout(std::span<std::byte const> input, std::size_t width) -> void
   CHECK(*status.error_if() == dacoexec::failure{ dacoexec::errc::invalid_argument, dacoexec::field::limits });
   auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
   CHECK_THROWS_MATCHES(numeric::byte_shuffle(input, width), dacoexec::exception, invalid);
-  CHECK_THROWS_MATCHES(numeric::byte_unshuffle(input, width), dacoexec::exception, invalid);
+  {
+    auto const rejected = numeric::byte_unshuffle(input, width, {});
+    REQUIRE(rejected.error_if());
+    CHECK(*rejected.error_if() == *status.error_if());
+  }
   CHECK_THROWS_MATCHES(numeric::bit_shuffle(input, width), dacoexec::exception, invalid);
-  CHECK_THROWS_MATCHES(numeric::bit_unshuffle(input, width), dacoexec::exception, invalid);
+  {
+    auto const rejected = numeric::bit_unshuffle(input, width, {});
+    REQUIRE(rejected.error_if());
+    CHECK(*rejected.error_if() == *status.error_if());
+  }
 }
 }// namespace
 
@@ -103,9 +125,19 @@ TEST_CASE("Numeric shuffle planes have exact byte and bit order", "[numeric]")
   auto const planes = fixture("bits.bin");
   constexpr std::size_t width = 2;
   CHECK(numeric::byte_shuffle(input, width) == columns);
-  CHECK(numeric::byte_unshuffle(columns, width) == input);
+  {
+    auto actual = input;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::byte_unshuffle(columns, width, actual).has_value());
+    CHECK(actual == input);
+  }
   CHECK(numeric::bit_shuffle(input, width) == planes);
-  CHECK(numeric::bit_unshuffle(planes, width) == input);
+  {
+    auto actual = input;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::bit_unshuffle(planes, width, actual).has_value());
+    CHECK(actual == input);
+  }
 }
 
 TEST_CASE("Numeric shuffles reject invalid widths even when empty and reject incomplete elements", "[numeric]")
@@ -165,9 +197,24 @@ template<class Word> auto check_word_oracle(std::span<Word const> input) -> void
   CHECK(numeric::differences(input) == first);
   CHECK(numeric::second_differences(input) == second);
   CHECK(numeric::xor_previous(input) == xors);
-  CHECK(numeric::inverse_differences(input) == sums);
-  CHECK(numeric::inverse_second_differences(input) == double_sums);
-  CHECK(numeric::inverse_xor_previous(input) == cumulative_xors);
+  {
+    auto actual = sums;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::inverse_differences(input, actual).has_value());
+    CHECK(actual == sums);
+  }
+  {
+    auto actual = double_sums;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::inverse_second_differences(input, actual).has_value());
+    CHECK(actual == double_sums);
+  }
+  {
+    auto actual = cumulative_xors;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::inverse_xor_previous(input, actual).has_value());
+    CHECK(actual == cumulative_xors);
+  }
 }
 
 template<class Word> auto check_random_words() -> void
@@ -188,7 +235,12 @@ auto check_patterns(std::array<Word, count> const &patterns) -> void
   REQUIRE(std::ranges::equal(words, patterns));
   check_word_oracle<Word>(words);
   auto const residuals = numeric::xor_previous(std::span(words));
-  CHECK(numeric::inverse_xor_previous(std::span(residuals)) == words);
+  {
+    auto actual = words;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::inverse_xor_previous(std::span(residuals), actual).has_value());
+    CHECK(actual == words);
+  }
 }
 
 // Walk element bytes in storage order and scatter their bits to the destination planes.
@@ -229,14 +281,24 @@ auto check_shuffle_oracle(std::span<std::byte const> input, std::size_t width) -
   }
   CHECK(numeric::byte_shuffle(input, width) == columns);
   bytes byte_restored(input.size());
-  REQUIRE(dacoexec::detail::numeric::byte_planes<true>(input, width, byte_restored).has_value());
+  REQUIRE(numeric::byte_unshuffle(input, width, byte_restored).has_value());
   CHECK(byte_restored == rows);
-  CHECK(numeric::byte_unshuffle(input, width) == rows);
+  {
+    auto actual = rows;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::byte_unshuffle(input, width, actual).has_value());
+    CHECK(actual == rows);
+  }
   CHECK(numeric::bit_shuffle(input, width) == planes);
   bytes bit_restored(input.size());
-  REQUIRE(dacoexec::detail::numeric::bit_planes<true>(input, width, bit_restored).has_value());
+  REQUIRE(numeric::bit_unshuffle(input, width, bit_restored).has_value());
   CHECK(bit_restored == elements);
-  CHECK(numeric::bit_unshuffle(input, width) == elements);
+  {
+    auto actual = elements;
+    std::ranges::fill(actual, typename decltype(actual)::value_type{});
+    REQUIRE(numeric::bit_unshuffle(input, width, actual).has_value());
+    CHECK(actual == elements);
+  }
 }
 }// namespace
 

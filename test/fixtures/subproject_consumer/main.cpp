@@ -198,7 +198,10 @@ int main()
       || restored != input) {
     return 1;
   }
-  if (dacoexec::numeric::byte_unshuffle(dacoexec::numeric::byte_shuffle(input, 2), 2) != input) { return 1; }
+  if (!dacoexec::numeric::byte_unshuffle(dacoexec::numeric::byte_shuffle(input, 2), 2, restored).has_value()
+      || restored != input) {
+    return 1;
+  }
 
   constexpr unsigned byte_bits = 8;
   dacoexec::bit_reader reader(input, byte_bits);

@@ -70,24 +70,5 @@ template<predictor mode, word Word, std::size_t extent>
   return result<void>::success();
 }
 
-template<predictor mode, word Word, std::size_t extent>
-[[nodiscard]] auto decode(std::span<Word, extent> input) -> std::vector<std::remove_const_t<Word>>
-{
-  using value = std::remove_const_t<Word>;
-  check_count<value>(input.size());
-  std::vector<value> output(input.begin(), input.end());
-  auto const restore = [](std::uint64_t previous, std::uint64_t residual) -> value {
-    if constexpr (mode == predictor::exclusive_or) { return static_cast<value>(previous ^ residual); }
-    return static_cast<value>(previous + residual);
-  };
-  if constexpr (mode == predictor::second) {
-    if (output.size() > 2) {
-      auto const first = output.begin() + 1;
-      std::partial_sum(first, output.end(), first, restore);
-    }
-  }
-  std::partial_sum(output.begin(), output.end(), output.begin(), restore);
-  return output;
-}
 }// namespace dacoexec::detail::numeric
 #endif// DACOEXEC_NUMERIC_PREDICT_HPP

@@ -1,8 +1,8 @@
 # Reversible numeric transforms
 
 Include `<dacoexec/numeric.hpp>`. Each function in `dacoexec::numeric`
-borrows a span, leaves it unchanged and returns an owned vector of equal
-length. The caller preserves the block boundary and element width. Every
+borrows a span. Inverse operations accept the destination as a final
+argument and return `result<void>`. Supply space for the whole block. The caller preserves the block boundary and element width. Every
 call resets its state. Empty blocks are valid. There is no header, end
 marker, checksum or automatic conversion between numbers and bytes.
 
@@ -34,7 +34,8 @@ int main()
   namespace num = dacoexec::numeric;
   std::array<std::uint8_t, 3> const input{255, 0, 2};
   auto const residuals = num::second_differences(std::span(input));
-  auto const restored = num::inverse_second_differences(std::span(residuals));
+  std::array<std::uint8_t,3> restored{};
+  if(!num::inverse_second_differences(std::span(residuals),restored).has_value()){return 1;}
   return restored.back() == 2 ? 0 : 1;
 }
 ```
