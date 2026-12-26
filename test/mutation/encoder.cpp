@@ -1,6 +1,7 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/huffman.hpp>
 #include <dacoexec/lz77.hpp>
+#include <dacoexec/lz78.hpp>
 #include <dacoexec/lzss.hpp>
 // Native encoder decisions and wire bytes for targeted single-site mutations.
 #include "../fixtures/encode.hpp"
@@ -180,6 +181,56 @@ try {
     if (!encode_fixture(plain, wire, dacoexec::lzss::encode_options{}).has_value()
         || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
       return incorrect_lzss;
+    }
+  }
+  {
+    // Independent D781 repeat frame, including a zero-filled END.
+    constexpr int incorrect_lz78 = 103;
+    constexpr std::array<unsigned char, 51> expected{ 0x44,
+      0x37,
+      0x38,
+      0x31,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x12,
+      0x00,
+      0x00,
+      0x00,
+      0x11,
+      0x00,
+      0x00,
+      0x00,
+      0x25,
+      0xbb,
+      0x9b,
+      0xbf,
+      0x00,
+      0x00,
+      0x41,
+      0x01,
+      0x00,
+      0x41,
+      0x02,
+      0x00,
+      0x41,
+      0x03,
+      0x00,
+      0x41,
+      0x04,
+      0x00,
+      0x41,
+      0x03,
+      0x00,
+      0xff };
+    std::array<std::byte, 18> plain{};
+    plain.fill(repeat);
+    wire.clear();
+    if (!encode_fixture(plain, wire, dacoexec::lz78::encode_options{}).has_value()
+        || !std::ranges::equal(wire, std::as_bytes(std::span(expected)))) {
+      return incorrect_lz78;
     }
   }
   return 0;

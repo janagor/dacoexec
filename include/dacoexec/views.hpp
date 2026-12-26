@@ -20,7 +20,6 @@
 #include <dacoexec/detail/views/transform.hpp>
 #include <dacoexec/detail/views/zigzag.hpp>
 #include <dacoexec/fse.hpp>
-#include <dacoexec/lz78.hpp>
 #include <dacoexec/lzw.hpp>
 #include <dacoexec/ppm.hpp>
 #include <limits>
@@ -86,14 +85,6 @@ namespace encode {
   {
     return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::arithmetic::stream_format>{
       { .block_size_ = options.block_size_, .coder_ = options.coder_ }
-    };
-  }
-
-  //! Produces a D781 archive with independent LZ78 dictionaries.
-  [[nodiscard]] inline auto lz78(::dacoexec::lz78::stream_options options = {})
-  {
-    return ::dacoexec::detail::views::archive_encode_closure<::dacoexec::detail::lz78::stream_format>{
-      { .block_size_ = options.block_size_ }
     };
   }
 

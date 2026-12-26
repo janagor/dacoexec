@@ -196,7 +196,9 @@ auto compress_file(process_options const &options, file_bytes &source, dacoexec:
     return dacoexec::client::require_complete(
       dacoexec::adaptive_huffman::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lz78") {
-    static_cast<void>(dacoexec::lz78::compress_stream(source, output, { .block_size_ = options.block_size_ }));
+    dacoexec::client::encode_reader reader(source);
+    return dacoexec::client::require_complete(
+      dacoexec::lz78::encode(reader, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "lzw") {
     static_cast<void>(dacoexec::lzw::compress_stream(source, output, { .block_size_ = options.block_size_ }));
   } else if (options.algorithm_ == "bwt-rle") {

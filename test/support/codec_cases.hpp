@@ -107,9 +107,9 @@ template<class Source, class WireSink, class Archive, class PlainSink> void for_
     adaptive_huffman::encode_options{});
   visit("lz78",
     "D781",
-    lz78::compress_stream<Source &, WireSink &>,
+    encode_checked<lz78::encode_options, Source, WireSink>,
     archive_reader<lz78::decoder>{},
-    lz78::stream_options{});
+    lz78::encode_options{});
   visit("lzw",
     "DLW1",
     lzw::compress_stream<Source &, WireSink &>,

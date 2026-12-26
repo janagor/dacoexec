@@ -105,7 +105,7 @@ per frame and uses RAW on ties. Six ASCII A bytes encode to the body
 `02 41 01 00 02` in hex. This sequential format requires a D771 reader
 and uses the same block limits as DRL1.
 
-For phrase dictionaries use `dacoexec::lz78::compress` and
+For phrase dictionaries use `dacoexec::lz78::encode` and
 `dacoexec::lz78::decoder`. [D781](docs/lz78.md) pairs a little-endian
 16-bit prefix index with a suffix byte. The candidate for `ABA` is
 `00 00 41 00 00 42 01 00` before RAW fallback. Each frame starts a fresh
@@ -293,7 +293,7 @@ auto decoded = values | dv::encode::gamma() | dv::decode::gamma(values.size());
 ```
 
 The `views::encode` and `views::decode` namespaces both offer
-`ans(options)`, `arithmetic(options)`, `lz78(options)`,
+`ans(options)`, `arithmetic(options)`,
 `lzw(options)`, `bwt_rle(options)`, `ppm(options)` and `fse(options)`. They accept the
 same byte ranges and codec option types as the corresponding stream functions,
 and yield `std::byte` values. ANS encoding supports rANS and tANS selection.

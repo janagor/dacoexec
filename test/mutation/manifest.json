@@ -189,5 +189,13 @@
     "pattern": "support::read_u16_le\\(index_\\)",
     "replacement": "std::to_integer<std::uint16_t>(index_.back())",
     "assertion": 93
+  },
+  {
+    "name": "D781 skip terminal prefix",
+    "header": "detail/lz78/pack.hpp",
+    "pattern": "if\\ \\(terminal\\ !=\\ 0\\)",
+    "replacement": "if (terminal == 0)",
+    "probe": "encoder",
+    "assertion": 103
   }
 ]

@@ -1,6 +1,7 @@
 #include "archive_contract.hpp"
 #include "support/native_body.hpp"
 #include "support/native_contract.hpp"
+#include "support/native_encode.hpp"
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
@@ -11,17 +12,14 @@
 #include <dacoexec/detail/lz78/input_dictionary.hpp>
 #include <dacoexec/detail/lz78/input_frame.hpp>
 #include <dacoexec/detail/lz78/pack.hpp>
-#include <dacoexec/detail/lz78/pairs.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz78.hpp>
 #include <dacoexec/lz78_decoder.hpp>
-#include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <optional>
-#include <ranges>
 #include <span>
 #include <utility>
 #include <vector>
@@ -29,6 +27,9 @@
 namespace {
 namespace payload = dacoexec::detail::lz78;
 using bytes = std::vector<std::byte>;
+
+auto encode_pairs(std::span<std::byte const> plain) -> bytes { return dacoexec::test::pack_body<payload::pack>(plain); }
+
 using pairs = std::vector<std::pair<std::uint16_t, std::byte>>;
 constexpr std::byte byte_a{ 'A' };
 constexpr std::byte byte_b{ 'B' };
@@ -72,7 +73,7 @@ constexpr std::byte two{ 2 };
 
 auto check_pairs(bytes const &plain, bytes const &body) -> void
 {
-  CHECK(payload::encode_pairs(plain) == body);
+  CHECK(encode_pairs(plain) == body);
   CHECK(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()) == plain);
 }
 
@@ -188,7 +189,7 @@ TEST_CASE("LZ78 trace matches a binary trie across reset and rejects stale indic
   plain.push_back(byte_a);
   auto const body = reference_pairs(plain);
   check_pairs(plain, body);
-  auto const archive = dacoexec::lz78::compress(plain);
+  auto const archive = dacoexec::test::encode_bytes<dacoexec::lz78::encode_options>(plain);
   CHECK(archive.at(dacoexec::test::archive::archive_header) == one);
   CHECK(dacoexec::test::valid_archive<dacoexec::lz78::decoder>(archive) == plain);
 }
@@ -214,8 +215,8 @@ TEST_CASE("D781 favors RAW on a tie and accepts a larger compressed body", "[lz7
 {
   constexpr std::size_t tie_size = 15;
   bytes const tie(tie_size, byte_a);
-  CHECK(payload::encode_pairs(tie).size() == tie.size());
-  CHECK(lz78::compress(tie) == fixture("tie.d78"));
+  CHECK(encode_pairs(tie).size() == tie.size());
+  CHECK(dacoexec::test::encode_bytes<lz78::encode_options>(tie) == fixture("tie.d78"));
   auto const expanded = fixture("expanded.d78");
   CHECK(dacoexec::test::valid_archive<lz78::decoder>(expanded, { .max_frame_size_ = 3 }) == bytes{ byte_a });
   auto const header = std::span(expanded).first(contract::archive_header + contract::frame_header);
@@ -253,7 +254,7 @@ TEST_CASE("D781 follows the archive contract", "[lz78][archive]")
     .compressed_ = fixture("repeat.d78"),
     .plain_ = bytes(sample_size, byte_a) };
   dacoexec::test::check_native_contract<lz78::decoder>(known);
-  CHECK(lz78::compress(known.plain_) == known.compressed_);
+  dacoexec::test::check_native_writer<lz78::decoder, lz78::encode_options>(known);
 }
 
 TEST_CASE("D781 resets the dictionary at full block boundaries", "[lz78][archive]")
@@ -261,7 +262,7 @@ TEST_CASE("D781 resets the dictionary at full block boundaries", "[lz78][archive
   for (auto size : { contract::default_block, contract::max_block }) {
     bytes const plain(size + 1, byte_a);
     contract::span_sink encoded;
-    auto const stats = dacoexec::lz78::compress_stream(plain, encoded, { .block_size_ = size });
+    auto const stats = dacoexec::test::encode_checked(plain, encoded, lz78::encode_options{ .block_size_ = size });
     CHECK(stats.frames_ == 2);
     CHECK(stats.input_bytes_ == plain.size());
     CHECK(stats.output_bytes_ == encoded.data_.size());
@@ -270,40 +271,6 @@ TEST_CASE("D781 resets the dictionary at full block boundaries", "[lz78][archive
     CHECK(encoded.data_.at(last) == std::byte{ 0 });
     CHECK(dacoexec::test::valid_archive<lz78::decoder>(encoded.data_) == plain);
   }
-}
-
-TEST_CASE("D781 views defer input and share a cursor across moves", "[lz78][archive][views]")
-{
-  namespace views = dacoexec::views;
-  std::size_t reads = 0;
-  auto const counted = std::views::transform([&](std::byte value) -> std::byte {
-    ++reads;
-    return value;
-  });
-  auto encoded = bytes(sample_size, byte_a) | counted | views::encode::lz78();
-  auto cursor = encoded.begin();
-  CHECK(reads == 0);
-  CHECK(*cursor == std::byte{ 'D' });
-  auto copy = cursor;
-  auto owner = std::move(encoded);
-  ++copy;
-  CHECK(*cursor == std::byte{ '7' });
-  CHECK(*owner.begin() == std::byte{ '7' });
-  CHECK(reads == 0);
-}
-
-TEST_CASE("D781 failed encode view stays empty", "[lz78][archive][views]")
-{
-  namespace views = dacoexec::views;
-  auto wire = fixture("repeat.d78");
-  auto throws = wire | std::views::transform([]([[maybe_unused]] std::byte value) -> std::byte {
-    throw dacoexec::test::archive::source_failure{};
-  });
-  auto encoded = throws | views::encode::lz78();
-  auto position = encoded.begin();
-  std::ranges::advance(position, dacoexec::test::archive::archive_header);
-  CHECK_THROWS_AS(*position, dacoexec::test::archive::source_failure);
-  CHECK(encoded.begin() == encoded.end());
 }
 
 TEST_CASE("D781 indexes complete plaintext slices and rejects duplicates and illegal tails", "[lz78]")
@@ -341,13 +308,13 @@ TEST_CASE("D781 indexes complete plaintext slices and rejects duplicates and ill
   CHECK_FALSE(table.prepare(0, std::nullopt, plain, 1, position).has_value());
 }
 
-TEST_CASE("lz78 packs exact and undersized candidate buffers against independent byte layouts", "[lz78]")
+TEST_CASE("lz78 packs exact and undersized candidate buffers", "[lz78]")
 {
   constexpr std::size_t trials = 65;
   for (std::size_t i = 1; i < trials; ++i) {
     bytes plain(i);
     for (std::size_t j = 0; j < i; ++j) { plain.at(j) = static_cast<std::byte>(j % (1 + i % 9)); }
-    auto const expected = dacoexec::detail::lz78::encode_pairs(plain);
+    auto const expected = encode_pairs(plain);
     bytes actual(expected.size(), std::byte{ 0xff });
     REQUIRE(dacoexec::detail::lz78::pack(plain, actual) == expected.size());
     REQUIRE(actual == expected);
