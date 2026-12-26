@@ -59,5 +59,15 @@ using number = result<std::uint64_t>;
   return leading_one(reader, static_cast<unsigned>(*width.value_if() - 1U));
 }
 
+[[nodiscard]] constexpr auto read_rice(bit::input &reader, unsigned shift, decode_limits limits = {}) noexcept -> number
+{
+  if (shift >= integer_bits) { return invalid_parameter(); }
+  auto const quotient = prefix(reader, true, UINT64_MAX >> shift, limits);
+  if (!quotient.has_value()) { return quotient; }
+  auto const suffix = reader.read_bits(shift);
+  if (!suffix.has_value()) { return suffix; }
+  return number::success((*quotient.value_if() << shift) | *suffix.value_if());
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

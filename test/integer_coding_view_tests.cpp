@@ -402,3 +402,15 @@ TEST_CASE("Checked Delta fields honor each bit boundary", "[integer]")
 {
   check_integer_prefix("00100101", 13, [](auto &reader) { return ic::read_delta(reader); });
 }
+
+TEST_CASE("Checked Rice fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("111001", 13, [](auto &reader) { return ic::read_rice(reader, 2, { 3 }); });
+  dacoexec::detail::bit::input reader;
+  std::array<std::byte, 1> wire{ std::byte{ 0xe4 } };
+  REQUIRE(reader.reset(wire, 6).has_value());
+  auto const capped = ic::read_rice(reader, 2, { 2 });
+  REQUIRE(capped.error_if());
+  CHECK(
+    *capped.error_if() == dacoexec::failure{ dacoexec::errc::codeword_limit_exceeded, dacoexec::field::integer, 2 });
+}
