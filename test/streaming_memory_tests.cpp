@@ -558,29 +558,19 @@ auto check_timeseries_memory() -> void
 {
   namespace ts = dacoexec::timeseries;
   constexpr std::size_t count = 8192;
-  constexpr std::size_t overhead = 256;
   constexpr std::size_t bytes_per_sample = 19;
   std::array<ts::sample, count> input{};
   for (std::size_t i = 0; i < count; ++i) {
     input.at(i) = { .timestamp_ = i, .value_bits_ = std::to_integer<unsigned>(source_byte(i, true)) };
   }
-  peak_allocations const writer;
-  auto const encoded = ts::encode(input);
-  std::atomic_signal_fence(std::memory_order_seq_cst);
-  auto const encoding = writer.bytes();
-  peak_allocations const reader;
-  {
-    std::array<ts::sample, count> decoded{};
-    auto const status = ts::decode(encoded, count, decoded);
-    std::atomic_signal_fence(std::memory_order_seq_cst);
-    if (!status.has_value() || decoded != input || reader.attempts() != 0
-        || encoding > (count * bytes_per_sample) + overhead) {
-      throw std::logic_error("Time series memory check failed");
-    }
+  std::array<std::byte, count * bytes_per_sample> wire{};
+  std::array<ts::sample, count> decoded{};
+  peak_allocations const counter;
+  auto const written = ts::encode(input, wire);
+  if (!written.has_value() || !ts::decode(std::span(wire).first(*written.value_if()), count, decoded).has_value()
+      || decoded != input || counter.attempts() != 0) {
+    throw std::logic_error("Time series memory check failed");
   }
-  std::atomic_signal_fence(std::memory_order_seq_cst);
-  if (!reader.released()) { throw std::logic_error("Time series decoder retained storage"); }
-  std::cout << "timeseries encode=" << encoding << " decode=" << reader.bytes() << '\n';
 }
 
 auto check_packing_memory() -> void

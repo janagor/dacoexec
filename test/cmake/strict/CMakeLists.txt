@@ -13,6 +13,7 @@ foreach(
         mtf
         numeric
         packing
+        timeseries
         result
         decoder
         trace
@@ -61,6 +62,7 @@ function(add_decoder_consumer name)
     ITEMS rle
           huffman
           packing
+          timeseries
           bwt_inverse
           numeric_layout
           bzip2

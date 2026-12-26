@@ -10,6 +10,7 @@
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/timeseries.hpp>
 #include <initializer_list>
 #include <span>
 
@@ -68,6 +69,24 @@ inline auto check_packing(std::span<std::byte const> input) -> bool
   return valid(packing::unpack(block, width, count, output, options), errc::invalid_argument)
          && valid(packing::decode_for(block, count, output, options), errc::numeric_overflow)
          && valid(packing::decode_simple8b(block, count, output, options), errc::invalid_payload);
+}
+
+inline auto check_timeseries(std::span<std::byte const> input) -> bool
+{
+  namespace ts = dacoexec::timeseries;
+  constexpr unsigned bits = 8;
+  constexpr ts::decode_options options{ schedule_limit, schedule_limit / sizeof(ts::sample) };
+  if (input.size() < 2 || input.size() > schedule_limit) { return true; }
+  auto const count =
+    std::to_integer<std::size_t>(input.front()) + (std::to_integer<std::size_t>(input.first(2).back()) << bits);
+  auto const block = input.subspan(2);
+  std::array<ts::sample, options.max_samples_> output{};
+  auto const status = ts::decode(block, count, output, options);
+  if (status.has_value()) { return count <= options.max_samples_; }
+  auto const error = *status.error_if();
+  if (error.has_offset_ && error.bit_offset_ > block.size() * bits) { return false; }
+  return error.code_ == errc::invalid_payload || error.code_ == errc::numeric_overflow
+         || error.code_ == errc::truncated_input || error.code_ == errc::output_limit_exceeded;
 }
 }// namespace dacoexec::test
 #endif

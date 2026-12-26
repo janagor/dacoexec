@@ -125,7 +125,13 @@ int main()
     { .timestamp_ = 1, .value_bits_ = 0 }, { .timestamp_ = 2, .value_bits_ = 1 }, { .timestamp_ = 3, .value_bits_ = 0 }
   };
   std::vector<ts::sample> samples(points.size());
-  if (!ts::decode(ts::encode(points), points.size(), samples).has_value() || samples != points) { return 1; }
+  std::vector<std::byte> time_block(points.size() * 19);
+  auto const length = ts::encode(points, time_block);
+  if (!length.has_value()
+      || !ts::decode(std::span(time_block).first(*length.value_if()), points.size(), samples).has_value()
+      || samples != points) {
+    return 1;
+  }
   constexpr std::size_t block_size = 128;
   std::vector<std::byte> const block_input(block_size);
   std::vector<std::byte> four;

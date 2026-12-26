@@ -346,7 +346,13 @@ void matrix::register_typed()
         state,
         inverse,
         observations(name),
-        dacoexec::timeseries::encode,
+        [](auto data) -> bytes {
+          bytes out(19 * data.size());
+          auto const length = dacoexec::timeseries::encode(data, out);
+          if (!length.has_value()) { throw std::logic_error("Time series mismatch"); }
+          out.resize(*length.value_if());
+          return out;
+        },
         [](view data) -> samples {
           samples out(count);
           if (!dacoexec::timeseries::decode(data, count, out).has_value()) {

@@ -33,6 +33,12 @@ extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t siz
   }
   constexpr ts::decode_options options{ .max_input_bytes_ = 2 * limit, .max_samples_ = max_count };
   std::vector<ts::sample> output(points.size());
-  if (!ts::decode(ts::encode(points), points.size(), output, options).has_value() || output != points) { std::abort(); }
+  std::vector<std::byte> wire(19 * points.size());
+  auto const size_out = ts::encode(points, wire);
+  if (!size_out.has_value()
+      || !ts::decode(std::span(wire).first(*size_out.value_if()), points.size(), output, options).has_value()
+      || output != points) {
+    std::abort();
+  }
   return 0;
 }

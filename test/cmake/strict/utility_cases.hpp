@@ -8,6 +8,7 @@
 #include <dacoexec/numeric.hpp>
 #include <dacoexec/packing.hpp>
 #include <dacoexec/result.hpp>
+#include <dacoexec/timeseries.hpp>
 #include <span>
 
 namespace dacoexec::test {
@@ -80,6 +81,24 @@ inline auto packing_checks() noexcept -> bool
          && packing::decode_simple8b(std::span(bytes).first(8), 3, restored).has_value() && restored == values;
 }
 
+inline auto timeseries_checks() noexcept -> bool
+{
+  constexpr std::array<timeseries::sample, 2> samples{ { { 0, 0 }, { 0, 1 } } };
+  std::array<std::byte, 26> wire{};
+  wire.at(24) = std::byte{ 0xff };
+  wire.back() = std::byte{ 2 };
+  std::array<std::byte, 26> output{};
+  std::array<timeseries::sample, 2> restored{};
+  auto const size = timeseries::encode(samples, output);
+  if (!size.has_value() || *size.value_if() != wire.size() || wire != output
+      || !timeseries::decode(wire, 2, restored).has_value() || restored != samples) {
+    return false;
+  }
+  wire.back() |= std::byte{ 1 };
+  auto const bad = timeseries::decode(wire, 2, restored);
+  return bad.error_if() && *bad.error_if() == failure{ errc::invalid_payload, field::padding, 207 };
+}
+
 inline auto utility_checks() noexcept -> int
 {
   if (!bwt_checks()) { return 101; }
@@ -87,6 +106,7 @@ inline auto utility_checks() noexcept -> int
   if (!mtf_forward_checks()) { return 104; }
   if (!numeric_checks()) { return 105; }
   if (!packing_checks()) { return 106; }
+  if (!timeseries_checks()) { return 107; }
   return 0;
 }
 

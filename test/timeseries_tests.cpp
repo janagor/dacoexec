@@ -1,19 +1,15 @@
-#include "error_test_utils.hpp"
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/detail/timeseries/value.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/timeseries.hpp>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <limits>
 #include <span>
 #include <string>
@@ -25,10 +21,25 @@ namespace fields = dacoexec::detail::timeseries;
 namespace ts = dacoexec::timeseries;
 using samples = std::vector<ts::sample>;
 using dacoexec::errc;
-using dacoexec::exception;
-using dacoexec::test::error_is;
 using bytes = std::vector<std::byte>;
 constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
+
+auto encode(samples const &points) -> bytes
+{
+  bytes output(points.size() * 19);
+  auto const encoded = ts::encode(points, output);
+  REQUIRE(encoded.value_if());
+  output.resize(*encoded.value_if());
+  return output;
+}
+
+void reject_encode(samples const &points, errc code)
+{
+  bytes output(points.size() * 19);
+  auto const status = ts::encode(points, output);
+  REQUIRE(status.error_if());
+  CHECK(status.error_if()->code_ == code);
+}
 
 auto restore(std::span<std::byte const> wire, std::size_t count, ts::decode_options options = {}) -> samples
 {
@@ -104,19 +115,13 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
     auto const limit = std::uint64_t{ 1 } << (width - 1);
     for (auto const delta : { fields::change{ .magnitude_ = limit, .negative_ = true },
            fields::change{ .magnitude_ = limit - 1, .negative_ = false } }) {
-      bytes encoded;
-      dacoexec::bit_writer writer(std::back_inserter(encoded));
-      fields::write_change(writer, delta);
-      auto const padding = writer.finish();
       auto const prefix = 2U + (width > 7 ? 1U : 0U) + (width > 9 ? 1U : 0U);
-      CHECK((encoded.size() * 8) - padding == width + prefix);
-      bytes buffer(encoded.size());
-      dacoexec::detail::bit::bounded_output bounded(buffer);
+      bytes encoded((width + prefix + 7) / 8);
+      dacoexec::detail::bit::bounded_output bounded(encoded);
       REQUIRE(fields::write_change(bounded, delta).has_value());
       auto const closed = bounded.finish();
       REQUIRE(closed.value_if());
-      CHECK(*closed.value_if() == padding);
-      CHECK(buffer == encoded);
+      CHECK((encoded.size() * 8) - *closed.value_if() == width + prefix);
       dacoexec::detail::bit::input cursor;
       REQUIRE(cursor.reset(encoded, width + prefix).has_value());
       auto const checked = fields::read_change(cursor);
@@ -131,32 +136,28 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
       }
     }
   }
-  bytes encoded;
-  dacoexec::bit_writer writer(std::back_inserter(encoded));
-  CHECK_THROWS_MATCHES(fields::write_change(writer, { maximum, true }), exception, error_is(errc::numeric_overflow));
-  CHECK_THROWS_MATCHES(
-    fields::write_change(writer, { (maximum / 2) + 1, false }), exception, error_is(errc::numeric_overflow));
+  dacoexec::detail::bit::bounded_output writer({});
+  for (auto change : { fields::change{ maximum, true }, fields::change{ (maximum / 2) + 1, false } }) {
+    auto const invalid = fields::write_change(writer, change);
+    REQUIRE(invalid.error_if());
+    CHECK(invalid.error_if()->code_ == errc::numeric_overflow);
+  }
 }
 
 TEST_CASE("Value windows persist across unchanged samples and reuse contained XOR bits", "[timeseries]")
 {
   // 0x90 opens bits 7..4, then 0x10 and 0x80 both fit that original window.
   std::vector<std::uint64_t> const words{ 0, 0x90, 0x90, 0x80, 0, maximum, 0 };
-  fields::values encoder;
-  bytes wire;
-  dacoexec::bit_writer writer(std::back_inserter(wire));
-  for (auto bits : words) { encoder.write(writer, bits); }
-  auto const padding = writer.finish();
-  CHECK((wire.size() * 8) - padding == 64 + 18 + 1 + 6 + 6 + 78 + 66);
-  dacoexec::detail::bit::input cursor;
-  bytes buffer(wire.size());
-  dacoexec::detail::bit::bounded_output bounded(buffer);
+  constexpr unsigned size = 64 + 18 + 1 + 6 + 6 + 78 + 66;
+  bytes wire((size + 7) / 8);
+  dacoexec::detail::bit::bounded_output bounded(wire);
   fields::values emitting;
   for (auto bits : words) { REQUIRE(emitting.write(bounded, bits).has_value()); }
   auto const closed = bounded.finish();
   REQUIRE(closed.value_if());
-  CHECK(*closed.value_if() == padding);
-  CHECK(buffer == wire);
+  auto const padding = *closed.value_if();
+  CHECK((wire.size() * 8) - padding == size);
+  dacoexec::detail::bit::input cursor;
   REQUIRE(cursor.reset(wire, (wire.size() * 8) - padding).has_value());
   fields::values checked;
   for (auto bits : words) {
@@ -207,7 +208,17 @@ TEST_CASE("Sample blocks match independent timestamps and binary64 payloads", "[
       expected.push_back(static_cast<std::byte>((high << 4U) | low));
     }
     CAPTURE(cases);
-    CHECK(ts::encode(points) == expected);
+    bytes exact(expected.size());
+    auto const written = ts::encode(points, exact);
+    REQUIRE(written.value_if());
+    CHECK(*written.value_if() == expected.size());
+    CHECK(exact == expected);
+    if (!exact.empty()) {
+      auto const small = ts::encode(points, std::span(exact).subspan(1));
+      REQUIRE(small.error_if());
+      CHECK(*small.error_if() == dacoexec::failure{ errc::capacity_exceeded, dacoexec::field::output });
+    }
+    CHECK(encode(points) == expected);
     CHECK(restore(expected, count) == points);
     if (count <= 7) {
       for (std::size_t cut = 0; cut < expected.size(); ++cut) {
@@ -220,11 +231,11 @@ TEST_CASE("Sample blocks match independent timestamps and binary64 payloads", "[
 
 TEST_CASE("Blocks require exact extent, zero alignment and bounded sample counts", "[timeseries]")
 {
-  CHECK(ts::encode({}).empty());
+  CHECK(encode({}).empty());
   CHECK(restore({}, 0, { 0, 0 }).empty());
   reject_decode(errc::invalid_payload, bytes(1), 0);
   samples const points(2, ts::sample{});
-  auto wire = ts::encode(points);
+  auto wire = encode(points);
   samples short_output(1);
   auto const short_status = ts::decode(wire, 2, short_output);
   REQUIRE(short_status.error_if());
@@ -244,17 +255,15 @@ TEST_CASE("Blocks require exact extent, zero alignment and bounded sample counts
   wire.emplace_back();
   reject_decode(errc::invalid_payload, wire, 2);
   samples const constant(ts::default_sample_count, ts::sample{});
-  CHECK(restore(ts::encode(constant), constant.size()) == constant);
+  CHECK(restore(encode(constant), constant.size()) == constant);
 }
 
 TEST_CASE("Timestamp arithmetic rejects backwards ticks and unrepresentable changes", "[timeseries]")
 {
-  CHECK_THROWS_MATCHES(ts::encode(samples{ { 1, 0 }, { 0, 0 } }), exception, error_is(errc::invalid_argument));
-  CHECK_THROWS_MATCHES(
-    ts::encode(samples{ { 0, 0 }, { 0, 0 }, { (maximum / 2) + 1, 0 } }), exception, error_is(errc::numeric_overflow));
-  CHECK_THROWS_MATCHES(
-    ts::encode(samples{ { 0, 0 }, { maximum, 0 }, { maximum, 0 } }), exception, error_is(errc::numeric_overflow));
-  auto wire = ts::encode(samples{ {}, { .timestamp_ = maximum, .value_bits_ = 0 } });
+  reject_encode(samples{ { 1, 0 }, { 0, 0 } }, errc::invalid_argument);
+  reject_encode(samples{ { 0, 0 }, { 0, 0 }, { (maximum / 2) + 1, 0 } }, errc::numeric_overflow);
+  reject_encode(samples{ { 0, 0 }, { maximum, 0 }, { maximum, 0 } }, errc::numeric_overflow);
+  auto wire = encode(samples{ {}, { .timestamp_ = maximum, .value_bits_ = 0 } });
   wire.front() = std::byte{ 1 };
   reject_decode(errc::numeric_overflow, wire, 2);
   wire.front() = std::byte{ 0 };
@@ -273,10 +282,10 @@ TEST_CASE("Timestamp arithmetic rejects backwards ticks and unrepresentable chan
 TEST_CASE("Nonminimal changes and redundant windows are malformed", "[timeseries]")
 {
   auto const reject = [](std::size_t count, std::string_view suffix) -> void {
-    bytes wire(24);
-    dacoexec::bit_writer writer(std::back_inserter(wire));
-    for (auto bit : suffix) { writer.write_bit(bit == '1'); }
-    static_cast<void>(writer.finish());
+    bytes wire(24 + ((suffix.size() + 7) / 8));
+    dacoexec::detail::bit::bounded_output writer(std::span{ wire }.subspan(24));
+    for (auto bit : suffix) { REQUIRE(writer.write_bit(bit == '1').has_value()); }
+    REQUIRE(writer.finish().has_value());
     reject_decode(errc::invalid_payload, wire, count);
   };
   reject(3,

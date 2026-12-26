@@ -493,5 +493,19 @@
     "pattern": "layout.count_ > output.size\\(\\)",
     "replacement": "layout.count_ >= output.size()",
     "assertion": 106
+  },
+  {
+    "name": "time-series padding",
+    "header": "timeseries.hpp",
+    "pattern": "\\*last.value_if\\(\\) != 0",
+    "replacement": "*last.value_if() == 0",
+    "assertion": 107
+  },
+  {
+    "name": "time-series fresh XOR width",
+    "header": "detail/timeseries/value.hpp",
+    "pattern": "exact.width\\(\\) - 1",
+    "replacement": "exact.width() + 1",
+    "assertion": 107
   }
 ]

@@ -5,16 +5,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/bit.hpp>
 #include <dacoexec/detail/bit/input.hpp>
+#include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
 #include <dacoexec/detail/timeseries/value.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
-#include <iterator>
 #include <limits>
 #include <span>
-#include <vector>
 
 namespace dacoexec::timeseries {
 struct sample
@@ -35,22 +32,21 @@ struct decode_options
 };
 
 //! Encode nondecreasing timestamps and exact value bits. Retain the sample count separately.
-[[nodiscard]] inline auto encode(std::span<sample const> input) -> std::vector<std::byte>
+[[nodiscard]] inline auto encode(std::span<sample const> input, std::span<std::byte> output) noexcept
+  -> result<std::size_t>
 {
-  // At most a 68-bit timestamp and a 78-bit value per sample.
-  constexpr std::size_t bytes_per_sample = 19;
-  std::vector<std::byte> output;
-  if (input.size() > output.max_size() / bytes_per_sample) { throw exception(errc::numeric_overflow); }
-  output.reserve(input.size() * bytes_per_sample);
-  bit_writer writer(std::back_inserter(output));
+  detail::bit::bounded_output writer(output);
   detail::timeseries::timestamps ticks;
   detail::timeseries::values values;
   for (auto const &point : input) {
-    ticks.write(writer, point.timestamp_);
-    values.write(writer, point.value_bits_);
+    auto const stamp = ticks.write(writer, point.timestamp_);
+    if (!stamp.has_value()) { return result<std::size_t>::fail(*stamp.error_if()); }
+    auto const bits = values.write(writer, point.value_bits_);
+    if (!bits.has_value()) { return result<std::size_t>::fail(*bits.error_if()); }
   }
-  static_cast<void>(writer.finish());
-  return output;
+  auto const end = writer.finish();
+  if (!end.has_value()) { return result<std::size_t>::fail(*end.error_if()); }
+  return result<std::size_t>::success(output.size() - writer.remaining_bytes());
 }
 
 //! Decode exactly count samples, accepting only zero padding to the next byte boundary.

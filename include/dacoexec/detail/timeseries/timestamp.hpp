@@ -8,8 +8,6 @@
 #include <cstdint>
 #include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/bit/output.hpp>
-#include <dacoexec/detail/integer_coding/common.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 
@@ -33,13 +31,6 @@ struct change
     }
     return 0;
   }
-
-  [[nodiscard]] auto width() const -> unsigned
-  {
-    auto const size = shortest();
-    if (size == 0) { throw exception(errc::numeric_overflow); }
-    return size;
-  }
 };
 
 inline auto write_change(bit::bounded_output &writer, change delta) noexcept -> result<void>
@@ -57,23 +48,6 @@ inline auto write_change(bit::bounded_output &writer, change delta) noexcept -> 
     if (!end.has_value()) { return end; }
   }
   return bit::write_low(writer, delta.negative_ ? 0 - delta.magnitude_ : delta.magnitude_, width);
-}
-
-inline auto write_change(integer_coding::bit_output auto &writer, change delta) -> void
-{
-  if (delta.magnitude_ == 0) {
-    writer.write_bit(false);
-    return;
-  }
-  auto const width = delta.width();
-  for (auto bits : change_widths) {
-    writer.write_bit(true);
-    if (bits == width) { break; }
-  }
-  if (width != word_bits) { writer.write_bit(false); }
-  // Take the low bits of the unsigned negation, including the INT64_MIN case.
-  integer_coding::write_value(
-    writer, { .value_ = delta.negative_ ? 0 - delta.magnitude_ : delta.magnitude_, .bit_count_ = width });
 }
 
 inline auto read_change(bit::input &reader) noexcept -> result<change>
@@ -118,21 +92,6 @@ public:
       interval_ = interval;
     }
     return status;
-  }
-
-  auto write(integer_coding::bit_output auto &writer, std::uint64_t timestamp) -> void
-  {
-    if (timestamp < previous_) { throw exception(errc::invalid_argument); }
-    auto const interval = timestamp - previous_;
-    if (index_++ < 2) {
-      integer_coding::write_value(writer, { .value_ = interval, .bit_count_ = word_bits });
-    } else if (interval < interval_) {
-      write_change(writer, { .magnitude_ = interval_ - interval, .negative_ = true });
-    } else {
-      write_change(writer, { .magnitude_ = interval - interval_, .negative_ = false });
-    }
-    previous_ = timestamp;
-    interval_ = interval;
   }
 
   auto read(bit::input &reader) noexcept -> result<std::uint64_t>

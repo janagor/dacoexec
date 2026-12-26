@@ -13,6 +13,8 @@ zeros, infinities and NaN payloads. The codec uses integer operations only.
 Keep the tick unit, sample count and byte extent alongside the block.
 
 ```cpp
+#include <cstddef>
+#include <span>
 #include <dacoexec/timeseries.hpp>
 #include <vector>
 
@@ -22,7 +24,10 @@ int main()
   std::vector<ts::sample> const points{
     {100, 0}, {102, 0x8000000000000000ULL}, {104, 0x8000000000000000ULL}
   };
-  auto const block = ts::encode(points);
+  std::vector<std::byte> bytes(19 * points.size());
+  auto const size = ts::encode(points, bytes);
+  if (!size.has_value()) { return 1; }
+  auto const block = std::span(bytes).first(*size.value_if());
   std::vector<ts::sample> output(points.size());
   return ts::decode(block, points.size(), output).has_value() && output == points ? 0 : 1;
 }
@@ -77,9 +82,11 @@ additional regular, unchanged samples. There is no checksum.
 `decode_options` defaults to 32 MiB of compressed input and 1,048,576
 samples. The decoder checks the byte limit (`capacity_exceeded`) then
 the sample limit (`output_limit_exceeded`) before writing. For larger
-blocks pass explicit limits. Decoding returns `result<void>`. A short destination gives
-`capacity_exceeded`. Discard destination contents on failure. Encoding
-still throws on failure.
+blocks pass explicit limits. Decoding returns `result<void>`. Encoding returns
+`result<std::size_t>` with the byte count. Both require disjoint spans.
+A short destination gives `capacity_exceeded`. Discard destination contents
+on failure. Decoder offsets count bits from the MSB of the first byte
+and identify the offending field or first missing bit.
 
 - `invalid_argument` reports backwards input timestamps.
 - `numeric_overflow` reports an unrepresentable capacity, bit count,
@@ -89,10 +96,9 @@ still throws on failure.
   impossible window size, zero XOR under a changed marker, redundant or
   nonminimal new window, nonzero padding or trailing bytes.
 
-Both operations run in O(N) time for N samples. Encoding reserves
-19N bytes once for the result, rounding up a per-sample upper bound of
-68 timestamp bits plus 78 value bits. Decoding needs N slots in a disjoint caller span and allocates nothing. These requested heap capacities exclude
-allocator rounding and caller storage (N samples or the encoded extent).
+Both operations run in O(N) time for N samples without allocations.
+19N bytes suffice for encoding, rounding up a per-sample upper bound
+of 68 timestamp bits plus 78 value bits. Decoding needs N slots.
 Scratch on the stack is constant, consisting of bit I/O state, timestamps,
 the previous value, window limits and scalar temporaries. There is no
 staged input or additional heap history.

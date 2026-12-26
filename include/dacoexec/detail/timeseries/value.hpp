@@ -7,9 +7,7 @@
 #include <cstdint>
 #include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/bit/output.hpp>
-#include <dacoexec/detail/integer_coding/common.hpp>
 #include <dacoexec/detail/timeseries/timestamp.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 
 namespace dacoexec::detail::timeseries {
@@ -74,28 +72,6 @@ public:
       if (!width.has_value()) { return width; }
     }
     return bit::write_low(writer, diff >> active_.trailing_, active_.width());
-  }
-
-  auto write(integer_coding::bit_output auto &writer, std::uint64_t bits) -> void
-  {
-    auto const difference = previous_ ^ bits;
-    previous_ = bits;
-    if (first_) {
-      first_ = false;
-      integer_coding::write_value(writer, { .value_ = bits, .bit_count_ = word_bits });
-      return;
-    }
-    writer.write_bit(difference != 0);
-    if (difference == 0) { return; }
-    auto const exact = significant(difference);
-    auto const fresh = !active_.contains(exact);
-    writer.write_bit(fresh);
-    if (fresh) {
-      active_ = exact;
-      writer.write_bits({ .value_ = exact.leading_, .bit_count_ = metadata_bits });
-      writer.write_bits({ .value_ = exact.width() - 1, .bit_count_ = metadata_bits });
-    }
-    integer_coding::write_value(writer, { .value_ = difference >> active_.trailing_, .bit_count_ = active_.width() });
   }
 
   auto read(bit::input &reader) noexcept -> result<std::uint64_t>
