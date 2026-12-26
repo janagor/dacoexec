@@ -375,6 +375,23 @@ sender is involved. Keep the BWT, MTF and DEFLATE package-merge
 callers covered. Retire the old stream statistics and sink helpers
 when their remaining clients are gone.
 
+### Encoder
+
+Write one member with a level digit from 1 through 9. Bound plaintext
+and wire bytes independently with the native callback protocol.
+Carry a pending run across source calls. Split blocks only before a
+record that would exceed the post-RLE capacity B. The BWT sorter
+uses at most four 32-bit arrays over B entries. The transform and
+16-bit symbols are live in a separate phase from sorting. Keep the
+existing 17B + 64 KiB encoder allocation bound and a fixed wire page.
+
+Preserve deterministic cyclic rotation order, both canonical tables,
+zero selectors, unaligned adjacent blocks, block CRCs and combined
+member CRC. Compare against pre-migration bytes and two independent
+readers. Test short writes, fragmented input, exact limits, cancellation
+and empty streams. Migrate the same clients as the decoder, remove the
+throwing bit writer and retire the last throwing statistics helper.
+
 ## Remaining work
 
 Each direction needs a measured workspace bound, differential primitive
