@@ -4,12 +4,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
+#include <cstdint>
+#include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
 #include <dacoexec/detail/fse/payload.hpp>
 #include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/model/frequency.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/fse.hpp>
+#include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>
 #include <filesystem>
 #include <fstream>
@@ -42,6 +45,13 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
     auto stream = std::span(block);
     auto const freq = payload::read_counts(stream);
     REQUIRE(freq.log_ == log);
+    payload::distribution parsed;
+    constexpr std::uint64_t origin = 1ULL << 54U;
+    auto cursor = origin;
+    auto const count = payload::parse_counts(block, parsed, cursor);
+    REQUIRE(count.value_if());
+    CHECK(parsed.counts_ == freq.counts_);
+    CHECK(cursor == origin + payload::octet * (*count.value_if()));
     bytes header;
     payload::write_counts(header, freq);
     CHECK(header.size() + stream.size() == block.size());
@@ -55,6 +65,12 @@ TEST_CASE("FSE count headers round-trip the standalone logs and low-probability 
     CHECK(limit < symbols.size());
     for (std::size_t end = 0; end < header.size(); ++end) {
       auto short_input = std::span(block).first(end);
+      cursor = origin;
+      auto const incomplete = payload::parse_counts(short_input, parsed, cursor);
+      REQUIRE(incomplete.error_if());
+      CHECK(*incomplete.error_if()
+            == dacoexec::failure{
+              dacoexec::errc::invalid_payload, dacoexec::field::normalized_counts, origin + payload::octet * end });
       CHECK_THROWS_MATCHES(payload::read_counts(short_input),
         dacoexec::exception,
         dacoexec::test::error_is(dacoexec::errc::invalid_payload));

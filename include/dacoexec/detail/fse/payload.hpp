@@ -128,7 +128,9 @@ struct transition
   auto const pop = [&](unsigned width) -> unsigned {
     if (width > remaining) { invalid(); }
     remaining -= width;
-    return field(remaining, input, width);
+    auto const value = read_field(remaining, input, width);
+    if (!value) { invalid(); }
+    return *value;
   };
   std::array<unsigned, lanes> states{};
   for (auto &state : states) { state = pop(freq.log_); }

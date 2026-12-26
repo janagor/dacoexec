@@ -9,7 +9,7 @@
 namespace dacoexec::detail::fse {
 [[nodiscard]] inline auto spread(distribution const &freq) -> std::vector<std::byte>
 {
-  freq.validate();
+  if (!freq.valid()) { invalid(); }
   auto const size = freq.size();
   std::vector<std::byte> symbols(size);
   auto limit = size;

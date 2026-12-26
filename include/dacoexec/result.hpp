@@ -51,7 +51,9 @@ enum class field : std::uint8_t {
   member_count,
   block_count,
   trace_sequence,
-  primary_row
+  primary_row,
+  normalized_counts,
+  entropy_state
 };
 
 struct failure
