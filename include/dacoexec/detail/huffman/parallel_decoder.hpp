@@ -27,7 +27,8 @@ struct batch_format
   // the table once, then retain it for expansion after allocation.
   static auto preflight(input_frame &frame, codec::step_io &pages) noexcept -> result<void>
   {
-    auto const ready = frame.payload_.read_table(pages, frame.body_start_);
+    if (!frame.payload_) { return result<void>::fail({ errc::invalid_state, field::body, frame.body_start_ }); }
+    auto const ready = frame.payload_->read_table(pages, frame.body_start_);
     if (!ready.has_value()) { return ready; }
     // Every symbol consumes at least one bit.
     auto const bits = static_cast<std::uint64_t>(frame.header_.payload_size_) * support::bits_per_byte;

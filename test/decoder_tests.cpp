@@ -6,11 +6,15 @@
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/codec/count.hpp>
+#include <dacoexec/detail/codec/frame_decoder.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
+#include <dacoexec/detail/codec/input_frame.hpp>
+#include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/rle/frame.hpp>
 #include <dacoexec/detail/rle/packet_reader.hpp>
+#include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
@@ -230,4 +234,75 @@ TEST_CASE("One-byte frame fragments never consume a following frame or publish b
     .body_start_ = body_start };
   CHECK(current.expand(pages, scratch).error_if()->code_ == errc::invalid_payload);
   CHECK(pages.input_.size() == 1);
+}
+
+TEST_CASE("Only compressed data frames construct codec state", "[decoder]")
+{
+  namespace codec = dacoexec::detail::codec;
+  using kind = codec::native_kind;
+
+  struct counted_payload
+  {
+    static auto constructions() noexcept -> std::size_t &
+    {
+      static std::size_t count = 0;
+      return count;
+    }
+
+    counted_payload() noexcept { ++constructions(); }
+
+    counted_payload(counted_payload const &) = delete;
+    auto operator=(counted_payload const &) -> counted_payload & = delete;
+    counted_payload(counted_payload &&) = delete;
+    auto operator=(counted_payload &&) -> counted_payload & = delete;
+    ~counted_payload() = default;
+
+    static auto missing_field() noexcept -> field { return field::body; }
+
+    // One byte in, one byte out. The only behavior under test is the
+    // lifetime of the noncopyable state in the shared frame driver.
+    static auto expand(codec::input_frame<counted_payload> &frame,
+      codec::step_io &pages,
+      std::span<std::byte> scratch) noexcept -> result<void>
+    {
+      scratch.front() = pages.input_.front();
+      ++frame.produced_;
+      --frame.left_;
+      return pages.consume(1);
+    }
+  };
+
+  constexpr auto signature = codec::native_magic<std::array{ 'T', 'E', 'S', 'T' }>;
+  constexpr std::array kinds{ kind::raw, kind::raw, kind::compressed, kind::raw, kind::alternate, kind::compressed };
+  constexpr std::array body{ std::byte{ 'A' } };
+  constexpr auto quota = 8U;
+  std::array<std::byte, 1> scratch{};
+  std::array<std::byte, 1> output{};
+  counted_payload::constructions() = 0;
+  codec::frame_decoder<codec::input_frame<counted_payload>, signature, codec::native_limits, true> decoder;
+  REQUIRE(decoder.reset({ .max_frame_size_ = 1, .max_output_bytes_ = kinds.size() }, scratch).has_value());
+  auto const feed = [&](std::span<std::byte const> bytes) -> void {
+    auto const step = decoder.step(bytes, false, output, quota);
+    REQUIRE(step.value_if());
+    REQUIRE(*step.value_if() == step_status::need_input);
+    REQUIRE(decoder.progress().consumed_ == bytes.size());
+  };
+  feed(signature);
+  CHECK(counted_payload::constructions() == 0);
+  std::size_t expected = 0;
+  for (auto tag : kinds) {
+    feed(codec::encode_frame_header(codec::native_header{
+      .kind_ = tag, .uncompressed_size_ = 1, .payload_size_ = 1, .crc32_ = dacoexec::detail::support::crc32(body) }));
+    if (tag != kind::raw) { ++expected; }
+    CHECK(counted_payload::constructions() == expected);
+    feed(body);
+    CHECK(counted_payload::constructions() == expected);
+    CHECK(decoder.progress().written_ == body.size());
+    CHECK(output == body);
+  }
+  auto const done = decoder.step(codec::encode_frame_header(codec::native_header{}), true, {}, quota);
+  REQUIRE(done.value_if());
+  CHECK(*done.value_if() == step_status::done);
+  CHECK(decoder.progress().frames_ == kinds.size());
+  CHECK(counted_payload::constructions() == expected);
 }

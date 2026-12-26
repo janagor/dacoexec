@@ -10,7 +10,9 @@
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/result.hpp>
+#include <optional>
 #include <span>
+#include <utility>
 
 namespace dacoexec::detail::codec {
 // Construct only after checking the header and reserving the full output.
@@ -22,7 +24,11 @@ template<class Payload> struct input_frame
   std::size_t left_ = header_.payload_size_;
   std::size_t produced_ = 0;
   std::size_t checked_ = 0;
-  Payload payload_{};
+  // Keep the storage inline. RAW frames and the initial empty frame
+  // never construct dictionaries, probability models or entropy tables.
+  std::optional<Payload> payload_ = header_.kind_ == native_kind::compressed || header_.kind_ == native_kind::alternate
+                                      ? std::optional<Payload>{ std::in_place }
+                                      : std::nullopt;
   frame_check check_{};
 
   [[nodiscard]] static constexpr auto extra_size(std::size_t limit) noexcept -> std::size_t
@@ -32,15 +38,12 @@ template<class Payload> struct input_frame
   }
 
   [[nodiscard]] auto missing_field() const noexcept -> field
-  {
-    if (header_.kind_ == native_kind::raw) { return field::body; }
-    return payload_.missing_field();
-  }
+  { return payload_ ? payload_->missing_field() : field::body; }
 
   // A phrase already read from the wire can need multiple copy units.
   [[nodiscard]] auto pending() const noexcept -> bool
   {
-    if constexpr (requires { payload_.pending(); }) { return payload_.pending(); }
+    if constexpr (requires { payload_->pending(); }) { return payload_ && payload_->pending(); }
     return false;
   }
 
@@ -49,7 +52,7 @@ template<class Payload> struct input_frame
   {
     auto const previous = produced_;
     auto status = result<void>::success();
-    if (header_.kind_ == native_kind::raw) {
+    if (!payload_) {
       auto const count = std::min({ left_, pages.input_.size(), step_slice });
       auto const bytes = pages.input_.first(count);
       auto const moved = pages.consume(count);
@@ -59,9 +62,9 @@ template<class Payload> struct input_frame
       produced_ += count;
     } else if constexpr (requires { Payload::extra_size(scratch.size()); }) {
       auto const size = header_.uncompressed_size_;
-      status = payload_.expand(*this, pages, scratch.first(size), scratch.subspan(size));
+      status = payload_->expand(*this, pages, scratch.first(size), scratch.subspan(size));
     } else {
-      status = payload_.expand(*this, pages, scratch.first(header_.uncompressed_size_));
+      status = payload_->expand(*this, pages, scratch.first(header_.uncompressed_size_));
     }
     // The full size was reserved before reading metadata or payload.
     // Count symbols completed before an error in the same transition.

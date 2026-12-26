@@ -189,7 +189,7 @@ out/dhf-baseline
 
 ## Decoder qualification
 
-Clang 22.1.5 on Linux x86-64 measured 1,528 bytes for the decoder
+Clang 22.1.5 on Linux x86-64 measured 1,536 bytes for the decoder
 object. A caller supplies the input and output pages plus one plaintext
 frame. The allocation probe observed no allocator calls inside the decoder
 for either successful or interrupted sessions. GCC 16.2.0 and Clang both

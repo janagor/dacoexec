@@ -165,7 +165,7 @@ ctest --test-dir out/probe --output-on-failure --no-tests=error
 
 On Linux x86-64 with the baseline Clang shell, `failure` occupies 16 bytes.
 Both `result<void>` and `result<step_status>` occupy 24 bytes and are
-trivially copyable. The decoder occupies 256 bytes with alignment 8.
+trivially copyable. The decoder occupies 264 bytes with alignment 8.
 These are measurements, not ABI guarantees. Its reset, step, cancellation
 and progress operations use fixed fields, spans, bounded copies and a
 constant CRC table. They call no C allocator or host I/O. The
@@ -221,23 +221,29 @@ context model figures give the total scratch at B = 1 MiB. Keep
 D781 outside small stacks. Its dictionary occupies most of the object
 and is initialized one entry at a time. Sizes can change across builds.
 
+The native frame driver reserves inline storage for the compressed state.
+Only a validated compressed frame header triggers construction. Successive
+RAW frames copy and verify their plaintext without initializing a dictionary,
+probability model or entropy table. Each subsequent compressed frame
+constructs fresh state, including when switching between profile tags.
+
 | Decoder | Object bytes | Caller scratch | Output policy |
 | --- | ---: | --- | --- |
-| DRL1 | 256 | One frame, up to 16 MiB | Cumulative plaintext |
-| DAH1 | 6920 | One frame, up to 16 MiB | Cumulative plaintext |
-| D771 | 280 | One frame, up to 16 MiB | Cumulative plaintext |
-| DSS1 | 280 | One frame, up to 16 MiB | Cumulative plaintext |
-| D781 | 524568 | One frame, up to 16 MiB | Cumulative plaintext |
-| DLW1 | 30984 | One frame, up to 16 MiB | Cumulative plaintext |
-| DBR1 | 1576 | 6B | Cumulative plaintext |
-| DCR1 | 9512 | 35128323 bytes at 1 MiB | Cumulative plaintext |
-| DPP1 | 9576 | 36444167 bytes at 1 MiB | Cumulative plaintext |
-| DPC1 | 9576 | 45619217 bytes at 1 MiB | Cumulative plaintext |
-| DFE1 | 24872 | 2B | Cumulative plaintext |
+| DRL1 | 264 | One frame, up to 16 MiB | Cumulative plaintext |
+| DAH1 | 6928 | One frame, up to 16 MiB | Cumulative plaintext |
+| D771 | 288 | One frame, up to 16 MiB | Cumulative plaintext |
+| DSS1 | 288 | One frame, up to 16 MiB | Cumulative plaintext |
+| D781 | 524576 | One frame, up to 16 MiB | Cumulative plaintext |
+| DLW1 | 30992 | One frame, up to 16 MiB | Cumulative plaintext |
+| DBR1 | 1584 | 6B | Cumulative plaintext |
+| DCR1 | 9520 | 35128323 bytes at 1 MiB | Cumulative plaintext |
+| DPP1 | 9584 | 36444167 bytes at 1 MiB | Cumulative plaintext |
+| DPC1 | 9584 | 45619217 bytes at 1 MiB | Cumulative plaintext |
+| DFE1 | 24880 | 2B | Cumulative plaintext |
 | Raw DEFLATE | 38840 | None | Cumulative plaintext |
 | zlib | 38872 | None | Cumulative plaintext |
 | gzip | 38920 | None | Cumulative across all members |
-| DHF1 | 1528 | One frame, up to 16 MiB | Cumulative plaintext |
+| DHF1 | 1536 | One frame, up to 16 MiB | Cumulative plaintext |
 
 Set `max_output_bytes_` explicitly when processing untrusted streams.
 The default is `UINT64_MAX`. Zero admits empty plaintext. The benchmark
