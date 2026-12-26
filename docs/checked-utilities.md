@@ -1,0 +1,24 @@
+# Checked block and integer operations
+
+Each checked operation returns `result<T>` or `result<void>`.
+Check `error_if()` before using output. A failure identifies the
+operation with `field_` and the reason with `code_`. A missing input
+field can include its bit position. Caller-owned spans must stay valid
+through the operation. Keep inputs, outputs and scratch disjoint unless
+an operation explicitly supports in-place use. Allocation failures and
+exceptions from host iterators propagate normally.
+
+## Inverse Burrows–Wheeler transform
+
+A block needs the last column and the original row index. Reject inputs
+larger than 16 MiB and indices outside the column, including any
+nonzero index for the empty block. The caller supplies N bytes of
+output and 4N bytes of unaligned scratch for occurrence indices. The
+fixed state contains 256 bucket counters. Reuse the reverse walk from
+DBR1. A periodic column can have a short cycle, so walk the full block
+length. Test binary strings through length ten against explicit rotations,
+the 16 MiB boundary, invalid indices, short buffers and empty blocks.
+
+The direct API replaces the inverse block view. Its clients include the
+matrix benchmark, installed and embedded examples, range tests and the
+two BWT fuzz targets. BZh uses a different, forward traversal.
