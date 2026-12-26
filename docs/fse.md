@@ -105,3 +105,15 @@ Track bytes taken separately from bits interpreted. For reverse fields
 report the wire bit position while charging logical progress in decoding
 order. Use the independent [FSE blocks](../test/fixtures/fse) at all eight
 logs, both lane parities and the malformed [decoder corpus](../fuzz_test/corpus/fse_decoder).
+
+## Checked encoding design
+
+The current encoder uses throwing model construction, normalized counts
+and table initialization. Reuse the native checked writer for sequential
+source and sink callbacks. Count a bounded byte frame, normalize to 1024
+slots, place states in a fixed table and write header and two lanes into
+one candidate. Stop at N bytes, including when a partial field fills
+the last byte. The encoder then has enough information to choose RAW.
+This bounds requested frame buffers by 2B without changing any emitted
+bytes. Verify against the pinned count headers, the exact binary archive,
+both lane parities and the RAW size tie at N = 7.
