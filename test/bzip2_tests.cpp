@@ -20,6 +20,7 @@
 #include <dacoexec/detail/bzip2/input_stream.hpp>
 #include <dacoexec/detail/bzip2/input_symbols.hpp>
 #include <dacoexec/detail/bzip2/input_table.hpp>
+#include <dacoexec/detail/bzip2/records.hpp>
 #include <dacoexec/detail/bzip2/symbols.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>
@@ -726,4 +727,41 @@ TEST_CASE("bzip2 short members keep result and prefix stable at every split", "[
 {
   dacoexec::test::check_lz_splits<bz::decoder>(
     fixture("single"), { .max_output_bytes_ = 1 }, dacoexec::test::framed_error, true);
+}
+
+TEST_CASE("bzip2 run records stay intact across every source split", "[bzip2]")
+{
+  using namespace dacoexec;
+  std::string const plain = "AAA" + std::string(256, 'B') + "CCCCDD";
+  auto const input = std::as_bytes(std::span(plain));
+  std::vector<bytes> expected;
+  std::vector<std::uint32_t> checksums;
+  auto const size = impl::split_blocks(input, 6, [&](auto data, auto checksum) {
+    expected.emplace_back(data.begin(), data.end());
+    checksums.push_back(checksum);
+  });
+  CHECK(size == plain.size());
+  for (std::size_t split = 0; split <= input.size(); ++split) {
+    impl::records splitter(6);
+    std::size_t index = 0;
+    auto emit = [&](auto data, auto checksum) -> result<void> {
+      CHECK(std::ranges::equal(data, expected.at(index)));
+      CHECK(checksum == checksums.at(index++));
+      return result<void>::success();
+    };
+    REQUIRE(splitter.feed(input.first(split), emit).has_value());
+    REQUIRE(splitter.feed(input.subspan(split), emit).has_value());
+    REQUIRE(splitter.finish(emit).has_value());
+    CHECK(index == expected.size());
+  }
+  impl::records splitter(6);
+  unsigned calls = 0;
+  auto fail = [&](auto, auto) -> result<void> {
+    ++calls;
+    return result<void>::fail({ errc::io_error, field::output });
+  };
+  auto const failed = splitter.feed(input, fail);
+  REQUIRE(failed.error_if());
+  CHECK(failed.error_if()->code_ == errc::io_error);
+  CHECK(calls == 1);
 }
