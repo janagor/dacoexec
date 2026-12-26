@@ -61,9 +61,9 @@ Only declarations documented in these facade headers are supported:
 | `<dacoexec/timeseries.hpp>` | [Gorilla-style timestamp and value blocks](docs/timeseries.md) |
 | `<dacoexec/integer.hpp>` | [Integer codes, including Gamma, Delta, Rice, Golomb and LEB128](docs/integer.md) |
 | `<dacoexec/bwt.hpp>` | Burrows–Wheeler block transform and inverse |
-| `<dacoexec/views.hpp>` | Archive, byte, block, bit, and integer adaptors |
-| `<dacoexec/bit.hpp>` | MSB-first bit reader, writer, and output iterator |
-| `<dacoexec/error.hpp>` | Archive, I/O, and codec exceptions |
+| `<dacoexec/views.hpp>` | Byte normalization, checked blocks, bit unpacking, move-to-front and ZigZag adaptors |
+| `<dacoexec/bit.hpp>` | MSB-first bit reader over a byte span. The writer targets a mutable byte span or host output iterator. |
+| `<dacoexec/error.hpp>` | Error category, standard error codes and host exceptions |
 | `<dacoexec/execution.hpp>` | Optional parallel compression and decompression with stdexec |
 
 Everything under `dacoexec/detail/` is unsupported implementation, including

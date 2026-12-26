@@ -202,7 +202,8 @@ constexpr auto write_sequence(Writer &writer, R &&input, Encode encode) -> resul
 {
   for (auto &&item : std::forward<R>(input)) {
     using value = std::ranges::range_value_t<R>;
-    auto const status = encode(writer, static_cast<std::uint64_t>(static_cast<value>(item)));
+    auto const word = static_cast<value>(std::forward<decltype(item)>(item));
+    auto const status = encode(writer, static_cast<std::uint64_t>(word));
     if (!status.has_value()) { return status; }
   }
   return result<void>::success();

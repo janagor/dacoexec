@@ -47,6 +47,38 @@ struct single_pass_numbers
   static auto end() -> std::istream_iterator<std::uint64_t> { return {}; }
 };
 
+struct proxy_cursor
+{
+  using value_type = unsigned;
+  using difference_type = std::ptrdiff_t;
+
+  struct proxy
+  {
+    unsigned value_;
+
+    // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions) Single-pass proxy.
+    operator unsigned() const && noexcept { return value_; }
+  };
+
+  unsigned current_ = 1;
+
+  auto operator*() const -> proxy { return { current_ }; }
+
+  auto operator++() -> proxy_cursor &
+  {
+    ++current_;
+    return *this;
+  }
+
+  void operator++(int) { ++*this; }
+
+  friend auto operator==(proxy_cursor const &cursor, [[maybe_unused]] std::default_sentinel_t sentinel) -> bool
+  { return cursor.current_ == 4; }
+};
+
+static_assert(std::input_iterator<proxy_cursor>);
+static_assert(!std::convertible_to<proxy_cursor::proxy &, unsigned>);
+
 static_assert(dacoexec::detail::integer_coding::checked::unsigned_integer_range<single_pass_numbers>);
 static_assert(!std::ranges::forward_range<single_pass_numbers>);
 static_assert(!std::copy_constructible<single_pass_numbers>);
@@ -100,6 +132,16 @@ TEST_CASE("integer coding sequence helpers concatenate codecs without finalizing
     REQUIRE(decoded == positive_values);
   }
   REQUIRE(reader.remaining_bits() == 0U);
+}
+
+TEST_CASE("integer sequence writers convert temporary single-pass proxies", "[integer_coding][sequence]")
+{
+  std::array<std::byte, 1> bytes{};
+  dacoexec::bit_writer writer{ std::span(bytes) };
+  auto source = std::ranges::subrange(proxy_cursor{}, std::default_sentinel);
+  REQUIRE(dacoexec::integer::write_gamma_sequence(writer, source).has_value());
+  CHECK(valid_integer(writer.finish()) == 1);
+  CHECK(bytes.front() == std::byte{ 0b10100110 });
 }
 
 TEST_CASE("integer coding sequences accept move-only single-pass sources", "[integer_coding][sequence]")
