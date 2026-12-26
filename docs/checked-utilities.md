@@ -145,3 +145,14 @@ Omega segments or 92 Fibonacci digits. Limit unary output on bounded sinks
 by actual span capacity. Check the positive mapping at UINT64_MAX. Compare
 with the bit packer, independent integer fixtures, short buffers and host
 failure tests.
+
+## Host block views
+
+`views::blocks(n)` partitions normalized byte ranges into vectors. Validate n
+before acquiring input, then reuse the existing lazy single-pass chunk cursor.
+Retain one vector with an initial reservation of at most 4096 bytes and
+checked growth up to n. A view may allocate and propagate source exceptions.
+The public items carry no sequence numbers. Keep sequence metadata only in
+ordered execution. Check moves, proxy input, short tails, zero, huge sizes,
+source failure and staged memory. Exercise buffered bytes by joining these
+blocks, removing the second private staging implementation.
