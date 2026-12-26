@@ -61,7 +61,9 @@ enum class field : std::uint8_t {
   selector_count,
   selector,
   code_length,
-  combined_checksum
+  combined_checksum,
+  timestamp,
+  value_window
 };
 
 struct failure

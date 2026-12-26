@@ -68,6 +68,18 @@ TEST_CASE("Timestamp changes use shortest signed fields", "[timeseries]")
       auto const padding = writer.finish();
       auto const prefix = 2U + (width > 7 ? 1U : 0U) + (width > 9 ? 1U : 0U);
       CHECK((encoded.size() * 8) - padding == width + prefix);
+      dacoexec::detail::bit::input cursor;
+      REQUIRE(cursor.reset(encoded, width + prefix).has_value());
+      auto const checked = fields::read_change(cursor);
+      REQUIRE(checked.value_if());
+      CHECK(checked.value_if()->negative_ == delta.negative_);
+      CHECK(checked.value_if()->magnitude_ == delta.magnitude_);
+      for (unsigned cut = 1; cut < width + prefix; ++cut) {
+        REQUIRE(cursor.reset(encoded, cut).has_value());
+        auto const missing = fields::read_change(cursor);
+        REQUIRE(missing.error_if());
+        CHECK(*missing.error_if() == dacoexec::failure{ errc::truncated_input, dacoexec::field::input, cut });
+      }
       dacoexec::bit_reader reader(encoded, width + prefix);
       auto const result = fields::read_change(reader);
       CHECK(result.negative_ == delta.negative_);
