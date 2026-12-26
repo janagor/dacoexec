@@ -146,5 +146,19 @@ struct golomb_parts
   return overflow(reader.bit_offset() - 1);
 }
 
+[[nodiscard]] constexpr auto read_omega(bit::input &reader) noexcept -> number
+{
+  std::uint64_t width = 1;
+  for (;;) {
+    auto const more = reader.read_bit();
+    if (!more.has_value()) { return number::fail(*more.error_if()); }
+    if (!*more.value_if()) { return number::success(width); }
+    if (width >= integer_bits) { return overflow(reader.bit_offset() - 1); }
+    auto const next = leading_one(reader, static_cast<unsigned>(width));
+    if (!next.has_value()) { return next; }
+    width = *next.value_if();
+  }
+}
+
 }// namespace dacoexec::detail::integer_coding::checked
 #endif

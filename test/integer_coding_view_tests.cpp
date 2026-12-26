@@ -429,3 +429,8 @@ TEST_CASE("Checked Fibonacci fields honor each bit boundary", "[integer]")
 {
   check_integer_prefix("0000011", 13, [](auto &reader) { return ic::read_fibonacci(reader); });
 }
+
+TEST_CASE("Checked Omega fields honor each bit boundary", "[integer]")
+{
+  check_integer_prefix("1111010", 13, [](auto &reader) { return ic::read_omega(reader); });
+}
