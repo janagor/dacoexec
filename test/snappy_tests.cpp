@@ -31,6 +31,18 @@ auto wire(std::initializer_list<unsigned> values) -> bytes
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 TEST_CASE("Snappy raw lengths and all copy tags", "[snappy]")
 {
+  for (auto count : { 0U, 127U, 128U, 16383U, 16384U, 0xffffffffU }) {
+    bytes prefix;
+    raw::write_size(prefix, count);
+    raw::length_prefix parsed;
+    for (auto byte : prefix) {
+      REQUIRE_FALSE(parsed.complete_);
+      REQUIRE(parsed.append(std::to_integer<unsigned>(byte), 0).has_value());
+    }
+    REQUIRE(parsed.complete_);
+    CHECK(parsed.value_ == count);
+    if (prefix.size() > 1) { CHECK(prefix.back() != std::byte{}); }
+  }
   CHECK(raw::encode({}) == wire({ 0 }));
   CHECK(decode_raw(wire({ 128, 128, 128, 128, 0 }), 0).empty());
   CHECK(decode_raw(wire({ 5, 0, 65, 1, 1 }), 5) == bytes(5, std::byte{ 65 }));

@@ -6,18 +6,26 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/bit.hpp>
-#include <dacoexec/detail/integer_coding/leb128.hpp>
 #include <dacoexec/detail/snappy/format.hpp>
+#include <dacoexec/detail/snappy/prefix.hpp>
+#include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/error.hpp>
-#include <iterator>
 #include <limits>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::snappy {
 using buffer = std::vector<std::byte>;
+
+inline void write_size(buffer &output, std::uint32_t count)
+{
+  while (count > group_mask) {
+    output.push_back(static_cast<std::byte>((count & group_mask) | (group_mask + 1)));
+    count >>= group_width;
+  }
+  output.push_back(static_cast<std::byte>(count));
+}
 
 struct copy
 {
@@ -71,8 +79,7 @@ inline auto emit_copy(buffer &output, copy match) -> void
   auto const extra = (input.size() / divisor) + margin;
   if (input.size() > output.max_size() - extra) { throw exception(errc::numeric_overflow, "Snappy block too large"); }
   output.reserve(input.size() + extra);
-  bit_writer writer(std::back_inserter(output));
-  integer_coding::write_leb128<false>(writer, input.size());
+  write_size(output, static_cast<std::uint32_t>(input.size()));
   if (input.size() <= min_match) {
     literal(output, input);
     return output;
