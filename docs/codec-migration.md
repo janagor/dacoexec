@@ -2,7 +2,7 @@
 
 ## Available operations
 
-Twenty codecs expose the [bounded decoder](strict-decoding.md)
+Twenty-one codecs expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
 `<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
 `decoder_revision == 1`. The encoder header is `<dacoexec/<name>.hpp>`.
@@ -31,6 +31,7 @@ propagate as host exceptions outside that profile.
 | `deflate` | No checksum in the raw format | None |
 | `zlib` | One Adler-32 stream at EOF | None |
 | `gzip` | Each member after CRC32 and ISIZE | None |
+| [`bzip2`](bzip2.md) | Each block after CRC32. Member CRC checked at the trailer | None |
 | [`lzf`](lzf.md) | No checksum in the raw format | None |
 | [`lz4`](lz4.md) | Optional block or frame XXH32. Raw blocks have no checksum | None |
 | [`snappy`](snappy.md) | Each data chunk after CRC32C. Raw blocks have no checksum | None |
@@ -392,25 +393,67 @@ readers. Test short writes, fragmented input, exact limits, cancellation
 and empty streams. Migrate the same clients as the decoder, remove the
 throwing bit writer and retire the last throwing statistics helper.
 
+### BZh qualification
+
+On Linux x86-64, a level-9 block containing 45900000 identical bytes
+required 15300000 bytes of live encoder storage. For level 1, eight
+and 128 blocks both peaked at 1700000 bytes for repetitive and
+high-entropy data. The strict decoder allocated zero bytes in all
+cases. The [workspace formula](bzip2.md#work-and-storage) gives 502001
+caller bytes for a level-1 ceiling and 4518001 for level 9.
+
+The [reference vectors](../test/fixtures/bzip2) cover aligned members,
+unaligned block boundaries, every level and a short rotation cycle.
+The CLI checks used the flake's bzip2 1.0.8 and Python `bz2`. For
+the host comparison, 198 decoder inputs included the five committed
+seeds, all 179 generated cases and 14 reference streams. Both
+implementations accepted the same 14 inputs within a 64 KiB plaintext
+limit and produced identical bytes. Larger reference cases also passed
+with a suitable limit in the native tests.
+
+On 1543 encoder cases, the entire wire output matched the old writer
+at `0657d0e`. These covered all nine levels, the level-1 and level-9
+block boundaries, long runs and the round-trip corpora. The host
+replay also cross-decoded those cases with Python in both directions.
+
+GCC 16.2.0 passed all 650 native tests and Clang 22.1.5 passed all 699,
+including optional execution. The installed and embedded consumer checks
+passed and the [bzip2 example](bzip2.md#c-and-cli) ran against the
+installed prefix. A further 42 tests on each compiler covered the final
+writer signature, CLI, interoperability, strict consumers and allocation
+bounds. MSVC and Apple Clang were unavailable. No throughput measurements
+were taken.
+
+The clean Clang fuzz build passed all 110 tests. The exception-disabled
+consumers replayed 1476 generated decoder inputs each, including the
+other five users of the shared step driver. Both [mutation passes](../test/mutation/manifest.json)
+caught all 58 changes at the designated assertions. The campaigns below
+ran with ASan, UBSan and `dacoexec_FUZZ_SECONDS=900`.
+
+| Target | Seed | Executions | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| `bzip2_decoder` | 3264568131 | 412152 | 258 |
+| `bzip2_round_trip` | 3757358138 | 260241 | 130 |
+| `cross_codec_round_trip` | 255630349 | 5918 | 273 |
+| `lz4_decoder` | 2531897698 | 1799344 | 259 |
+| `lz4_frame_decoder` | 2526992894 | 5196617 | 260 |
+| `lzf_decoder` | 2533166766 | 4708879 | 260 |
+| `snappy_decoder` | 2531729879 | 17541803 | 263 |
+| `snappy_frame_decoder` | 2527069724 | 17118417 | 265 |
+
 ## Remaining work
 
-Each direction needs a measured workspace bound, differential primitive
-tests, checked public cutover and installed probes. Keep direct callers
-of the shared tools covered until their final migration. The sequence
-below uses the committed [samples](../test/fixtures) and
-[decoder corpora](../fuzz_test/corpus), together with workspace sharing
-and format dependencies. Seed counts measure present test material. They
-do not establish relative workload frequency.
+The remaining operations cover integer coding, packing, numeric and
+time-series data and their transforms. The [decoder corpora](../fuzz_test/corpus)
+contain four integer, seven packing and eight time-series seeds.
+Migrate their shared bit, block, shuffle and view primitives with the
+remaining callers. Check each direction against independent vectors,
+workspace bounds and installed probes.
 
-| Order | Family | Evidence and dependency |
-| --- | --- | --- |
-| 1 | bzip2 | Five decoder seeds plus live reference comparisons. Budget the post-RLE block separately from expanded output and preserve multi-stream checks. |
-| 2 | Integer, packing, numeric, time-series and transforms | Four integer, seven packing and eight time-series decoder seeds plus round trips and independent interoperability cases. Migrate remaining bit, block, shuffle and view primitives with their callers. |
+### Exception users after bzip2
 
-### Exception users after LZF, LZ4 and Snappy
-
-A source search finds direct references in 31 library headers, 2 CLI
-sources, 19 test files and 6 fuzz sources. These counts
+A source search finds direct references in 25 library headers, 2 CLI
+sources, 18 test files and 5 fuzz sources. These counts
 include declarations and header comments. The benchmark sources have no
 direct references. Recheck with the following command and follow the
 include paths to account for indirect callers.
@@ -419,15 +462,16 @@ include paths to account for indirect callers.
 rg -l 'dacoexec::exception|\bthrow exception\(|class exception\b' include src test fuzz_test benchmarks
 ```
 
-* bzip2, integer coding, packing, numeric and time-series
+* Integer coding, packing, numeric and time-series
   operations still use exceptions for codec failures. Public references
   remain in `bit.hpp`, `packing.hpp` and
   `timeseries.hpp`.
-* Shared users include the BWT transform wrappers, stream statistics,
+* Shared users include the BWT transform wrappers,
   buffered byte, integer and block views and the output sink. The BWT
   helpers also serve migrated callers through checked operations. Keep
   their regression suites active. The old LZ history and frame reader
-  have been removed. The matcher no longer throws codec exceptions.
+  have been removed. The matcher and the statistics shared by the ordered
+  senders no longer throw codec exceptions.
 * The ordered sender carries `failure` in all six pipelines. The stream sink adapter
   can still raise a host-side I/O exception. Synthetic workers and the scheduling benchmark
   use the same typed protocol as the codecs.
