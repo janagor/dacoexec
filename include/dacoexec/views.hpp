@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <dacoexec/detail/mtf/list.hpp>
 #include <dacoexec/detail/views/bits.hpp>
-#include <dacoexec/detail/views/bwt.hpp>
 #include <dacoexec/detail/views/bytes.hpp>
 #include <dacoexec/detail/views/integer_decode.hpp>
 #include <dacoexec/detail/views/integer_encode.hpp>
@@ -38,10 +37,6 @@ namespace encode {
   //! Map bytes to ranks with one move-to-front list per pass.
   [[nodiscard]] constexpr auto mtf()
   { return ::dacoexec::detail::views::mtf_closure<&::dacoexec::detail::mtf::list::encode>{}; }
-
-  //! Transform byte blocks into indexed bwt::block values.
-  [[nodiscard]] constexpr auto bwt()
-  { return ::dacoexec::detail::views::transform_closure<::dacoexec::detail::views::bwt_encode>{}; }
 
   //! Maps signed integers to uint64_t, keeping values near zero small.
   //! Mapping views use transform semantics: values are computed on dereference

@@ -6,18 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/bwt/inverse.hpp>
-#include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 #include <vector>
 
 namespace dacoexec::detail::bwt {
 using indices = std::vector<std::uint32_t>;
-
-inline auto check_size(std::size_t size) -> void
-{
-  if (size > block_limit) { throw exception(errc::invalid_argument, "BWT block exceeds 16 MiB"); }
-}
 
 inline auto prepare_buckets(indices const &ranks, indices &counts, std::uint32_t classes) -> void
 {
@@ -118,12 +112,6 @@ inline auto emit_column(std::span<std::byte const> input, indices const &order, 
   if (output.size() < input.size()) { return outcome::fail({ errc::capacity_exceeded, field::output }); }
   auto next = output.begin();
   return outcome::success(emit_column(input, rotation_order(input), [&](std::byte value) -> void { *next++ = value; }));
-}
-
-[[nodiscard]] inline auto transform(std::span<std::byte const> input) -> block
-{
-  check_size(input.size());
-  return transform_block(input);
 }
 
 }// namespace dacoexec::detail::bwt

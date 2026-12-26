@@ -429,5 +429,20 @@
     "replacement": "level_base + max_level",
     "assertion": 121,
     "probe": "encoder"
+  },
+  {
+    "name": "BWT inverse validates row",
+    "header": "detail/bwt/inverse.hpp",
+    "pattern": "row < size",
+    "replacement": "row + 1U < size",
+    "assertion": 101
+  },
+  {
+    "name": "BWT primary index",
+    "header": "detail/bwt/transform.hpp",
+    "pattern": "primary = row;",
+    "replacement": "primary = row + 1;",
+    "assertion": 102,
+    "probe": "encoder"
   }
 ]

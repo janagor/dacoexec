@@ -7,6 +7,7 @@
 #include "cmake/strict/rle_cases.hpp"
 #include "cmake/strict/stream_cases.hpp"
 #include "cmake/strict/trace_cases.hpp"
+#include "cmake/strict/utility_cases.hpp"
 #include "support/archive_cases.hpp"
 #include "support/codec_cases.hpp"
 #include "support/encode_cases.hpp"
@@ -815,13 +816,13 @@ void check_rle_memory()
 {
   {
     peak_allocations const counter;
-    if (dacoexec::test::bzip2_checks() != 0 || dacoexec::test::native_checks() != 0
-        || dacoexec::test::huffman_checks() != 0 || dacoexec::test::lzf_checks() != 0
-        || dacoexec::test::lz4_checks() != 0 || dacoexec::test::snappy_checks() != 0
-        || dacoexec::test::trace_checks() != 0 || dacoexec::test::deflate_checks() != 0
-        || dacoexec::test::gzip_checks() != 0 || dacoexec::test::zlib_checks() != 0
-        || dacoexec::test::recovery_checks() != 0 || dacoexec::test::fragmentation_checks() != 0
-        || counter.attempts() != 0) {
+    if (dacoexec::test::utility_checks() != 0 || dacoexec::test::bzip2_checks() != 0
+        || dacoexec::test::native_checks() != 0 || dacoexec::test::huffman_checks() != 0
+        || dacoexec::test::lzf_checks() != 0 || dacoexec::test::lz4_checks() != 0
+        || dacoexec::test::snappy_checks() != 0 || dacoexec::test::trace_checks() != 0
+        || dacoexec::test::deflate_checks() != 0 || dacoexec::test::gzip_checks() != 0
+        || dacoexec::test::zlib_checks() != 0 || dacoexec::test::recovery_checks() != 0
+        || dacoexec::test::fragmentation_checks() != 0 || counter.attempts() != 0) {
       throw std::logic_error("Strict decoder recovery allocated or failed");
     }
   }

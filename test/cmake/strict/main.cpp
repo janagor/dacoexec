@@ -1,6 +1,7 @@
 #include "../../support/archive_schedules.hpp"
 #include "../../support/lz_schedules.hpp"
 #include "../../support/stream_schedules.hpp"
+#include "../../support/utility_schedules.hpp"
 #include "bzip2_cases.hpp"
 #include "huffman_cases.hpp"
 #include "lz_cases.hpp"
@@ -8,6 +9,7 @@
 #include "rle_cases.hpp"
 #include "stream_cases.hpp"
 #include "trace_cases.hpp"
+#include "utility_cases.hpp"
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -63,6 +65,7 @@ static_assert([]() -> bool {
 auto check_seed(std::string_view codec, std::span<std::byte const> bytes) -> bool
 {
   namespace test = dacoexec::test;
+  if (codec == "bwt_inverse") { return test::check_bwt_inverse(bytes); }
   if (codec == "bzip2") { return test::check_bzip2(bytes); }
   if (codec == "lz4") { return test::check_lz4(bytes); }
   if (codec == "lz4_frame") { return test::check_lz4_frame(bytes); }
@@ -122,6 +125,7 @@ auto main(int argc, char **argv) -> int
     return 2;
   }
   if (auto const code = test::recovery_checks()) { return code; }
+  if (auto const code = test::utility_checks()) { return code; }
   if (auto const code = test::bzip2_checks()) { return code; }
   if (auto const code = test::lz4_checks()) { return code; }
   if (auto const code = test::snappy_checks()) { return code; }

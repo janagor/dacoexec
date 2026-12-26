@@ -1,6 +1,7 @@
 #include <dacoexec/adaptive_huffman.hpp>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
+#include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
@@ -42,6 +43,13 @@ auto matches(auto options, auto const &expected) -> bool
 
 auto main() -> int
 try {
+  {
+    constexpr int bwt_failure = 102;
+    constexpr std::array input{ std::byte{ 1 }, std::byte{} };
+    std::array<std::byte, 2> column{};
+    auto const row = dacoexec::bwt::transform(input, column);
+    if (!row.has_value() || *row.value_if() != 1 || column != input) { return bwt_failure; }
+  }
   constexpr int exact_limit_failure = 61;
   constexpr int raw_failure = 62;
   constexpr int adler_failure = 63;

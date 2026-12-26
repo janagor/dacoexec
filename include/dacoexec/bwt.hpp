@@ -9,14 +9,14 @@
 #include <dacoexec/detail/bwt/transform.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
-#include <vector>
 
 namespace dacoexec::bwt {
-//! Last column of the sorted rotations and zero-based row of the original block.
-using block = detail::bwt::block;
-
-//! Transform at most 16 MiB. Equal rotations are ordered by ascending start offset.
-[[nodiscard]] inline auto transform(std::span<std::byte const> input) -> block { return detail::bwt::transform(input); }
+//! Write N last-column bytes for N input bytes (at most 16 MiB).
+//! The returned zero-based primary row is zero for an empty block.
+//! Input and output must be disjoint. The cyclic sorter can allocate.
+[[nodiscard]] inline auto transform(std::span<std::byte const> input, std::span<std::byte> output)
+  -> result<std::uint32_t>
+{ return detail::bwt::write_column(input, output); }
 
 //! Scratch bytes for the inverse operation. Zero for empty and over-limit blocks.
 [[nodiscard]] constexpr auto workspace_size(std::size_t count) noexcept -> std::size_t

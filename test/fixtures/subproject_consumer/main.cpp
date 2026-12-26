@@ -201,10 +201,11 @@ int main()
   dacoexec::bit_reader reader(input, byte_bits);
   if (dacoexec::integer::read_varint(reader) != 'A') { return 1; }
 
-  auto const block = dacoexec::bwt::transform(input);
+  std::vector<std::byte> column(input.size());
+  auto const row = dacoexec::bwt::transform(input, column);
+  if (!row.has_value()) { return 1; }
   scratch.resize(dacoexec::bwt::workspace_size(input.size()));
-  if (!dacoexec::bwt::inverse(block.last_column_, block.primary_index_, restored, scratch).has_value()
-      || restored != input) {
+  if (!dacoexec::bwt::inverse(column, *row.value_if(), restored, scratch).has_value() || restored != input) {
     return 1;
   }
 

@@ -36,8 +36,10 @@ constexpr std::size_t row_size = sizeof(std::uint32_t);
 
 auto check_stages(std::span<std::byte const> plain) -> void
 {
-  auto const block = dacoexec::bwt::transform(plain);
-  auto const ranks = dacoexec::mtf::encode(block.last_column_);
+  bytes column(plain.size());
+  auto const row = dacoexec::bwt::transform(plain, column);
+  REQUIRE(row.value_if());
+  auto const ranks = dacoexec::mtf::encode(column);
   payload::candidate candidate;
   auto const selected = candidate.build(plain);
   REQUIRE(selected.value_if());
@@ -45,14 +47,14 @@ auto check_stages(std::span<std::byte const> plain) -> void
   CHECK((*selected.value_if() == dacoexec::detail::codec::native_kind::compressed) == (body.size() < plain.size()));
   REQUIRE(body.size() > row_size);
   auto const wire = std::span(body);
-  CHECK(dacoexec::detail::support::read_u32_le(wire.first<row_size>()) == block.primary_index_);
+  CHECK(dacoexec::detail::support::read_u32_le(wire.first<row_size>()) == *row.value_if());
   auto const packets = wire.subspan(row_size);
   bytes encoded;
   REQUIRE(dacoexec::detail::rle::build_packets(ranks, {}, encoded).has_value());
   CHECK(std::ranges::equal(packets, encoded));
   auto const decoded = dacoexec::test::valid_body<dacoexec::detail::rle::packets>(packets, plain.size());
   CHECK(decoded == ranks);
-  CHECK(dacoexec::mtf::decode(decoded) == block.last_column_);
+  CHECK(dacoexec::mtf::decode(decoded) == column);
   CHECK(std::ranges::equal(dacoexec::test::valid_body<payload::packed_body>(body, plain.size()), plain));
 }
 }// namespace

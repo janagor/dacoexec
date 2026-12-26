@@ -143,19 +143,22 @@ TEST_CASE("MTF advances its permutation exactly once per demanded symbol", "[tra
   CHECK(collect(bytes{} | dv::decode::mtf()).empty());
 }
 
-TEST_CASE("BWT preserves block boundaries and primary indices", "[transform-views]")
+TEST_CASE("BWT transforms one checked block at a time", "[transform-views]")
 {
   constexpr std::size_t size = 6;
   auto const text = std::string("banana banana");
-  auto const indexed = collect(text | dv::blocks(size) | dv::encode::bwt());
-  REQUIRE(indexed.size() == 3);
-  CHECK(indexed.front().last_column_ == collect(std::string("nnbaaa") | dv::bytes()));
-  CHECK(indexed.front().primary_index_ == 3);
   bytes scratch(dacoexec::bwt::workspace_size(size));
   bytes restored;
-  for (auto const &block : indexed) {
-    bytes output(block.last_column_.size());
-    REQUIRE(dacoexec::bwt::inverse(block.last_column_, block.primary_index_, output, scratch).has_value());
+  for (auto const &block : text | dv::blocks(size)) {
+    bytes column(block.size());
+    auto const row = dacoexec::bwt::transform(block, column);
+    REQUIRE(row.value_if());
+    if (restored.empty()) {
+      CHECK(column == collect(std::string("nnbaaa") | dv::bytes()));
+      CHECK(*row.value_if() == 3);
+    }
+    bytes output(block.size());
+    REQUIRE(dacoexec::bwt::inverse(column, *row.value_if(), output, scratch).has_value());
     restored.insert(restored.end(), output.begin(), output.end());
   }
   CHECK(restored == collect(text | dv::bytes()));

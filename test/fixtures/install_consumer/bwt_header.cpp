@@ -7,10 +7,10 @@
   using std::byte;
   std::vector<byte> const input{ byte{ 2 }, byte{ 1 }, byte{ 2 }, byte{ 1 } };
   std::vector<byte> const column{ byte{ 2 }, byte{ 2 }, byte{ 1 }, byte{ 1 } };
-  dacoexec::bwt::block const block = dacoexec::bwt::transform(input);
+  std::vector<byte> actual(input.size());
+  auto const row = dacoexec::bwt::transform(input, actual);
   std::vector<byte> restored(input.size());
   std::vector<byte> scratch(dacoexec::bwt::workspace_size(input.size()));
-  return block.last_column_ == column && block.primary_index_ == 2
-         && dacoexec::bwt::inverse(block.last_column_, block.primary_index_, restored, scratch).has_value()
-         && restored == input;
+  return actual == column && row.value_if() != nullptr && *row.value_if() == 2
+         && dacoexec::bwt::inverse(actual, *row.value_if(), restored, scratch).has_value() && restored == input;
 }

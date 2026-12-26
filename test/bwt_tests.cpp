@@ -1,14 +1,12 @@
-#include "error_test_utils.hpp"
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/detail/bwt/inverse.hpp>
 #include <dacoexec/detail/bwt/transform.hpp>
-#include <dacoexec/error.hpp>
+#include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
@@ -47,13 +45,10 @@ auto check_rotations(bytes input) -> void
   }
   REQUIRE(impl::rotation_order(input) == offsets);
   bytes column(input.size());
-  auto const row = impl::write_column(input, column);
+  auto const row = dacoexec::bwt::transform(input, column);
   REQUIRE(row.value_if());
   REQUIRE(*row.value_if() == primary);
   REQUIRE(column == last);
-  auto const result = dacoexec::bwt::transform(input);
-  REQUIRE(result.last_column_ == last);
-  REQUIRE(result.primary_index_ == primary);
   bytes output(input.size());
   bytes storage(dacoexec::bwt::workspace_size(input.size()) + 1, byte{ 1 });
   REQUIRE(dacoexec::bwt::inverse(last, primary, output, std::span(storage).subspan(1)).has_value());
@@ -79,9 +74,12 @@ TEST_CASE("BWT records the primary row without adding a sentinel", "[bwt]")
   constexpr byte byte_a{ 'a' };
   constexpr byte byte_b{ 'b' };
   constexpr byte byte_n{ 'n' };
-  auto const result = dacoexec::bwt::transform(bytes{ byte_b, byte_a, byte_n, byte_a, byte_n, byte_a });
-  CHECK(result.last_column_ == bytes{ byte_n, byte_n, byte_b, byte_a, byte_a, byte_a });
-  CHECK(result.primary_index_ == 3);
+  bytes const input{ byte_b, byte_a, byte_n, byte_a, byte_n, byte_a };
+  bytes column(input.size());
+  auto const row = dacoexec::bwt::transform(input, column);
+  REQUIRE(row.value_if());
+  CHECK(column == bytes{ byte_n, byte_n, byte_b, byte_a, byte_a, byte_a });
+  CHECK(*row.value_if() == 3);
   constexpr byte high{ 255 };
   check_rotations({ high, byte{}, byte_b, high, byte{}, byte_b });
   check_rotations({ byte_b, byte_a, byte_b, byte_a, byte_b, byte_a });
@@ -116,14 +114,15 @@ TEST_CASE("BWT accepts 16 MiB and rejects one byte more in either direction", "[
   constexpr std::size_t limit = std::size_t{ 16 } * 1024U * 1024U;
   bytes input(limit);
   for (std::size_t i = 0; i < limit; i += 2) { input.at(i) = byte{ 1 }; }
-  auto const result = dacoexec::bwt::transform(input);
-  CHECK(result.primary_index_ == limit / 2);
-  CHECK(result.last_column_.size() == limit);
-  CHECK(restored(result.last_column_, result.primary_index_) == input);
-
+  bytes column(input.size());
+  auto const row = dacoexec::bwt::transform(input, column);
+  REQUIRE(row.value_if());
+  CHECK(*row.value_if() == limit / 2);
+  CHECK(restored(column, *row.value_if()) == input);
   input.push_back(byte{});
-  auto const invalid = dacoexec::test::error_is(dacoexec::errc::invalid_argument);
-  CHECK_THROWS_MATCHES(dacoexec::bwt::transform(input), dacoexec::exception, invalid);
+  auto const excess = dacoexec::bwt::transform(input, {});
+  REQUIRE(excess.error_if());
+  CHECK(excess.error_if()->code_ == dacoexec::errc::invalid_argument);
   auto const status = dacoexec::bwt::inverse(input, 0, {}, {});
   REQUIRE(status.error_if());
   CHECK(status.error_if()->code_ == dacoexec::errc::invalid_argument);
@@ -153,11 +152,11 @@ TEST_CASE("BWT forward checks capacity before writing the last column", "[bwt]")
 {
   bytes const input{ byte{ 1 }, byte{} };
   bytes output(3, byte{ 2 });
-  auto const short_column = impl::write_column(input, std::span(output).first(1));
+  auto const short_column = dacoexec::bwt::transform(input, std::span(output).first(1));
   REQUIRE(short_column.error_if());
   CHECK(*short_column.error_if() == dacoexec::failure{ dacoexec::errc::capacity_exceeded, dacoexec::field::output });
   CHECK(output == bytes(3, byte{ 2 }));
-  auto const row = impl::write_column(input, output);
+  auto const row = dacoexec::bwt::transform(input, output);
   REQUIRE(row.value_if());
   CHECK(*row.value_if() == 1);
   CHECK(output == bytes{ byte{ 1 }, byte{}, byte{ 2 } });

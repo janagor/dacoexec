@@ -208,24 +208,26 @@ The input span borrows the caller's storage.
 
 ## Burrows–Wheeler transform
 
-`dacoexec::bwt::transform` takes a `std::span<std::byte const>` and returns
-a `dacoexec::bwt::block`. Its `last_column_` is a byte vector containing the
-last byte of each lexicographically sorted cyclic rotation. Equal rotations
-are ordered by ascending start offset. The `std::uint32_t primary_index_`
-is the zero-based row of the original block. Keep both fields together.
+`dacoexec::bwt::transform` writes the last byte of each lexicographically
+sorted cyclic rotation. Equal rotations are ordered by ascending start
+offset. Keep the last column and the returned primary row together.
 
 ```cpp
 #include <dacoexec/bwt.hpp>
-#include <vector>
 #include <span>
 #include <string_view>
+#include <vector>
 
-std::string_view input = "banana";
-auto block = dacoexec::bwt::transform(std::as_bytes(std::span(input)));
-// The last column is "nnbaaa" and the primary index is 3.
-std::vector<std::byte> restored(input.size());
-std::vector<std::byte> scratch(dacoexec::bwt::workspace_size(input.size()));
-auto status = dacoexec::bwt::inverse(block.last_column_, block.primary_index_, restored, scratch);
+int main()
+{
+  std::string_view input = "banana";
+  std::vector<std::byte> column(input.size()), restored(input.size());
+  auto row = dacoexec::bwt::transform(std::as_bytes(std::span(input)), column);
+  if (!row.has_value() || *row.value_if() != 3) { return 1; }
+  std::vector<std::byte> scratch(dacoexec::bwt::workspace_size(input.size()));
+  auto status = dacoexec::bwt::inverse(column, *row.value_if(), restored, scratch);
+  return status.has_value() ? 0 : 1;
+}
 ```
 
 Check `status.has_value()` before using the restored bytes. Empty input
@@ -237,8 +239,8 @@ produce different output if the column or row was corrupted.
 
 For N borrowed input bytes the forward transform takes O(N log N) time.
 Sorting uses three N-element arrays of 32-bit indices and a count array
-of max(N, 256) such indices. Only the sorted offsets remain live when the
-N-byte output is built. Peak buffer storage is 12N + 4 × max(N, 256)
+of max(N, 256) such indices. In addition to the caller spans,
+peak storage is 12N + 4 × max(N, 256)
 bytes plus constant bookkeeping. Inversion takes O(N) time and uses
 4N bytes for occurrence ranks, 1,024 bytes for cumulative starts and
 N bytes for output.

@@ -9,6 +9,7 @@ set(strict_sources main.cpp)
 foreach(
   header IN
   ITEMS errc
+        bwt
         result
         decoder
         trace
@@ -56,6 +57,7 @@ function(add_decoder_consumer name)
     codec IN
     ITEMS rle
           huffman
+          bwt_inverse
           bzip2
           lz4
           lz4_frame
@@ -79,8 +81,8 @@ function(add_decoder_consumer name)
           zlib
           gzip)
     set(directory "${codec}_decoder")
-    if(codec STREQUAL "frame_parser")
-      set(directory frame_parser)
+    if(codec STREQUAL "frame_parser" OR codec STREQUAL "bwt_inverse")
+      set(directory "${codec}")
     endif()
     file(
       GLOB

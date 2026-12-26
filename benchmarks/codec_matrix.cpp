@@ -225,9 +225,11 @@ void transform(benchmark::State &state, view plain, bool bwt, bool inverse)
     for (std::size_t i = 0; i < rows.size(); ++i) {
       auto const block = plain.subspan(i * block_size, block_size);
       if (bwt) {
-        auto const result = dacoexec::bwt::transform(block);
-        rows.at(i) = result.primary_index_;
-        encoded.write(result.last_column_);
+        std::vector<std::byte> column(block.size());
+        auto const row = dacoexec::bwt::transform(block, column);
+        if (!row.has_value()) { throw std::logic_error("Invalid BWT forward size"); }
+        rows.at(i) = *row.value_if();
+        encoded.write(column);
       } else {
         encoded.write(dacoexec::mtf::encode(block));
       }
