@@ -254,3 +254,16 @@ Test the liblzf block, all control widths, 8192-byte distance, 264-byte
 length and empty input. Migrate the matrix, allocation probe, installed
 and subproject clients, liblzf comparison and both fuzz harnesses.
 There is no CLI or execution sender for this codec.
+
+## LZF encoder inventory
+
+The encoder emits one externally bounded block, including the empty
+representation. Collect at most the configured input limit in pages,
+then emit a single complete candidate bounded by N + ceil(N/32).
+Check that sum against the vector capacity before allocation. The
+matcher needs at most 8192 predecessor positions and prefix nodes.
+Only DEFLATE supplies a preceding window and it already checks that
+sum. LZF, D771 and DSS1 start each parse with no preceding bytes.
+Check exact packet bytes, liblzf compatibility, callback counts and
+errors, fragmented reads, limits, cancellation and all decoder clients
+listed above that also encode.
