@@ -32,7 +32,7 @@ and ordered publication.
 
 ### Checked reader
 
-Include `<dacoexec/ans_decoder.hpp>` and test `ans::decoder_revision == 1`.
+Include `<dacoexec/ans/decoder.hpp>` and test `ans::decoder_revision == 1`.
 Supply `ans::decoder::workspace_size(B)` bytes at reset. Use the
 [strict step contract](strict-decoding.md) through END and physical EOF.
 The native Clang x86-64 decoder object occupies 19,568 bytes, separate from
@@ -68,7 +68,7 @@ pre-migration archive checksums, including ties and empty input.
 
 ### Checked writer
 
-Include `<dacoexec/ans.hpp>` and pass `ans::encode_options` to `ans::encode`.
+Include `<dacoexec/ans/encoder.hpp>` and pass `ans::encode_options` to `ans::encode`.
 Set `coder_` to `ans::entropy_coder::rans` (the default), `rans4` or `tans`.
 The [native encoder](encoding.md) validates the profile and block size before
 reading any input or emitting the signature. The ordered sender accepts the

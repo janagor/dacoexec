@@ -6,9 +6,9 @@ means a particular escape weighting rule. PPMd streams are outside this
 format. DPP1 remains a separate order-two archive.
 
 Use [native encoding](encoding.md) with `ppm3::encode` and
-`ppm3::encode_options` from `<dacoexec/ppm3.hpp>`.
+`ppm3::encode_options` from `<dacoexec/ppm3/encoder.hpp>`.
 For [verified incremental decoding](strict-decoding.md), include
-`<dacoexec/ppm3_decoder.hpp>` and use `ppm3::decoder`. The decoder
+`<dacoexec/ppm3/decoder.hpp>` and use `ppm3::decoder`. The decoder
 chooses the model from each frame tag.
 
 ## Intervals

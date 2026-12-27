@@ -11,9 +11,9 @@ dacoexec decompress --max-output-size 1048576 output.dbr restored.bin
 ```
 
 Use [native encoding](encoding.md) with `bwt_rle::encode` and
-`bwt_rle::encode_options` from `<dacoexec/bwt_rle.hpp>`.
+`bwt_rle::encode_options` from `<dacoexec/bwt_rle/encoder.hpp>`.
 Use [strict decoding](strict-decoding.md) with `bwt_rle::decoder` in
-`<dacoexec/bwt_rle_decoder.hpp>`. Each frame passes its CRC check
+`<dacoexec/bwt_rle/decoder.hpp>`. Each frame passes its CRC check
 before publication. Earlier frames survive later errors. Supply END
 and exact EOF to complete the archive.
 

@@ -44,7 +44,7 @@ produce identical output. Total archive and output sizes may exceed 4 GiB.
 
 # Library usage
 
-Use `<dacoexec/huffman_decoder.hpp>` and the
+Use `<dacoexec/huffman/decoder.hpp>` and the
 [shared incremental protocol](strict-decoding.md). The decoder borrows a
 writable plaintext frame until reset or destruction. Set a frame limit in
 1..16 MiB and supply at least that many bytes of scratch, separate from the
@@ -52,7 +52,7 @@ input and output spans. The default frame limit is 16 MiB. The cumulative
 output limit may be zero for an empty archive.
 
 ```cpp
-#include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/huffman/decoder.hpp>
 #include <array>
 #include <span>
 
@@ -95,7 +95,7 @@ in place and transfers ownership on success. Codec failures use
 `set_error(dacoexec::failure)` with absolute bit offsets when known. Host
 failures use `std::exception_ptr` and cancellation uses stopped completion.
 
-For encoding include `<dacoexec/huffman.hpp>` and call `huffman::encode`
+For encoding include `<dacoexec/huffman/encoder.hpp>` and call `huffman::encode`
 with the [native callbacks](encoding.md). The default block is 1 MiB.
 Use `encode_options` to configure the block size and total input and output
 limits. The output budget includes all headers, metadata and END. Check

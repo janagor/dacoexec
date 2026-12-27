@@ -1,7 +1,7 @@
 # TIFF pages
 
-Use `<dacoexec/tiff_decoder.hpp>` for seekable reading and
-`<dacoexec/tiff.hpp>` for writing. The [installed example](../test/fixtures/install_consumer/tiff_header.cpp)
+Use `<dacoexec/tiff/decoder.hpp>` for seekable reading and
+`<dacoexec/tiff/encoder.hpp>` for writing. The [installed example](../test/fixtures/install_consumer/tiff_header.cpp)
 writes and reads a one-pixel image. The wire formats follow the
 [TIFF specification and technical notes](https://libtiff.gitlab.io/libtiff/specification/index.html)
 and the [BigTIFF design](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html).

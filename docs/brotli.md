@@ -96,7 +96,7 @@ bool decompress(bytes input, buffer& destination) {
 ```
 
 For the [strict API](strict-decoding.md), include only
-`<dacoexec/brotli_decoder.hpp>`. The decoder reserves each full
+`<dacoexec/brotli/decoder.hpp>`. The decoder reserves each full
 meta-block output length before expanding it. Decoded and delivered
 counts rise together and `verified_bytes_` remains zero. `blocks_`
 includes metadata and the empty marker when present. `frames_` reaches

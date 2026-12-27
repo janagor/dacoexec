@@ -9,8 +9,8 @@ dacoexec decompress --max-output-size 1048576 output.dss restored.bin
 ```
 
 Use [native encoding](encoding.md) with `lzss::encode` and
-`lzss::encode_options` from `<dacoexec/lzss.hpp>`. The reader is
-`lzss::decoder` in `<dacoexec/lzss_decoder.hpp>`. See the
+`lzss::encode_options` from `<dacoexec/lzss/encoder.hpp>`. The reader is
+`lzss::decoder` in `<dacoexec/lzss/decoder.hpp>`. See the
 [strict incremental protocol](strict-decoding.md). A frame is verified
 before publication. Earlier frames survive a later failure.
 

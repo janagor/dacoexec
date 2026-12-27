@@ -6,7 +6,7 @@
 Use the [native encoding callbacks](encoding.md). A complete frame
 counts once in `frames_`. Each accepted data block increments
 `blocks_`. Input and output limits apply to the entire stream.
-For decoding include `<dacoexec/lz4_decoder.hpp>` and use
+For decoding include `<dacoexec/lz4/decoder.hpp>` and use
 `dacoexec::lz4::decoder` with the [incremental protocol](strict-decoding.md).
 The decoder accepts a sequence of frames. Read `input_bytes_`,
 `delivered_bytes_`, `blocks_` and `frames_` from its progress snapshot.

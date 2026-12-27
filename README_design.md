@@ -33,15 +33,19 @@ archive representations, codec bases, helper algorithms, and internal execution
 facilities, are unsupported implementation details. Internal headers are
 installed only to satisfy compilation requirements of the header-only library.
 
-CMake's explicit `DACOEXEC_PUBLIC_HEADERS` inventory lists the core
-facades. The [native support matrix](docs/codec-migration.md) lists all 21
-codecs, the integrity checks that apply to each and the operations tested
-with exceptions disabled. Concrete view, iterator and sender types are
-unspecified.
+CMake registers the four paths for each of the 34 paired codecs through
+`DACOEXEC_CODECS` and `DACOEXEC_PUBLIC_HEADERS`. Each `<dacoexec/name.hpp>`
+umbrella includes `<dacoexec/name/decoder.hpp>` and
+`<dacoexec/name/encoder.hpp>`. Both headers work independently, even when
+one format embeds another. For example, the PNG writer uses the zlib writer.
+The former `<dacoexec/name_decoder.hpp>` path forwards to the decoder.
+The [support matrix](docs/codec-migration.md) documents integrity checks and
+operations tested with exceptions disabled. Concrete view, iterator and
+sender types are unspecified.
 
 ### Incremental decoding
 
-Use the codec's `decoder` from `<dacoexec/<name>_decoder.hpp>`. Supply
+Use the codec's `decoder` from `<dacoexec/<name>/decoder.hpp>`. Supply
 the limits and any required workspace at `reset`. Each `step` takes
 input and output spans and a work quota. Use `progress()` to account for
 bytes consumed, delivered and verified, including on failure. Only
@@ -56,7 +60,7 @@ bytes ahead of checksum verification. See the [decoder contract](docs/strict-dec
 
 ### Native encoding
 
-Use `encode` from `<dacoexec/<name>.hpp>` with source and sink callbacks.
+Use `encode` from `<dacoexec/<name>/encoder.hpp>` with source and sink callbacks.
 LZ4 and Snappy also provide `encode_block`. Inspect the
 `result<encode_statistics>` and require `encode_status::complete` before
 publishing output. Codec errors and declared I/O failures use checked

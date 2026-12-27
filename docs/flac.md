@@ -1,7 +1,7 @@
 # Native FLAC and signed PCM
 
-Use `<dacoexec/flac_decoder.hpp>` for strict incremental decoding,
-`<dacoexec/flac.hpp>` for encoding, and `<dacoexec/pcm.hpp>` for sample
+Use `<dacoexec/flac/decoder.hpp>` for strict incremental decoding,
+`<dacoexec/flac/encoder.hpp>` for encoding, and `<dacoexec/pcm.hpp>` for sample
 layouts and typed views. These C++20 headers implement native
 [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) streams.
 The flake's reference tool is only used for [interoperability tests](../test/interop/README.md#flac).

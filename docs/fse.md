@@ -4,8 +4,8 @@ Use DFE1 to exchange compressed frame bodies with the
 [pinned standalone FSE implementation](../test/fixtures/fse/README.md).
 The C++20 library itself has no dependency on that implementation.
 
-Use `fse::encode` from `<dacoexec/fse.hpp>` with [source and sink callbacks](encoding.md).
-Use `fse::decoder` from `<dacoexec/fse_decoder.hpp>` with
+Use `fse::encode` from `<dacoexec/fse/encoder.hpp>` with [source and sink callbacks](encoding.md).
+Use `fse::decoder` from `<dacoexec/fse/decoder.hpp>` with
 [caller-owned scratch](strict-decoding.md). For a configured frame limit B
 allocate `fse::decoder::workspace_size(B)` bytes once before reset.
 

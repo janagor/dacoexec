@@ -63,7 +63,7 @@ Decoder defaults are 32 MiB for
 `max_input_bytes_` and 16 MiB for `max_output_bytes_`. The wire cap
 allows even one literal per packet. Adjust limits explicitly for larger
 blocks.
-Include `<dacoexec/lzf_decoder.hpp>` for exception-disabled use. Follow
+Include `<dacoexec/lzf/decoder.hpp>` for exception-disabled use. Follow
 the [incremental protocol](strict-decoding.md). Set `limits.expected_size_`
 for every block. The workspace query returns zero for an empty block, an
 expected size above the output cap or an unrepresentable span size.

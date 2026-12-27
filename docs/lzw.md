@@ -10,8 +10,8 @@ dacoexec decompress --max-output-size 1048576 output.dlw restored.bin
 ```
 
 Use [native encoding](encoding.md) with `lzw::encode` and
-`lzw::encode_options` from `<dacoexec/lzw.hpp>`. The reader is
-`lzw::decoder` in `<dacoexec/lzw_decoder.hpp>`. See the
+`lzw::encode_options` from `<dacoexec/lzw/encoder.hpp>`. The reader is
+`lzw::decoder` in `<dacoexec/lzw/decoder.hpp>`. See the
 [strict incremental protocol](strict-decoding.md). A frame is verified
 before publication. Earlier frames survive a later failure.
 

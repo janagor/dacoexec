@@ -1,14 +1,14 @@
 # Snappy blocks and framed streams
 
 For exception-disabled decoding include
-[snappy_decoder.hpp](../include/dacoexec/snappy_decoder.hpp) and follow
+[snappy/decoder.hpp](../include/dacoexec/snappy/decoder.hpp) and follow
 the [incremental protocol](strict-decoding.md). Both decoders report
 `input_bytes_`, `decoded_bytes_` and `delivered_bytes_`. For example,
 the following code checks an independent block containing five copies
 of A.
 
 ```cpp
-#include <dacoexec/snappy_decoder.hpp>
+#include <dacoexec/snappy/decoder.hpp>
 #include <array>
 #include <span>
 
@@ -27,7 +27,7 @@ int main()
 
 ## Raw blocks
 
-Include `<dacoexec/snappy.hpp>` for [native encoding](encoding.md).
+Include `<dacoexec/snappy/encoder.hpp>` for [native encoding](encoding.md).
 `encode_block` consumes one block through EOF. Its
 `block_encode_options` cap plaintext at 16 MiB by default. The writer
 reads at most one byte past the smaller of that limit and `UINT32_MAX`

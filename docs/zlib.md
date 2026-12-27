@@ -14,7 +14,7 @@ publishing any output. Set `encode_options::block_size_` in the range
 The output budget and statistics include both header bytes and all four
 Adler-32 bytes. Empty input still produces one block.
 
-Include `<dacoexec/zlib_decoder.hpp>` alone for exception-disabled decoding.
+Include `<dacoexec/zlib/decoder.hpp>` alone for exception-disabled decoding.
 Use the [step protocol](deflate.md) with `zlib::limits::max_output_bytes_`
 to limit total plaintext across blocks. Its default is `UINT64_MAX`. Zero
 permits only empty plaintext. The decoder rejects a stored block, match or

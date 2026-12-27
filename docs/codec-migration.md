@@ -4,8 +4,9 @@
 
 The 27 stream codec namespaces expose the [bounded decoder](strict-decoding.md)
 and [native encoder](encoding.md). The decoder header for each is
-`<dacoexec/<name>_decoder.hpp>`. Require the codec namespace's
-`decoder_revision == 1`. Call `encode` from `<dacoexec/<name>.hpp>`.
+`<dacoexec/<name>/decoder.hpp>`. Require the codec namespace's
+`decoder_revision == 1`. Call `encode` from `<dacoexec/<name>/encoder.hpp>`.
+Include `<dacoexec/<name>.hpp>` to get both directions.
 LZ4 and Snappy also expose `block_decoder_revision == 1` and
 `block_decoder` for raw blocks. Write those blocks with `encode_block`.
 The narrower decoder headers and common result protocol are covered by
@@ -94,13 +95,13 @@ the caller. Header inclusion alone gives no resource guarantee.
 | --- | --- |
 | `errc.hpp`, `result.hpp`, `decoder.hpp` | Structured errors, checked results, status and progress |
 | `pcm.hpp` | [Checked interleaved and planar PCM layouts](flac.md) |
-| [`gif_decoder.hpp`](gif.md) | Logical screen, incremental LZW and frame events with caller-owned canvas and restoration storage |
-| [`tiff_decoder.hpp`](tiff.md) | Seekable directory traversal, bounded block ranges and selected-page decoding with caller-owned band and block storage |
-| [`qoi_decoder.hpp`](qoi.md) | Header inspection and incremental QOI decoding in fixed storage, including RGB and RGBA output |
-| `image.hpp`, [`png_decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
-| [`tar_decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |
-| `archive.hpp`, [`zip_decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
-| [`seven_zip_decoder.hpp`](seven_zip.md) | 7z index, header expansion, solid and non-solid file selection with bounded caller storage |
+| [`gif/decoder.hpp`](gif.md) | Logical screen, incremental LZW and frame events with caller-owned canvas and restoration storage |
+| [`tiff/decoder.hpp`](tiff.md) | Seekable directory traversal, bounded block ranges and selected-page decoding with caller-owned band and block storage |
+| [`qoi/decoder.hpp`](qoi.md) | Header inspection and incremental QOI decoding in fixed storage, including RGB and RGBA output |
+| `image.hpp`, [`png/decoder.hpp`](png.md) | Checked raster layout, PNG header and incremental decoding with caller-owned row or Adam7 storage |
+| [`tar/decoder.hpp`](tar.md) | TAR listing and selected-file decoding, including gzip and bzip2 composition |
+| `archive.hpp`, [`zip/decoder.hpp`](zip.md) | ZIP index, range reads and selected-entry decoding, including cancellation and reuse |
+| [`seven_zip/decoder.hpp`](seven_zip.md) | 7z index, header expansion, solid and non-solid file selection with bounded caller storage |
 | [27 decoder headers](strict-decoding.md#strict-headers-and-capability-checks) | All 27 `decoder` types and both `block_decoder` types, including reset, step, cancellation and reuse |
 | `trace.hpp` | [Observed decoding](tracing.md) for DEFLATE, zlib and gzip with a bounded nonthrowing observer |
 | `bwt.hpp`, `mtf.hpp` | BWT inverse with caller scratch and MTF in both directions |

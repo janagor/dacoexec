@@ -1,39 +1,40 @@
 # Native encoding
 
-Include the selected codec header and call its `encode` function with
-two callbacks. The common types live in `<dacoexec/encoder.hpp>`.
+Include the encoder header for the chosen stream codec and call `encode`
+with two callbacks. Include the format umbrella, e.g. `<dacoexec/rle.hpp>`,
+when also decoding. The common types live in `<dacoexec/encoder.hpp>`.
 The encoder borrows the callbacks until it returns. Each page is valid
 only during its callback.
 
 | Namespace | Header | Default block size in bytes unless specified | Maximum | Completed units |
 | --- | --- | ---: | ---: | --- |
-| `adaptive_huffman` | `<dacoexec/adaptive_huffman.hpp>` | 1048576 | 16777216 | `frames_` |
-| `lz77` | `<dacoexec/lz77.hpp>` | 1048576 | 16777216 | `frames_` |
-| `lzss` | `<dacoexec/lzss.hpp>` | 1048576 | 16777216 | `frames_` |
-| `lz78` | `<dacoexec/lz78.hpp>` | 1048576 | 16777216 | `frames_` |
-| `lzw` | `<dacoexec/lzw.hpp>` | 1048576 | 16777216 | `frames_` |
-| `bwt_rle` | `<dacoexec/bwt_rle.hpp>` | 1048576 | 16777216 | `frames_` |
-| `context_range` | `<dacoexec/context_range.hpp>` | 1048576 | 16777216 | `frames_` |
-| `ppm` | `<dacoexec/ppm.hpp>` | 1048576 | 16777216 | `frames_` |
-| `ppm3` | `<dacoexec/ppm3.hpp>` | 1048576 | 16777216 | `frames_` |
-| `fse` | `<dacoexec/fse.hpp>` | 1048576 | 16777216 | `frames_` |
-| `ans` | `<dacoexec/ans.hpp>` | 1048576 | 16777216 | `frames_` |
-| `arithmetic` | `<dacoexec/arithmetic.hpp>` | 1048576 | 16777216 | `frames_` |
-| `huffman` | `<dacoexec/huffman.hpp>` | 1048576 | 16777216 | `frames_` |
-| `rle` | `<dacoexec/rle.hpp>` | 1048576 | 16777216 | `frames_` |
-| `deflate` | `<dacoexec/deflate.hpp>` | 65535 | 65535 | `blocks_` |
-| `zlib` | `<dacoexec/zlib.hpp>` | 65535 | 65535 | `blocks_` |
-| `lzf` | `<dacoexec/lzf.hpp>` | One block, 16777216 input cap | Caller cap and container capacity | `blocks_` |
-| [`zstd`](zstd.md) | `<dacoexec/zstd.hpp>` | 131072 | 131072 | `blocks_` and `frames_` |
-| [`lzma2`](xz.md) | `<dacoexec/lzma2.hpp>` | 65536 | 65536 | `blocks_` (chunks) and `frames_` |
-| [`xz`](xz.md) | `<dacoexec/xz.hpp>` | 1048576 | 1048576 | `blocks_` and `frames_` |
-| [`brotli`](brotli.md) | `<dacoexec/brotli.hpp>` | 65536 | 65536 | `blocks_` (including the end marker) and `frames_` |
-| [`flac`](flac.md) | `<dacoexec/flac.hpp>` | 4096 sample frames | 65535 sample frames | `frames_` |
-| [`lzma`](lzma.md) | `<dacoexec/lzma.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
-| `lz4` | `<dacoexec/lz4.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
-| `snappy` | `<dacoexec/snappy.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
-| `bzip2` | `<dacoexec/bzip2.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
-| `gzip` | `<dacoexec/gzip.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
+| `adaptive_huffman` | `<dacoexec/adaptive_huffman/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `lz77` | `<dacoexec/lz77/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `lzss` | `<dacoexec/lzss/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `lz78` | `<dacoexec/lz78/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `lzw` | `<dacoexec/lzw/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `bwt_rle` | `<dacoexec/bwt_rle/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `context_range` | `<dacoexec/context_range/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `ppm` | `<dacoexec/ppm/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `ppm3` | `<dacoexec/ppm3/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `fse` | `<dacoexec/fse/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `ans` | `<dacoexec/ans/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `arithmetic` | `<dacoexec/arithmetic/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `huffman` | `<dacoexec/huffman/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `rle` | `<dacoexec/rle/encoder.hpp>` | 1048576 | 16777216 | `frames_` |
+| `deflate` | `<dacoexec/deflate/encoder.hpp>` | 65535 | 65535 | `blocks_` |
+| `zlib` | `<dacoexec/zlib/encoder.hpp>` | 65535 | 65535 | `blocks_` |
+| `lzf` | `<dacoexec/lzf/encoder.hpp>` | One block, 16777216 input cap | Caller cap and container capacity | `blocks_` |
+| [`zstd`](zstd.md) | `<dacoexec/zstd/encoder.hpp>` | 131072 | 131072 | `blocks_` and `frames_` |
+| [`lzma2`](xz.md) | `<dacoexec/lzma2/encoder.hpp>` | 65536 | 65536 | `blocks_` (chunks) and `frames_` |
+| [`xz`](xz.md) | `<dacoexec/xz/encoder.hpp>` | 1048576 | 1048576 | `blocks_` and `frames_` |
+| [`brotli`](brotli.md) | `<dacoexec/brotli/encoder.hpp>` | 65536 | 65536 | `blocks_` (including the end marker) and `frames_` |
+| [`flac`](flac.md) | `<dacoexec/flac/encoder.hpp>` | 4096 sample frames | 65535 sample frames | `frames_` |
+| [`lzma`](lzma.md) | `<dacoexec/lzma/encoder.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
+| `lz4` | `<dacoexec/lz4/encoder.hpp>` | 65536 | 4194304 | `blocks_` and `frames_` |
+| `snappy` | `<dacoexec/snappy/encoder.hpp>` | 65536 | 65536 | `blocks_` and `frames_` |
+| `bzip2` | `<dacoexec/bzip2/encoder.hpp>` | 900000 | 900000 | `blocks_` and `members_` |
+| `gzip` | `<dacoexec/gzip/encoder.hpp>` | 65535 | 65535 | `blocks_` and `members_` |
 
 [7z](seven_zip.md#writing) accepts files with immutable byte spans and
 measures non-solid folders before writing the header and streams.
@@ -64,7 +65,7 @@ block even for empty input. Their limits apply to the entire block.
 ```cpp
 #include <algorithm>
 #include <array>
-#include <dacoexec/rle.hpp>
+#include <dacoexec/rle/encoder.hpp>
 #include <span>
 #include <vector>
 

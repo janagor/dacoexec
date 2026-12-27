@@ -98,7 +98,7 @@ int main()
 }
 ```
 
-Include `<dacoexec/bzip2_decoder.hpp>` for exception-disabled decoding.
+Include `<dacoexec/bzip2/decoder.hpp>` for exception-disabled decoding.
 Use the [incremental protocol](strict-decoding.md), keeping caller scratch
 alive until termination or reset. The decoder requires at least one member
 and checks the entire input through EOF. Progress reports `input_bytes_`

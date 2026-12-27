@@ -118,45 +118,45 @@ The shared headers are `<dacoexec/errc.hpp>`, `<dacoexec/result.hpp>` and
 
 | Header | Capability | Output verification |
 | --- | --- | --- |
-| [`<dacoexec/rle_decoder.hpp>`](rle.md) | `rle::decoder_revision == 1` | Each frame before delivery |
-| [`<dacoexec/adaptive_huffman_decoder.hpp>`](adaptive_huffman.md) | `adaptive_huffman::decoder_revision == 1` | Each DAH1 frame |
-| [`<dacoexec/lz77_decoder.hpp>`](lz77.md) | `lz77::decoder_revision == 1` | Each D771 frame |
-| [`<dacoexec/lzss_decoder.hpp>`](lzss.md) | `lzss::decoder_revision == 1` | Each DSS1 frame |
-| [`<dacoexec/lz78_decoder.hpp>`](lz78.md) | `lz78::decoder_revision == 1` | Each D781 frame |
-| [`<dacoexec/lzw_decoder.hpp>`](lzw.md) | `lzw::decoder_revision == 1` | Each DLW1 frame |
-| [`<dacoexec/bwt_rle_decoder.hpp>`](bwt_rle.md) | `bwt_rle::decoder_revision == 1` | Each DBR1 frame |
-| [`<dacoexec/context_range_decoder.hpp>`](context_range.md) | `context_range::decoder_revision == 1` | Each DCR1 frame |
-| [`<dacoexec/ppm_decoder.hpp>`](ppm.md) | `ppm::decoder_revision == 1` | Each DPP1 frame |
-| [`<dacoexec/ppm3_decoder.hpp>`](ppm3.md) | `ppm3::decoder_revision == 1` | Each DPC1 frame |
-| [`<dacoexec/ans_decoder.hpp>`](dan1.md) | `ans::decoder_revision == 1` | Each DAN1 frame |
-| [`<dacoexec/arithmetic_decoder.hpp>`](dac1.md) | `arithmetic::decoder_revision == 1` | Each DAC1 frame |
-| [`<dacoexec/fse_decoder.hpp>`](fse.md) | `fse::decoder_revision == 1` | Each DFE1 frame |
-| [`<dacoexec/huffman_decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
-| [`<dacoexec/deflate_decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
-| [`<dacoexec/zlib_decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
-| [`<dacoexec/gzip_decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
-| [`<dacoexec/bzip2_decoder.hpp>`](bzip2.md) | `bzip2::decoder_revision == 1` | Each block after CRC, before member CRC |
-| [`<dacoexec/lzf_decoder.hpp>`](lzf.md) | `lzf::decoder_revision == 1` | Raw block, no checksum |
-| [`<dacoexec/zstd_decoder.hpp>`](zstd.md) | `zstd::decoder_revision == 1` | Optional low 32 bits of frame XXH64 |
-| [`<dacoexec/lzma_decoder.hpp>`](lzma.md) | `lzma::decoder_revision == 1` | No checksum in .lzma or raw LZMA1 |
-| [`<dacoexec/lzma2_decoder.hpp>`](xz.md) | `lzma2::decoder_revision == 1` | No checksum in raw LZMA2 |
-| [`<dacoexec/xz_decoder.hpp>`](xz.md) | `xz::decoder_revision == 1` | Contiguous prefix of CRC32 or CRC64 blocks |
-| [`<dacoexec/brotli_decoder.hpp>`](brotli.md) | `brotli::decoder_revision == 1` | No checksum in RFC 7932 |
-| [`<dacoexec/flac_decoder.hpp>`](flac.md) | `flac::decoder_revision == 1` | Frame CRC-16 before delivery and optional PCM MD5 at EOF |
-| [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::decoder_revision == 1` | Optional block or content XXH32 |
-| [`<dacoexec/lz4_decoder.hpp>`](lz4.md) | `lz4::block_decoder_revision == 1` | Raw block, no checksum |
-| [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
-| [`<dacoexec/snappy_decoder.hpp>`](snappy.md) | `snappy::block_decoder_revision == 1` | Raw block, no checksum |
+| [`<dacoexec/rle/decoder.hpp>`](rle.md) | `rle::decoder_revision == 1` | Each frame before delivery |
+| [`<dacoexec/adaptive_huffman/decoder.hpp>`](adaptive_huffman.md) | `adaptive_huffman::decoder_revision == 1` | Each DAH1 frame |
+| [`<dacoexec/lz77/decoder.hpp>`](lz77.md) | `lz77::decoder_revision == 1` | Each D771 frame |
+| [`<dacoexec/lzss/decoder.hpp>`](lzss.md) | `lzss::decoder_revision == 1` | Each DSS1 frame |
+| [`<dacoexec/lz78/decoder.hpp>`](lz78.md) | `lz78::decoder_revision == 1` | Each D781 frame |
+| [`<dacoexec/lzw/decoder.hpp>`](lzw.md) | `lzw::decoder_revision == 1` | Each DLW1 frame |
+| [`<dacoexec/bwt_rle/decoder.hpp>`](bwt_rle.md) | `bwt_rle::decoder_revision == 1` | Each DBR1 frame |
+| [`<dacoexec/context_range/decoder.hpp>`](context_range.md) | `context_range::decoder_revision == 1` | Each DCR1 frame |
+| [`<dacoexec/ppm/decoder.hpp>`](ppm.md) | `ppm::decoder_revision == 1` | Each DPP1 frame |
+| [`<dacoexec/ppm3/decoder.hpp>`](ppm3.md) | `ppm3::decoder_revision == 1` | Each DPC1 frame |
+| [`<dacoexec/ans/decoder.hpp>`](dan1.md) | `ans::decoder_revision == 1` | Each DAN1 frame |
+| [`<dacoexec/arithmetic/decoder.hpp>`](dac1.md) | `arithmetic::decoder_revision == 1` | Each DAC1 frame |
+| [`<dacoexec/fse/decoder.hpp>`](fse.md) | `fse::decoder_revision == 1` | Each DFE1 frame |
+| [`<dacoexec/huffman/decoder.hpp>`](dhf1.md) | `huffman::decoder_revision == 1` | Each frame before delivery |
+| [`<dacoexec/deflate/decoder.hpp>`](deflate.md) | `deflate::decoder_revision == 1` | No integrity check |
+| [`<dacoexec/zlib/decoder.hpp>`](zlib.md) | `zlib::decoder_revision == 1` | One stream at EOF |
+| [`<dacoexec/gzip/decoder.hpp>`](gzip.md) | `gzip::decoder_revision == 1` | Each member after CRC32 and ISIZE |
+| [`<dacoexec/bzip2/decoder.hpp>`](bzip2.md) | `bzip2::decoder_revision == 1` | Each block after CRC, before member CRC |
+| [`<dacoexec/lzf/decoder.hpp>`](lzf.md) | `lzf::decoder_revision == 1` | Raw block, no checksum |
+| [`<dacoexec/zstd/decoder.hpp>`](zstd.md) | `zstd::decoder_revision == 1` | Optional low 32 bits of frame XXH64 |
+| [`<dacoexec/lzma/decoder.hpp>`](lzma.md) | `lzma::decoder_revision == 1` | No checksum in .lzma or raw LZMA1 |
+| [`<dacoexec/lzma2/decoder.hpp>`](xz.md) | `lzma2::decoder_revision == 1` | No checksum in raw LZMA2 |
+| [`<dacoexec/xz/decoder.hpp>`](xz.md) | `xz::decoder_revision == 1` | Contiguous prefix of CRC32 or CRC64 blocks |
+| [`<dacoexec/brotli/decoder.hpp>`](brotli.md) | `brotli::decoder_revision == 1` | No checksum in RFC 7932 |
+| [`<dacoexec/flac/decoder.hpp>`](flac.md) | `flac::decoder_revision == 1` | Frame CRC-16 before delivery and optional PCM MD5 at EOF |
+| [`<dacoexec/lz4/decoder.hpp>`](lz4.md) | `lz4::decoder_revision == 1` | Optional block or content XXH32 |
+| [`<dacoexec/lz4/decoder.hpp>`](lz4.md) | `lz4::block_decoder_revision == 1` | Raw block, no checksum |
+| [`<dacoexec/snappy/decoder.hpp>`](snappy.md) | `snappy::decoder_revision == 1` | Each chunk after masked CRC32C |
+| [`<dacoexec/snappy/decoder.hpp>`](snappy.md) | `snappy::block_decoder_revision == 1` | Raw block, no checksum |
 
 [7z](seven_zip.md#reading) provides `seven_zip::decoder_revision == 1`
-in `<dacoexec/seven_zip_decoder.hpp>`. Like [ZIP](zip.md#reading), it
+in `<dacoexec/seven_zip/decoder.hpp>`. Like [ZIP](zip.md#reading), it
 reads a stable `archive::range_source`. Supply index scratch for the
 header and reset the decoder on the chosen entry before advancing the
 index. Solid folders require replaying even the substreams after that
 file. Wait for `done` before publishing any selected bytes.
 
 [TIFF](tiff.md#reading) provides a separate seekable interface in
-`<dacoexec/tiff_decoder.hpp>` with `tiff::decoder_revision == 1`.
+`<dacoexec/tiff/decoder.hpp>` with `tiff::decoder_revision == 1`.
 Index the directory chain and copy the selected page before advancing.
 The page reports its scratch size, including a complete band of visible
 rows and one potentially padded strip or tile. Only Deflate tags 8 and

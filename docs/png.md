@@ -1,7 +1,7 @@
 # Static PNG images
 
-Use `<dacoexec/png_decoder.hpp>` for incremental reading and
-`<dacoexec/png.hpp>` for writing. The [installed example](../test/fixtures/install_consumer/png_header.cpp)
+Use `<dacoexec/png/decoder.hpp>` for incremental reading and
+`<dacoexec/png/encoder.hpp>` for writing. The [installed example](../test/fixtures/install_consumer/png_header.cpp)
 encodes a one-pixel RGBA image to a byte vector, checks the header,
 allocates the exact scratch size and decodes the original samples.
 

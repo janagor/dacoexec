@@ -1,7 +1,7 @@
 # QOI images
 
-Include `<dacoexec/qoi_decoder.hpp>` for incremental decoding and
-`<dacoexec/qoi.hpp>` for native writing. The [installed example](../test/fixtures/install_consumer/qoi_header.cpp)
+Include `<dacoexec/qoi/decoder.hpp>` for incremental decoding and
+`<dacoexec/qoi/encoder.hpp>` for native writing. The [installed example](../test/fixtures/install_consumer/qoi_header.cpp)
 encodes an RGBA8 pixel to memory and verifies the decoded samples.
 
 ## CLI

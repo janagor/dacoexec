@@ -102,7 +102,7 @@ headers, models, payloads, nonzero END fields, and trailing bytes.
 
 ## Verified decoding
 
-Include `<dacoexec/arithmetic_decoder.hpp>` and drive `arithmetic::decoder`
+Include `<dacoexec/arithmetic/decoder.hpp>` and drive `arithmetic::decoder`
 with the [strict step protocol](strict-decoding.md). Set
 `arithmetic::limits::max_frame_size_` in 1 through 16 MiB. Supply that
 many scratch bytes even when compressed input is larger than plaintext.
@@ -121,7 +121,7 @@ as `std::exception_ptr`, and cancellation through `set_stopped`.
 
 ## Checked encoding
 
-Include `<dacoexec/arithmetic.hpp>` for `arithmetic::encode` and
+Include `<dacoexec/arithmetic/encoder.hpp>` for `arithmetic::encode` and
 `arithmetic::encode_options`. The [native callback contract](encoding.md)
 also covers source and sink failures, byte limits and cancellation.
 Set `coder_` to the desired profile. The sequential and ordered writers use

@@ -31,7 +31,7 @@ completion and flush. Use `--force` to replace an existing destination.
 
 ## Reading
 
-Include `<dacoexec/gif_decoder.hpp>`. Inspect the first `gif::header_bytes`
+Include `<dacoexec/gif/decoder.hpp>`. Inspect the first `gif::header_bytes`
 bytes to obtain logical dimensions, palette size, background index,
 pixel aspect and required canvas size. Supply writable storage to
 `reset`. The decoder performs no allocations. The following example
@@ -39,7 +39,7 @@ keeps the input in memory and forwards provisional RGBA bytes to a
 callback. Publish those bytes only when the function succeeds.
 
 ```cpp
-#include <dacoexec/gif_decoder.hpp>
+#include <dacoexec/gif/decoder.hpp>
 #include <algorithm>
 #include <array>
 #include <span>
@@ -109,13 +109,13 @@ indefinite playback and an absent value leaves playback to the host.
 
 ## Writing
 
-Include `<dacoexec/gif.hpp>`. `gif::encode(image::view, sink)` writes a
+Include `<dacoexec/gif/encoder.hpp>`. `gif::encode(image::view, sink)` writes a
 single full-screen image using the supplied palette. For animations,
 pass a logical screen and a span of frames. An empty frame palette uses
 the global table. A nonempty one overrides it for that frame.
 
 ```cpp
-#include <dacoexec/gif.hpp>
+#include <dacoexec/gif/encoder.hpp>
 #include <array>
 
 auto encode_gif(dacoexec::encode_sink auto &sink) {

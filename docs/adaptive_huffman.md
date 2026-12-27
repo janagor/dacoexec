@@ -6,7 +6,7 @@ remain unchanged. Use `--algorithm adaptive-huffman` for CLI compression
 and the default native detection for decompression.
 
 Use [verified incremental decoding](strict-decoding.md) from
-`<dacoexec/adaptive_huffman_decoder.hpp>`. The decoder borrows one
+`<dacoexec/adaptive_huffman/decoder.hpp>`. The decoder borrows one
 plaintext frame as scratch. Each payload step processes one packed
 byte. Keep scratch, input and output disjoint and publish only verified
 frames. The [native limits](archive-formats.md#validation-and-publication)
@@ -14,7 +14,7 @@ apply. The frame limit defaults to 16 MiB and the cumulative output
 limit to UINT64_MAX bytes.
 
 Use [native encoding](encoding.md) with `adaptive_huffman::encode` and
-`adaptive_huffman::encode_options` from `<dacoexec/adaptive_huffman.hpp>`.
+`adaptive_huffman::encode_options` from `<dacoexec/adaptive_huffman/encoder.hpp>`.
 The default source block is 1 MiB. Verify `encode_status::complete`
 before committing callback output.
 

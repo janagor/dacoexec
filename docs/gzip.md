@@ -15,7 +15,7 @@ The output budget and statistics include the ten-byte header and both
 four-byte trailer fields. Successful completion reports one member,
 including for empty input.
 
-Include `<dacoexec/gzip_decoder.hpp>` alone for exception-disabled decoding.
+Include `<dacoexec/gzip/decoder.hpp>` alone for exception-disabled decoding.
 Use the [step protocol](deflate.md) with `gzip::limits::max_output_bytes_`
 to limit total plaintext across members. Its default is `UINT64_MAX`. Zero
 permits only empty plaintext. The decoder rejects a stored block, match or

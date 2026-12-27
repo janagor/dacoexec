@@ -11,9 +11,9 @@ dacoexec decompress --max-output-size 1048576 output.dpp restored.bin
 ```
 
 Use [native encoding](encoding.md) with `ppm::encode` and
-`ppm::encode_options` from `<dacoexec/ppm.hpp>`.
+`ppm::encode_options` from `<dacoexec/ppm/encoder.hpp>`.
 For [verified incremental decoding](strict-decoding.md), include
-`<dacoexec/ppm_decoder.hpp>` and use `ppm::decoder`. Supply END and
+`<dacoexec/ppm/decoder.hpp>` and use `ppm::decoder`. Supply END and
 exact EOF to complete the archive.
 
 ## Layout and bounds

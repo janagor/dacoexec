@@ -11,12 +11,12 @@ dacoexec decompress --max-output-size 1048576 output.drl restored.bin
 
 ## Incremental decoding
 
-Use `<dacoexec/rle_decoder.hpp>` alone in exception-disabled C++20
+Use `<dacoexec/rle/decoder.hpp>` alone in exception-disabled C++20
 consumers. Check `dacoexec::rle::decoder_revision` for the supported API.
 The example supplies a whole archive but uses a small output page.
 
 ```cpp
-#include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/rle/decoder.hpp>
 #include <array>
 #include <span>
 
@@ -73,7 +73,7 @@ a partially accepted write. Source errors are distinct from EOF.
 
 ## Encoding
 
-Include `<dacoexec/rle.hpp>` for `rle::encode(source, sink, options, stop)`.
+Include `<dacoexec/rle/encoder.hpp>` for `rle::encode(source, sink, options, stop)`.
 The [native encoding contract](encoding.md) covers callback counts,
 cancellation and the full wire budget. A successful empty archive contains
 a signature and END with `frames_ == 0`.

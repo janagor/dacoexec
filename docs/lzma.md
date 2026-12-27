@@ -29,12 +29,12 @@ to 8 MiB and lc + lp to four. The C++ API accepts other settings.
 
 ## Reading
 
-Include `<dacoexec/lzma_decoder.hpp>`. The following example decodes a
+Include `<dacoexec/lzma/decoder.hpp>`. The following example decodes a
 raw stream with a known size and no end marker. To read a .lzma file,
 omit `raw_` and use the default `marker_` policy.
 
 ```cpp
-#include <dacoexec/lzma_decoder.hpp>
+#include <dacoexec/lzma/decoder.hpp>
 #include <array>
 #include <span>
 #include <vector>
@@ -113,11 +113,11 @@ Errors and cancellation require a reset.
 
 ## Writing
 
-Use `<dacoexec/lzma.hpp>` with the [native callbacks](encoding.md).
+Use `<dacoexec/lzma/encoder.hpp>` with the [native callbacks](encoding.md).
 This example writes the raw profile shown above.
 
 ```cpp
-#include <dacoexec/lzma.hpp>
+#include <dacoexec/lzma/encoder.hpp>
 
 auto encode_raw(dacoexec::encode_source auto &read,
                 dacoexec::encode_sink auto &write, std::uint64_t size)

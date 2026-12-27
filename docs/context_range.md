@@ -5,9 +5,9 @@ Both use the [integer range engine](range-coding.md). Existing
 [DAC1](dac1.md) archives keep their original models and magic.
 
 Use [native encoding](encoding.md) with `context_range::encode` and
-`context_range::encode_options` from `<dacoexec/context_range.hpp>`.
+`context_range::encode_options` from `<dacoexec/context_range/encoder.hpp>`.
 For [verified incremental decoding](strict-decoding.md), include
-`<dacoexec/context_range_decoder.hpp>` and use `context_range::decoder`.
+`<dacoexec/context_range/decoder.hpp>` and use `context_range::decoder`.
 The frame tag selects its history order, including for mixed streams.
 
 ## Model and layout

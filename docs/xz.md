@@ -40,13 +40,13 @@ the maximum in the table.
 
 ## Reading
 
-Include `<dacoexec/xz_decoder.hpp>` or `<dacoexec/lzma2_decoder.hpp>`.
+Include `<dacoexec/xz/decoder.hpp>` or `<dacoexec/lzma2/decoder.hpp>`.
 Both support the [strict protocol](strict-decoding.md). This example
 keeps output private until the decoder has consumed the entire file.
 
 ```cpp
-#include <dacoexec/xz_decoder.hpp>
-#include <dacoexec/lzma2_decoder.hpp>
+#include <dacoexec/xz/decoder.hpp>
+#include <dacoexec/lzma2/decoder.hpp>
 #include <array>
 #include <span>
 #include <vector>
@@ -116,8 +116,8 @@ a stop token and allocate bounded working storage. This example writes
 a single CRC32 stream with a two-byte Delta predictor.
 
 ```cpp
-#include <dacoexec/xz.hpp>
-#include <dacoexec/lzma2.hpp>
+#include <dacoexec/xz/encoder.hpp>
+#include <dacoexec/lzma2/encoder.hpp>
 
 auto compress_pages(dacoexec::encode_source auto& source,
                     dacoexec::encode_sink auto& sink, bool raw) {

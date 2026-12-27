@@ -30,12 +30,12 @@ an existing destination after successful completion and flush.
 
 ## Reading
 
-Include `<dacoexec/zstd_decoder.hpp>`. This example accepts an in-memory
+Include `<dacoexec/zstd/decoder.hpp>`. This example accepts an in-memory
 file and forwards provisional output to a callback. Keep any published
 file private until completion.
 
 ```cpp
-#include <dacoexec/zstd_decoder.hpp>
+#include <dacoexec/zstd/decoder.hpp>
 #include <array>
 #include <span>
 #include <vector>
@@ -104,13 +104,13 @@ Use a positive work quota. Errors and cancellation require a reset.
 
 ## Writing
 
-Use `<dacoexec/zstd.hpp>` with the [native callbacks](encoding.md).
+Use `<dacoexec/zstd/encoder.hpp>` with the [native callbacks](encoding.md).
 The source can signal EOF with the last input bytes or on a separate
 read. The encoder reads one byte ahead to identify the final block.
 It emits an empty final block for empty input.
 
 ```cpp
-#include <dacoexec/zstd.hpp>
+#include <dacoexec/zstd/encoder.hpp>
 
 auto encode_zstd(dacoexec::encode_source auto &read,
                  dacoexec::encode_sink auto &write)

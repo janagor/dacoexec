@@ -1,6 +1,6 @@
 # ZIP archives
 
-Use `<dacoexec/zip_decoder.hpp>` for seekable reading and `<dacoexec/zip.hpp>`
+Use `<dacoexec/zip/decoder.hpp>` for seekable reading and `<dacoexec/zip/encoder.hpp>`
 for writing. The [installed example](../test/fixtures/install_consumer/zip_header.cpp)
 creates a two-entry archive in memory, lists duplicate names and reads the
 second by index.

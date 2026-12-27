@@ -1,7 +1,7 @@
 # 7z archives
 
-Use `<dacoexec/seven_zip_decoder.hpp>` for seekable listing and reading,
-and `<dacoexec/seven_zip.hpp>` for non-solid writing.
+Use `<dacoexec/seven_zip/decoder.hpp>` for seekable listing and reading,
+and `<dacoexec/seven_zip/encoder.hpp>` for non-solid writing.
 A 7z *folder* is a decoding graph over packed data. It can contain
 several files in one solid stream. Directory entries have no packed data.
 

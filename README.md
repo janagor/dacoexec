@@ -14,75 +14,66 @@ target_link_libraries(consumer PRIVATE dacoexec::dacoexec)
 
 ## Supported API
 
-Include a public header from the table. The [native support matrix](docs/codec-migration.md)
-lists the available operations and tested profiles. For decoding without
-exceptions or internal allocation, include the selected
-[decoder header](docs/strict-decoding.md#strict-headers-and-capability-checks)
+Use the same include pattern for every paired codec. For example, choose
+one of these headers for PNG.
+
+| Include | Available operations |
+| --- | --- |
+| `<dacoexec/png.hpp>` | Both reading and writing |
+| `<dacoexec/png/decoder.hpp>` | Read with `png::inspect` and `png::decoder` |
+| `<dacoexec/png/encoder.hpp>` | Write with `png::encode` and `png::encode_options` |
+
+The previous `<dacoexec/png_decoder.hpp>` spelling still forwards to the
+decoder. No namespace or call changes are required. The table below lists
+the combined codec headers and the standalone utility headers. See the
+[native support matrix](docs/codec-migration.md) for available operations
+and tested profiles. For decoding without exceptions or internal allocation,
+include the [decoder header](docs/strict-decoding.md#strict-headers-and-capability-checks)
 directly and supply caller-owned storage.
 
 | Header | Interface |
 | --- | --- |
 | `<dacoexec/dacoexec.hpp>` | Dependency-free umbrella for native hosts |
-| `<dacoexec/huffman.hpp>` | [Native DHF1 encoding](docs/encoding.md) |
-| `<dacoexec/huffman_decoder.hpp>` | [Verified DHF1 decoding](docs/dhf1.md) |
+| `<dacoexec/huffman.hpp>` | [Native DHF1 archives](docs/dhf1.md) |
 | `<dacoexec/adaptive_huffman.hpp>` | [DAH1 adaptive Huffman archives](docs/adaptive_huffman.md) |
-| `<dacoexec/adaptive_huffman_decoder.hpp>` | [Verified DAH1 decoding](docs/adaptive_huffman.md) |
-| `<dacoexec/ans.hpp>` | ANS archive compression |
-| `<dacoexec/ans_decoder.hpp>` | Checked [DAN1](docs/dan1.md) decoding |
-| `<dacoexec/arithmetic.hpp>` | [DAC1 range and binary encoding](docs/dac1.md) |
-| `<dacoexec/arithmetic_decoder.hpp>` | Verified DAC1 decoding |
+| `<dacoexec/ans.hpp>` | [DAN1 ANS archives](docs/dan1.md) |
+| `<dacoexec/arithmetic.hpp>` | [DAC1 range and binary coding](docs/dac1.md) |
 | `<dacoexec/encoder.hpp>` | [Native source, sink and completion contracts](docs/encoding.md) |
-| `<dacoexec/rle.hpp>` | Run-length archive encoding and decoder |
-| `<dacoexec/rle_decoder.hpp>` | Incremental DRL1 decoder with caller storage |
+| `<dacoexec/rle.hpp>` | [DRL1 run-length archives](docs/rle.md) |
 | `<dacoexec/decoder.hpp>` | Step statuses and decoder progress |
 | `<dacoexec/result.hpp>`, `<dacoexec/errc.hpp>` | [Results and diagnostics](docs/strict-decoding.md) |
 | `<dacoexec/trace.hpp>` | [Observed DEFLATE, zlib and gzip steps and encoder choices](docs/tracing.md) |
 | `<dacoexec/lz77.hpp>` | [D771 LZ77 archives](docs/lz77.md) |
-| `<dacoexec/lz77_decoder.hpp>` | [Verified D771 decoding](docs/lz77.md) |
 | `<dacoexec/lzss.hpp>` | [DSS1 LZSS archives](docs/lzss.md) |
-| `<dacoexec/lzss_decoder.hpp>` | [Verified DSS1 decoding](docs/lzss.md) |
-| `<dacoexec/lzf_decoder.hpp>` | [Strict raw LZF decoding](docs/lzf.md) |
 | `<dacoexec/lzf.hpp>` | [Raw LZF blocks with caller-supplied sizes](docs/lzf.md) |
-| `<dacoexec/snappy_decoder.hpp>` | [Strict Snappy decoding](docs/snappy.md) |
 | `<dacoexec/snappy.hpp>` | [Snappy framed streams and raw blocks](docs/snappy.md) |
-| `<dacoexec/zstd.hpp>`, `<dacoexec/zstd_decoder.hpp>` | [Zstandard frames](docs/zstd.md) |
-| `<dacoexec/lzma.hpp>`, `<dacoexec/lzma_decoder.hpp>` | [LZMA1 and .lzma files](docs/lzma.md) |
-| `<dacoexec/lzma2.hpp>`, `<dacoexec/lzma2_decoder.hpp>` | [Raw LZMA2](docs/xz.md) |
-| `<dacoexec/xz.hpp>`, `<dacoexec/xz_decoder.hpp>` | [XZ streams](docs/xz.md) |
-| `<dacoexec/brotli.hpp>`, `<dacoexec/brotli_decoder.hpp>` | [Brotli streams](docs/brotli.md) |
-| `<dacoexec/flac.hpp>`, `<dacoexec/flac_decoder.hpp>`, `<dacoexec/pcm.hpp>` | [FLAC and signed PCM](docs/flac.md) |
-| `<dacoexec/lz4_decoder.hpp>` | [Strict LZ4 decoding](docs/lz4.md) |
+| `<dacoexec/zstd.hpp>` | [Zstandard frames](docs/zstd.md) |
+| `<dacoexec/lzma.hpp>` | [LZMA1 and .lzma files](docs/lzma.md) |
+| `<dacoexec/lzma2.hpp>` | [Raw LZMA2](docs/xz.md) |
+| `<dacoexec/xz.hpp>` | [XZ streams](docs/xz.md) |
+| `<dacoexec/brotli.hpp>` | [Brotli streams](docs/brotli.md) |
+| `<dacoexec/flac.hpp>`, `<dacoexec/pcm.hpp>` | [FLAC and signed PCM](docs/flac.md) |
 | `<dacoexec/lz4.hpp>` | [LZ4 frames and raw blocks](docs/lz4.md) |
 | `<dacoexec/lz78.hpp>` | [D781 LZ78 archives](docs/lz78.md) |
-| `<dacoexec/lz78_decoder.hpp>` | [Verified D781 decoding](docs/lz78.md) |
 | `<dacoexec/lzw.hpp>` | [DLW1 LZW archives](docs/lzw.md) |
-| `<dacoexec/lzw_decoder.hpp>` | [Verified DLW1 decoding](docs/lzw.md) |
 | `<dacoexec/bwt_rle.hpp>` | Block-sorting archive compression and decompression |
-| `<dacoexec/bwt_rle_decoder.hpp>` | Verified DBR1 decoding |
 | `<dacoexec/context_range.hpp>` | [Order-one and order-two range archives](docs/context_range.md) |
-| `<dacoexec/context_range_decoder.hpp>` | Verified DCR1 decoding |
 | `<dacoexec/ppm3.hpp>` | [Order-three PPM-C and PPM-D archives](docs/ppm3.md) |
-| `<dacoexec/ppm3_decoder.hpp>` | Verified DPC1 decoding |
 | `<dacoexec/ppm.hpp>` | Order-two PPM archive compression and decompression |
-| `<dacoexec/ppm_decoder.hpp>` | Verified DPP1 decoding |
 | `<dacoexec/fse.hpp>` | Finite State Entropy archive encoding and verified decoding |
-| `<dacoexec/fse_decoder.hpp>` | Verified DFE1 decoding |
 | `<dacoexec/archive.hpp>` | Shared archive metadata and seekable memory source |
 | `<dacoexec/image.hpp>` | [Checked raster dimensions, channel order, depth and stride](docs/png.md#samples-and-layout) |
-| `<dacoexec/gif.hpp>`, `<dacoexec/gif_decoder.hpp>` | [GIF indexed images and composited animations](docs/gif.md) |
-| `<dacoexec/tiff.hpp>`, `<dacoexec/tiff_decoder.hpp>` | [Classic TIFF and BigTIFF pages](docs/tiff.md) |
-| `<dacoexec/qoi.hpp>`, `<dacoexec/qoi_decoder.hpp>` | [QOI RGB8 and RGBA8 images](docs/qoi.md) |
-| `<dacoexec/png.hpp>`, `<dacoexec/png_decoder.hpp>` | [Static PNG with all five filters and Adam7](docs/png.md) |
-| `<dacoexec/tar.hpp>`, `<dacoexec/tar_decoder.hpp>` | [Streaming ustar and pax, with optional gzip or bzip2](docs/tar.md) |
-| `<dacoexec/zip_decoder.hpp>` | [ZIP32 and ZIP64 listing and selected-entry verification](docs/zip.md) |
-| `<dacoexec/zip.hpp>` | [ZIP creation with Store and Deflate](docs/zip.md#writing) |
-| `<dacoexec/seven_zip_decoder.hpp>`, `<dacoexec/seven_zip.hpp>` | [7z listing, solid-folder replay and non-solid creation](docs/seven_zip.md) |
-| `<dacoexec/deflate.hpp>` | Raw DEFLATE compression |
-| `<dacoexec/deflate_decoder.hpp>` | Incremental raw DEFLATE decoding |
-| `<dacoexec/bzip2_decoder.hpp>` | [Strict BZh decoding](docs/bzip2.md) |
+| `<dacoexec/gif.hpp>` | [GIF indexed images and composited animations](docs/gif.md) |
+| `<dacoexec/tiff.hpp>` | [Classic TIFF and BigTIFF pages](docs/tiff.md) |
+| `<dacoexec/qoi.hpp>` | [QOI RGB8 and RGBA8 images](docs/qoi.md) |
+| `<dacoexec/png.hpp>` | [Static PNG with all five filters and Adam7](docs/png.md) |
+| `<dacoexec/tar.hpp>` | [Streaming ustar and pax, with optional gzip or bzip2](docs/tar.md) |
+| `<dacoexec/zip.hpp>` | [ZIP32 and ZIP64 archives with Store and Deflate](docs/zip.md) |
+| `<dacoexec/seven_zip.hpp>` | [7z listing, solid-folder replay and non-solid creation](docs/seven_zip.md) |
+| `<dacoexec/deflate.hpp>` | [Raw DEFLATE streams](docs/deflate.md) |
 | `<dacoexec/bzip2.hpp>` | [BZh blocks and concatenated bzip2 members](docs/bzip2.md) |
-| `<dacoexec/gzip.hpp>`, `<dacoexec/gzip_decoder.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
-| `<dacoexec/zlib.hpp>`, `<dacoexec/zlib_decoder.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
+| `<dacoexec/gzip.hpp>` | [RFC 1952 gzip members with CRC32](docs/gzip.md) |
+| `<dacoexec/zlib.hpp>` | [RFC 1950 streams with Adler-32](docs/zlib.md) |
 | `<dacoexec/mtf.hpp>` | Move-to-front block encoding and decoding |
 | `<dacoexec/numeric.hpp>` | [Reversible differences, XOR, byte and bit shuffle](docs/numeric.md) |
 | `<dacoexec/packing.hpp>` | [Fixed-width packing, frame of reference and Simple-8b](docs/packing.md) |
@@ -98,8 +89,7 @@ Everything under `dacoexec/detail/` is unsupported implementation, including
 codec classes, trees, codebooks, frequency tables, probability models, block and
 frame representations, serialization, node storage, and
 generic sender machinery. These headers are installed so templates can compile;
-installation does not make their declarations API. Old subsystem header paths
-and low-level namespaces have been removed; there are no compatibility wrappers.
+installation does not make their declarations API.
 
 ## Codecs
 
@@ -388,14 +378,14 @@ ordered sender is private. The core target and umbrella never require stdexec.
 ## Snappy
 
 Use [`<dacoexec/snappy.hpp>`](docs/snappy.md) for framed streams and
-`<dacoexec/snappy_decoder.hpp>` for `snappy::decoder`. Each data chunk carries a masked CRC32C that is checked before delivery. The
+`<dacoexec/snappy/decoder.hpp>` for `snappy::decoder`. Each data chunk carries a masked CRC32C that is checked before delivery. The
 C++ `snappy::encode_block` and `snappy::block_decoder` operations handle raw Snappy
 blocks, including their unsigned length prefix.
 
 ## LZ4 frames
 
 Use [`<dacoexec/lz4.hpp>`](docs/lz4.md) for framed `lz4::encode` and
-`<dacoexec/lz4_decoder.hpp>` for `lz4::decoder`. The writer produces independent
+`<dacoexec/lz4/decoder.hpp>` for `lz4::decoder`. The writer produces independent
 blocks and a content checksum. The reader accepts linked blocks,
 concatenated frames and skippable frames. Use `lz4::encode_block` and
 `lz4::block_decoder` for raw blocks with externally supplied boundaries.
@@ -403,7 +393,7 @@ concatenated frames and skippable frames. Use `lz4::encode_block` and
 ## bzip2 members
 
 Use [`<dacoexec/bzip2.hpp>`](docs/bzip2.md) for `bzip2::encode` to write
-one BZh member and `<dacoexec/bzip2_decoder.hpp>` for `bzip2::decoder` on concatenated
+one BZh member and `<dacoexec/bzip2/decoder.hpp>` for `bzip2::decoder` on concatenated
 members. Each block reaches the caller
 after its own CRC passes, before the final combined CRC check. The
 decoder rejects legacy randomized blocks. Native BWT-RLE uses DBR1.
@@ -411,7 +401,7 @@ decoder rejects legacy randomized blocks. Native BWT-RLE uses DBR1.
 ## gzip members
 
 Use [`<dacoexec/gzip.hpp>`](docs/gzip.md) to write a deterministic gzip
-member. Include `<dacoexec/gzip_decoder.hpp>` for `gzip::decoder`.
+member. Include `<dacoexec/gzip/decoder.hpp>` for `gzip::decoder`.
 The output limit applies across all members. Each member stays provisional
 until both CRC32 and size pass. The CLI publishes output only after
 validating the last member and reaching EOF.
@@ -419,7 +409,7 @@ validating the last member and reaching EOF.
 ## zlib streams
 
 Use [`<dacoexec/zlib.hpp>`](docs/zlib.md) to write a single RFC 1950 stream.
-`<dacoexec/zlib_decoder.hpp>` supplies `zlib::decoder` for incremental reads.
+`<dacoexec/zlib/decoder.hpp>` supplies `zlib::decoder` for incremental reads.
 The decoder rejects preset dictionaries and trailing data. Output remains
 provisional through the Adler-32 check and EOF. The CLI publishes output
 only after successful validation.
@@ -436,7 +426,7 @@ interoperability.
 ```cpp
 #include <array>
 #include <dacoexec/deflate.hpp>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 
 int main()
 {
@@ -647,7 +637,7 @@ bitstream details, and compatibility with older DAN1 readers.
 
 Arithmetic coding uses the DAC1 archive format and static or adaptive order-0
 integer range coding, or fixed and context-adaptive binary arithmetic coding.
-Use `<dacoexec/arithmetic_decoder.hpp>` for the
+Use `<dacoexec/arithmetic/decoder.hpp>` for the
 [verified step decoder](docs/dac1.md). Supply one frame of scratch.
 Include `<dacoexec/arithmetic.hpp>` for [`arithmetic::encode`](docs/encoding.md).
 `encode_options::coder_` defaults to `entropy_coder::static_range`.

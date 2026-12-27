@@ -1,6 +1,6 @@
 # Raw DEFLATE
 
-`<dacoexec/deflate.hpp>` writes a single [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
+`<dacoexec/deflate/encoder.hpp>` writes a single [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html)
 stream. There is no file signature, wrapper or checksum. Preset dictionaries
 and concatenated streams are unsupported. For integrity checks, verify the
 decoded data separately.
@@ -53,7 +53,7 @@ One or two leftover widths are emitted literally.
 
 ## Decoding and statistics
 
-Include `<dacoexec/deflate_decoder.hpp>` for `dacoexec::deflate::decoder`
+Include `<dacoexec/deflate/decoder.hpp>` for `dacoexec::deflate::decoder`
 and `decoder_revision == 1`. Call `reset({.max_output_bytes_ = limit})`,
 then use the [step loop](rle.md) with disjoint input and output spans.
 The decoder owns the fixed workspace. Work units cover fields, Huffman

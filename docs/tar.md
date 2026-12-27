@@ -33,14 +33,14 @@ failed flush leaves the previous destination in place.
 
 ## Reading
 
-Include `<dacoexec/tar_decoder.hpp>` for the strict, allocation-free reader.
+Include `<dacoexec/tar/decoder.hpp>` for the strict, allocation-free reader.
 Use `tar::decoder`, `tar::gzip_decoder` or `tar::bzip2_decoder`.
 A reset without an index lists entries and skips every payload. With an
 index, the reader still visits all entries but delivers bytes only for
 that regular file. Missing indices and directory selections fail.
 
 ```cpp
-#include <dacoexec/tar_decoder.hpp>
+#include <dacoexec/tar/decoder.hpp>
 #include <span>
 
 auto first_file(std::span<std::byte const> input, std::span<std::byte> output)
@@ -94,13 +94,13 @@ error omits the physical offset.
 
 ## Writing
 
-Include `<dacoexec/tar.hpp>`. Pass a source with a `next()` operation
+Include `<dacoexec/tar/encoder.hpp>`. Pass a source with a `next()` operation
 and an ordinary `encode_sink` to `tar::encode`. A successful empty
 optional ends the archive. A file name must remain live until its header
 has been copied. Holding it until the next `next()` call is sufficient.
 
 ```cpp
-#include <dacoexec/tar.hpp>
+#include <dacoexec/tar/encoder.hpp>
 #include <algorithm>
 #include <span>
 
