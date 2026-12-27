@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/rle/decoder.hpp>
 #include <span>
 #include <type_traits>
 

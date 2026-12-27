@@ -1,8 +1,8 @@
 #include "../encode.hpp"
 #include <array>
 #include <cstddef>
-#include <dacoexec/gzip.hpp>
-#include <dacoexec/gzip_decoder.hpp>
+#include <dacoexec/gzip/decoder.hpp>
+#include <dacoexec/gzip/encoder.hpp>
 #include <vector>
 
 [[nodiscard]] auto installed_gzip_round_trip() -> bool

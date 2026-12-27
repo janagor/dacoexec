@@ -5,7 +5,7 @@
 #include "sink.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <iterator>
 #include <stdexcept>

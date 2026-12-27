@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_BROTLI_SCHEDULES_HPP
 #define DACOEXEC_TEST_BROTLI_SCHEDULES_HPP
 #include "archive_schedules.hpp"
-#include <dacoexec/brotli_decoder.hpp>
+#include <dacoexec/brotli/decoder.hpp>
 
 namespace dacoexec::test {
 inline auto check_brotli_input(std::span<std::byte const> input) -> bool

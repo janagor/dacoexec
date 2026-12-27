@@ -6,8 +6,8 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
+#include <dacoexec/detail/fse/distribution.hpp>
 #include <dacoexec/detail/fse/normalize.hpp>
 #include <dacoexec/detail/fse/output_table.hpp>
 #include <dacoexec/detail/fse/table.hpp>

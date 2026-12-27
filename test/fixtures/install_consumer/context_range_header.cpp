@@ -1,8 +1,8 @@
 #include "../decode.hpp"
 #include "../encode.hpp"
 #include <cstddef>
-#include <dacoexec/context_range.hpp>
-#include <dacoexec/context_range_decoder.hpp>
+#include <dacoexec/context_range/decoder.hpp>
+#include <dacoexec/context_range/encoder.hpp>
 #include <span>
 #include <string>
 #include <vector>

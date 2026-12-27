@@ -4,7 +4,6 @@
 #include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/ans.hpp>
-#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/detail/ans/input_frame.hpp>
 #include <dacoexec/detail/ans/parallel_decoder.hpp>
 #include <dacoexec/detail/ans/payload.hpp>

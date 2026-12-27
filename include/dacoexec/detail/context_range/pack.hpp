@@ -4,12 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/context_range/input_frame.hpp>
+#include <dacoexec/detail/context_range/state.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
 namespace dacoexec::detail::context_range {
-struct output_model : byte_model
+struct output_model : byte_state
 {
   [[nodiscard]] static constexpr auto output_bytes(std::size_t size, codec::native_kind kind) noexcept -> std::size_t
   { return bytes(size, kind == codec::native_kind::alternate); }

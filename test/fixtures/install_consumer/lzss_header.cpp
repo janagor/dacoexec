@@ -1,8 +1,8 @@
 #include "../decode.hpp"
 #include "../encode.hpp"
 #include <cstddef>
-#include <dacoexec/lzss.hpp>
-#include <dacoexec/lzss_decoder.hpp>
+#include <dacoexec/lzss/decoder.hpp>
+#include <dacoexec/lzss/encoder.hpp>
 #include <span>
 #include <string>
 #include <vector>

@@ -8,12 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/deflate_decoder.hpp>
-#include <dacoexec/gzip_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
+#include <dacoexec/gzip/decoder.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/rle/decoder.hpp>
 #include <dacoexec/trace.hpp>
-#include <dacoexec/zlib_decoder.hpp>
+#include <dacoexec/zlib/decoder.hpp>
 #include <span>
 #include <variant>
 

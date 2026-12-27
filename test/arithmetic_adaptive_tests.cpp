@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <iterator>
 #include <sstream>

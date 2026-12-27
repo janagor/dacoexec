@@ -2,12 +2,12 @@
 #ifndef DACOEXEC_DETAIL_RLE_ENCODE_HPP
 #define DACOEXEC_DETAIL_RLE_ENCODE_HPP
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/rle/packets.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/encoder.hpp>
@@ -18,7 +18,6 @@
 
 namespace dacoexec::detail::rle {
 inline constexpr std::size_t default_block_size = 1U << 20U;
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'R', 'L', '1' }>;
 
 template<class Output> struct frame_encoder
 {

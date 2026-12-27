@@ -4,19 +4,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/candidate.hpp>
-#include <dacoexec/detail/arithmetic/range/input_frame.hpp>
+#include <dacoexec/detail/arithmetic/range/interval.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/detail/ppm/distribution.hpp>
-#include <dacoexec/detail/ppm/input_frame.hpp>
+#include <dacoexec/detail/ppm/state.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 
 namespace dacoexec::detail::ppm {
-template<class Extension> struct suffix_output : suffix_model<Extension>
+template<class Extension> struct suffix_output : suffix_state<Extension>
 {
   [[nodiscard]] static constexpr auto output_bytes(std::size_t count, codec::native_kind /*kind*/) noexcept
     -> std::size_t
-  { return suffix_model<Extension>::bytes(count); }
+  { return suffix_state<Extension>::bytes(count); }
 
   auto
     encode(std::uint8_t symbol, auto &writer, std::span<std::byte> storage, std::size_t size, codec::native_kind kind)

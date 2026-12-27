@@ -10,7 +10,6 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/tar.hpp>
-#include <dacoexec/tar_decoder.hpp>
 #include <limits>
 #include <optional>
 #include <span>

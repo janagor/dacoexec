@@ -17,7 +17,6 @@
 #include <dacoexec/detail/lz78/pack.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz78.hpp>
-#include <dacoexec/lz78_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>

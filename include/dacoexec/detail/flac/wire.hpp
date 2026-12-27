@@ -6,7 +6,6 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/bit/input.hpp>
 #include <dacoexec/detail/support/big_endian.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/pcm.hpp>
@@ -107,55 +106,6 @@ constexpr auto unpack(bytes data) noexcept -> std::int64_t
   return signed_value(raw, shift);
 }
 
-constexpr auto check_prefix(bytes file) noexcept -> status
-{
-  if (!std::ranges::equal(file.first(4), marker)) {
-    return status::fail({ errc::invalid_archive, field::signature, 0 });
-  }
-  if ((file.subspan(4).front() & std::byte{ 127 }) != std::byte{}) {
-    return status::fail({ errc::invalid_archive, field::block_type, 33 });
-  }
-  if (value(file.subspan(5, 3)) != stream_info_bytes) {
-    return status::fail({ errc::invalid_archive, field::payload_size, 40 });
-  }
-  return status::success();
-}
-
-constexpr auto parse_stream_info(bytes file) noexcept -> result<stream_info>
-{
-  using parsed = result<stream_info>;
-  stream_info info{};
-  info.min_block_ = support::read_be<std::uint16_t>(file.subspan(8).first<2>());
-  info.max_block_ = support::read_be<std::uint16_t>(file.subspan(10).first<2>());
-  info.min_frame_bytes_ = value(file.subspan(12, 3));
-  info.max_frame_bytes_ = value(file.subspan(15, 3));
-  if (info.min_block_ < minimum_block) { return parsed::fail({ errc::invalid_archive, field::block_count, 64 }); }
-  if (info.max_block_ < info.min_block_) { return parsed::fail({ errc::invalid_archive, field::block_count, 80 }); }
-  if (info.max_frame_bytes_ != 0 && info.min_frame_bytes_ > info.max_frame_bytes_) {
-    return parsed::fail({ errc::invalid_archive, field::payload_size, 120 });
-  }
-  bit::input reader;
-  auto const reset = reader.reset(file.subspan(18, 8), 64);
-  if (auto const *bad = reset.error_if()) { return parsed::fail(*bad); }
-  auto const rate = reader.read_bits(20);
-  if (auto const *bad = rate.error_if()) { return parsed::fail(*bad); }
-  auto const channels = reader.read_bits(3);
-  if (auto const *bad = channels.error_if()) { return parsed::fail(*bad); }
-  auto const depth = reader.read_bits(5);
-  if (auto const *bad = depth.error_if()) { return parsed::fail(*bad); }
-  auto const frames = reader.read_bits(36);
-  if (auto const *bad = frames.error_if()) { return parsed::fail(*bad); }
-  auto &format = info.format_;
-  format.sample_rate_ = static_cast<unsigned>(*rate.value_if());
-  format.channels_ = 1 + static_cast<unsigned>(*channels.value_if());
-  format.bits_per_sample_ = 1 + static_cast<unsigned>(*depth.value_if());
-  format.sample_frames_ = *frames.value_if();
-  if (format.sample_rate_ == 0) { return parsed::fail({ errc::unsupported_coder, field::method, 144 }); }
-  if (format.bits_per_sample_ < min_depth) { return parsed::fail({ errc::invalid_archive, field::flags, 167 }); }
-  std::ranges::copy(file.subspan(26, 16), info.md5_.begin());
-  return parsed::success(info);
-}
-
 constexpr auto number_size(std::uint64_t number) noexcept -> unsigned
 {
   constexpr std::array<unsigned, 7> widths{ 7, 11, 16, 21, 26, 31, 36 };
@@ -167,18 +117,4 @@ constexpr auto number_size(std::uint64_t number) noexcept -> unsigned
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }// namespace dacoexec::detail::flac
-
-namespace dacoexec::flac {
-[[nodiscard]] constexpr auto inspect(std::span<std::byte const> file) noexcept -> result<stream_info>
-{
-  if (file.size() >= detail::flac::octet) {
-    auto const prefix = detail::flac::check_prefix(file);
-    if (auto const *bad = prefix.error_if()) { return result<stream_info>::fail(*bad); }
-  }
-  if (file.size() < detail::flac::header_bytes) {
-    return result<stream_info>::fail({ errc::truncated_input, field::input, file.size() * detail::flac::octet });
-  }
-  return detail::flac::parse_stream_info(file);
-}
-}// namespace dacoexec::flac
 #endif

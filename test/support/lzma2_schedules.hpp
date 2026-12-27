@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_LZMA2_SCHEDULES_HPP
 #define DACOEXEC_TEST_LZMA2_SCHEDULES_HPP
 #include "archive_schedules.hpp"
-#include <dacoexec/lzma2_decoder.hpp>
+#include <dacoexec/lzma2/decoder.hpp>
 
 namespace dacoexec::test {
 inline auto check_lzma2_input(std::span<std::byte const> input) -> bool

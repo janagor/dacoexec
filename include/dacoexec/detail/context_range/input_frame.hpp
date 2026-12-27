@@ -10,35 +10,16 @@
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/context_range/row.hpp>
+#include <dacoexec/detail/context_range/state.hpp>
 #include <dacoexec/detail/model/contexts.hpp>
 #include <optional>
 #include <span>
 
 namespace dacoexec::detail::context_range {
-struct byte_model
+struct byte_model : byte_state
 {
-  model::contexts<row> table_{};
-  std::optional<std::uint8_t> older_;
-  std::optional<std::uint8_t> recent_;
-
-  [[nodiscard]] static constexpr auto bytes(std::size_t size, bool order_two = true) noexcept -> std::size_t
-  { return model::contexts<row>::bytes(size, order_two); }
-
-  auto current(std::span<std::byte> storage, std::size_t size) noexcept -> row &
-  {
-    if (!recent_) { return table_.root_; }
-    if (!older_) { return table_.single(storage, *recent_); }
-    return table_.pair(size, storage, *older_, *recent_);
-  }
-
-  void observe(row &active, std::uint8_t byte, codec::native_kind kind) noexcept
-  {
-    active.observe(byte);
-    if (kind == codec::native_kind::alternate) { older_ = recent_; }
-    recent_ = byte;
-  }
-
   auto decode(arithmetic::range_code &code,
     codec::native_header const &header,
     std::span<std::byte> storage,
@@ -60,7 +41,6 @@ struct byte_model
 };
 
 using packed_body = arithmetic::range_body<byte_model>;
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'C', 'R', '1' }>;
 using input_decoder =
   codec::frame_decoder<codec::input_frame<packed_body>, signature, codec::native_limits, codec::two_profiles>;
 }// namespace dacoexec::detail::context_range

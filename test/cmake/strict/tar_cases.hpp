@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_TAR_CASES_HPP
 #define DACOEXEC_TEST_TAR_CASES_HPP
-#include <dacoexec/tar_decoder.hpp>
+#include <dacoexec/tar/decoder.hpp>
 
 namespace dacoexec::test {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Wire offsets and mutation exits.

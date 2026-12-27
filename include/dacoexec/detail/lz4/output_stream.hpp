@@ -8,7 +8,7 @@
 #include <dacoexec/detail/lz/encode_frame.hpp>
 #include <dacoexec/detail/lz4/encode.hpp>
 #include <dacoexec/detail/lz4/format.hpp>
-#include <dacoexec/detail/lz4/input_descriptor.hpp>
+#include <dacoexec/detail/lz4/frame_format.hpp>
 #include <dacoexec/detail/lz4/xxh32.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/encoder.hpp>

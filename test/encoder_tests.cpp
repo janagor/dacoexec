@@ -10,7 +10,6 @@
 #include <dacoexec/arithmetic.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/deflate.hpp>
-#include <dacoexec/deflate_decoder.hpp>
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
@@ -25,7 +24,6 @@
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
-#include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/trace.hpp>
 #include <dacoexec/zlib.hpp>
 #include <limits>

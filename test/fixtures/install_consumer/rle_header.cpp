@@ -2,8 +2,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <dacoexec/rle.hpp>
-#include <dacoexec/rle_decoder.hpp>
+#include <dacoexec/rle/decoder.hpp>
+#include <dacoexec/rle/encoder.hpp>
 #include <iterator>
 #include <span>
 #include <string>

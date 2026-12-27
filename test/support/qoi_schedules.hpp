@@ -3,7 +3,7 @@
 #include "image_schedules.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/qoi_decoder.hpp>
+#include <dacoexec/qoi/decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {

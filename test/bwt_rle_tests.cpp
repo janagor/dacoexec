@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <dacoexec/bwt.hpp>
 #include <dacoexec/bwt_rle.hpp>
-#include <dacoexec/bwt_rle_decoder.hpp>
 #include <dacoexec/detail/bwt_rle/input_frame.hpp>
 #include <dacoexec/detail/bwt_rle/pack.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>

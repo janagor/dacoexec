@@ -3,8 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/huffman/decoder.hpp>
+#include <dacoexec/huffman/encoder.hpp>
 #include <span>
 #include <vector>
 

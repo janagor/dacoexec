@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/trace.hpp>
 #include <span>

@@ -1,8 +1,8 @@
 #include "../decode.hpp"
 #include "../encode.hpp"
 #include <cstddef>
-#include <dacoexec/bwt_rle.hpp>
-#include <dacoexec/bwt_rle_decoder.hpp>
+#include <dacoexec/bwt_rle/decoder.hpp>
+#include <dacoexec/bwt_rle/encoder.hpp>
 #include <span>
 #include <string>
 #include <vector>

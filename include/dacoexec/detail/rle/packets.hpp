@@ -3,7 +3,7 @@
 #define DACOEXEC_RLE_PACKETS_HPP
 
 #include <cstddef>
-#include <dacoexec/detail/rle/packet_reader.hpp>
+#include <dacoexec/detail/rle/format.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 #include <vector>

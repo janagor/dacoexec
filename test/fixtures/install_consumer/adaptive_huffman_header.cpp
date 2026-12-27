@@ -1,8 +1,8 @@
 #include "../decode.hpp"
 #include "../encode.hpp"
 #include <cstddef>
-#include <dacoexec/adaptive_huffman.hpp>
-#include <dacoexec/adaptive_huffman_decoder.hpp>
+#include <dacoexec/adaptive_huffman/decoder.hpp>
+#include <dacoexec/adaptive_huffman/encoder.hpp>
 #include <span>
 #include <string>
 #include <vector>

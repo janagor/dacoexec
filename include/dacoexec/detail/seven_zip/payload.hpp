@@ -2,9 +2,17 @@
 #ifndef DACOEXEC_DETAIL_SEVEN_ZIP_PAYLOAD_HPP
 #define DACOEXEC_DETAIL_SEVEN_ZIP_PAYLOAD_HPP
 #include <dacoexec/detail/seven_zip/wire.hpp>
+#include <dacoexec/lzma/decoder.hpp>
+#include <dacoexec/lzma2/decoder.hpp>
 
 namespace dacoexec::detail::seven_zip {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) 7z wire values.
+constexpr auto workspace(std::uint32_t dictionary) noexcept -> std::size_t
+{
+  if (dictionary < lzma::minimum_dictionary) { return 0; }
+  return dacoexec::lzma2::decoder::workspace_size({ .dictionary_size_ = dictionary });
+}
+
 constexpr auto more() noexcept -> outcome { return outcome::success(step_status::yielded); }
 
 class payload

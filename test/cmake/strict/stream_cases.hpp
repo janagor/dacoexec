@@ -5,9 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <dacoexec/deflate_decoder.hpp>
-#include <dacoexec/gzip_decoder.hpp>
-#include <dacoexec/zlib_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
+#include <dacoexec/gzip/decoder.hpp>
+#include <dacoexec/zlib/decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {

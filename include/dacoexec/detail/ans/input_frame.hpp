@@ -5,12 +5,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/ans/layout.hpp>
 #include <dacoexec/detail/ans/rans/reader.hpp>
 #include <dacoexec/detail/ans/tans/reader.hpp>
 #include <dacoexec/detail/codec/frame_decoder.hpp>
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/model/entropy_table.hpp>
 #include <dacoexec/result.hpp>
@@ -18,14 +20,6 @@
 #include <span>
 
 namespace dacoexec::detail::ans {
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'A', 'N', '1' }>;
-inline constexpr std::array<std::size_t, 3> minima{ rans::state_bytes,
-  tans::payload_prefix_size,
-  rans::interleaved_lanes * rans::state_bytes };
-using codec::native_kind;
-
-constexpr auto layout(native_kind kind) noexcept -> model::model_layout
-{ return kind == native_kind::raw ? model::model_layout::none : model::model_layout::sparse; }
 struct packed_body;
 using input_frame = codec::input_frame<packed_body>;
 

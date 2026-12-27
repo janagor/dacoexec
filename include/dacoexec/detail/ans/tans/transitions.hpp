@@ -3,11 +3,14 @@
 #define DACOEXEC_TANS_TRANSITIONS_HPP
 #include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/model/entropy_table.hpp>
 #include <dacoexec/result.hpp>
 
 namespace dacoexec::detail::ans::tans {
+inline constexpr std::size_t payload_prefix_size = 2 * sizeof(std::uint32_t);
+
 inline constexpr unsigned min_table_log = 8;
 inline constexpr unsigned max_table_log = 12;
 inline constexpr unsigned default_table_log = 10;

@@ -3,7 +3,7 @@
 #define DACOEXEC_FSE_COUNTS_HPP
 
 #include <cstddef>
-#include <dacoexec/detail/fse/count_reader.hpp>
+#include <dacoexec/detail/fse/distribution.hpp>
 #include <dacoexec/result.hpp>
 #include <functional>
 #include <limits>

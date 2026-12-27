@@ -2,7 +2,7 @@
 #include "support/encode_cases.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
+#include <dacoexec/arithmetic/decoder.hpp>
 #include <dacoexec/execution.hpp>
 #include <exception>
 #include <exec/static_thread_pool.hpp>

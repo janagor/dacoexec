@@ -6,7 +6,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <dacoexec/ans.hpp>
-#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/detail/ans/parallel_execution.hpp>
 #include <dacoexec/detail/byte_block.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
@@ -22,7 +21,6 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/execution.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>

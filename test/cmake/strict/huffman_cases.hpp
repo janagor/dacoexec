@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/huffman_decoder.hpp>
+#include <dacoexec/huffman/decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 

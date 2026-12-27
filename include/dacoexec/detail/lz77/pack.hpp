@@ -6,14 +6,14 @@
 #include <cstdint>
 #include <dacoexec/detail/codec/native_candidate.hpp>
 #include <dacoexec/detail/lz77/grouped_pack.hpp>
-#include <dacoexec/detail/lz77/input_frame.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
+#include <dacoexec/detail/lz77/profile.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <span>
 
 namespace dacoexec::detail::lz77 {
-struct output_profile : profile
+struct output_profile : wire_profile
 {
   static auto match(token const &next) noexcept -> std::array<std::byte, width>
   {

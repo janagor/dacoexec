@@ -5,11 +5,11 @@
 #include "lz4_linked.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/bzip2_decoder.hpp>
+#include <dacoexec/bzip2/decoder.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/lz4_decoder.hpp>
-#include <dacoexec/lzf_decoder.hpp>
-#include <dacoexec/snappy_decoder.hpp>
+#include <dacoexec/lz4/decoder.hpp>
+#include <dacoexec/lzf/decoder.hpp>
+#include <dacoexec/snappy/decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {

@@ -5,7 +5,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
 #include <iterator>
 #include <limits>
 #include <random>

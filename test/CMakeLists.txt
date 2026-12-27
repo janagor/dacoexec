@@ -290,11 +290,16 @@ if(dacoexec_BUILD_CLI)
                                        $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.lzma COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/lzma_stream.py"
                                        $<TARGET_FILE:dacoexec_cli>)
-    add_test(NAME interop.brotli COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/brotli_stream.py" $<TARGET_FILE:dacoexec_cli>)
-    add_test(NAME interop.flac COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/flac_stream.py" $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.brotli COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/brotli_stream.py"
+                                         $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.flac COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/flac_stream.py"
+                                       $<TARGET_FILE:dacoexec_cli>)
     set_tests_properties(interop.brotli PROPERTIES SKIP_RETURN_CODE 77)
-    add_test(NAME interop.tiff COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/tiff_image.py" $<TARGET_FILE:dacoexec_cli>)
-    add_test(NAME interop.seven_zip COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/seven_zip_archive.py" $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.tiff COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/tiff_image.py"
+                                       $<TARGET_FILE:dacoexec_cli>)
+    add_test(NAME interop.seven_zip
+             COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/seven_zip_archive.py"
+                     $<TARGET_FILE:dacoexec_cli>)
     set_tests_properties(interop.tiff PROPERTIES SKIP_RETURN_CODE 77)
     set_tests_properties(interop.seven_zip PROPERTIES SKIP_RETURN_CODE 77)
     set_tests_properties(interop.flac PROPERTIES SKIP_RETURN_CODE 77)
@@ -302,7 +307,7 @@ if(dacoexec_BUILD_CLI)
     target_link_libraries(dacoexec_xz_interop PRIVATE dacoexec::dacoexec dacoexec_warnings)
     dacoexec_configure_linker(dacoexec_xz_interop)
     add_test(NAME interop.xz COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/xz_stream.py"
-                                       $<TARGET_FILE:dacoexec_cli> $<TARGET_FILE:dacoexec_xz_interop>)
+                                     $<TARGET_FILE:dacoexec_cli> $<TARGET_FILE:dacoexec_xz_interop>)
     add_test(NAME interop.gif COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/gif_image.py"
                                       $<TARGET_FILE:dacoexec_cli>)
     add_test(NAME interop.qoi COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/interop/qoi_image.py"
@@ -320,6 +325,15 @@ endif()
 
 # Each translation unit includes just one public header. Disable unity and PCH
 # so neither can conceal missing includes, even in an enclosing build.
+# Catch transitive leaks as well, e.g. a PNG encoder pulling in the zlib decoder.
+set(no_encoders "")
+set(no_decoders "")
+foreach(codec IN LISTS DACOEXEC_CODECS)
+  string(TOUPPER "${codec}" guard)
+  string(APPEND no_encoders "#ifdef DACOEXEC_${guard}_ENCODER_HPP\n#error Unexpected ${codec} encoder\n#endif\n")
+  string(APPEND no_decoders "#ifdef DACOEXEC_${guard}_DECODER_HPP\n#error Unexpected ${codec} decoder\n#endif\n")
+endforeach()
+
 set(dacoexec_header_test_sources "")
 foreach(header IN LISTS DACOEXEC_PUBLIC_HEADERS)
   file(
@@ -327,12 +341,18 @@ foreach(header IN LISTS DACOEXEC_PUBLIC_HEADERS)
     relative_header
     "${PROJECT_SOURCE_DIR}/include"
     "${header}")
-  string(MAKE_C_IDENTIFIER "${relative_header}" header_id)
-  set(header_source "${CMAKE_CURRENT_BINARY_DIR}/public_headers/${header_id}.cpp")
+  # Preserve directory boundaries so png_decoder.hpp and png/decoder.hpp have distinct probes.
+  set(header_source "${CMAKE_CURRENT_BINARY_DIR}/public_headers/${relative_header}.cpp")
+  set(probe "#include <${relative_header}> // IWYU pragma: keep\n")
+  if(relative_header MATCHES "^dacoexec/([a-z0-9_]+)[/_]decoder[.]hpp$")
+    string(APPEND probe "static_assert(sizeof(dacoexec::${CMAKE_MATCH_1}::decoder) > 0);\n${no_encoders}")
+  elseif(relative_header MATCHES "^dacoexec/([a-z0-9_]+)/encoder[.]hpp$")
+    string(APPEND probe "static_assert(sizeof(dacoexec::${CMAKE_MATCH_1}::encode_options) > 0);\n${no_decoders}")
+  endif()
   file(
     GENERATE
     OUTPUT "${header_source}"
-    CONTENT "#include <${relative_header}> // IWYU pragma: keep\n")
+    CONTENT "${probe}")
   list(APPEND dacoexec_header_test_sources "${header_source}")
 endforeach()
 add_library(dacoexec_public_header_tests OBJECT ${dacoexec_header_test_sources})

@@ -2,7 +2,7 @@
 #ifndef DACOEXEC_DETAIL_XZ_BODY_HPP
 #define DACOEXEC_DETAIL_XZ_BODY_HPP
 #include <dacoexec/detail/xz/wire.hpp>
-#include <dacoexec/lzma2_decoder.hpp>
+#include <dacoexec/lzma2/decoder.hpp>
 
 namespace dacoexec::detail::xz {
 class body

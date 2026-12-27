@@ -1,8 +1,8 @@
 #include "../encode.hpp"
 #include <array>
 #include <cstddef>
-#include <dacoexec/deflate.hpp>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
+#include <dacoexec/deflate/encoder.hpp>
 #include <vector>
 
 [[nodiscard]] auto installed_inflate() -> bool

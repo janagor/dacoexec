@@ -8,6 +8,7 @@
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/lzw/input_dictionary.hpp>
 #include <dacoexec/detail/lzw/limits.hpp>
@@ -67,7 +68,6 @@ struct packed_body
   }
 };
 
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'L', 'W', '1' }>;
 using input_decoder = codec::native_decoder<packed_body, signature>;
 }// namespace dacoexec::detail::lzw
 #endif

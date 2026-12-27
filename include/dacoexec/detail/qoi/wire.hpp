@@ -91,47 +91,4 @@ constexpr auto size(unsigned tag) noexcept -> std::size_t
   return tag >= luma && tag < run ? 2 : 1;
 }
 }// namespace dacoexec::detail::qoi
-
-namespace dacoexec::qoi {
-[[nodiscard]] inline auto inspect(std::span<std::byte const> prefix,
-  limits const &policy = {},
-  output requested = output::source) noexcept -> result<header>
-{
-  namespace wire = detail::qoi;
-  using outcome = result<header>;
-  if (requested > output::rgba) { return outcome::fail({ errc::invalid_argument, field::output }); }
-  if (header_bytes > policy.max_input_bytes_) { return outcome::fail({ errc::input_limit_exceeded, field::input }); }
-  if (prefix.size() < header_bytes) {
-    return outcome::fail({ errc::truncated_input, field::input, prefix.size() * wire::octet });
-  }
-  if (!std::ranges::equal(prefix.first(wire::magic.size()), wire::magic)) {
-    return outcome::fail({ errc::invalid_archive, field::signature, 0 });
-  }
-  auto const width = detail::support::read_be<std::uint32_t>(prefix.subspan<wire::width_position, 4>());
-  auto const height = detail::support::read_be<std::uint32_t>(prefix.subspan<wire::height_position, 4>());
-  if (width == 0 || height == 0) {
-    return outcome::fail({ errc::invalid_archive,
-      field::plain_size,
-      (width == 0 ? wire::width_position : wire::height_position) * wire::octet });
-  }
-  auto const channels = std::to_integer<unsigned>(prefix.subspan(wire::channels_position).front());
-  if (channels != 3 && channels != 4) {
-    return outcome::fail({ errc::invalid_archive, field::method, wire::channels_position * wire::octet });
-  }
-  auto const space = static_cast<colorspace>(prefix.subspan(wire::space_position).front());
-  if (space > colorspace::linear) {
-    return outcome::fail({ errc::invalid_archive, field::flags, wire::space_position * wire::octet });
-  }
-  auto const source = channels == 4 ? image::order::rgba : image::order::rgb;
-  auto order = source;
-  if (requested == output::rgba) { order = image::order::rgba; }
-  if (requested == output::rgb) { order = image::order::rgb; }
-  image::layout const layout{ .width_ = width, .height_ = height, .order_ = order };
-  auto const geometry = image::measure(layout, policy.image_);
-  if (auto const *error = geometry.error_if()) { return outcome::fail(*error); }
-  auto const count = geometry.value_if()->extent_;
-  if (count > policy.max_output_bytes_) { return outcome::fail({ errc::output_limit_exceeded, field::output }); }
-  return outcome::success({ .layout_ = layout, .source_order_ = source, .colorspace_ = space, .pixel_bytes_ = count });
-}
-}// namespace dacoexec::qoi
 #endif

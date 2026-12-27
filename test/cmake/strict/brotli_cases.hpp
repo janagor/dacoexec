@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_BROTLI_CASES_HPP
 #define DACOEXEC_TEST_BROTLI_CASES_HPP
-#include <dacoexec/brotli_decoder.hpp>
+#include <dacoexec/brotli/decoder.hpp>
 
 namespace dacoexec::test {
 static_assert(brotli::decoder_revision == 1);

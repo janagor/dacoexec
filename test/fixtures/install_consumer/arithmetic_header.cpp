@@ -1,7 +1,7 @@
 #include "../decode.hpp"
 #include "../encode.hpp"
-#include <dacoexec/arithmetic.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
+#include <dacoexec/arithmetic/decoder.hpp>
+#include <dacoexec/arithmetic/encoder.hpp>
 #include <span>
 #include <vector>
 

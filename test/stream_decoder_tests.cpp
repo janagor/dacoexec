@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/deflate/decode_table.hpp>
 #include <dacoexec/detail/deflate/input_bits.hpp>

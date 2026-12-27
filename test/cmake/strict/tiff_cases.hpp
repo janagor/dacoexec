@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_TIFF_CASES_HPP
 #define DACOEXEC_TEST_TIFF_CASES_HPP
-#include <dacoexec/tiff_decoder.hpp>
+#include <dacoexec/tiff/decoder.hpp>
 
 namespace dacoexec::test {
 static_assert(tiff::decoder_revision == 1);

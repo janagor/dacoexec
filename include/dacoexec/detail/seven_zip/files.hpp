@@ -7,10 +7,6 @@
 
 namespace dacoexec::detail::seven_zip {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) 7z wire values.
-constexpr auto high_surrogate(unsigned value) noexcept -> bool { return value >= 0xd800 && value < 0xdc00; }
-
-constexpr auto low_surrogate(unsigned value) noexcept -> bool { return value >= 0xdc00 && value < 0xe000; }
-
 constexpr auto nonzero(std::byte value) noexcept -> bool { return value != std::byte{}; }
 
 inline auto read_name(cursor &input, storage name) noexcept -> bytes

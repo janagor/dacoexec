@@ -11,8 +11,6 @@
 #include <span>
 
 namespace dacoexec::detail::ans::tans {
-inline constexpr std::size_t payload_prefix_size = 2 * sizeof(std::uint32_t);
-
 class reader
 {
   std::uint32_t state_ = 0;

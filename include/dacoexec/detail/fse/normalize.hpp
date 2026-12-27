@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/codec/native_fields.hpp>
-#include <dacoexec/detail/fse/count_reader.hpp>
+#include <dacoexec/detail/fse/distribution.hpp>
 #include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/detail/model/normalization.hpp>

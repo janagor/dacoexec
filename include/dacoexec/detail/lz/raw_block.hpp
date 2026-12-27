@@ -4,14 +4,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <dacoexec/detail/codec/step.hpp>
+#include <dacoexec/detail/lz/block_size.hpp>
 #include <dacoexec/detail/lz/expansion.hpp>
 #include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
 
 namespace dacoexec::detail::lz {
-inline constexpr std::size_t default_block_size = 16U << 20U;
-
 struct block_limits
 {
   std::size_t max_input_bytes_ = 2 * default_block_size;

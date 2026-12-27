@@ -3,7 +3,7 @@
 #define DACOEXEC_ANS_PAYLOAD_HPP
 #include <cstddef>
 #include <dacoexec/detail/ans/coder.hpp>
-#include <dacoexec/detail/ans/input_frame.hpp>
+#include <dacoexec/detail/ans/layout.hpp>
 #include <dacoexec/detail/ans/rans/writer.hpp>
 #include <dacoexec/detail/ans/tans/inverse.hpp>
 #include <dacoexec/detail/ans/tans/writer.hpp>

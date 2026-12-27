@@ -78,77 +78,9 @@ target_compile_features(dacoexec INTERFACE cxx_std_20)
 # Facades define the complete supported API. Every implementation header is installed.
 set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/image.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/png_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/tiff_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/seven_zip_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/png.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/tiff.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/seven_zip.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/tar_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/zstd_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzma_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzma2_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/brotli_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/flac_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/pcm.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/xz_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/gif_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/qoi_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/tar.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/zstd.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzma.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzma2.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/brotli.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/flac.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/xz.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/gif.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/qoi.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/archive.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/zip_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/zip.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/dacoexec.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/huffman_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/ans.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/ans_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/arithmetic_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/rle.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/rle_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz77_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzss.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzss_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/adaptive_huffman_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz4.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz4_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/snappy.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/snappy_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzf.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzf_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz78.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lz78_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzw.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/lzw_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt_rle.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/bwt_rle_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm3.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/ppm3_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/context_range.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/context_range_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/fse.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/fse_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/deflate_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/zlib.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/zlib_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/gzip.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/gzip_decoder.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/bzip2.hpp"
-    "${PROJECT_SOURCE_DIR}/include/dacoexec/bzip2_decoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/mtf.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/numeric.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/packing.hpp"
@@ -163,6 +95,50 @@ set(DACOEXEC_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/dacoexec/trace.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/encoder.hpp"
     "${PROJECT_SOURCE_DIR}/include/dacoexec/error.hpp")
+set(DACOEXEC_CODECS
+    adaptive_huffman
+    ans
+    arithmetic
+    brotli
+    bwt_rle
+    bzip2
+    context_range
+    deflate
+    flac
+    fse
+    gif
+    gzip
+    huffman
+    lz4
+    lz77
+    lz78
+    lzf
+    lzma
+    lzma2
+    lzss
+    lzw
+    png
+    ppm
+    ppm3
+    qoi
+    rle
+    seven_zip
+    snappy
+    tar
+    tiff
+    xz
+    zip
+    zlib
+    zstd)
+foreach(codec IN LISTS DACOEXEC_CODECS)
+  list(
+    APPEND
+    DACOEXEC_PUBLIC_HEADERS
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/${codec}.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/${codec}/decoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/${codec}/encoder.hpp"
+    "${PROJECT_SOURCE_DIR}/include/dacoexec/${codec}_decoder.hpp")
+endforeach()
 set(DACOEXEC_EXECUTION_HEADERS "${PROJECT_SOURCE_DIR}/include/dacoexec/execution.hpp")
 file(
   GLOB_RECURSE

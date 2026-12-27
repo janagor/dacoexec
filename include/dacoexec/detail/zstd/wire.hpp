@@ -1,4 +1,4 @@
-//! RFC 8878 constants, lengths and block-local entropy stream access.
+//! RFC 8878 constants, lengths and predefined distributions.
 #ifndef DACOEXEC_DETAIL_ZSTD_WIRE_HPP
 #define DACOEXEC_DETAIL_ZSTD_WIRE_HPP
 #include <algorithm>
@@ -6,8 +6,9 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/detail/fse/reverse.hpp>
+#include <dacoexec/detail/fse/distribution.hpp>
 #include <dacoexec/detail/support/endian.hpp>
+#include <dacoexec/result.hpp>
 #include <limits>
 #include <span>
 
@@ -39,46 +40,6 @@ inline auto little(bytes source) noexcept -> std::uint64_t
 }
 
 inline auto invalid(field item) noexcept -> status { return status::fail({ errc::invalid_payload, item }); }
-
-struct reverse_bits
-{
-  bytes data_;
-  fse::reverse_stream stream_;
-  std::uint64_t position_{};
-  bool valid_{};
-
-  auto open(bytes data, std::uint64_t base) noexcept -> status
-  {
-    data_ = data;
-    position_ = base;
-    auto const started = stream_.open(data, position_);
-    valid_ = started.has_value();
-    return started;
-  }
-
-  [[nodiscard]] auto remaining() const noexcept -> std::size_t { return stream_.remaining_; }
-
-  // DFE1's reader accepts one FSE-sized field at a time. Split wide
-  // offset/length extras, consuming their most significant chunk first.
-  auto pop(unsigned width) noexcept -> unsigned
-  {
-    unsigned value = 0;
-    while (width != 0 && valid_) {
-      auto const part = std::min(width, fse::max_log);
-      auto const read = stream_.pop(data_, part, position_);
-      if (!read.has_value()) {
-        valid_ = false;
-        return 0;
-      }
-      value = (value << part) | *read.value_if();
-      width -= part;
-    }
-    return value;
-  }
-
-  [[nodiscard]] auto finish() const noexcept -> status
-  { return valid_ ? stream_.finish() : invalid(field::entropy_state); }
-};
 
 // RFC 8878 sections 3.1.1.3.2.1.1 and 3.1.1.3.2.2.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Wire tables.

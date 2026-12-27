@@ -12,7 +12,6 @@
 #include <dacoexec/detail/lzw/pack.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lzw.hpp>
-#include <dacoexec/lzw_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>

@@ -4,7 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <dacoexec/zip_decoder.hpp>
+#include <dacoexec/zip/decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {

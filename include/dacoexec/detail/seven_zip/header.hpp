@@ -1,7 +1,8 @@
 //! Serialize a bounded plain 7z header and its UTF-16LE names.
 #ifndef DACOEXEC_DETAIL_SEVEN_ZIP_HEADER_HPP
 #define DACOEXEC_DETAIL_SEVEN_ZIP_HEADER_HPP
-#include <dacoexec/detail/seven_zip/files.hpp>
+#include <algorithm>
+#include <dacoexec/detail/seven_zip/wire.hpp>
 #include <string_view>
 #include <vector>
 

@@ -4,14 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/codec/trace.hpp>
 #include <dacoexec/errc.hpp>
-#include <dacoexec/gzip_decoder.hpp>
+#include <dacoexec/gzip/decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/trace.hpp>
-#include <dacoexec/zlib_decoder.hpp>
+#include <dacoexec/zlib/decoder.hpp>
 #include <iterator>
 #include <limits>
 #include <span>

@@ -4,7 +4,6 @@
 #include "support/native_body.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
 
 #include <algorithm>
 #include <array>

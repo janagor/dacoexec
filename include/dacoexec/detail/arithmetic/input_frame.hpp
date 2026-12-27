@@ -7,6 +7,7 @@
 #include <dacoexec/detail/arithmetic/binary/code.hpp>
 #include <dacoexec/detail/arithmetic/binary/context/model.hpp>
 #include <dacoexec/detail/arithmetic/binary/parameters.hpp>
+#include <dacoexec/detail/arithmetic/layout.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/model_common.hpp>
 #include <dacoexec/detail/arithmetic/range/code.hpp>
@@ -16,6 +17,7 @@
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/model/entropy_table.hpp>
 #include <dacoexec/detail/support/byte.hpp>
@@ -25,17 +27,6 @@
 #include <span>
 
 namespace dacoexec::detail::arithmetic {
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'A', 'C', '1' }>;
-inline constexpr auto binary_bytes = binary_state_bits / support::bits_per_byte;
-inline constexpr std::array<std::size_t, 4> minima{ range_flush_bytes, range_flush_bytes, binary_bytes, binary_bytes };
-using codec::native_kind;
-
-constexpr auto layout(native_kind kind) noexcept -> model::model_layout
-{
-  if (kind == native_kind::compressed) { return model::model_layout::sparse; }
-  return kind == native_kind::third ? model::model_layout::binary : model::model_layout::none;
-}
-
 struct packed_body;
 using input_frame = codec::input_frame<packed_body>;
 

@@ -1,7 +1,7 @@
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/lz78_decoder.hpp>
-#include <dacoexec/lzw_decoder.hpp>
+#include <dacoexec/lz78/decoder.hpp>
+#include <dacoexec/lzw/decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <span>
 

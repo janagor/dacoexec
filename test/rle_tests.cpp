@@ -16,7 +16,6 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
-#include <dacoexec/rle_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>

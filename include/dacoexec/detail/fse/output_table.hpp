@@ -3,8 +3,8 @@
 #define DACOEXEC_FSE_OUTPUT_TABLE_HPP
 #include <array>
 #include <cstddef>
-#include <dacoexec/detail/fse/count_reader.hpp>
 #include <dacoexec/detail/fse/counts.hpp>
+#include <dacoexec/detail/fse/distribution.hpp>
 #include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/model/alphabet.hpp>
 #include <dacoexec/result.hpp>

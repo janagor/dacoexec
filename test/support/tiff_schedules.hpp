@@ -9,7 +9,7 @@
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/tiff_decoder.hpp>
+#include <dacoexec/tiff/decoder.hpp>
 #include <optional>
 #include <span>
 

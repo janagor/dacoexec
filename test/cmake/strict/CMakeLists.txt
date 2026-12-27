@@ -10,21 +10,21 @@ foreach(
   header IN
   ITEMS errc
         archive
-        zip_decoder
+        zip/decoder
         image
-        png_decoder
-        tiff_decoder
-        seven_zip_decoder
-        tar_decoder
-        zstd_decoder
-        lzma_decoder
-        lzma2_decoder
-        brotli_decoder
-        flac_decoder
+        png/decoder
+        tiff/decoder
+        seven_zip/decoder
+        tar/decoder
+        zstd/decoder
+        lzma/decoder
+        lzma2/decoder
+        brotli/decoder
+        flac/decoder
         pcm
-        xz_decoder
-        gif_decoder
-        qoi_decoder
+        xz/decoder
+        gif/decoder
+        qoi/decoder
         bwt
         mtf
         numeric
@@ -35,27 +35,27 @@ foreach(
         result
         decoder
         trace
-        rle_decoder
-        huffman_decoder
-        bzip2_decoder
-        lz4_decoder
-        snappy_decoder
-        lzf_decoder
-        ans_decoder
-        arithmetic_decoder
-        fse_decoder
-        ppm3_decoder
-        ppm_decoder
-        context_range_decoder
-        bwt_rle_decoder
-        lzw_decoder
-        lz78_decoder
-        lzss_decoder
-        lz77_decoder
-        adaptive_huffman_decoder
-        deflate_decoder
-        zlib_decoder
-        gzip_decoder)
+        rle/decoder
+        huffman/decoder
+        bzip2/decoder
+        lz4/decoder
+        snappy/decoder
+        lzf/decoder
+        ans/decoder
+        arithmetic/decoder
+        fse/decoder
+        ppm3/decoder
+        ppm/decoder
+        context_range/decoder
+        bwt_rle/decoder
+        lzw/decoder
+        lz78/decoder
+        lzss/decoder
+        lz77/decoder
+        adaptive_huffman/decoder
+        deflate/decoder
+        zlib/decoder
+        gzip/decoder)
   set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}.cpp")
   file(
     GENERATE
@@ -120,7 +120,9 @@ function(add_decoder_consumer name)
           zlib
           gzip)
     set(directory "${codec}_decoder")
-    if(codec STREQUAL "frame_parser" OR codec STREQUAL "bwt_inverse" OR codec STREQUAL "numeric_layout")
+    if(codec STREQUAL "frame_parser"
+       OR codec STREQUAL "bwt_inverse"
+       OR codec STREQUAL "numeric_layout")
       set(directory "${codec}")
     endif()
     file(

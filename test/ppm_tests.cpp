@@ -17,7 +17,6 @@
 #include <dacoexec/detail/ppm/pack.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/ppm.hpp>
-#include <dacoexec/ppm_decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <filesystem>
 #include <fstream>

@@ -4,10 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/lz4_decoder.hpp>
-#include <dacoexec/lzf_decoder.hpp>
+#include <dacoexec/lz4/decoder.hpp>
+#include <dacoexec/lzf/decoder.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/snappy_decoder.hpp>
+#include <dacoexec/snappy/decoder.hpp>
 #include <limits>
 #include <span>
 

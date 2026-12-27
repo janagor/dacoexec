@@ -2,11 +2,10 @@
 #ifndef DACOEXEC_DETAIL_SEVEN_ZIP_WIRE_HPP
 #define DACOEXEC_DETAIL_SEVEN_ZIP_WIRE_HPP
 #include <dacoexec/archive.hpp>
+#include <dacoexec/detail/lzma2/wire.hpp>
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/detail/support/range.hpp>
 #include <dacoexec/detail/xz/filters.hpp>
-#include <dacoexec/lzma2_decoder.hpp>
-#include <dacoexec/lzma_decoder.hpp>
 #include <optional>
 
 namespace dacoexec::seven_zip {
@@ -86,16 +85,14 @@ namespace id {
   inline constexpr unsigned dummy = 25;
 }// namespace id
 
+constexpr auto high_surrogate(unsigned value) noexcept -> bool { return value >= 0xd800 && value < 0xdc00; }
+
+constexpr auto low_surrogate(unsigned value) noexcept -> bool { return value >= 0xdc00 && value < 0xe000; }
+
 constexpr auto valid(limits policy) noexcept -> bool
 {
   return policy.max_entries_ <= entry_capacity && policy.max_folders_ <= folder_capacity
          && policy.max_name_bytes_ <= name_capacity && policy.max_coders_ <= coder_capacity;
-}
-
-constexpr auto workspace(std::uint32_t dictionary) noexcept -> std::size_t
-{
-  if (dictionary < lzma::minimum_dictionary) { return 0; }
-  return dacoexec::lzma2::decoder::workspace_size({ .dictionary_size_ = dictionary });
 }
 
 struct folder

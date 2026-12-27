@@ -10,7 +10,6 @@
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/gif.hpp>
-#include <dacoexec/gif_decoder.hpp>
 #include <dacoexec/image.hpp>
 #include <dacoexec/result.hpp>
 #include <initializer_list>

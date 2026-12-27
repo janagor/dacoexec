@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/adaptive_huffman.hpp>
-#include <dacoexec/adaptive_huffman_decoder.hpp>
 #include <dacoexec/detail/adaptive_huffman/input_frame.hpp>
 #include <dacoexec/detail/adaptive_huffman/pack.hpp>
 #include <dacoexec/detail/adaptive_huffman/symbol_reader.hpp>

@@ -4,7 +4,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/parallel_decoder.hpp>
 #include <dacoexec/detail/arithmetic/payload.hpp>
 #include <dacoexec/detail/codec/checked_encode_source.hpp>

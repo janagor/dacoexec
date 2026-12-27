@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <dacoexec/png_decoder.hpp>
+#include <dacoexec/png/decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {

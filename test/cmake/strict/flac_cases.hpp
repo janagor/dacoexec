@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_FLAC_CASES_HPP
 #define DACOEXEC_TEST_FLAC_CASES_HPP
-#include <dacoexec/flac_decoder.hpp>
+#include <dacoexec/flac/decoder.hpp>
 
 namespace dacoexec::test {
 static_assert(flac::decoder_revision == 1);

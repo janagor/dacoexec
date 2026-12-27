@@ -1,8 +1,8 @@
 #include "../encode.hpp"
 #include <array>
 #include <cstddef>
-#include <dacoexec/zlib.hpp>
-#include <dacoexec/zlib_decoder.hpp>
+#include <dacoexec/zlib/decoder.hpp>
+#include <dacoexec/zlib/encoder.hpp>
 #include <vector>
 
 [[nodiscard]] auto installed_zlib_round_trip() -> bool

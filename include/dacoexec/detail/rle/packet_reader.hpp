@@ -5,16 +5,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <dacoexec/detail/rle/format.hpp>
 #include <dacoexec/result.hpp>
 #include <optional>
 #include <span>
 
 namespace dacoexec::detail::rle {
-inline constexpr std::size_t max_literals = 128;
-inline constexpr std::size_t min_run = 3;
-inline constexpr std::size_t max_run = 130;
-inline constexpr std::size_t run_bias = max_literals - min_run;
-
 struct packet_reader
 {
   std::size_t pending_ = 0;

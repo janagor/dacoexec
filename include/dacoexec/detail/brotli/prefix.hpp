@@ -10,7 +10,6 @@ namespace dacoexec::detail::brotli {
 inline constexpr unsigned prefix_bits = 15;
 inline constexpr unsigned repeat_nonzero = 16;
 inline constexpr unsigned repeat_zero = 17;
-inline constexpr std::array<unsigned, 18> order{ 1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
 // A singleton (one plus symbol, or zero), 15 counts and the sorted
 // symbols. No alignment assumptions about the caller's scratch.

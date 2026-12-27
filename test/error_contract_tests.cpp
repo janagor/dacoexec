@@ -12,7 +12,6 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/views.hpp>

@@ -36,6 +36,42 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def check_header_inventory():
+    root = ROOT / "include/dacoexec"
+    public = {path.relative_to(root).as_posix() for path in root.rglob("*.hpp")
+              if "detail" not in path.relative_to(root).parts}
+    cmake = (ROOT / "CMakeLists.txt").read_text()
+    codec_list = re.search(r"set\(DACOEXEC_CODECS\s+([^)]*)\)", cmake)
+    require(codec_list, "CMake codec list")
+    codecs = codec_list.group(1).split()
+    installed = []
+    for path in re.findall(r'include/dacoexec/([^"]+\.hpp)"', cmake):
+        if "${codec}" in path:
+            installed.extend(path.replace("${codec}", name) for name in codecs)
+        elif not path.startswith("detail/"):
+            installed.append(path)
+    require(sorted(public) == sorted(installed), "Public CMake headers")
+
+    def includes(header):
+        return set(re.findall(r'#include <dacoexec/([^>]+\.hpp)>', (root / header).read_text()))
+
+    for name in codecs:
+        require(includes(f"{name}.hpp") == {f"{name}/decoder.hpp", f"{name}/encoder.hpp"},
+                f"{name} umbrella includes")
+        require(includes(f"{name}_decoder.hpp") == {f"{name}/decoder.hpp"}, f"{name} decoder forwarding")
+
+    # Protocol headers can be reached through codecs. Compatibility paths and
+    # optional execution are deliberately absent from the aggregate header.
+    seen = set()
+    pending = {"dacoexec.hpp"}
+    while pending:
+        header = pending.pop()
+        seen.add(header)
+        pending.update(includes(header) - seen)
+    excluded = {"execution.hpp"} | {f"{name}_decoder.hpp" for name in codecs}
+    require(public - excluded == seen & public, "Umbrella includes")
+
+
 def check_inventory(directory):
     hashes = {}
     manifest = ROOT / "benchmarks/matrix-inputs.sha256"
@@ -53,12 +89,7 @@ def check_inventory(directory):
     require(hashes.keys() == expected, "Fixture inventory")
     if directory:
         require({item.name for item in directory.iterdir()} == expected, "Export inventory")
-    public = {path.stem for path in (ROOT / "include/dacoexec").glob("*.hpp")}
-    installed = re.findall(r'include/dacoexec/(\w+)\.hpp"', (ROOT / "CMakeLists.txt").read_text())
-    require(sorted(public) == sorted(installed), "Public CMake headers")
-    umbrella = (ROOT / "include/dacoexec/dacoexec.hpp").read_text()
-    require(public - {"execution", "dacoexec"} == set(re.findall(r'dacoexec/(\w+)\.hpp', umbrella)),
-            "Umbrella includes")
+    check_header_inventory()
     selectors = re.findall(r'^dacoexec compress --algorithm (\S+)', (ROOT / "README.md").read_text(), re.M)
     expected_cli = set((ARCHIVES + " deflate " + GROUPS["stream"][1]).split())
     expected_cli -= {"binary", "adaptive-range", "context-binary"}

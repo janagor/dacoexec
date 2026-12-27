@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/bzip2.hpp>
-#include <dacoexec/bzip2_decoder.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/detail/bzip2/common.hpp>
 #include <dacoexec/detail/bzip2/format.hpp>

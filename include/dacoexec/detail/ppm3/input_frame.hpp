@@ -7,12 +7,12 @@
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/native_decoder.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/ppm/input_frame.hpp>
 #include <dacoexec/detail/ppm3/triples.hpp>
 
 namespace dacoexec::detail::ppm3 {
 using packed_body = arithmetic::range_body<ppm::suffix_model<triples>>;
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'P', 'C', '1' }>;
 using input_decoder =
   codec::frame_decoder<codec::input_frame<packed_body>, signature, codec::native_limits, codec::two_profiles>;
 }// namespace dacoexec::detail::ppm3

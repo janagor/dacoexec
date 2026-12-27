@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_TAR_SCHEDULES_HPP
 #define DACOEXEC_TEST_TAR_SCHEDULES_HPP
 #include <dacoexec/detail/support/crc32.hpp>
-#include <dacoexec/tar_decoder.hpp>
+#include <dacoexec/tar/decoder.hpp>
 
 namespace dacoexec::test {
 struct tar_observation

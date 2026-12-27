@@ -4,6 +4,7 @@
 #include "entropy_cases.hpp"
 #include <dacoexec/detail/ans/rans/reader.hpp>
 #include <dacoexec/detail/ans/rans/writer.hpp>
+#include <dacoexec/detail/ans/tans/reader.hpp>
 #include <dacoexec/detail/ans/tans/writer.hpp>
 #include <span>
 #include <stdexcept>

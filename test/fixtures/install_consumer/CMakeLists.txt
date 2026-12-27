@@ -153,230 +153,81 @@ add_test(NAME consumer.runs COMMAND consumer)
 
 # Imported targets supply only installed include directories. No PCH or unity
 # compilation can hide missing dependencies in these single-header units.
-set(standalone_header_sources "")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dacoexec_hpp.cpp"
-  CONTENT "#include <dacoexec/dacoexec.hpp>\n")
-list(APPEND standalone_header_sources "${CMAKE_CURRENT_BINARY_DIR}/dacoexec_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/huffman_hpp.cpp"
-  CONTENT "#include <dacoexec/huffman.hpp>\n")
-list(APPEND standalone_header_sources "${CMAKE_CURRENT_BINARY_DIR}/huffman_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ans_hpp.cpp"
-  CONTENT "#include <dacoexec/ans.hpp>\n")
-list(APPEND standalone_header_sources "${CMAKE_CURRENT_BINARY_DIR}/ans_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/views_hpp.cpp"
-  CONTENT "#include <dacoexec/views.hpp>\n")
-list(APPEND standalone_header_sources "${CMAKE_CURRENT_BINARY_DIR}/views_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bit_hpp.cpp"
-  CONTENT "#include <dacoexec/bit.hpp>\n")
-list(APPEND standalone_header_sources "${CMAKE_CURRENT_BINARY_DIR}/bit_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/error_hpp.cpp"
-  CONTENT "#include <dacoexec/error.hpp>\n")
-list(APPEND standalone_header_sources "${CMAKE_CURRENT_BINARY_DIR}/error_hpp.cpp")
-add_library(installed_public_headers OBJECT ${standalone_header_sources})
-target_link_libraries(installed_public_headers PRIVATE dacoexec::dacoexec)
-set_target_properties(installed_public_headers PROPERTIES UNITY_BUILD OFF DISABLE_PRECOMPILE_HEADERS ON)
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/arithmetic_hpp.cpp"
-  CONTENT "#include <dacoexec/arithmetic.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/arithmetic_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/rle_hpp.cpp"
-  CONTENT "#include <dacoexec/rle.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/rle_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lz77_hpp.cpp"
-  CONTENT "#include <dacoexec/lz77.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lz77_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lzss_hpp.cpp"
-  CONTENT "#include <dacoexec/lzss.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lzss_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/adaptive_huffman_hpp.cpp"
-  CONTENT "#include <dacoexec/adaptive_huffman.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/adaptive_huffman_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lzf_hpp.cpp"
-  CONTENT "#include <dacoexec/lzf.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lzf_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lz78_hpp.cpp"
-  CONTENT "#include <dacoexec/lz78.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lz78_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lzw_hpp.cpp"
-  CONTENT "#include <dacoexec/lzw.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lzw_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bwt_rle_hpp.cpp"
-  CONTENT "#include <dacoexec/bwt_rle.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bwt_rle_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp"
-  CONTENT "#include <dacoexec/ppm.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ppm_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ppm3_hpp.cpp"
-  CONTENT "#include <dacoexec/ppm3.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ppm3_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/context_range_hpp.cpp"
-  CONTENT "#include <dacoexec/context_range.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/context_range_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp"
-  CONTENT "#include <dacoexec/fse.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fse_hpp.cpp")
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/deflate_hpp.cpp"
-  CONTENT "#include <dacoexec/deflate.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/deflate_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mtf_hpp.cpp"
-  CONTENT "#include <dacoexec/mtf.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mtf_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bwt_hpp.cpp"
-  CONTENT "#include <dacoexec/bwt.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bwt_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/timeseries_hpp.cpp"
-  CONTENT "#include <dacoexec/timeseries.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/timeseries_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/packing_hpp.cpp"
-  CONTENT "#include <dacoexec/packing.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/packing_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/numeric_hpp.cpp"
-  CONTENT "#include <dacoexec/numeric.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/numeric_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/integer_hpp.cpp"
-  CONTENT "#include <dacoexec/integer.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/integer_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/zlib_hpp.cpp"
-  CONTENT "#include <dacoexec/zlib.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/zlib_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bzip2_hpp.cpp"
-  CONTENT "#include <dacoexec/bzip2.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/bzip2_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gzip_hpp.cpp"
-  CONTENT "#include <dacoexec/gzip.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gzip_hpp.cpp")
-
-file(
-  GENERATE
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/snappy_hpp.cpp"
-  CONTENT "#include <dacoexec/snappy.hpp>\n")
-target_sources(installed_public_headers PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/snappy_hpp.cpp")
-
+set(standalone_headers
+    archive
+    bit
+    bwt
+    dacoexec
+    decoder
+    encoder
+    errc
+    error
+    image
+    integer
+    mtf
+    numeric
+    packing
+    pcm
+    result
+    timeseries
+    trace
+    views)
 foreach(
-  header IN
-  ITEMS errc
-        archive
-        zip
-        zip_decoder
-        image
-        png
-        tiff
-        seven_zip
-        png_decoder
-        tiff_decoder
-        seven_zip_decoder
-        tar
-        zstd
+  codec IN
+  ITEMS adaptive_huffman
+        ans
+        arithmetic
+        brotli
+        bwt_rle
+        bzip2
+        context_range
+        deflate
+        flac
+        fse
+        gif
+        gzip
+        huffman
+        lz4
+        lz77
+        lz78
+        lzf
         lzma
         lzma2
-        brotli
-        flac
-        xz
-        gif
+        lzss
+        lzw
+        png
+        ppm
+        ppm3
         qoi
-        tar_decoder
-        zstd_decoder
-        lzma_decoder
-        lzma2_decoder
-        brotli_decoder
-        flac_decoder
-        pcm
-        xz_decoder
-        gif_decoder
-        qoi_decoder
-        result
-        decoder
-        trace
-        encoder
-        rle_decoder
-        huffman_decoder
-        fse_decoder
-        ppm3_decoder
-        ppm_decoder
-        context_range_decoder
-        bwt_rle_decoder
-        lzw_decoder
-        lz78_decoder
-        lzss_decoder
-        lz77_decoder
-        adaptive_huffman_decoder
-        deflate_decoder
-        zlib_decoder
-        gzip_decoder)
-  set(probe "${CMAKE_CURRENT_BINARY_DIR}/${header}_hpp.cpp")
+        rle
+        seven_zip
+        snappy
+        tar
+        tiff
+        xz
+        zip
+        zlib
+        zstd)
+  list(
+    APPEND
+    standalone_headers
+    "${codec}"
+    "${codec}/encoder"
+    "${codec}_decoder")
+endforeach()
+# The strict consumer below compiles each canonical decoder on its own.
+set(standalone_header_sources "")
+foreach(header IN LISTS standalone_headers)
+  set(probe "${CMAKE_CURRENT_BINARY_DIR}/headers/${header}.cpp")
   file(
     GENERATE
     OUTPUT "${probe}"
     CONTENT "#include <dacoexec/${header}.hpp>\n")
-  target_sources(installed_public_headers PRIVATE "${probe}")
+  list(APPEND standalone_header_sources "${probe}")
 endforeach()
+add_library(installed_public_headers OBJECT ${standalone_header_sources})
+target_link_libraries(installed_public_headers PRIVATE dacoexec::dacoexec)
+set_target_properties(installed_public_headers PROPERTIES UNITY_BUILD OFF DISABLE_PRECOMPILE_HEADERS ON)
 
 # Both ordinary and exception-disabled consumers link only the relocated package.
 add_subdirectory("../../cmake/strict" strict)

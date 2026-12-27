@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_ZSTD_CASES_HPP
 #define DACOEXEC_TEST_ZSTD_CASES_HPP
-#include <dacoexec/zstd_decoder.hpp>
+#include <dacoexec/zstd/decoder.hpp>
 
 namespace dacoexec::test {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Fixture offsets and mutation exits.

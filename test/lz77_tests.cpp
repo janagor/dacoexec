@@ -13,7 +13,6 @@
 #include <dacoexec/detail/lz77/window.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lz77.hpp>
-#include <dacoexec/lz77_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>

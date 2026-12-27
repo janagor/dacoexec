@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/ans.hpp>
-#include <dacoexec/ans_decoder.hpp>
 #include <dacoexec/detail/ans/tans/inverse.hpp>
 #include <dacoexec/detail/ans/tans/writer.hpp>
 #include <dacoexec/detail/io/output_sink.hpp>

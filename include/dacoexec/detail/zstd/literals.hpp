@@ -1,6 +1,7 @@
 //! Huffman weights and one or four independently terminated reverse streams.
 #ifndef DACOEXEC_DETAIL_ZSTD_LITERALS_HPP
 #define DACOEXEC_DETAIL_ZSTD_LITERALS_HPP
+#include <dacoexec/detail/zstd/reverse_bits.hpp>
 #include <dacoexec/detail/zstd/wire.hpp>
 
 namespace dacoexec::detail::zstd {

@@ -7,7 +7,6 @@
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/error.hpp>
 #include <dacoexec/lzf.hpp>
-#include <dacoexec/lzf_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>

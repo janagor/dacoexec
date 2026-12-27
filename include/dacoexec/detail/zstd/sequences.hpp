@@ -1,6 +1,7 @@
 //! Interleaved Zstandard FSE states and frame-local repeat offsets.
 #ifndef DACOEXEC_DETAIL_ZSTD_SEQUENCES_HPP
 #define DACOEXEC_DETAIL_ZSTD_SEQUENCES_HPP
+#include <dacoexec/detail/zstd/reverse_bits.hpp>
 #include <dacoexec/detail/zstd/wire.hpp>
 #include <functional>
 

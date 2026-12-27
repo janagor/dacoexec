@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_LZMA2_CASES_HPP
 #define DACOEXEC_TEST_LZMA2_CASES_HPP
-#include <dacoexec/lzma2_decoder.hpp>
+#include <dacoexec/lzma2/decoder.hpp>
 
 namespace dacoexec::test {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) Fixture offsets and mutation exits.

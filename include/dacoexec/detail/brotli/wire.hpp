@@ -30,6 +30,8 @@ using status = result<void>;
 using outcome = codec::step_result;
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) RFC 7932 wire constants.
+inline constexpr std::array<unsigned, 18> order{ 1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+
 inline constexpr unsigned octet = 8;
 inline constexpr unsigned min_window = 10;
 inline constexpr unsigned max_window = 24;

@@ -2,6 +2,7 @@
 #ifndef DACOEXEC_DETAIL_ZSTD_PACK_HPP
 #define DACOEXEC_DETAIL_ZSTD_PACK_HPP
 #include <dacoexec/detail/fse/counts.hpp>
+#include <dacoexec/detail/fse/table.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/zstd/wire.hpp>
 #include <ranges>

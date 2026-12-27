@@ -1,7 +1,7 @@
 //! A single context per alphabet, greedy within-block matches, stored fallback.
 #ifndef DACOEXEC_DETAIL_BROTLI_ENCODE_HPP
 #define DACOEXEC_DETAIL_BROTLI_ENCODE_HPP
-#include <dacoexec/detail/brotli/prefix.hpp>
+#include <dacoexec/detail/brotli/wire.hpp>
 #include <dacoexec/detail/deflate/bits.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 

@@ -8,7 +8,7 @@
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/result.hpp>
-#include <dacoexec/seven_zip_decoder.hpp>
+#include <dacoexec/seven_zip/decoder.hpp>
 #include <optional>
 #include <span>
 

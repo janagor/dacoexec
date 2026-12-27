@@ -2,7 +2,7 @@
 #define DACOEXEC_TEST_STRICT_BZIP2_CASES_HPP
 #include <array>
 #include <cstddef>
-#include <dacoexec/bzip2_decoder.hpp>
+#include <dacoexec/bzip2/decoder.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/result.hpp>
 #include <span>

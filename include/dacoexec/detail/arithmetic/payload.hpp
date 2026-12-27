@@ -8,7 +8,7 @@
 #include <dacoexec/detail/arithmetic/binary/probabilities.hpp>
 #include <dacoexec/detail/arithmetic/binary/writer.hpp>
 #include <dacoexec/detail/arithmetic/coder.hpp>
-#include <dacoexec/detail/arithmetic/input_frame.hpp>
+#include <dacoexec/detail/arithmetic/layout.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/model_common.hpp>
 #include <dacoexec/detail/arithmetic/range/writer.hpp>

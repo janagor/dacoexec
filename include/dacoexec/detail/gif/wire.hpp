@@ -157,47 +157,4 @@ struct rows
   }
 };
 }// namespace dacoexec::detail::gif
-
-namespace dacoexec::gif {
-[[nodiscard]] inline auto inspect(std::span<std::byte const> input, limits const &policy = {}) noexcept -> result<info>
-{
-  namespace wire = detail::gif;
-  using checked = result<info>;
-  if (wire::logical_size > policy.max_input_bytes_) {
-    return checked::fail({ errc::input_limit_exceeded, field::input });
-  }
-  if (wire::logical_size > policy.max_metadata_bytes_) {
-    return checked::fail({ errc::capacity_exceeded, field::extra });
-  }
-  if (policy.max_frames_ == 0) { return checked::fail({ errc::capacity_exceeded, field::frame_count }); }
-  if (input.size() < wire::logical_size) {
-    return checked::fail({ errc::truncated_input, field::input, input.size() * wire::octet });
-  }
-  auto const signature = input.first(wire::signature_size);
-  if (!std::ranges::equal(signature, std::as_bytes(std::span(wire::version87)))
-      && !std::ranges::equal(signature, std::as_bytes(std::span(wire::version89)))) {
-    return checked::fail({ errc::invalid_archive, field::signature, 0 });
-  }
-  info value{};
-  value.width_ = wire::u16(input, wire::screen_at::width);
-  value.height_ = wire::u16(input, wire::screen_at::height);
-  value.palette_size_ = wire::palette_size(wire::u8(input, wire::screen_at::flags));
-  value.background_ = wire::u8(input, wire::screen_at::background);
-  value.aspect_ = wire::u8(input, wire::screen_at::aspect);
-  if (value.width_ == 0 || value.height_ == 0) {
-    auto const offset = value.width_ == 0 ? wire::screen_at::width : wire::screen_at::height;
-    return checked::fail({ errc::invalid_archive, field::plain_size, offset * wire::octet });
-  }
-  if (value.palette_size_ != 0 && value.background_ >= value.palette_size_) {
-    return checked::fail({ errc::invalid_archive, field::dictionary, (wire::logical_size - 2) * wire::octet });
-  }
-  auto const measured = wire::canvas_size(value.width_, value.height_, policy);
-  if (auto const *error = measured.error_if()) { return checked::fail(*error); }
-  value.canvas_bytes_ = *measured.value_if();
-  if (value.canvas_bytes_ > policy.max_output_bytes_) {
-    return checked::fail({ errc::output_limit_exceeded, field::output });
-  }
-  return checked::success(value);
-}
-}// namespace dacoexec::gif
 #endif

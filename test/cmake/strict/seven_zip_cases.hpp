@@ -1,6 +1,6 @@
 #ifndef DACOEXEC_TEST_SEVEN_ZIP_CASES_HPP
 #define DACOEXEC_TEST_SEVEN_ZIP_CASES_HPP
-#include <dacoexec/seven_zip_decoder.hpp>
+#include <dacoexec/seven_zip/decoder.hpp>
 
 namespace dacoexec::test {
 static_assert(seven_zip::decoder_revision == 1);

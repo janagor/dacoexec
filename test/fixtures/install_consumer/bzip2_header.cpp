@@ -2,8 +2,8 @@
 #include "../encode.hpp"
 #include <array>
 #include <cstddef>
-#include <dacoexec/bzip2.hpp>
-#include <dacoexec/bzip2_decoder.hpp>
+#include <dacoexec/bzip2/decoder.hpp>
+#include <dacoexec/bzip2/encoder.hpp>
 #include <vector>
 
 [[nodiscard]] auto installed_bzip2_round_trip() -> bool

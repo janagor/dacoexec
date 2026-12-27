@@ -14,7 +14,6 @@
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/result.hpp>
 
 #include <algorithm>

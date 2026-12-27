@@ -8,12 +8,12 @@
 #include <dacoexec/detail/lz77/grouped_pack.hpp>
 #include <dacoexec/detail/lz77/matcher.hpp>
 #include <dacoexec/detail/lz77/window.hpp>
-#include <dacoexec/detail/lzss/input_frame.hpp>
+#include <dacoexec/detail/lzss/profile.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <span>
 
 namespace dacoexec::detail::lzss {
-struct output_profile : profile
+struct output_profile : wire_profile
 {
   static auto match(lz77::token const &next) noexcept -> std::array<std::byte, width>
   {

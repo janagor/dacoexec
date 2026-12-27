@@ -13,7 +13,7 @@
 #include <dacoexec/errc.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/seven_zip.hpp>
-#include <dacoexec/xz_decoder.hpp>
+#include <dacoexec/xz/decoder.hpp>
 #include <limits>
 #include <span>
 #include <stop_token>

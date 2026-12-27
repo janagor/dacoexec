@@ -155,7 +155,7 @@
   },
   {
     "name": "D771 literal flag",
-    "header": "detail/lz77/input_frame.hpp",
+    "header": "detail/lz77/profile.hpp",
     "pattern": "literal_flag\\ =\\ false",
     "replacement": "literal_flag = true",
     "assertion": 91
@@ -170,7 +170,7 @@
   },
   {
     "name": "DSS1 literal flag",
-    "header": "detail/lzss/input_frame.hpp",
+    "header": "detail/lzss/profile.hpp",
     "pattern": "literal_flag\\ =\\ true",
     "replacement": "literal_flag = false",
     "assertion": 92
@@ -245,7 +245,7 @@
   },
   {
     "name": "DPP1 observed symbol",
-    "header": "detail/ppm/input_frame.hpp",
+    "header": "detail/ppm/state.hpp",
     "pattern": "row\\->observe\\(\\*symbol\\);",
     "replacement": "row->observe(*symbol ^ 1U);",
     "assertion": 107
@@ -260,14 +260,14 @@
   },
   {
     "name": "DPC1 escape policy",
-    "header": "detail/ppm/input_frame.hpp",
+    "header": "detail/ppm/state.hpp",
     "pattern": "\\?\\ method::d\\ :\\ method::c",
     "replacement": "? method::c : method::c",
     "assertion": 108
   },
   {
     "name": "DPC1 selected model",
-    "header": "ppm3.hpp",
+    "header": "ppm3/encoder.hpp",
     "pattern": "coder_\\ =\\ entropy_coder::ppm_c",
     "replacement": "coder_ = entropy_coder::ppm_d",
     "assertion": 118,
@@ -553,56 +553,56 @@
   },
   {
     "name": "ZIP entry CRC mismatch",
-    "header": "zip_decoder.hpp",
+    "header": "zip/decoder.hpp",
     "pattern": "crc_ != entry_\\.crc_",
     "replacement": "false",
     "assertion": 113
   },
   {
     "name": "ZIP CRC reset between entries",
-    "header": "zip_decoder.hpp",
+    "header": "zip/decoder.hpp",
     "pattern": "crc_ = 0;",
     "replacement": "/* retained */",
     "assertion": 114
   },
   {
     "name": "PNG exact output budget",
-    "header": "detail/png/wire.hpp",
+    "header": "png/decoder.hpp",
     "pattern": "value\\.pixel_bytes_ > policy\\.max_output_bytes_",
     "replacement": "value.pixel_bytes_ >= policy.max_output_bytes_",
     "assertion": 119
   },
   {
     "name": "PNG final checksum",
-    "header": "png_decoder.hpp",
+    "header": "png/decoder.hpp",
     "pattern": "u32\\(fixed_\\) != crc_",
     "replacement": "false",
     "assertion": 119
   },
   {
     "name": "PNG publication after verification",
-    "header": "png_decoder.hpp",
+    "header": "png/decoder.hpp",
     "pattern": "state_\\.progress_\\.verified_bytes_ = info_\\.pixel_bytes_;",
     "replacement": "state_.progress_.verified_bytes_ = 0;",
     "assertion": 120
   },
   {
     "name": "QOI exact output limit",
-    "header": "detail/qoi/wire.hpp",
+    "header": "qoi/decoder.hpp",
     "pattern": "count > policy\\.max_output_bytes_",
     "replacement": "count >= policy.max_output_bytes_",
     "assertion": 88
   },
   {
     "name": "QOI end marker validation",
-    "header": "qoi_decoder.hpp",
+    "header": "qoi/decoder.hpp",
     "pattern": "!std::ranges::equal\\(bytes\\(fixed_\\)\\.first\\(marker\\.size\\(\\)\\), marker\\)",
     "replacement": "false",
     "assertion": 87
   },
   {
     "name": "QOI transparent cache reset",
-    "header": "qoi_decoder.hpp",
+    "header": "qoi/decoder.hpp",
     "pattern": "cache_\\.fill\\(pixel\\{ \\.alpha_ = 0 \\}\\);",
     "replacement": "cache_.fill(pixel{});",
     "assertion": 89
@@ -630,7 +630,7 @@
   },
   {
     "name": "GIF exact canvas output budget",
-    "header": "gif_decoder.hpp",
+    "header": "gif/decoder.hpp",
     "pattern": "progress\\.reserved_bytes_ > policy_\\.max_output_bytes_",
     "replacement": "progress.reserved_bytes_ >= policy_.max_output_bytes_",
     "assertion": 106
@@ -644,140 +644,140 @@
   },
   {
     "name": "GIF publication after trailer",
-    "header": "gif_decoder.hpp",
+    "header": "gif/decoder.hpp",
     "pattern": "state_\\.progress_\\.verified_bytes_ = state_\\.progress_\\.delivered_bytes_;",
     "replacement": "state_.progress_.verified_bytes_ = 0;",
     "assertion": 107
   },
   {
     "name": "Zstandard exact workspace",
-    "header": "zstd_decoder.hpp",
+    "header": "zstd/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < size",
     "replacement": "workspace.size() <= size",
     "assertion": 109
   },
   {
     "name": "Zstandard frame content checksum",
-    "header": "zstd_decoder.hpp",
+    "header": "zstd/decoder.hpp",
     "pattern": "little\\(data\\) != static_cast<std::uint32_t>\\(hash_\\.digest\\(\\)\\)",
     "replacement": "false",
     "assertion": 111
   },
   {
     "name": "Zstandard verified frame prefix",
-    "header": "zstd_decoder.hpp",
+    "header": "zstd/decoder.hpp",
     "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 113
   },
   {
     "name": "LZMA exact workspace",
-    "header": "lzma_decoder.hpp",
+    "header": "lzma/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < size",
     "replacement": "workspace.size() <= size",
     "assertion": 114
   },
   {
     "name": "LZMA terminal range invariant",
-    "header": "lzma_decoder.hpp",
+    "header": "lzma/decoder.hpp",
     "pattern": "if \\(!range_\\.finished\\(\\)\\)",
     "replacement": "if (false)",
     "assertion": 115
   },
   {
     "name": "LZMA complete frame publication",
-    "header": "lzma_decoder.hpp",
+    "header": "lzma/decoder.hpp",
     "pattern": "progress_\\.frames_ = 1;",
     "replacement": "progress_.frames_ = 0;",
     "assertion": 116
   },
   {
     "name": "LZMA2 workspace boundary",
-    "header": "lzma2_decoder.hpp",
+    "header": "lzma2/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < size",
     "replacement": "workspace.size() <= size",
     "assertion": 117
   },
   {
     "name": "LZMA2 terminal range invariant",
-    "header": "lzma2_decoder.hpp",
+    "header": "lzma2/decoder.hpp",
     "pattern": "if \\(!stored \\&\\& !range_\\.finished\\(\\)\\)",
     "replacement": "if (false)",
     "assertion": 118
   },
   {
     "name": "LZMA2 publication",
-    "header": "lzma2_decoder.hpp",
+    "header": "lzma2/decoder.hpp",
     "pattern": "progress_\\.frames_ = 1;",
     "replacement": "progress_.frames_ = 0;",
     "assertion": 119
   },
   {
     "name": "XZ workspace boundary",
-    "header": "xz_decoder.hpp",
+    "header": "xz/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < size",
     "replacement": "workspace.size() <= size",
     "assertion": 120
   },
   {
     "name": "XZ block checksum",
-    "header": "xz_decoder.hpp",
+    "header": "xz/decoder.hpp",
     "pattern": "if \\(!std::ranges::equal\\(data\\.subspan\\(pad\\), bytes\\(checksum\\)\\.first\\(length\\)\\)\\)",
     "replacement": "if (false)",
     "assertion": 121
   },
   {
     "name": "XZ publication",
-    "header": "xz_decoder.hpp",
+    "header": "xz/decoder.hpp",
     "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 122
   },
   {
     "name": "Brotli workspace boundary",
-    "header": "brotli_decoder.hpp",
+    "header": "brotli/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < size",
     "replacement": "workspace.size() <= size",
     "assertion": 123
   },
   {
     "name": "Brotli zero alignment",
-    "header": "brotli_decoder.hpp",
+    "header": "brotli/decoder.hpp",
     "pattern": "if \\(source\\.bits_\\.alignment\\(\\) != 0\\)",
     "replacement": "if (false)",
     "assertion": 124
   },
   {
     "name": "Brotli publication",
-    "header": "brotli_decoder.hpp",
+    "header": "brotli/decoder.hpp",
     "pattern": "progress_\\.frames_ = 1;",
     "replacement": "progress_.frames_ = 0;",
     "assertion": 125
   },
   {
     "name": "FLAC workspace boundary",
-    "header": "flac_decoder.hpp",
+    "header": "flac/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < size",
     "replacement": "workspace.size() <= size",
     "assertion": 123
   },
   {
     "name": "FLAC frame checksum",
-    "header": "flac_decoder.hpp",
+    "header": "flac/decoder.hpp",
     "pattern": "if \\(value\\(bytes\\(buffer_\\)\\.first\\(2\\)\\) != bits_\\.crc_\\)",
     "replacement": "if (false)",
     "assertion": 124
   },
   {
     "name": "FLAC publication",
-    "header": "flac_decoder.hpp",
+    "header": "flac/decoder.hpp",
     "pattern": "progress\\.verified_bytes_ = progress\\.decoded_bytes_;",
     "replacement": "progress.verified_bytes_ = 0;",
     "assertion": 125
   },
   {
     "name": "TIFF workspace boundary",
-    "header": "tiff_decoder.hpp",
+    "header": "tiff/decoder.hpp",
     "pattern": "workspace\\.size\\(\\) < data_\\.shape_\\.workspace_",
     "replacement": "workspace.size() <= data_.shape_.workspace_",
     "assertion": 123
@@ -791,7 +791,7 @@
   },
   {
     "name": "TIFF page publication",
-    "header": "tiff_decoder.hpp",
+    "header": "tiff/decoder.hpp",
     "pattern": "state_\\.progress_\\.frames_ = 1;",
     "replacement": "state_.progress_.frames_ = 0;",
     "assertion": 125
@@ -812,7 +812,7 @@
   },
   {
     "name": "7z file publication",
-    "header": "seven_zip_decoder.hpp",
+    "header": "seven_zip/decoder.hpp",
     "pattern": "state_\\.progress_\\.frames_ = 1;",
     "replacement": "state_.progress_.frames_ = 0;",
     "assertion": 125

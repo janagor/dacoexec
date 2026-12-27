@@ -32,7 +32,7 @@
 #include <dacoexec/bzip2.hpp>
 #include <dacoexec/context_range.hpp>
 #include <dacoexec/decoder.hpp>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 #include <dacoexec/detail/ans/payload.hpp>
 #include <dacoexec/detail/arithmetic/payload.hpp>
 #include <dacoexec/detail/byte_block.hpp>
@@ -50,7 +50,6 @@
 #include <dacoexec/flac.hpp>
 #include <dacoexec/gzip.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <dacoexec/image.hpp>
 #include <dacoexec/integer.hpp>
 #include <dacoexec/lz4.hpp>
@@ -63,7 +62,6 @@
 #include <dacoexec/ppm3.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/rle.hpp>
-#include <dacoexec/rle_decoder.hpp>
 #include <dacoexec/seven_zip.hpp>
 #include <dacoexec/snappy.hpp>
 #include <dacoexec/tiff.hpp>

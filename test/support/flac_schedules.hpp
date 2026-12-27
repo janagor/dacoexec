@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_FLAC_SCHEDULES_HPP
 #define DACOEXEC_TEST_FLAC_SCHEDULES_HPP
 #include "archive_schedules.hpp"
-#include <dacoexec/flac_decoder.hpp>
+#include <dacoexec/flac/decoder.hpp>
 
 namespace dacoexec::test {
 inline auto check_flac_input(std::span<std::byte const> input) -> bool

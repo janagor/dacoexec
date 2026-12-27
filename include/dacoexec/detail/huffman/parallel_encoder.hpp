@@ -2,7 +2,7 @@
 #ifndef DACOEXEC_HUFFMAN_PARALLEL_ENCODER_HPP
 #define DACOEXEC_HUFFMAN_PARALLEL_ENCODER_HPP
 #include <dacoexec/detail/codec/checked_encode_source.hpp>
-#include <dacoexec/detail/huffman/input_frame.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/huffman/payload.hpp>
 
 namespace dacoexec::detail::huffman {

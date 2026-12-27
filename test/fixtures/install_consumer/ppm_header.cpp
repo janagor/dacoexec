@@ -1,8 +1,8 @@
 #include "../decode.hpp"
 #include "../encode.hpp"
 #include <cstddef>
-#include <dacoexec/ppm.hpp>
-#include <dacoexec/ppm_decoder.hpp>
+#include <dacoexec/ppm/decoder.hpp>
+#include <dacoexec/ppm/encoder.hpp>
 #include <span>
 #include <string>
 #include <vector>

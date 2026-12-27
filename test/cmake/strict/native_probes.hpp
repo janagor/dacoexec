@@ -2,18 +2,18 @@
 #define DACOEXEC_TEST_STRICT_NATIVE_PROBES_HPP
 #include "native_cases.hpp"
 #include <array>
-#include <dacoexec/adaptive_huffman_decoder.hpp>
-#include <dacoexec/ans_decoder.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/bwt_rle_decoder.hpp>
-#include <dacoexec/context_range_decoder.hpp>
-#include <dacoexec/fse_decoder.hpp>
-#include <dacoexec/lz77_decoder.hpp>
-#include <dacoexec/lz78_decoder.hpp>
-#include <dacoexec/lzss_decoder.hpp>
-#include <dacoexec/lzw_decoder.hpp>
-#include <dacoexec/ppm3_decoder.hpp>
-#include <dacoexec/ppm_decoder.hpp>
+#include <dacoexec/adaptive_huffman/decoder.hpp>
+#include <dacoexec/ans/decoder.hpp>
+#include <dacoexec/arithmetic/decoder.hpp>
+#include <dacoexec/bwt_rle/decoder.hpp>
+#include <dacoexec/context_range/decoder.hpp>
+#include <dacoexec/fse/decoder.hpp>
+#include <dacoexec/lz77/decoder.hpp>
+#include <dacoexec/lz78/decoder.hpp>
+#include <dacoexec/lzss/decoder.hpp>
+#include <dacoexec/lzw/decoder.hpp>
+#include <dacoexec/ppm/decoder.hpp>
+#include <dacoexec/ppm3/decoder.hpp>
 
 namespace dacoexec::test {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

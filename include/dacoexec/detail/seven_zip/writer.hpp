@@ -3,8 +3,8 @@
 #define DACOEXEC_DETAIL_SEVEN_ZIP_WRITER_HPP
 #include <dacoexec/detail/codec/encode_io.hpp>
 #include <dacoexec/detail/seven_zip/header.hpp>// IWYU pragma: export
-#include <dacoexec/lzma.hpp>
-#include <dacoexec/lzma2.hpp>
+#include <dacoexec/lzma/encoder.hpp>
+#include <dacoexec/lzma2/encoder.hpp>
 
 namespace dacoexec::detail::seven_zip {
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) 7z wire values.

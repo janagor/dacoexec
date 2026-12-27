@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_GIF_SCHEDULES_HPP
 #define DACOEXEC_TEST_GIF_SCHEDULES_HPP
 #include "image_schedules.hpp"
-#include <dacoexec/gif_decoder.hpp>
+#include <dacoexec/gif/decoder.hpp>
 
 namespace dacoexec::test {
 inline auto observe_gif(std::span<std::byte const> wire, image_schedule const &schedule) noexcept -> image_observation

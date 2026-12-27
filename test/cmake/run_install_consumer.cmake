@@ -80,6 +80,8 @@ foreach(
   gif_decoder.hpp
   qoi_decoder.hpp
   zlib_decoder.hpp
+  zlib/decoder.hpp
+  zlib/encoder.hpp
   gzip_decoder.hpp
   detail/adt/huffman_tree.hpp
   detail/huffman/tree.hpp
@@ -281,7 +283,7 @@ endif()
 if(NOT EXECUTION_CONSUMER)
   # Keep the version and exported targets identical. Only the decoder
   # revision in the original prefix is stale. Use a fresh consumer tree.
-  set(stale_header "${prefix_a}/include/dacoexec/zlib_decoder.hpp")
+  set(stale_header "${prefix_a}/include/dacoexec/zlib/decoder.hpp")
   file(READ "${stale_header}" original_header)
   string(
     REPLACE "decoder_revision = 1;"

@@ -11,7 +11,6 @@
 #include <dacoexec/error.hpp>
 #include <dacoexec/result.hpp>
 #include <dacoexec/snappy.hpp>
-#include <dacoexec/snappy_decoder.hpp>
 #include <initializer_list>
 #include <random>
 #include <span>

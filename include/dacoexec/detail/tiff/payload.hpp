@@ -3,7 +3,7 @@
 #define DACOEXEC_DETAIL_TIFF_PAYLOAD_HPP
 #include <dacoexec/detail/lzw/input_dictionary.hpp>
 #include <dacoexec/detail/tiff/transform.hpp>
-#include <dacoexec/zlib_decoder.hpp>
+#include <dacoexec/zlib/decoder.hpp>
 
 namespace dacoexec::detail::tiff {
 using outcome = codec::step_result;

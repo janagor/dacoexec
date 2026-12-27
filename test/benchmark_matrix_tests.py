@@ -8,6 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = runpy.run_path(str(ROOT / "benchmarks/matrix_report.py"))
 
 
+class HeaderTests(unittest.TestCase):
+    def test_installed_headers_and_umbrellas(self):
+        REPORT["check_header_inventory"]()
+
+
 class MatrixTests(unittest.TestCase):
     def setUp(self):
         self.rows = json.loads((ROOT / "docs/codec-matrix-v2.json").read_text())["benchmarks"]

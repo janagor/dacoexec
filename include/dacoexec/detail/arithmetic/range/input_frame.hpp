@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/arithmetic/range/code.hpp>
+#include <dacoexec/detail/arithmetic/range/interval.hpp>
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/result.hpp>
@@ -11,9 +12,6 @@
 #include <span>
 
 namespace dacoexec::detail::arithmetic {
-// A PPM escape advances the model without producing a byte.
-using interval_result = result<std::optional<std::uint8_t>>;
-
 template<class Model> struct range_body
 {
   range_code code_{};

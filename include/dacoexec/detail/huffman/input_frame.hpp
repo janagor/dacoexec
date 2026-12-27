@@ -8,6 +8,7 @@
 #include <dacoexec/detail/codec/frame_decoder.hpp>
 #include <dacoexec/detail/codec/input_frame.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
+#include <dacoexec/detail/codec/native_signatures.hpp>
 #include <dacoexec/detail/codec/step.hpp>
 #include <dacoexec/detail/huffman/input_table.hpp>
 #include <dacoexec/detail/huffman/types.hpp>
@@ -50,8 +51,6 @@ struct packed_body
     return expanded;
   }
 };
-
-inline constexpr auto signature = codec::native_magic<std::array{ 'D', 'H', 'F', '1' }>;
 
 struct input_limits
 {

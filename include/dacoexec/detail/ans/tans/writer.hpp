@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <dacoexec/detail/ans/tans/inverse.hpp>
-#include <dacoexec/detail/ans/tans/reader.hpp>
+#include <dacoexec/detail/ans/tans/transitions.hpp>
 #include <dacoexec/detail/support/byte.hpp>
 #include <dacoexec/detail/support/endian.hpp>
 #include <dacoexec/result.hpp>

@@ -4,7 +4,7 @@
 #include <dacoexec/detail/bit/output.hpp>
 #include <dacoexec/detail/lzw/dictionary.hpp>
 #include <dacoexec/detail/tiff/transform.hpp>
-#include <dacoexec/zlib.hpp>
+#include <dacoexec/zlib/encoder.hpp>
 #include <vector>
 
 namespace dacoexec::detail::tiff {

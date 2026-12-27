@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_XZ_SCHEDULES_HPP
 #define DACOEXEC_TEST_XZ_SCHEDULES_HPP
 #include "archive_schedules.hpp"
-#include <dacoexec/xz_decoder.hpp>
+#include <dacoexec/xz/decoder.hpp>
 
 namespace dacoexec::test {
 inline auto check_xz_input(std::span<std::byte const> input) -> bool

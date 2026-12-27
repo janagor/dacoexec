@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <dacoexec/qoi_decoder.hpp>
+#include <dacoexec/qoi/decoder.hpp>
 #include <span>
 
 namespace dacoexec::test {

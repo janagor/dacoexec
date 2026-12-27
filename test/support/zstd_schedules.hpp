@@ -1,7 +1,7 @@
 #ifndef DACOEXEC_TEST_ZSTD_SCHEDULES_HPP
 #define DACOEXEC_TEST_ZSTD_SCHEDULES_HPP
 #include "archive_schedules.hpp"
-#include <dacoexec/zstd_decoder.hpp>
+#include <dacoexec/zstd/decoder.hpp>
 
 namespace dacoexec::test {
 inline auto check_zstd_input(std::span<std::byte const> input) -> bool

@@ -10,7 +10,6 @@
 #include <dacoexec/detail/lzss/pack.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/lzss.hpp>
-#include <dacoexec/lzss_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>

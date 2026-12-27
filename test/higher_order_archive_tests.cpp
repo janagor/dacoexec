@@ -6,10 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <dacoexec/context_range.hpp>
-#include <dacoexec/context_range_decoder.hpp>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/ppm3.hpp>
-#include <dacoexec/ppm3_decoder.hpp>
 #include <filesystem>
 #include <fstream>
 #include <ios>
