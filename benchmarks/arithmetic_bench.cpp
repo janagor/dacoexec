@@ -5,10 +5,8 @@
 #include <benchmark/benchmark.h>
 #include <dacoexec/ans.hpp>
 #include <dacoexec/arithmetic.hpp>
-#include <dacoexec/arithmetic_decoder.hpp>
 #include <dacoexec/detail/arithmetic/range/adaptive/fenwick_model.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 
 #include <algorithm>
 #include <array>

@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdlib>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <exception>
 #include <iostream>
 #include <new>

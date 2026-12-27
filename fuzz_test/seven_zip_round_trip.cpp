@@ -5,7 +5,7 @@
 #include <dacoexec/detail/support/crc32.hpp>
 #include <dacoexec/encoder.hpp>
 #include <dacoexec/seven_zip.hpp>
-#include <dacoexec/xz_decoder.hpp>
+#include <dacoexec/xz/decoder.hpp>
 #include <span>
 #include <vector>
 

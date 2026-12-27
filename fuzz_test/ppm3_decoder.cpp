@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/ppm3_decoder.hpp>
+#include <dacoexec/ppm3/decoder.hpp>
 #include <span>
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int

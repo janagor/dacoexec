@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/adaptive_huffman_decoder.hpp>
+#include <dacoexec/adaptive_huffman/decoder.hpp>
 #include <span>
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int

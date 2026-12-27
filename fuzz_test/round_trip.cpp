@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <span>
 
 namespace {

@@ -9,7 +9,6 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <fstream>
 #include <iterator>
 #include <random>

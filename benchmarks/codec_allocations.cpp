@@ -1,7 +1,5 @@
 #include "../test/support/archive_cases.hpp"
 #include "../test/support/encode_cases.hpp"
-#include <dacoexec/arithmetic_decoder.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 //! Allocation probe for ordinary allocations used by single-threaded codecs.
 #include "fixtures.hpp"
 #include <cstddef>

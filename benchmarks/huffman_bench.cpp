@@ -5,7 +5,6 @@
 #include <dacoexec/ans.hpp>
 #include <dacoexec/decoder.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <limits>
 
 #include <benchmark/benchmark.h>

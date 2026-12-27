@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/lzss_decoder.hpp>
+#include <dacoexec/lzss/decoder.hpp>
 #include <span>
 
 extern "C" auto LLVMFuzzerTestOneInput(std::uint8_t const *data, std::size_t size) -> int

@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/deflate_decoder.hpp>
+#include <dacoexec/deflate/decoder.hpp>
 #include <span>
 
 // NOLINTNEXTLINE(readability-identifier-naming) Entry point required by libFuzzer.

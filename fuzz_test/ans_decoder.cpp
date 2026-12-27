@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/ans_decoder.hpp>
+#include <dacoexec/ans/decoder.hpp>
 #include <dacoexec/detail/ans/input_frame.hpp>
 #include <dacoexec/detail/model/entropy_output.hpp>
 #include <span>

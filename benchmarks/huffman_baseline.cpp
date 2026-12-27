@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <dacoexec/errc.hpp>
 #include <dacoexec/huffman.hpp>
-#include <dacoexec/huffman_decoder.hpp>
 #include <iostream>
 #include <vector>
 

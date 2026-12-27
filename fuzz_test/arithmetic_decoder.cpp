@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <dacoexec/arithmetic_decoder.hpp>
+#include <dacoexec/arithmetic/decoder.hpp>
 #include <dacoexec/detail/arithmetic/input_frame.hpp>
 #include <dacoexec/detail/codec/frame_header.hpp>
 #include <dacoexec/detail/codec/native_fields.hpp>
